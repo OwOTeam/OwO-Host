@@ -497,5 +497,6 @@
   "mailHintAliyun": "阿里企业邮箱：用完整邮箱地址登录，密码为邮箱密码或客户端专用密码。",
   "opSettings": "修改设置",
   "opTestMail": "测试发信",
-  "opSettingsInvalid": "被拒绝（设置无效）"
+  "opSettingsInvalid": "被拒绝（设置无效）",
+  "mgHasSnapshots": "这台虚拟机有快照，磁盘不能扩容。先删除全部快照再试。"
 }

@@ -113,6 +113,16 @@ func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Chang
 			return code
 		}
 	}
+	if len(grow) > 0 {
+		// vmware-vdiskmanager refuses a disk that has snapshots; say so before touching anything.
+		list, code := s.driver.Snapshots(ctx, m.Path)
+		if code != "" {
+			return code
+		}
+		if len(list) > 0 {
+			return "hasSnapshots"
+		}
+	}
 	var made []string
 	undo := func() {
 		for _, file := range made {

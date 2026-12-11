@@ -45,6 +45,14 @@ func (f *fake) Register(_ context.Context, _, path string) (string, string) {
 }
 func (f *fake) Delete(_ context.Context, id string) string {
 	f.calls = append(f.calls, "delete")
+	// vmrest removes the machine's own files but leaves other files and the folder.
+	path := f.registry[id]
+	dir := filepath.Dir(path)
+	os.Remove(path)
+	disks, _ := filepath.Glob(filepath.Join(dir, "*.vmdk"))
+	for _, d := range disks {
+		os.Remove(d)
+	}
 	delete(f.registry, id)
 	return ""
 }
@@ -140,6 +148,44 @@ func TestCreateRefusesBadInputAndCleansUp(t *testing.T) {
 	s.vmDir = ""
 	if _, code := s.Create(context.Background(), newMachine("")); code != "unsupported" {
 		t.Fatal(code)
+	}
+}
+
+func TestDeleteTidiesOnlyItsOwnLeftovers(t *testing.T) {
+	s, d, root, _ := setup(t)
+	vmxPath := machineOnDisk(t, s, d, root)
+	dir := filepath.Dir(vmxPath)
+	os.WriteFile(vmxPath+".owovm.bak", []byte("old"), 0o600)
+	os.WriteFile(filepath.Join(dir, "Lab.vmxf"), []byte("x"), 0o600)
+	if code := s.Delete(context.Background(), "a", "Lab"); code != "" {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("the emptied folder should go")
+	}
+	// A file the panel does not know keeps the folder, and itself.
+	vmxPath = machineOnDisk(t, s, d, root)
+	other := filepath.Join(filepath.Dir(vmxPath), "keep-me.txt")
+	os.WriteFile(other, []byte("mine"), 0o600)
+	if code := s.Delete(context.Background(), "a", "Lab"); code != "" {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("an unrelated file was removed:", err)
+	}
+}
+
+func TestGrowNeedsNoSnapshots(t *testing.T) {
+	s, d, root, _ := setup(t)
+	vmxPath := machineOnDisk(t, s, d, root)
+	d.snaps = []Snapshot{{Name: "x"}}
+	before, _ := os.ReadFile(vmxPath)
+	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 3}, {Op: "growDisk", Slot: "scsi0:0", SizeGiB: 4}}); code != "hasSnapshots" {
+		t.Fatal(code)
+	}
+	after, _ := os.ReadFile(vmxPath)
+	if string(before) != string(after) || len(d.grown) != 0 {
+		t.Fatal("a refused grow must change nothing")
 	}
 }
 

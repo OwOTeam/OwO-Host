@@ -48,6 +48,7 @@ export const manageMessages: Record<string, string> = {
   busy: t.powerBusy,
   stateConflict: t.mgStateConflict,
   inUse: t.mgInUse,
+  hasSnapshots: t.mgHasSnapshots,
   noSlot: t.mgNoSlot,
   tooLarge: t.mgTooLarge,
   unsupported: t.mgUnsupported,

@@ -178,8 +178,19 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 	if code := s.driver.Delete(ctx, id); code != "" {
 		return code
 	}
+	tidyAfterDelete(m.Path)
 	s.machines.Refresh(ctx)
 	return ""
+}
+
+// tidyAfterDelete removes what vmrest leaves behind: the panel's own backup of the .vmx and the
+// companion .vmxf. The folder goes only if that empties it, so nothing else in it is ever touched.
+func tidyAfterDelete(vmxPath string) {
+	base := strings.TrimSuffix(vmxPath, filepath.Ext(vmxPath))
+	for _, leftover := range []string{vmxPath + ".owovm.bak", vmxPath + ".owovm.tmp", base + ".vmxf"} {
+		os.Remove(leftover)
+	}
+	os.Remove(filepath.Dir(vmxPath))
 }
 
 // Usage lists, for each image name, the machines that mount it.

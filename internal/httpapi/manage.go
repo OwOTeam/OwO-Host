@@ -30,6 +30,7 @@ var manageStatus = map[string]int{
 	"busy":            http.StatusConflict,
 	"stateConflict":   http.StatusConflict,
 	"inUse":           http.StatusConflict,
+	"hasSnapshots":    http.StatusConflict,
 	"noSlot":          http.StatusConflict,
 	"tooLarge":        http.StatusRequestEntityTooLarge,
 	"unsupported":     http.StatusNotImplemented,
