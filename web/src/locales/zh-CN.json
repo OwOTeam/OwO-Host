@@ -46,6 +46,8 @@
   "overview": "宿主机概览",
   "skipOverview": "跳到宿主机概览",
   "navigation": "页面导航",
+  "navMonitor": "监控",
+  "navVirtual": "虚拟化",
   "live": "实时更新",
   "collecting": "正在采集",
   "reconnecting": "连接中断，正在重连",

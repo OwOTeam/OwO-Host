@@ -141,6 +141,14 @@ function Trend({
     </div>
   );
 }
+function Track({ percent }: { percent: number }) {
+  const level = percent >= 90 ? " full" : percent >= 75 ? " high" : "";
+  return (
+    <div className={"track" + level} aria-hidden="true">
+      <span style={{ width: Math.min(100, Math.max(0, percent)) + "%" }} />
+    </div>
+  );
+}
 function VMwareSummary() {
   const { snapshot, status } = useInventory();
   return (
@@ -214,6 +222,7 @@ export function Overview() {
             t.cpuUsage,
             percent(cpu),
             host ? host.cores + " " + t.cores : t.collecting,
+            cpu,
           ],
           [
             t.memoryUsage,
@@ -225,23 +234,32 @@ export function Overview() {
                 " / " +
                 bytes(mem.total)
               : t.unavailable,
+            memoryUse(point),
           ],
           [
             t.storage,
             firstVolume?.capacity ? bytes(firstVolume.capacity.free) : "—",
             firstVolume
-              ? firstVolume.path + " · " + t.available
+              ? firstVolume.path +
+                " · " +
+                t.available +
+                (firstVolume.capacity
+                  ? " · " + t.used + " " + percent(firstVolume.capacity.percent)
+                  : "")
               : t.localVolumes,
+            firstVolume?.capacity?.percent,
           ],
           [
             t.network,
             traffic ? bytes(traffic.rx) + "/s" : "—",
             selected ? selected.name + " · " + t.receive : t.waitSample,
+            undefined,
           ],
-        ].map(([label, value, detail]) => (
-          <div key={label}>
+        ].map(([label, value, detail, ratio]) => (
+          <div key={label as string}>
             <h2>{label}</h2>
             <strong>{value}</strong>
+            {typeof ratio === "number" && <Track percent={ratio} />}
             <small>{detail}</small>
           </div>
         ))}

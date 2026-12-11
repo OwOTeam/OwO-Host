@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Icon } from "./Icon";
 import t from "./locales/zh-CN.json";
 
 const errors: Record<string, string> = {
@@ -31,7 +32,10 @@ export function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="login">
+    <main className="login" id="login">
+      <span className="logo" aria-hidden="true">
+        <Icon name="logo" />
+      </span>
       <h1>{t.login}</h1>
       <form onSubmit={submit}>
         <label>
@@ -45,7 +49,9 @@ export function Login({ onDone }: { onDone: () => void }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        <button disabled={busy}>{t.login}</button>
+        <button className="primary" disabled={busy}>
+          {t.login}
+        </button>
       </form>
       <p role="alert" className="warn">
         {message}

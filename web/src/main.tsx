@@ -6,8 +6,11 @@ import t from "./locales/zh-CN.json";
 import "./style.css";
 import { Devices } from "./Devices";
 import { Login } from "./Login";
+import { Icon } from "./Icon";
 const pages = [
   {
+    group: t.navMonitor,
+    icon: "overview",
     path: "/",
     title: t.overview,
     skip: t.skipOverview,
@@ -15,6 +18,8 @@ const pages = [
     Page: Overview,
   },
   {
+    group: t.navVirtual,
+    icon: "vms",
     path: "/vms",
     title: t.title,
     skip: t.skip,
@@ -22,13 +27,16 @@ const pages = [
     Page: Inventory,
   },
   {
+    group: t.navMonitor,
+    icon: "devices",
     path: "/devices",
     title: t.devices,
     skip: t.skipDevices,
     target: "#devices",
     Page: Devices,
   },
-];
+] as const;
+const groups = [t.navMonitor, t.navVirtual];
 function App() {
   const current =
     pages.find((page) => page.path === location.pathname) ?? pages[0];
@@ -74,6 +82,7 @@ function App() {
   useEffect(() => {
     document.title = current.title + " · OwO VM";
   }, [current]);
+  const shown = !locked && !!session;
   return (
     <>
       {!locked && (
@@ -81,52 +90,76 @@ function App() {
           {current.skip}
         </a>
       )}
-      <header>
-        <div className="bar">
-          <strong className="brand">
-            <span className="logo" aria-hidden="true">
-              ▤
-            </span>
-            {t.brand}
-          </strong>
-          <span className="section">{t.hostPanel}</span>
-          <label className="theme">
-            {t.theme}
-            <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-              {(["system", "light", "dark"] as const).map((v) => (
-                <option key={v} value={v}>
-                  {t[v]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {session?.authenticated && (
-            <button type="button" onClick={() => void logout()}>
-              {t.logout}
-            </button>
-          )}
-        </div>
-      </header>
-      {locked ? (
-        <Login onDone={() => void checkSession()} />
-      ) : (
-        session && (
-          <div className="shell">
+      <div className={"app" + (shown ? "" : " locked")}>
+        {shown && (
+          <div className="side">
+            <strong className="brand">
+              <span className="logo" aria-hidden="true">
+                <Icon name="logo" />
+              </span>
+              <span>{t.brand}</span>
+            </strong>
             <nav aria-label={t.navigation}>
-              {pages.map((page) => (
-                <a
-                  key={page.path}
-                  href={page.path}
-                  aria-current={page === current ? "page" : undefined}
-                >
-                  {page.title}
-                </a>
+              {groups.map((group) => (
+                <div className="nav-group" key={group}>
+                  <p className="nav-title">{group}</p>
+                  {pages
+                    .filter((page) => page.group === group)
+                    .map((page) => (
+                      <a
+                        key={page.path}
+                        href={page.path}
+                        aria-current={page === current ? "page" : undefined}
+                      >
+                        <Icon name={page.icon} />
+                        <span>{page.title}</span>
+                      </a>
+                    ))}
+                </div>
               ))}
             </nav>
-            <Page />
           </div>
-        )
-      )}
+        )}
+        <div className="stage">
+          <header className="top">
+            <div className="crumb">
+              <span>
+                {t.brand} · {t.hostPanel}
+              </span>
+              {shown && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <strong>{current.title}</strong>
+                </>
+              )}
+            </div>
+            <div className="tools">
+              <label className="theme">
+                {t.theme}
+                <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                  {(["system", "light", "dark"] as const).map((v) => (
+                    <option key={v} value={v}>
+                      {t[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {session?.authenticated && (
+                <button type="button" onClick={() => void logout()}>
+                  {t.logout}
+                </button>
+              )}
+            </div>
+          </header>
+          {locked ? (
+            <div className="auth">
+              <Login onDone={() => void checkSession()} />
+            </div>
+          ) : (
+            session && <Page />
+          )}
+        </div>
+      </div>
     </>
   );
 }

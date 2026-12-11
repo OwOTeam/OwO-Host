@@ -45,6 +45,11 @@ const states: Record<string, string> = {
   suspended: t.suspended,
   unknown: t.unknown,
 };
+const stateClass: Record<string, string> = {
+  poweredOn: "on",
+  paused: "hold",
+  suspended: "hold",
+};
 const timeFormat = new Intl.DateTimeFormat("zh-CN", {
   hour: "2-digit",
   minute: "2-digit",
@@ -132,7 +137,12 @@ export function Inventory() {
           </div>
         ))}
       </dl>
-      <section id="inventory" tabIndex={-1} aria-labelledby="list-title">
+      <section
+        className="card"
+        id="inventory"
+        tabIndex={-1}
+        aria-labelledby="list-title"
+      >
         <div className="listHead">
           <h2 id="list-title">{t.inventory}</h2>
           <small>
@@ -154,7 +164,7 @@ export function Inventory() {
             <tbody>
               {rows.map((vm) => (
                 <Fragment key={vm.id}>
-                  <tr>
+                  <tr className={"row" + (expanded === vm.id ? " open" : "")}>
                     <th scope="row">
                       <button
                         className="vm-toggle"
@@ -179,7 +189,7 @@ export function Inventory() {
                     <td>
                       <span
                         className={
-                          "pill " + (vm.power === "poweredOn" ? "on" : "")
+                          "pill " + (stateClass[vm.power] ?? "")
                         }
                       >
                         <i />
@@ -193,7 +203,7 @@ export function Inventory() {
                   </tr>
                   {expanded === vm.id && (
                     <tr>
-                      <td colSpan={4}>
+                      <td className="detail" colSpan={4}>
                         {snapshot?.canOperate && !stale && (
                           <VMPower key={vm.id} {...vm} />
                         )}

@@ -74,6 +74,9 @@ export function VMPower({ id, name, power, protected: guarded }: Props) {
           <button
             key={action}
             type="button"
+            className={
+              action === "on" ? "primary" : action === "off" ? "caution" : ""
+            }
             disabled={running}
             onClick={() => choose(action)}
           >

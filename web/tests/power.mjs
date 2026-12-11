@@ -60,7 +60,7 @@ try {
       }),
     );
     assert.deepEqual(
-      result.violations.map((v) => v.id),
+      result.violations.map((v) => v.id + " " + v.nodes.map((n) => n.target + ": " + n.any.map((c) => c.message)).join("; ")),
       [],
     );
     assert(
