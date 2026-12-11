@@ -72,3 +72,12 @@ func TestNilJournalIsHarmless(t *testing.T) {
 		t.Fatal("nil journal must be empty")
 	}
 }
+
+func TestFirstRunCreatesTheDataDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not", "yet")
+	j := Open(dir)
+	j.Add(Entry{Kind: "login", Result: "ok"})
+	if got := Open(dir).Recent("", 5); len(got) != 1 {
+		t.Fatalf("the entry must be saved even though the directory did not exist: %+v", got)
+	}
+}

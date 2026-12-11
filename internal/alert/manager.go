@@ -175,6 +175,10 @@ func (m *Manager) write(r Record) error {
 	if err != nil {
 		return err
 	}
+	// A first run has no data directory yet.
+	if err := os.MkdirAll(filepath.Dir(m.path), 0o700); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(m.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

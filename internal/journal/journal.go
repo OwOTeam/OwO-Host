@@ -98,6 +98,10 @@ func (j *Journal) write(e Entry) error {
 	if err != nil {
 		return err
 	}
+	// A first run has no data directory yet.
+	if err := os.MkdirAll(filepath.Dir(j.path), 0o700); err != nil {
+		return err
+	}
 	file, err := os.OpenFile(j.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

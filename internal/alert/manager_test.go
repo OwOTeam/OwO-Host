@@ -157,3 +157,16 @@ func TestRunStopsWithItsContext(t *testing.T) {
 		t.Fatalf("%d", ticks)
 	}
 }
+
+func TestFirstRunCreatesTheDataDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not", "yet")
+	m, in := newManager(t, dir)
+	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
+	m.Tick(context.Background())
+	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOff"}}
+	m.Tick(context.Background())
+	again, _ := newManager(t, dir)
+	if len(again.View().History) != 1 {
+		t.Fatal("the alert must be saved even though the directory did not exist")
+	}
+}

@@ -56,3 +56,17 @@ func TestNilStore(t *testing.T) {
 		t.Fatal("nil store has no notes")
 	}
 }
+
+func TestFirstRunCreatesTheDataDirectory(t *testing.T) {
+	dir := t.TempDir() + "/not/yet"
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("vm", "note"); err != nil {
+		t.Fatalf("a note must be saved even though the directory did not exist: %v", err)
+	}
+	if again, _ := Open(dir); again.Get("vm") != "note" {
+		t.Fatal("not persisted")
+	}
+}

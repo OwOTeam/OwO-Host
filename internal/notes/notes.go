@@ -84,6 +84,10 @@ func (s *Store) save(notes map[string]string) error {
 	if err != nil {
 		return err
 	}
+	// A first run has no data directory yet.
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
 	tmp := s.path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
