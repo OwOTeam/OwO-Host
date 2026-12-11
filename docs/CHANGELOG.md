@@ -1,5 +1,11 @@
 # 更新记录
 
+## v0.2.3 — 2026-12-11
+
+### 变更
+
+- `owovm-vmrest` 服务改为 `Restart=always`：vmrest 被 SIGTERM 干净退出（状态 0）时，原来的 `on-failure` 不会重启它，面板就一直读不到虚拟机。新安装自动生效；已有安装请重新运行 `owovmctl install`，或把 `/etc/systemd/system/owovm-vmrest.service` 里的 `Restart=` 改成 `always` 后 `systemctl daemon-reload`。
+
 ## v0.2.2 — 2026-12-11
 
 ### 新增

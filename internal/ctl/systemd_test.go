@@ -372,3 +372,13 @@ func TestUpdateUnitsKeepTheirSafeguards(t *testing.T) {
 		}
 	}
 }
+
+func TestVMRestServiceRestartsEvenAfterACleanExit(t *testing.T) {
+	unit, _ := deploy.Linux.ReadFile("linux/owovm-vmrest.service")
+	if !strings.Contains(string(unit), "\nRestart=always\n") {
+		t.Fatal("vmrest exits with status 0 on SIGTERM; on-failure would leave it down and the panel blind")
+	}
+	if !strings.Contains(string(unit), "KillMode=process") {
+		t.Fatal("virtual machines started through vmrest must survive its restart")
+	}
+}

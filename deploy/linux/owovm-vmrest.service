@@ -9,7 +9,9 @@ User=@USER@
 ExecStart=/usr/bin/vmrest -U -p -1
 # Virtual machines started through vmrest must survive when this service stops.
 KillMode=process
-Restart=on-failure
+# "always", not "on-failure": vmrest exits with status 0 when it is sent SIGTERM, and a service that
+# someone stopped by accident (pkill vmrest) would otherwise stay down and the panel would go blind.
+Restart=always
 RestartSec=5
 
 [Install]
