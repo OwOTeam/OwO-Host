@@ -1,0 +1,39 @@
+.devices > .heading {
+  margin-bottom: var(--s6);
+}
+.device-group ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.device-group li {
+  border-top: 1px solid var(--line);
+  padding-block: var(--s3);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--s4);
+  overflow-wrap: anywhere;
+}
+.device-group .bus {
+  color: var(--primary);
+  background: var(--accent-bg);
+  border-radius: var(--small);
+  padding: var(--s1) var(--s2);
+  font: 0.8rem var(--mono);
+}
+.device-status {
+  margin: var(--s2) 0;
+  color: var(--muted);
+}
+.device-status.warn {
+  color: var(--warn);
+}
+.device-group small.warn {
+  display: block;
+}
+@media (max-width: 649px) {
+  .device-group li {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
+  }
+}

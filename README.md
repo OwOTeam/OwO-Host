@@ -1,0 +1,58 @@
+# OwO VM
+
+部署在宿主机上的只读面板。首页实时显示本机的 CPU、内存、存储和网卡。虚拟机页面可以连接 VMware Workstation Pro 或本地模拟服务。
+
+## 本机启动
+
+使用 Go 1.25+、Node.js 22.12+ 和 npm。先在仓库根目录构建网页：
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+```
+
+运行 `go run ./cmd/owovm`，打开 [宿主机概览](http://127.0.0.1:8780)。无需安装 VMware。在 WSL 中运行时显示该 Linux 环境可见的资源。
+
+打开[设备页](http://127.0.0.1:8780/devices)可查看此系统识别到的 USB 和 PCI/PCIe 设备。清单每 5 秒更新。
+
+## 使用模拟虚拟机
+
+以模拟模式启动时，打开两个终端，各运行一条命令：
+
+```sh
+go run ./cmd/mock-vmrest -scenario cycle
+```
+
+```sh
+go run ./cmd/owovm -source mock
+```
+
+浏览器打开[虚拟机清单](http://127.0.0.1:8780/vms)。模拟器每 10 秒切换 Atlas Linux 的电源状态。停止模拟器可以观察断线提示，重新启动后会自动恢复。Ctrl+C 停止服务。
+
+## 接入 VMware
+
+单独运行 `go run ./cmd/owovm` 可查看未配置状态。连接已有 vmrest 时设置环境变量 `OWOVM_VMREST_USER` 和 `OWOVM_VMREST_PASSWORD`，然后运行：
+
+```sh
+go run ./cmd/owovm -source vmware -endpoint https://localhost:8697
+```
+
+端口和地址以宿主机配置为准。HTTPS 证书需要受系统信任。面板始终绑定回环地址。模拟器的其他场景是 steady、empty、auth、timeout、missing。
+
+## 开发与验证
+
+前端热更新使用 `npm --prefix web run dev`，API 转发到本地 8780。修改网页后重新构建，再启动或编译 Go 程序。发布时运行 `go build ./cmd/owovm` 即可生成包含网页的程序。
+
+```sh
+go test ./...
+go vet ./...
+```
+
+在 web 目录执行 `npx playwright install chromium`。启动 cycle 模拟器和面板后，运行 `npm --prefix web run test:ui`。可通过 CHROMIUM_PATH 指定本机 Chromium。
+
+以默认模式运行服务后，在同一系统上执行 `python scripts/check_host.py http://127.0.0.1:8780` 验证采样与 SSE。浏览器测试使用 `node web/tests/overview.mjs`。测试其他端口时设置 OWOVM_TEST_URL。
+
+运行 `node web/tests/devices.mjs` 可检查设备页的刷新、插拔和权限提示。在支持用户挂载命名空间的 Linux 中，可用 `python3 scripts/check_devices_linux.py ./bin/owovm-linux` 验证临时设备目录变化是否通过真实采集器传到 SSE。
+
+[功能清单与设计](docs/DESIGN.md) · [开发计划](docs/PLAN.md) · [开发注意事项](CLAUDE.md)
+
