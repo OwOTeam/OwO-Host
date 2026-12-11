@@ -3,6 +3,7 @@ import { clock } from "./format";
 import { Icon } from "./Icon";
 import { t } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
+import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
 import {
   PowerDialog,
@@ -161,6 +162,7 @@ function Row({
       {open && (
         <tr>
           <td className="detail" colSpan={operable ? 5 : 4}>
+            {vm.power === "poweredOn" && <VMCpu id={vm.id} />}
             {operable && <RiskActions power={power} stale={stale} />}
             <VMNetwork key={vm.id + vm.power} id={vm.id} />
           </td>

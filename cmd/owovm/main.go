@@ -17,6 +17,7 @@ import (
 	"owovm/internal/inventory"
 	"owovm/internal/monitor"
 	"owovm/internal/power"
+	"owovm/internal/vmstats"
 	"owovm/internal/vmware"
 	"owovm/web"
 	"runtime"
@@ -123,6 +124,8 @@ func run() error {
 	}
 	httpapi.Register(mux, m, operations)
 	httpapi.RegisterNetwork(mux, m, client)
+	cpuSampler := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m))
+	httpapi.RegisterVMStats(mux, cpuSampler)
 	hostMonitor := monitor.New(host.Identify(ctx))
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
@@ -139,6 +142,7 @@ func run() error {
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
+	go cpuSampler.Run(ctx)
 	done := make(chan error, 1)
 	go func() {
 		if *certFile != "" {

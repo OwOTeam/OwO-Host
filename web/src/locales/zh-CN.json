@@ -164,5 +164,11 @@
   "trouble": "读取异常",
   "showPassword": "显示密码",
   "hidePassword": "隐藏密码",
-  "capsLock": "大写锁定已开启"
+  "capsLock": "大写锁定已开启",
+  "vmCpu": "CPU 占用",
+  "vmCpuHint": "宿主机视角：虚拟机进程的 CPU 时间，按 vCPU 数折算。",
+  "cpuWaiting": "正在采样",
+  "cpuNotRunning": "没有找到这台虚拟机的运行进程",
+  "cpuUnsupported": "此系统不支持读取 CPU 时间",
+  "cpuUnavailable": "无法读取 CPU 时间"
 }

@@ -622,15 +622,35 @@ td.actions .result.warn {
   text-decoration: underline;
 }
 .vm-power,
-.vm-network {
+.vm-network,
+.vm-cpu {
   font: 1rem/1.5 var(--body);
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--small);
 }
-.vm-power {
+.vm-power,
+.vm-cpu {
   margin-bottom: var(--s3);
+}
+.vm-cpu .heading {
+  margin-bottom: var(--s3);
+}
+.vm-cpu-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s6);
+}
+@media (max-width: 649px) {
+  .vm-cpu-body {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .vm-cpu-body .trend {
+    width: 100%;
+  }
 }
 .vm-power.risk {
   border-color: var(--danger);
