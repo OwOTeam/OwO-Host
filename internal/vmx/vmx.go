@@ -325,10 +325,18 @@ func New(s Spec) (*File, error) {
 	for _, kv := range [][2]string{
 		{"config.version", "8"}, {"virtualHW.version", hardwareVersion},
 		{"displayName", s.Name}, {"guestOS", s.Guest},
-		{"firmware", s.Firmware}, {"vmci0.present", "TRUE"},
+		{"firmware", s.Firmware}, {"vmci0.present", "TRUE"}, {"pciBridge0.present", "TRUE"},
 	} {
 		if err := f.Set(kv[0], kv[1]); err != nil {
 			return nil, err
+		}
+	}
+	// Without these root ports VMware has no PCIe slot for the network adapter and the VM crashes at power on.
+	for _, port := range []string{"pciBridge4", "pciBridge5", "pciBridge6", "pciBridge7"} {
+		for _, kv := range [][2]string{{".present", "TRUE"}, {".virtualDev", "pcieRootPort"}, {".functions", "8"}} {
+			if err := f.Set(port+kv[0], kv[1]); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := errors.Join(f.SetCPU(s.CPU), f.SetMemory(s.MemoryMiB), f.controller("scsi0", device)); err != nil {

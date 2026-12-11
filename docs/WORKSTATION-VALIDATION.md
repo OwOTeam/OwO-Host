@@ -44,6 +44,7 @@ Workstation 26.0.0.25388281，vmrest 1.3.1 build 25388281。vmrun 列出两台�
 
 | 项目 | 操作与通过条件 |
 |---|---|
+| 已验证（2026-12-12，Windows 11、Workstation 17.6.3） | 不经 vmrest，用面板自己的代码：建盘、写 `.vmx`、`vmrun start` 能开机并进入运行状态；扩容成功，有快照时 vdiskmanager 拒绝；创建、恢复、删除快照可用，`listSnapshots showTree` 用制表符缩进，解析出的层级正确；改 vCPU、内存、新增硬盘和网卡、清空光驱后能再次开机。第一版 `.vmx` 缺 `pciBridge`，会因 “No PCIe slot available” 在开机时崩溃，已修复。**仍未验证**：经 vmrest 登记与删除、vmrest 读到改过的配置、Linux |
 | 新建 | 用向导建一台 Linux 虚拟机并挂载镜像；Workstation 里能看到并开机进入安装程序。再建一台 UEFI 的。失败时（如目录无权限）不留残余文件夹 |
 | 删除 | 删除新建的虚拟机：**确认 vmrest 是否连磁盘文件一起删除**，对照文件夹确认；页面提示是否与实际一致 |
 | 改配置 | 关机后改 vCPU、内存，开机后客户机里读到新值；新增硬盘、光驱、网卡并开机验证；卸下后磁盘文件仍在。**确认 vmrest 清单里的 vCPU 与内存在改过 `.vmx` 后立即更新** |

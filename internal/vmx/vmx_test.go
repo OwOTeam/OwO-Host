@@ -110,7 +110,7 @@ func TestNewMachineIsComplete(t *testing.T) {
 	if h.CPU != 2 || h.MemoryMiB != 2048 || h.Firmware != "efi" || len(h.Disks) != 1 || h.Disks[0].File != "Lab.vmdk" || h.CDs[0].Image != "/images/u.iso" || len(h.NICs) != 1 {
 		t.Fatalf("%+v", h)
 	}
-	for _, want := range []string{`displayName = "Lab"`, `guestOS = "ubuntu-64"`, `scsi0.virtualDev = "lsilogic"`, `cpuid.coresPerSocket = "2"`} {
+	for _, want := range []string{`displayName = "Lab"`, `guestOS = "ubuntu-64"`, `scsi0.virtualDev = "lsilogic"`, `cpuid.coresPerSocket = "2"`, `pciBridge0.present = "TRUE"`, `pciBridge7.virtualDev = "pcieRootPort"`} {
 		if !strings.Contains(f.String(), want) {
 			t.Fatalf("missing %s in\n%s", want, f)
 		}
