@@ -73,7 +73,7 @@ go run ./cmd/owovm -source vmware -endpoint http://127.0.0.1:8697 -listen 192.16
 sudo bash install.sh ./owovm <虚拟机所属用户> <虚拟机所在目录>
 ```
 
-脚本会列出剩下要做的事：设置 vmrest 账号和面板密码，填写 `/etc/owovm/env`。宿主机关机时，仍在运行的虚拟机会先正常关闭（需要 VMware Tools）。回退时把 `/usr/local/bin/owovm.previous` 换回原名并重启 owovm。Debian 宿主机上尚未验收。
+脚本会列出剩下要做的事：设置 vmrest 账号和面板密码，填写 `/etc/owovm/env`，再把每台虚拟机向 vmrest 登记一次。无桌面的宿主机上没有虚拟机库文件，脚本会先建一个空的，否则登记会失败（错误码 146）。宿主机关机时，仍在运行的虚拟机会先正常关闭（需要 VMware Tools）。回退时把 `/usr/local/bin/owovm.previous` 换回原名并重启 owovm。Debian 宿主机上尚未验收。
 
 ## 开发与验证
 

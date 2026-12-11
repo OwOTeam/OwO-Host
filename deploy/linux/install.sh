@@ -17,6 +17,13 @@ install -D -m 755 "$here/stop-guests.sh" /usr/local/lib/owovm/stop-guests.sh
 for unit in owovm-vmrest owovm owovm-guests; do
   sed -e "s|@USER@|$user|g" -e "s|@VM_DIRS@|$*|g" "$here/$unit.service" >"/etc/systemd/system/$unit.service"
 done
+# Without a desktop session this file never exists, and vmrest cannot register VMs without it.
+inventory=$(getent passwd "$user" | cut -d: -f6)/.vmware/inventory.vmls
+if [[ ! -f $inventory ]]; then
+  install -d -o "$user" -m 755 "$(dirname "$inventory")"
+  printf '.encoding = "UTF-8"\n' >"$inventory"
+  chown "$user" "$inventory"
+fi
 install -d -m 700 /etc/owovm
 install -d -m 700 -o "$user" /var/lib/owovm
 if [[ ! -f /etc/owovm/env ]]; then
@@ -48,6 +55,8 @@ Installed, not started yet. Next:
   1. sudo -u $user -H vmrest -C
   2. sudo -u $user /usr/local/bin/owovm passwd -data /var/lib/owovm
   3. sudo nano /etc/owovm/env
-  4. sudo systemctl start owovm
+  4. sudo systemctl start owovm-vmrest owovm
+  5. Register each VM once (the panel lists only registered VMs): POST /api/vms/registration
+     with {"name": "...", "path": "...vmx"} to the vmrest socket, as $user.
 NEXT
 fi

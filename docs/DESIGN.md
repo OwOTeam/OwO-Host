@@ -113,8 +113,10 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 面板从本机只读变为局域网可写，流程仍按个人项目 A 档，另加：登录、确认和跨站防护必须有测试；发布前跑 `govulncheck` 和 `npm audit`；电源操作先在测试虚拟机验收。
 
-### 待真机确认
+### 真机探查结果
 
-1. 无桌面的 Debian 上能否把现有两台虚拟机登记进虚拟机库。
-2. vmrest 开机是否无界面启动，没有 VMware Tools 时正常关机返回什么。
-3. `KillMode=process` 下停止 vmrest，由它启动的虚拟机是否继续运行。
+2026-12-11 在 Debian 13.8、Workstation 26.0.0、vmrest 1.3.1 上：
+
+1. 能登记，但要先有 `~/.vmware/inventory.vmls`。无桌面时它不存在，登记返回错误码 146；建一个只含 `.encoding = "UTF-8"` 的文件后，`POST /api/vms/registration` 成功。安装脚本会建这个文件。
+2. 经 vmrest 开机，虚拟机进程不依附于 vmrest，也不需要显示。有 Tools 时正常关机约 20 秒完成。没有 Tools 时的返回值尚未测。
+3. 终止 vmrest 进程后，由它启动的虚拟机和 vmrun 启动的虚拟机都继续运行。systemd 的 `KillMode=process` 尚未实测。
