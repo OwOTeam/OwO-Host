@@ -27,6 +27,7 @@ func run() error {
 	port := flag.Uint("port", 8780, "loopback port")
 	flag.Parse()
 	var reader inventory.Reader
+	var client *vmware.Client
 	switch *source {
 	case "none":
 		if *endpoint != "" {
@@ -46,6 +47,7 @@ func run() error {
 			return e
 		}
 		reader = c
+		client = c
 	default:
 		return fmt.Errorf("unknown source")
 	}
@@ -58,6 +60,7 @@ func run() error {
 	m := inventory.New(*source, reader)
 	mux := http.NewServeMux()
 	httpapi.Register(mux, m)
+	httpapi.RegisterNetwork(mux, m, client)
 	hostMonitor := monitor.New(host.Identify(ctx))
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()

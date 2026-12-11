@@ -325,3 +325,11 @@ code {
     color: var(--muted);
   }
 }
+
+.vm-toggle,.vm-network button{color:var(--primary);font:inherit;font-weight:600;background:var(--surface);border:0;cursor:pointer;min-height:32px}
+.vm-toggle{text-align:start;padding:0;overflow-wrap:anywhere;max-width:100%}
+.vm-toggle:hover{text-decoration:underline}
+.vm-network{font:1rem/1.5 var(--body);padding:var(--s3);background:var(--bg);border-radius:var(--small)}
+.vm-network button{border:1px solid var(--line);border-radius:var(--small);padding:var(--s1) var(--s2)}
+.vm-network button:disabled{color:var(--muted);cursor:default}
+.vm-network p,.vm-network ul{margin:var(--s2) 0}

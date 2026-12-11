@@ -61,16 +61,49 @@ func handler(scenario string) http.Handler {
 		w.Header().Set("Content-Type", vmware.Media)
 		json.NewEncoder(w).Encode(map[string]any{"id": m.ID, "cpu": map[string]int{"processors": m.CPU}, "memory": m.Memory})
 	})
+	currentPower := func(m fixture) string {
+		power := m.Power
+		if scenario == "cycle" && m.ID == "vm-01" && int(time.Since(started).Seconds()/10)%2 == 1 {
+			power = "poweredOff"
+		}
+		return power
+	}
+	mux.HandleFunc("GET /api/vms/{id}/nic", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := find(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		nics := []vmware.Adapter{}
+		if m.ID != "vm-03" {
+			nics = append(nics, vmware.Adapter{Index: 0, Type: "nat", VMnet: "vmnet8", MAC: "00:50:56:00:00:01"})
+		}
+		if m.ID == "vm-01" {
+			nics = append(nics, vmware.Adapter{Index: 1, Type: "hostonly", VMnet: "vmnet1", MAC: "00:50:56:00:00:02"})
+		}
+		w.Header().Set("Content-Type", vmware.Media)
+		json.NewEncoder(w).Encode(map[string]any{"num": len(nics), "nics": nics})
+	})
+	mux.HandleFunc("GET /api/vms/{id}/ip", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := find(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if currentPower(m) != "poweredOn" {
+			w.WriteHeader(409)
+			return
+		}
+		w.Header().Set("Content-Type", vmware.Media)
+		json.NewEncoder(w).Encode(map[string]string{"ip": "192.0.2.10"})
+	})
 	mux.HandleFunc("GET /api/vms/{id}/power", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := find(r)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		power := m.Power
-		if scenario == "cycle" && m.ID == "vm-01" && int(time.Since(started).Seconds()/10)%2 == 1 {
-			power = "poweredOff"
-		}
+		power := currentPower(m)
 		w.Header().Set("Content-Type", vmware.Media)
 		json.NewEncoder(w).Encode(map[string]string{"power_state": power})
 	})

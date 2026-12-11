@@ -1,0 +1,78 @@
+"""Build the two portable release archives from the locked web dependencies."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "bin" / "releases"
+TOOLCHAIN = "go1.27.5"
+
+
+def run(*args, env=None, capture=False):
+    return subprocess.run(args, cwd=ROOT, env=env, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else None).stdout
+
+
+def notices(env):
+    dirs = run("go", "list", "-deps", "-f", "{{with .Module}}{{.Dir}}{{end}}",
+               "./cmd/owovm", "./cmd/mock-vmrest", env=env, capture=True)
+    sources = {Path(p) / "LICENSE" for p in dirs.splitlines() if p and Path(p) != ROOT}
+    sources.add(Path(run("go", "env", "GOROOT", env=env, capture=True).strip()) / "LICENSE")
+    for package in ("react", "react-dom", "scheduler"):
+        sources.add(ROOT / "web/node_modules" / package / "LICENSE")
+    return "\n\n".join(f"{p.parent.name}\n{p.read_text(encoding='utf-8')}" for p in sorted(sources))
+
+
+def package(target, version, stage):
+    name = f"owo-vm-{version}-{target}-x64"
+    folder = stage / name
+    folder.mkdir()
+    env = dict(os.environ, GOOS=target, GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0", GOTOOLCHAIN=TOOLCHAIN)
+    suffix = ".exe" if target == "windows" else ""
+    for cmd in ("owovm", "mock-vmrest"):
+        run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o",
+            str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
+    shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")
+    (folder / "THIRD-PARTY.txt").write_text(notices(env), encoding="utf-8")
+    if target == "windows":
+        archive = stage / (name + ".zip")
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
+            for file in sorted(folder.iterdir()):
+                out.write(file, name + "/" + file.name)
+    else:
+        archive = stage / (name + ".tar.gz")
+        with tarfile.open(archive, "w:gz") as out:
+            for file in sorted(folder.iterdir()):
+                info = out.gettarinfo(str(file), name + "/" + file.name)
+                info.mode = 0o755 if file.suffix == "" else 0o644
+                with file.open("rb") as src:
+                    out.addfile(info, src)
+    return archive
+
+
+def main():
+    version = re.search(r"^## (v[\w.-]+) —", (ROOT / "docs/CHANGELOG.md").read_text(encoding="utf-8"), re.M)[1]
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    run(npm, "--prefix", "web", "ci")
+    run(npm, "--prefix", "web", "run", "build")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        stage = Path(tmp)
+        archives = [package(target, version, stage) for target in ("windows", "linux")]
+        checksums = stage / "SHA256SUMS.txt"
+        checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in archives), encoding="ascii", newline="\n")
+        dest = OUT / version
+        dest.mkdir(exist_ok=True)
+        for file in [*archives, checksums]:
+            file.replace(dest / file.name)
+        print(dest)
+
+
+if __name__ == "__main__":
+    main()

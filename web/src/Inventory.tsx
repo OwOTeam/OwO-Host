@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import t from "./locales/zh-CN.json";
 
+import { VMNetwork } from "./VMNetwork";
+
 type Status =
+  | "forbidden"
+  | "notFound"
+  | "stateConflict"
   | "loading"
   | "connected"
   | "partial"
@@ -82,6 +87,7 @@ export function useInventory() {
 }
 export function Inventory() {
   const { snapshot, status } = useInventory();
+  const [expanded, setExpanded] = useState<string | null>(null);
   const rows = snapshot?.vms ?? [];
   const valid = !!snapshot?.updatedAt;
   const stale = valid && status !== "connected" && status !== "partial";
@@ -142,29 +148,51 @@ export function Inventory() {
             </thead>
             <tbody>
               {rows.map((vm) => (
-                <tr key={vm.id}>
-                  <th scope="row">
-                    <strong>{vm.name}</strong>
-                    <code>{vm.path}</code>
-                    {vm.partial && (
-                      <small className="warn">{t.partialRow}</small>
-                    )}
-                  </th>
-                  <td>
-                    <span
-                      className={
-                        "pill " + (vm.power === "poweredOn" ? "on" : "")
-                      }
-                    >
-                      <i />
-                      {states[vm.power] ?? vm.power}
-                    </span>
-                  </td>
-                  <td data-label={t.cpu}>{vm.cpu ?? "—"}</td>
-                  <td data-label={t.memory}>
-                    {vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}
-                  </td>
-                </tr>
+                <Fragment key={vm.id}>
+                  <tr>
+                    <th scope="row">
+                      <button
+                        className="vm-toggle"
+                        type="button"
+                        aria-expanded={expanded === vm.id}
+                        aria-label={vm.name + " · " + t.vmNetwork}
+                        onClick={() =>
+                          setExpanded(expanded === vm.id ? null : vm.id)
+                        }
+                      >
+                        <span>{vm.name}</span>{" "}
+                        <span aria-hidden="true">
+                          {expanded === vm.id ? "▾" : "▸"}
+                        </span>
+                      </button>
+                      <code>{vm.path}</code>
+                      {vm.partial && (
+                        <small className="warn">{t.partialRow}</small>
+                      )}
+                    </th>
+                    <td>
+                      <span
+                        className={
+                          "pill " + (vm.power === "poweredOn" ? "on" : "")
+                        }
+                      >
+                        <i />
+                        {states[vm.power] ?? vm.power}
+                      </span>
+                    </td>
+                    <td data-label={t.cpu}>{vm.cpu ?? "—"}</td>
+                    <td data-label={t.memory}>
+                      {vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}
+                    </td>
+                  </tr>
+                  {expanded === vm.id && (
+                    <tr>
+                      <td colSpan={4}>
+                        <VMNetwork key={vm.id + vm.power} id={vm.id} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>

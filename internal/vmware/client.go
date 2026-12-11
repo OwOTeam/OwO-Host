@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -24,13 +27,27 @@ type Client struct {
 
 func New(base, user, password string) (*Client, error) {
 	u, e := url.Parse(base)
-	if e != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("invalid vmrest endpoint")
+	}
+	httpClient := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if u.Scheme == "unix" {
+		if runtime.GOOS != "linux" || u.Host != "" || !filepath.IsAbs(u.Path) {
+			return nil, errors.New("unix vmrest endpoint requires an absolute Linux socket path")
+		}
+		var dialer net.Dialer
+		httpClient.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", u.Path)
+		}}
+		return &Client{"http://localhost", user, password, httpClient}, nil
+	}
+	if u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, errors.New("invalid vmrest endpoint")
 	}
 	if u.Scheme == "http" && (user != "" || password != "") && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
 		return nil, errors.New("remote credentials require HTTPS")
 	}
-	return &Client{strings.TrimRight(base, "/"), user, password, &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{strings.TrimRight(base, "/"), user, password, httpClient}, nil
 }
 func (c *Client) get(ctx context.Context, route string, out any) string {
 	req, e := http.NewRequestWithContext(ctx, "GET", c.base+route, nil)
@@ -47,8 +64,14 @@ func (c *Client) get(ctx context.Context, route string, out any) string {
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
-	case 401, 403:
+	case 401:
 		return "unauthorized"
+	case 403:
+		return "forbidden"
+	case 404:
+		return "notFound"
+	case 409:
+		return "stateConflict"
 	case 200:
 	default:
 		return "upstreamError"

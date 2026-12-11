@@ -19,7 +19,7 @@
   "connected": "连接正常",
   "partial": "部分虚拟机信息不可用",
   "offline": "无法连接 vmrest",
-  "unauthorized": "认证或授权失败",
+  "unauthorized": "vmrest 认证失败",
   "invalid": "接口响应格式异常",
   "upstreamError": "vmrest 请求失败",
   "unconfigured": "尚未配置 VMware 数据源",
@@ -84,5 +84,14 @@
   "lastList": "显示上次读取的清单",
   "propertyDenied": "部分属性无读取权限",
   "unnamedDevice": "名称未提供",
-  "noDevices": "未发现设备"
+  "noDevices": "未发现设备",
+  "forbidden": "当前账户无权读取",
+  "notFound": "vmrest 未找到该资源",
+  "stateConflict": "当前电源状态不支持该查询",
+  "vmNetwork": "虚拟机网络",
+  "guestIP": "客户机 IP",
+  "refreshNetwork": "刷新网络信息",
+  "networkLoading": "正在读取网络信息",
+  "noReportedIP": "客户机未报告 IP",
+  "noAdapters": "未配置网卡"
 }

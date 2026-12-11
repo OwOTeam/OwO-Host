@@ -2,6 +2,12 @@
 
 部署在宿主机上的只读面板。首页实时显示本机的 CPU、内存、存储和网卡。虚拟机页面可以连接 VMware Workstation Pro 或本地模拟服务。
 
+## 使用发布包
+
+从 `bin/releases/v0.1.0-rc.1/` 选择 Windows x64 ZIP 或 Linux x64 tar.gz。用同目录的 SHA256SUMS.txt 校验，解压后运行 owovm。包内 README 包含两个系统的启动命令和模拟器用法。
+
+开发者可从仓库根目录运行 `python scripts/package_release.py` 重新打包。脚本需要 Python 3.12+、Go 和 npm，使用锁文件构建前端，按发布工具链编译两个平台。验收时在目标系统运行 `python scripts/check_release.py <压缩包路径>`；末尾可追加 `node web/tests/browser.mjs` 验证网页。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+
 ## 本机启动
 
 使用 Go 1.25+、Node.js 22.12+ 和 npm。先在仓库根目录构建网页：
@@ -38,6 +44,10 @@ go run ./cmd/owovm -source vmware -endpoint https://localhost:8697
 ```
 
 端口和地址以宿主机配置为准。HTTPS 证书需要受系统信任。面板始终绑定回环地址。模拟器的其他场景是 steady、empty、auth、timeout、missing。
+
+Linux 上也可以用 Unix 套接字连接 vmrest，例如 `-source vmware -endpoint unix:///tmp/vmware-USER/vmrest.sock`。路径以实际监听地址为准。vmrest 凭据仍通过上述环境变量设置。
+
+在虚拟机清单中选择名称可展开网络详情。面板按需读取网卡、VMnet、MAC 和客户机 IP；客户机没有报告 IP 时仍可查看网卡。
 
 ## 开发与验证
 

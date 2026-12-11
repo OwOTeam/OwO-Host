@@ -75,7 +75,7 @@ try {
   for (const [status, label] of [
     ["partial", "部分虚拟机信息不可用"],
     ["offline", "显示上次成功读取的清单"],
-    ["unauthorized", "认证或授权失败"],
+    ["unauthorized", "vmrest 认证失败"],
     ["unconfigured", "尚未配置 VMware 数据源"],
     ["loading", "正在获取清单"],
   ]) {

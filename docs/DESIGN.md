@@ -15,6 +15,7 @@ OwO VM 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器查�
 |007|独立采集与 SSE 分发；多浏览器共享快照，重连补齐|monitor、httpapi|断线和多订阅测试|
 |008|USB、PCI/PCIe 按系统报告枚举，约 5 秒刷新，标记缺失字段与权限|devices|两平台枚举与 USB 热插拔|
 |009|Windows/Linux 发布物与真机兼容记录|构建、发布|逐平台安装、冷启动、vmrest 契约核验|
+|010|展开单台 VM 查看网卡、VMnet、MAC 和客户机 IP；各项可独立刷新结果|vmware、httpapi、VMNetwork|接口契约与浏览器测试|
 
 ## 运行时与边界
 
