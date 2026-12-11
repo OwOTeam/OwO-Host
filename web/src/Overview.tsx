@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import t from "./locales/zh-CN.json";
-import { useInventory } from "./Inventory";
+import { useEffect, useState, type PointerEvent } from "react";
+import { bytes, clock, percent } from "./format";
 import { Icon } from "./Icon";
+import { fmt, t } from "./i18n";
+import { useInventory } from "./Inventory";
+import { Connection, PageHeader } from "./ui";
 import "./overview.css";
 
 interface Rate {
@@ -35,22 +37,6 @@ interface HostView {
   history: Point[];
   interfaces: Link[] | null;
   storage: { at: string; partial: boolean; volumes: Volume[] } | null;
-}
-const clock = (at: string) =>
-  new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
-function bytes(n: number) {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return (
-    n.toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " " + units[i]
-  );
-}
-function percent(n: number | null | undefined) {
-  return n == null ? "—" : n.toFixed(1) + "%";
 }
 function memoryUse(p?: Point) {
   return p?.memory?.total
@@ -92,6 +78,7 @@ function useHost() {
   }, []);
   return { view, offline };
 }
+const WIDTH = 300;
 function Trend({
   title,
   points,
@@ -105,8 +92,11 @@ function Trend({
   max?: number;
   network?: boolean;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const last = points.at(-1);
   const end = last ? Date.parse(last.at) : 0;
+  const show = (v: number | null | undefined) =>
+    v == null ? "—" : network ? bytes(v) + "/s" : percent(v);
   let move = true;
   const segments: string[] = [];
   const areas: string[] = [];
@@ -119,7 +109,7 @@ function Trend({
       move = true;
       return;
     }
-    const x = 300 + (Date.parse(p.at) - end) / 1000;
+    const x = WIDTH + (Date.parse(p.at) - end) / 1000;
     const y = 63 - (60 * v) / max;
     segments.push((move ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
     areas.push((move ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
@@ -128,35 +118,64 @@ function Trend({
     move = false;
   });
   if (!move) areas.push("L" + lastX.toFixed(2) + " 63 L" + first.toFixed(2) + " 63Z");
+  const known = values.filter((v): v is number => v != null);
+  const peak = known.length ? Math.max(...known) : null;
+  function nearest(event: PointerEvent<SVGSVGElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = end + ((event.clientX - box.left) / box.width - 1) * WIDTH * 1000;
+    let best: number | null = null;
+    points.forEach((p, i) => {
+      if (values[i] == null) return;
+      if (best == null || Math.abs(Date.parse(p.at) - at) < Math.abs(Date.parse(points[best].at) - at))
+        best = i;
+    });
+    setHover(best);
+  }
+  const cursor =
+    hover != null && hover < points.length
+      ? WIDTH + (Date.parse(points[hover].at) - end) / 1000
+      : null;
   return (
     <div className="trend">
       <div>
         <strong>{title}</strong>
-        <small>{network ? bytes(max) + "/s" : "100%"}</small>
+        <small className="readout">
+          {hover != null && hover < points.length
+            ? clock(points[hover].at) + " · " + show(values[hover])
+            : t.current + " " + show(values.at(-1)) + " · " + t.peak + " " + show(peak)}
+        </small>
       </div>
       <svg
         viewBox="0 0 300 66"
         preserveAspectRatio="none"
         role="img"
         aria-label={title + " · " + t.fiveMinutes}
+        onPointerMove={nearest}
+        onPointerLeave={() => setHover(null)}
       >
         <path className="gridline" d="M0 3H300 M0 33H300 M0 63H300" />
         <path className="area" d={areas.join(" ")} />
         <path className="series" d={segments.join(" ")} />
+        {cursor != null && <path className="cursor" d={"M" + cursor + " 0V66"} />}
       </svg>
       <div>
         <small>−5 min</small>
+        <small>
+          {t.scaleMax} {network ? bytes(max) + "/s" : "100%"}
+        </small>
         <small>{t.now}</small>
       </div>
     </div>
   );
 }
 const circle = 2 * Math.PI * 34;
+function levelOf(value: number) {
+  return value >= 90 ? "full" : value >= 75 ? "high" : "";
+}
 function Donut({ percent }: { percent: number }) {
   const value = Math.min(100, Math.max(0, percent));
-  const level = value >= 90 ? " full" : value >= 75 ? " high" : "";
   return (
-    <svg className={"donut" + level} viewBox="0 0 88 88" aria-hidden="true">
+    <svg className={"donut " + levelOf(value)} viewBox="0 0 88 88" aria-hidden="true">
       <circle className="donut-track" cx="44" cy="44" r="34" />
       <circle
         className="donut-value"
@@ -172,23 +191,49 @@ function Donut({ percent }: { percent: number }) {
     </svg>
   );
 }
-function VMwareSummary() {
-  const { snapshot, status } = useInventory();
+function VMwareSummary({ inventory }: { inventory: ReturnType<typeof useInventory> }) {
+  const { snapshot, status } = inventory;
+  const vms = snapshot?.updatedAt ? snapshot.vms : null;
+  const count = (test: (power: string) => boolean) =>
+    vms?.filter((vm) => test(vm.power)).length ?? 0;
   return (
-    <a className="vmSummary" href="/vms">
-      <strong>VMware Workstation</strong>
-      <span>
-        {t[status]}
-        {snapshot?.updatedAt
-          ? " · " + snapshot.vms.length + " " + t.machines
-          : ""}
-        　›
-      </span>
-    </a>
+    <section className="vmSummary" aria-labelledby="vmware-title">
+      <div>
+        <h2 id="vmware-title">VMware Workstation</h2>
+        <span>
+          {t[status]}
+          {vms && " · " + vms.length + " " + t.machines}
+        </span>
+      </div>
+      {vms && (
+        <ul className="chips">
+          <li className="on">
+            {t.running} {count((p) => p === "poweredOn")}
+          </li>
+          <li>
+            {t.off} {count((p) => p === "poweredOff")}
+          </li>
+          <li className="hold">
+            {t.summaryHold} {count((p) => p === "paused" || p === "suspended")}
+          </li>
+        </ul>
+      )}
+      <a href="/vms">{t.viewVMs} ›</a>
+    </section>
   );
 }
+const faulty = new Set([
+  "partial",
+  "offline",
+  "certificate",
+  "unauthorized",
+  "invalid",
+  "upstreamError",
+  "apiError",
+]);
 export function Overview() {
   const { view, offline } = useHost();
+  const inventory = useInventory();
   const [choice, setChoice] = useState("");
   const points = view?.history ?? [];
   const point = points.at(-1);
@@ -214,30 +259,44 @@ export function Overview() {
     1,
     ...points.flatMap((p) => [rate(p)?.rx ?? 0, rate(p)?.tx ?? 0]),
   );
+  const memoryPercent = memoryUse(point);
+  const issues: string[] = [];
+  if (cpu != null && cpu >= 90) issues.push(fmt(t.attentionCpu, { value: percent(cpu) }));
+  if (memoryPercent != null && memoryPercent >= 90)
+    issues.push(fmt(t.attentionMemory, { value: percent(memoryPercent) }));
+  storage?.volumes.forEach((v) => {
+    if (v.capacity && v.capacity.percent >= 90)
+      issues.push(fmt(t.attentionVolume, { path: v.path, value: percent(v.capacity.percent) }));
+  });
+  if (links.length && !links.some((n) => n.up && !n.loopback))
+    issues.push(t.attentionNoLink);
+  if (faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
   return (
     <main className="overview" id="overview" tabIndex={-1}>
-      <div className="heading">
-        <h1>{t.overview}</h1>
-        <span
-          role="status"
-          className={"connection " + (offline ? "warn" : "ok")}
-        >
-          <i />
+      <PageHeader title={t.overview}>
+        <Connection tone={offline ? "warn" : "ok"}>
           {offline ? t.reconnecting : point ? t.live : t.collecting}
-        </span>
-      </div>
+        </Connection>
+      </PageHeader>
       {host && (
         <p className="meta">
-          {host.name} · {host.os} / {host.arch}{" "}
+          {host.name} · {host.os} / {host.arch}
           {age != null &&
             " · " +
               t.uptime +
               " " +
-              Math.floor(age / 60) +
-              " h " +
-              (age % 60) +
-              " min"}
+              fmt(t.uptimeValue, { h: Math.floor(age / 60), m: age % 60 })}
         </p>
+      )}
+      {issues.length > 0 && (
+        <section className="attention" aria-labelledby="attention-title">
+          <h2 id="attention-title">{t.attention}</h2>
+          <ul>
+            {issues.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </section>
       )}
       <div className="meters">
         {[
@@ -249,15 +308,14 @@ export function Overview() {
           ],
           [
             t.memoryUsage,
-            percent(memoryUse(point)),
+            percent(memoryPercent),
             mem
-              ? t.available +
-                " " +
-                bytes(mem.available) +
-                " / " +
-                bytes(mem.total)
+              ? fmt(t.availableOf, {
+                  free: bytes(mem.available),
+                  total: bytes(mem.total),
+                })
               : t.unavailable,
-            memoryUse(point),
+            memoryPercent,
           ],
           [
             t.storage,
@@ -283,22 +341,32 @@ export function Overview() {
               : t.waitSample,
             undefined,
           ],
-        ].map(([label, value, detail, ratio]) => (
-          <div key={label as string}>
-            {typeof ratio === "number" ? (
-              <Donut percent={ratio} />
-            ) : (
-              <span className="donut netmark" aria-hidden="true">
-                <Icon name="network" />
-              </span>
-            )}
-            <div>
-              <h2>{label}</h2>
-              <strong>{value}</strong>
-              <small>{detail}</small>
+        ].map(([label, value, detail, ratio]) => {
+          const level = typeof ratio === "number" ? levelOf(ratio) : "";
+          return (
+            <div key={label as string}>
+              {typeof ratio === "number" ? (
+                <Donut percent={ratio} />
+              ) : (
+                <span className="donut netmark" aria-hidden="true">
+                  <Icon name="network" />
+                </span>
+              )}
+              <div>
+                <h2>
+                  {label}
+                  {level && (
+                    <span className={"level " + level}>
+                      {level === "full" ? t.levelFull : t.levelHigh}
+                    </span>
+                  )}
+                </h2>
+                <strong>{value}</strong>
+                <small>{detail}</small>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <section className="panel">
         <div className="heading">
@@ -379,12 +447,18 @@ export function Overview() {
                   aria-label={v.path}
                   min={0}
                   max={100}
+                  low={75}
+                  high={90}
+                  optimum={0}
                   value={v.capacity.percent}
                 />
                 <div>
-                  <b>{percent(v.capacity.percent)}</b> · {t.used}{" "}
-                  {bytes(v.capacity.used)} / {bytes(v.capacity.total)} ·{" "}
-                  {t.available} {bytes(v.capacity.free)}
+                  <b>{percent(v.capacity.percent)}</b> ·{" "}
+                  {fmt(t.volumeLine, {
+                    used: bytes(v.capacity.used),
+                    total: bytes(v.capacity.total),
+                    free: bytes(v.capacity.free),
+                  })}
                 </div>
               </>
             ) : (
@@ -394,7 +468,7 @@ export function Overview() {
         ))}
         {storage && !storage.volumes.length && <p>{t.noVolumes}</p>}
       </section>
-      <VMwareSummary />
+      <VMwareSummary inventory={inventory} />
     </main>
   );
 }

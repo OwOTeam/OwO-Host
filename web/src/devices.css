@@ -48,6 +48,17 @@
   background: var(--warn-bg);
   color: var(--warn);
 }
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.search input {
+  flex: 1;
+  max-width: 28rem;
+  min-width: 0;
+}
 .device-group ul {
   list-style: none;
   padding: 0;
@@ -69,13 +80,6 @@
   background: var(--accent-bg);
   padding: 0 var(--s2);
   font: 0.8rem var(--mono);
-}
-.device-status {
-  margin: 0;
-  color: var(--muted);
-}
-.device-status.warn {
-  color: var(--warn);
 }
 .device-group small.warn {
   display: block;

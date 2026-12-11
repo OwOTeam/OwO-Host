@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Inventory } from "./Inventory";
-import { Overview } from "./Overview";
-import t from "./locales/zh-CN.json";
-import "./style.css";
 import { Devices } from "./Devices";
-import { Login } from "./Login";
 import { Icon } from "./Icon";
+import { Inventory } from "./Inventory";
+import { Login } from "./Login";
+import { Overview } from "./Overview";
+import { t } from "./i18n";
+import "./style.css";
+
 const pages = [
   {
     group: t.navMonitor,
@@ -18,15 +19,6 @@ const pages = [
     Page: Overview,
   },
   {
-    group: t.navVirtual,
-    icon: "vms",
-    path: "/vms",
-    title: t.title,
-    skip: t.skip,
-    target: "#inventory",
-    Page: Inventory,
-  },
-  {
     group: t.navMonitor,
     icon: "devices",
     path: "/devices",
@@ -35,8 +27,29 @@ const pages = [
     target: "#devices",
     Page: Devices,
   },
+  {
+    group: t.navVirtual,
+    icon: "vms",
+    path: "/vms",
+    title: t.title,
+    skip: t.skip,
+    target: "#inventory",
+    Page: Inventory,
+  },
 ] as const;
 const groups = [t.navMonitor, t.navVirtual];
+const themes = ["system", "light", "dark"] as const;
+type Theme = (typeof themes)[number];
+
+function savedTheme(): Theme {
+  try {
+    const value = localStorage.getItem("owo-theme");
+    return themes.find((name) => name === value) ?? "system";
+  } catch {
+    return "system";
+  }
+}
+
 function App() {
   const current =
     pages.find((page) => page.path === location.pathname) ?? pages[0];
@@ -64,13 +77,7 @@ function App() {
     await fetch("/api/v1/logout", { method: "POST" });
     await checkSession();
   }
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("owo-theme") ?? "system";
-    } catch {
-      return "system";
-    }
-  });
+  const [theme, setTheme] = useState(savedTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -99,11 +106,22 @@ function App() {
             <span>{t.brand}</span>
             <small>{t.hostPanel}</small>
           </strong>
+          {shown && (
+            <nav className="crumbs" aria-label={t.breadcrumb}>
+              <ol>
+                <li>{current.group}</li>
+                <li aria-current="page">{current.title}</li>
+              </ol>
+            </nav>
+          )}
           <div className="tools">
             <label className="theme">
-              {t.theme}
-              <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-                {(["system", "light", "dark"] as const).map((v) => (
+              <span className="label-text">{t.theme}</span>
+              <select
+                value={theme}
+                onChange={(e) => setTheme(e.target.value as Theme)}
+              >
+                {themes.map((v) => (
                   <option key={v} value={v}>
                     {t[v]}
                   </option>
@@ -111,9 +129,12 @@ function App() {
               </select>
             </label>
             {session?.authenticated && (
-              <button type="button" onClick={() => void logout()}>
-                {t.logout}
-              </button>
+              <>
+                <span className="user">{t.admin}</span>
+                <button type="button" onClick={() => void logout()}>
+                  {t.logout}
+                </button>
+              </>
             )}
           </div>
         </header>

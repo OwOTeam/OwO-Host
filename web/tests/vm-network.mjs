@@ -13,7 +13,7 @@ try {
   await page.goto(
     new URL("/vms", process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780").href,
   );
-  const atlas = page.getByRole("button", { name: "Atlas Linux · 虚拟机网络" });
+  const atlas = page.getByRole("button", { name: "Atlas Linux · 虚拟机详情" });
   await atlas.waitFor();
   assert.equal(requests.length, 0);
   await atlas.click();
@@ -22,11 +22,11 @@ try {
   assert.equal(await detail.locator("li").count(), 2);
   assert.match(await detail.innerText(), /vmnet8/);
   await page
-    .getByRole("button", { name: "Windows Studio · 虚拟机网络" })
+    .getByRole("button", { name: "Windows Studio · 虚拟机详情" })
     .click();
   await detail.getByText("当前电源状态不支持该查询").waitFor();
   assert.equal(await detail.locator("li").count(), 1);
-  await page.getByRole("button", { name: "Debian Lab · 虚拟机网络" }).click();
+  await page.getByRole("button", { name: "Debian Lab · 虚拟机详情" }).click();
   await detail.getByText("未配置网卡").waitFor();
   await page.route("**/vm-03/network", (route) =>
     route.fulfill({
@@ -42,7 +42,7 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await page.getByRole("button", { name: "Debian Lab · 虚拟机网络" }).click();
+  await page.getByRole("button", { name: "Debian Lab · 虚拟机详情" }).click();
   assert.equal(await detail.count(), 0);
   console.log(
     "On-demand network details, separate field errors, refresh, collapse and narrow layout passed.",

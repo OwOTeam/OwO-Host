@@ -1,5 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import t from "./locales/zh-CN.json";
+import { clock } from "./format";
+import { t } from "./i18n";
+import { Connection, Notice, PageHeader } from "./ui";
 import "./devices.css";
 
 interface Device {
@@ -42,19 +44,31 @@ const buses: { key: Bus; title: string }[] = [
   { key: "usb", title: t.usbDevices },
   { key: "pci", title: t.pciDevices },
 ];
+function matches(device: Device, query: string) {
+  const text = [device.name, device.manufacturer, device.id, device.vendorId, device.productId]
+    .join(" ")
+    .toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
 function DeviceGroup({
   id,
   title,
   group,
   active,
+  query,
 }: {
   id: Bus;
   title: string;
   group?: Group;
   active: boolean;
+  query: string;
 }) {
   const status = group?.status ?? "loading";
-  const rows = group?.rows ?? [];
+  const all = group?.rows ?? [];
+  const rows = query.trim() ? all.filter((d) => matches(d, query.trim())) : all;
   const stale =
     !!group?.updatedAt && status !== "ready" && status !== "partial";
   return (
@@ -66,29 +80,19 @@ function DeviceGroup({
       hidden={!active}
     >
       <div className="heading">
-        <p
-          role="status"
-          className={
-            status === "ready" || status === "loading"
-              ? "device-status"
-              : "device-status warn"
-          }
-        >
+        <Connection tone={status === "ready" ? "ok" : status === "loading" ? "idle" : "warn"}>
           {messages[status] ||
-            (rows.length ? rows.length + " " + t.deviceCount : t.noDevices)}
+            (all.length ? all.length + " " + t.deviceCount : t.noDevices)}
           {stale && " · " + t.lastList}
-        </p>
+        </Connection>
         {group?.updatedAt && (
           <small>
             {t.updated}{" "}
-            <time dateTime={group.updatedAt}>
-              {new Date(group.updatedAt).toLocaleTimeString("zh-CN", {
-                hour12: false,
-              })}
-            </time>
+            <time dateTime={group.updatedAt}>{clock(group.updatedAt)}</time>
           </small>
         )}
       </div>
+      {all.length > 0 && rows.length === 0 && <p className="empty">{t.noMatch}</p>}
       {rows.length > 0 && (
         <ul>
           {rows.map((d) => (
@@ -120,6 +124,7 @@ export function Devices() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [offline, setOffline] = useState(false);
   const [active, setActive] = useState<Bus>("usb");
+  const [query, setQuery] = useState("");
   function move(event: KeyboardEvent, index: number) {
     const step =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -140,16 +145,24 @@ export function Devices() {
   }, []);
   return (
     <main className="devices" id="devices" tabIndex={-1}>
-      <div className="heading">
-        <h1>{t.devices}</h1>
+      <PageHeader title={t.devices}>
         <small>{t.deviceInterval}</small>
-      </div>
+      </PageHeader>
       {offline && (
-        <p role="status" className="warn">
+        <Notice role="status">
           {t.reconnecting}
           {snapshot && " · " + t.lastList}
-        </p>
+        </Notice>
       )}
+      <label className="search">
+        <span className="label-text">{t.searchDevices}</span>
+        <input
+          type="search"
+          value={query}
+          placeholder={t.searchPlaceholder}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
       <div className="tabs" role="tablist" aria-label={t.devices}>
         {buses.map(({ key, title }, index) => {
           const group = snapshot?.[key];
@@ -169,8 +182,12 @@ export function Devices() {
             >
               {title}
               <span className={"count" + (trouble ? " warn" : "")}>
-                {group?.rows.length ?? "…"}
-                {trouble ? " !" : ""}
+                <span aria-hidden={!group || !!trouble}>
+                  {group?.rows.length ?? "…"}
+                  {trouble ? " !" : ""}
+                </span>
+                {!group && <span className="sr-only">{t.reading}</span>}
+                {trouble && <span className="sr-only">{t.trouble}</span>}
               </span>
             </button>
           );
@@ -183,6 +200,7 @@ export function Devices() {
           title={title}
           group={snapshot?.[key]}
           active={active === key}
+          query={query}
         />
       ))}
     </main>

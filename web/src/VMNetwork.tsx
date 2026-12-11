@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import t from "./locales/zh-CN.json";
+import { clock } from "./format";
+import { t } from "./i18n";
 
 interface Adapter {
   index: number;
@@ -13,31 +14,41 @@ interface Network {
   ip?: string;
   ipError?: string;
 }
-function message(code?: string) {
-  switch (code) {
-    case "forbidden":
-      return t.forbidden;
-    case "unauthorized":
-      return t.unauthorized;
-    case "notFound":
-      return t.notFound;
-    case "invalid":
-      return t.invalid;
-    case "stateConflict":
-      return t.stateConflict;
-    case "offline":
-      return t.offline;
-    case "certificate":
-      return t.certificate;
-    default:
-      return t.upstreamError;
+const messages: Record<string, string> = {
+  forbidden: t.forbidden,
+  unauthorized: t.unauthorized,
+  notFound: t.notFound,
+  invalid: t.invalid,
+  stateConflict: t.stateConflict,
+  offline: t.offline,
+  certificate: t.certificate,
+};
+const message = (code?: string) => messages[code ?? ""] ?? t.upstreamError;
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+    window.setTimeout(() => setState("idle"), 1500);
   }
+  return (
+    <button type="button" className="copy" aria-label={label} onClick={() => void copy()}>
+      {state === "done" ? t.copied : state === "failed" ? t.copyFailed : t.copy}
+    </button>
+  );
 }
+
 export function VMNetwork({ id }: { id: string }) {
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Network | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [at, setAt] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -56,8 +67,10 @@ export function VMNetwork({ id }: { id: string }) {
         );
         const result = await response.json();
         if (controller.signal.aborted) return;
-        if (response.ok) setData(result);
-        else
+        if (response.ok) {
+          setData(result);
+          setAt(new Date().toISOString());
+        } else
           setError(
             result.error === "unconfigured"
               ? t.unconfigured
@@ -76,34 +89,50 @@ export function VMNetwork({ id }: { id: string }) {
     <div className="vm-network">
       <div className="heading">
         <strong>{t.vmNetwork}</strong>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => setRevision((n) => n + 1)}
-        >
-          {t.refreshNetwork}
-        </button>
+        <span className="refresh">
+          {at && !loading && (
+            <small>
+              {t.refreshedAt} <time dateTime={at}>{clock(at)}</time>
+            </small>
+          )}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setRevision((n) => n + 1)}
+          >
+            {t.refreshNetwork}
+          </button>
+        </span>
       </div>
       <div role="status">{loading ? t.networkLoading : error}</div>
       {data && (
         <>
-          <p>
+          <p className="guest-ip">
             {t.guestIP} ·{" "}
             <strong>
               {data.ipError ? message(data.ipError) : data.ip || t.noReportedIP}
             </strong>
+            {data.ip && !data.ipError && (
+              <CopyButton text={data.ip} label={t.copyIP} />
+            )}
           </p>
           {data.adapterError ? (
             <p>{message(data.adapterError)}</p>
           ) : data.adapters?.length ? (
-            <ul>
+            <ul className="adapters">
               {data.adapters.map((n) => (
                 <li key={n.index}>
                   <strong>
                     {t.interface} {n.index}
-                  </strong>{" "}
-                  · {n.type || "—"} · {n.vmnet || "—"} · MAC{" "}
-                  {n.macAddress || "—"}
+                  </strong>
+                  <span>{n.type || "—"}</span>
+                  <span>{n.vmnet || "—"}</span>
+                  <span className="mac">
+                    MAC {n.macAddress || "—"}
+                    {n.macAddress && (
+                      <CopyButton text={n.macAddress} label={t.copyMAC + " " + n.index} />
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

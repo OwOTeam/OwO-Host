@@ -3,6 +3,9 @@ const paths = {
   overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z",
   vms: "M3 5h18v11H3zM8 20h8M12 16v4",
   network: "M12 3v18M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M5 7.5h14M5 16.5h14",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  chevron: "M9 6l6 6-6 6",
+  copy: "M9 9h10v11H9zM5 15V4h10",
   devices: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
 } as const;
 

@@ -41,8 +41,8 @@
   overflow-wrap: anywhere;
 }
 .donut {
-  width: 80px;
-  height: 80px;
+  width: 5rem;
+  height: 5rem;
   flex-shrink: 0;
 }
 .donut circle {
@@ -74,8 +74,32 @@
   color: var(--primary);
 }
 .netmark .icon {
-  width: 34px;
-  height: 34px;
+  width: 2.1rem;
+  height: 2.1rem;
+}
+.level {
+  margin-left: var(--s2);
+  padding: 0 var(--s2);
+  border-radius: 100px;
+  font-size: 0.75rem;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.level.full {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.attention {
+  margin-bottom: var(--s4);
+  padding: var(--s3) var(--s6);
+  border-color: var(--warn);
+}
+.attention h2 {
+  color: var(--warn);
+}
+.attention ul {
+  margin: var(--s1) 0 0;
+  padding-left: var(--s4);
 }
 .panel .heading {
   margin-bottom: var(--s3);
@@ -109,6 +133,13 @@
   stroke: var(--line);
   stroke-dasharray: 3 4;
 }
+.cursor {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.readout {
+  font-family: var(--mono);
+}
 .series {
   stroke: var(--primary);
   stroke-width: 2;
@@ -135,17 +166,42 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s2);
+  gap: var(--s3) var(--s6);
   flex-wrap: wrap;
   padding: var(--s4) var(--s6);
-  color: var(--text);
-  text-decoration: none;
 }
 .vmSummary span {
   color: var(--muted);
 }
-.vmSummary:hover {
-  border-color: var(--primary);
+.vmSummary a {
+  color: var(--primary);
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 100px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.chips li.on {
+  background: var(--good-bg);
+  color: var(--good);
+  border-color: transparent;
+}
+.chips li.hold {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
 }
 .overview select {
   max-width: 100%;

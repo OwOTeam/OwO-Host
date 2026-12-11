@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon } from "./Icon";
-import t from "./locales/zh-CN.json";
+import { t } from "./i18n";
 
 const errors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
@@ -11,6 +11,8 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -37,18 +39,29 @@ export function Login({ onDone }: { onDone: () => void }) {
         <Icon name="logo" />
       </span>
       <h1>{t.login}</h1>
+      <p className="login-sub">
+        {t.brand} · {t.hostPanel}
+      </p>
       <form onSubmit={submit}>
-        <label>
-          {t.password}
+        <label htmlFor="password">{t.password}</label>
+        <div className="password">
           <input
-            type="password"
+            id="password"
+            type={visible ? "text" : "password"}
             autoComplete="current-password"
             required
             autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            onKeyUp={(e: KeyboardEvent) =>
+              setCapsLock(e.getModifierState("CapsLock"))
+            }
           />
-        </label>
+          <button type="button" onClick={() => setVisible(!visible)}>
+            {visible ? t.hidePassword : t.showPassword}
+          </button>
+        </div>
+        {capsLock && <small className="warn">{t.capsLock}</small>}
         <button className="primary" disabled={busy}>
           {t.login}
         </button>

@@ -1,13 +1,18 @@
 import { useRef, useState } from "react";
-import t from "./locales/zh-CN.json";
+import { t } from "./i18n";
 
-type Action = "on" | "shutdown" | "restart" | "suspend" | "off";
+export type Action = "on" | "shutdown" | "restart" | "suspend" | "off";
 
-const actions: Record<string, Action[]> = {
-  poweredOff: ["on"],
-  suspended: ["on"],
-  poweredOn: ["shutdown", "restart", "suspend", "off"],
-  paused: ["off"],
+/** Everyday action shown in the list row, by power state. */
+const primary: Record<string, Action> = {
+  poweredOff: "on",
+  suspended: "on",
+  poweredOn: "shutdown",
+  paused: "off",
+};
+/** Actions that interrupt services; kept apart in the detail row. */
+const risky: Record<string, Action[]> = {
+  poweredOn: ["restart", "suspend", "off"],
 };
 const labels: Record<Action, string> = {
   on: t.actionOn,
@@ -15,6 +20,13 @@ const labels: Record<Action, string> = {
   restart: t.actionRestart,
   suspend: t.actionSuspend,
   off: t.actionOff,
+};
+const doing: Record<Action, string> = {
+  on: t.doingOn,
+  shutdown: t.doingShutdown,
+  restart: t.doingRestart,
+  suspend: t.doingSuspend,
+  off: t.doingOff,
 };
 const errors: Record<string, string> = {
   busy: t.powerBusy,
@@ -24,36 +36,56 @@ const errors: Record<string, string> = {
   loginRequired: t.sessionExpired,
 };
 
-interface Props {
+export interface PowerTarget {
   id: string;
   name: string;
   power: string;
   protected: boolean;
 }
+export interface Transition {
+  from: string;
+  label: string;
+  ttl: number;
+}
 
-export function VMPower({ id, name, power, protected: guarded }: Props) {
+/** Runs power actions for one VM and owns the confirmation dialog. */
+export function usePower(
+  vm: PowerTarget,
+  onStart: (transition: Transition) => void,
+) {
   const [pending, setPending] = useState<Action | null>(null);
   const [typed, setTyped] = useState("");
   const [running, setRunning] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; failed: boolean }>({
+    text: "",
+    failed: false,
+  });
   const dialog = useRef<HTMLDialogElement>(null);
 
   async function run(action: Action, confirm = "") {
     setRunning(true);
-    setMessage(labels[action] + " · " + t.powerRunning);
+    setMessage({ text: labels[action] + " · " + t.powerRunning, failed: false });
     try {
       const response = await fetch(
-        "/api/v1/vms/" + encodeURIComponent(id) + "/power",
+        "/api/v1/vms/" + encodeURIComponent(vm.id) + "/power",
         { method: "POST", body: JSON.stringify({ action, confirm }) },
       );
       const result = await response.json();
-      setMessage(
-        labels[action] +
-          " · " +
-          (response.ok ? t.powerDone : (errors[result.error] ?? t.powerFailed)),
-      );
+      if (response.ok) {
+        setMessage({ text: labels[action] + " · " + t.powerDone, failed: false });
+        onStart({
+          from: vm.power,
+          label: doing[action],
+          ttl: action === "restart" ? 15000 : 60000,
+        });
+      } else {
+        setMessage({
+          text: labels[action] + " · " + (errors[result.error] ?? t.powerFailed),
+          failed: true,
+        });
+      }
     } catch {
-      setMessage(labels[action] + " · " + t.apiError);
+      setMessage({ text: labels[action] + " · " + t.apiError, failed: true });
     } finally {
       setRunning(false);
     }
@@ -66,62 +98,119 @@ export function VMPower({ id, name, power, protected: guarded }: Props) {
     dialog.current?.showModal();
   }
 
+  return {
+    vm,
+    running,
+    message,
+    pending,
+    typed,
+    setTyped,
+    setPending,
+    dialog,
+    run,
+    choose,
+    quick: primary[vm.power],
+    risky: risky[vm.power] ?? [],
+  };
+}
+export type Power = ReturnType<typeof usePower>;
+
+function ActionButton({
+  power,
+  action,
+  disabled,
+}: {
+  power: Power;
+  action: Action;
+  disabled: boolean;
+}) {
   return (
-    <div className="vm-power">
-      <strong>{t.powerActions}</strong>
+    <button
+      type="button"
+      className={
+        action === "on" ? "primary" : action === "off" ? "caution" : ""
+      }
+      disabled={disabled || power.running}
+      onClick={() => power.choose(action)}
+    >
+      {labels[action]}
+    </button>
+  );
+}
+
+/** The one everyday action for the row. */
+export function QuickAction({ power, stale }: { power: Power; stale: boolean }) {
+  return (
+    <>
+      {power.quick && (
+        <ActionButton power={power} action={power.quick} disabled={stale} />
+      )}
+      {stale && <small className="hint">{t.stalePower}</small>}
+      <div role="status" className={power.message.failed ? "result warn" : "result"}>
+        {power.message.text}
+      </div>
+    </>
+  );
+}
+
+/** Interrupting actions, set apart so they are never next to the safe one. */
+export function RiskActions({ power, stale }: { power: Power; stale: boolean }) {
+  if (!power.risky.length) return null;
+  return (
+    <div className="vm-power risk">
+      <strong>{t.riskActions}</strong>
+      <small>{t.riskHint}</small>
       <div className="buttons">
-        {(actions[power] ?? []).map((action) => (
-          <button
-            key={action}
-            type="button"
-            className={
-              action === "on" ? "primary" : action === "off" ? "caution" : ""
-            }
-            disabled={running}
-            onClick={() => choose(action)}
-          >
-            {labels[action]}
-          </button>
+        {power.risky.map((action) => (
+          <ActionButton key={action} power={power} action={action} disabled={stale} />
         ))}
       </div>
-      <div role="status">{message}</div>
-      <dialog
-        ref={dialog}
-        aria-labelledby={"confirm-" + id}
-        onClose={(event) => {
-          if (pending && event.currentTarget.returnValue === "yes")
-            void run(pending, typed);
-          event.currentTarget.returnValue = "";
-          setPending(null);
-        }}
-      >
-        <form method="dialog">
-          <h3 id={"confirm-" + id}>
-            {pending && labels[pending]} · {name}
-          </h3>
-          <p>{pending === "off" ? t.confirmOff : t.confirmInterrupt}</p>
-          {guarded && (
-            <label>
-              {t.typeName} <strong>{name}</strong>
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-              />
-            </label>
-          )}
-          <div className="buttons">
-            <button value="">{t.cancel}</button>
-            <button
-              className="danger"
-              value="yes"
-              disabled={guarded && typed !== name}
-            >
-              {t.confirm}
-            </button>
-          </div>
-        </form>
-      </dialog>
     </div>
+  );
+}
+
+export function PowerDialog({ power }: { power: Power }) {
+  const { vm, pending, typed } = power;
+  const titleId = "confirm-" + vm.id;
+  return (
+    <dialog
+      ref={power.dialog}
+      className="confirm"
+      aria-labelledby={titleId}
+      onClose={(event) => {
+        if (pending && event.currentTarget.returnValue === "yes")
+          void power.run(pending, typed);
+        event.currentTarget.returnValue = "";
+        power.setPending(null);
+      }}
+    >
+      <form method="dialog">
+        <h3 id={titleId}>
+          {pending && labels[pending]} · {vm.name}
+        </h3>
+        {vm.protected && <p className="notice">{t.protectedWarn}</p>}
+        <p>{pending === "off" ? t.confirmOff : t.confirmInterrupt}</p>
+        {vm.protected && (
+          <label>
+            {t.typeName} <strong>{vm.name}</strong>
+            <input
+              value={typed}
+              onChange={(e) => power.setTyped(e.target.value)}
+              autoComplete="off"
+            />
+          </label>
+        )}
+        <div className="buttons">
+          <button value="">{t.cancel}</button>
+          <button
+            className="danger"
+            value="yes"
+            disabled={vm.protected && typed !== vm.name}
+          >
+            {t.confirm}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }

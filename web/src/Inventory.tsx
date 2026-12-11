@@ -1,10 +1,16 @@
 import { Fragment, useEffect, useState } from "react";
-
-import t from "./locales/zh-CN.json";
-
+import { clock } from "./format";
+import { Icon } from "./Icon";
+import { t } from "./i18n";
+import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMNetwork } from "./VMNetwork";
-
-import { VMPower } from "./VMPower";
+import {
+  PowerDialog,
+  QuickAction,
+  RiskActions,
+  usePower,
+  type Transition,
+} from "./VMPower";
 
 type Status =
   | "forbidden"
@@ -50,12 +56,6 @@ const stateClass: Record<string, string> = {
   paused: "hold",
   suspended: "hold",
 };
-const timeFormat = new Intl.DateTimeFormat("zh-CN", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-});
 export function useInventory() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
@@ -95,43 +95,126 @@ export function useInventory() {
     status: failed ? "apiError" : (snapshot?.status ?? "loading"),
   } as const;
 }
+
+function Row({
+  vm,
+  open,
+  onToggle,
+  operable,
+  stale,
+}: {
+  vm: Machine;
+  open: boolean;
+  onToggle: () => void;
+  operable: boolean;
+  stale: boolean;
+}) {
+  const [transition, setTransition] = useState<Transition | null>(null);
+  const power = usePower(vm, setTransition);
+  // Show "shutting down…" until the next poll reports a new state, or the wait runs out.
+  useEffect(() => {
+    if (!transition) return;
+    const timer = window.setTimeout(() => setTransition(null), transition.ttl);
+    return () => clearTimeout(timer);
+  }, [transition]);
+  const moving = transition && transition.from === vm.power ? transition : null;
+  return (
+    <Fragment>
+      <tr className={"row" + (open ? " open" : "")}>
+        <th scope="row">
+          <button
+            className="vm-toggle"
+            type="button"
+            aria-expanded={open}
+            aria-label={vm.name + " · " + t.vmDetail}
+            onClick={onToggle}
+          >
+            <Icon name="chevron" />
+            <span>{vm.name}</span>
+          </button>
+          {vm.protected && (
+            <span className="badge lock">
+              <Icon name="lock" />
+              {t.protected}
+            </span>
+          )}
+          <code>{vm.path}</code>
+          {vm.partial && <small className="warn">{t.partialRow}</small>}
+        </th>
+        <td data-label={t.power}>
+          <span className={"pill " + (moving ? "hold" : (stateClass[vm.power] ?? ""))}>
+            <Dot />
+            {moving ? moving.label : (states[vm.power] ?? vm.power)}
+          </span>
+        </td>
+        <td data-label={t.cpu}>{vm.cpu ?? "—"}</td>
+        <td data-label={t.memory}>
+          {vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}
+        </td>
+        {operable && (
+          <td className="actions">
+            <QuickAction power={power} stale={stale} />
+            <PowerDialog power={power} />
+          </td>
+        )}
+      </tr>
+      {open && (
+        <tr>
+          <td className="detail" colSpan={operable ? 5 : 4}>
+            {operable && <RiskActions power={power} stale={stale} />}
+            <VMNetwork key={vm.id + vm.power} id={vm.id} />
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  );
+}
+
 export function Inventory() {
   const { snapshot, status } = useInventory();
   const [expanded, setExpanded] = useState<string | null>(null);
   const rows = snapshot?.vms ?? [];
   const valid = !!snapshot?.updatedAt;
   const stale = valid && status !== "connected" && status !== "partial";
-  const stamp = snapshot?.updatedAt
-    ? timeFormat.format(new Date(snapshot.updatedAt))
-    : t.never;
+  const operable = !!snapshot?.canOperate;
+  const stamp = snapshot?.updatedAt ? clock(snapshot.updatedAt) : t.never;
+  const counts = [
+    { label: t.total, count: rows.length, tone: "" },
+    {
+      label: t.running,
+      count: rows.filter((r) => r.power === "poweredOn").length,
+      tone: "on",
+    },
+    {
+      label: t.off,
+      count: rows.filter((r) => r.power === "poweredOff").length,
+      tone: "idle",
+    },
+    {
+      label: t.summaryHold,
+      count: rows.filter((r) => r.power === "paused" || r.power === "suspended")
+        .length,
+      tone: "hold",
+    },
+  ];
   return (
     <main>
-      <div className="heading">
-        <h1>{t.title}</h1>
+      <PageHeader title={t.title}>
         {snapshot && (
           <span className="source">
             {t.source} · {t[snapshot.source]}
           </span>
         )}
-      </div>
-      <div
-        role="status"
-        className={
-          "connection " +
-          (status === "connected" ? "ok" : status === "loading" ? "" : "warn")
-        }
+      </PageHeader>
+      <Connection
+        tone={status === "connected" ? "ok" : status === "loading" ? "idle" : "warn"}
       >
-        <i />
         {t[status]}
         {stale && " · " + t.stale}
-      </div>
+      </Connection>
       <dl className="summary">
-        {[
-          [t.total, rows.length],
-          [t.running, rows.filter((r) => r.power === "poweredOn").length],
-          [t.off, rows.filter((r) => r.power === "poweredOff").length],
-        ].map(([label, count]) => (
-          <div key={label}>
+        {counts.map(({ label, count, tone }) => (
+          <div key={label} className={tone}>
             <dt>{label}</dt>
             <dd>{valid ? count : "—"}</dd>
           </div>
@@ -154,71 +237,49 @@ export function Inventory() {
           <table>
             <thead>
               <tr>
-                {[t.machine, t.power, t.cpu, t.memory].map((s) => (
-                  <th key={s} scope="col">
-                    {s}
+                <th scope="col" className="col-name">
+                  {t.machine}
+                </th>
+                <th scope="col" className="col-power">
+                  {t.power}
+                </th>
+                <th scope="col" className="col-cpu">
+                  {t.cpu}
+                </th>
+                <th scope="col" className="col-memory">
+                  {t.memory}
+                </th>
+                {operable && (
+                  <th scope="col" className="col-actions">
+                    {t.actions}
                   </th>
-                ))}
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.map((vm) => (
-                <Fragment key={vm.id}>
-                  <tr className={"row" + (expanded === vm.id ? " open" : "")}>
-                    <th scope="row">
-                      <button
-                        className="vm-toggle"
-                        type="button"
-                        aria-expanded={expanded === vm.id}
-                        aria-label={vm.name + " · " + t.vmNetwork}
-                        onClick={() =>
-                          setExpanded(expanded === vm.id ? null : vm.id)
-                        }
-                      >
-                        <span>{vm.name}</span>{" "}
-                        <span aria-hidden="true">
-                          {expanded === vm.id ? "▾" : "▸"}
-                        </span>
-                      </button>
-                      <code>{vm.path}</code>
-                      {vm.protected && <small>{t.protected} </small>}
-                      {vm.partial && (
-                        <small className="warn">{t.partialRow}</small>
-                      )}
-                    </th>
-                    <td>
-                      <span
-                        className={
-                          "pill " + (stateClass[vm.power] ?? "")
-                        }
-                      >
-                        <i />
-                        {states[vm.power] ?? vm.power}
-                      </span>
-                    </td>
-                    <td data-label={t.cpu}>{vm.cpu ?? "—"}</td>
-                    <td data-label={t.memory}>
-                      {vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}
-                    </td>
-                  </tr>
-                  {expanded === vm.id && (
-                    <tr>
-                      <td className="detail" colSpan={4}>
-                        {snapshot?.canOperate && !stale && (
-                          <VMPower key={vm.id} {...vm} />
-                        )}
-                        <VMNetwork key={vm.id + vm.power} id={vm.id} />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
+                <Row
+                  key={vm.id}
+                  vm={vm}
+                  open={expanded === vm.id}
+                  onToggle={() => setExpanded(expanded === vm.id ? null : vm.id)}
+                  operable={operable}
+                  stale={stale}
+                />
               ))}
             </tbody>
           </table>
+        ) : status === "loading" ? (
+          <div className="skeleton" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
         ) : (
-          <p className="empty">
-            {status === "loading" ? t.loading : valid ? t.empty : t.noResult}
-          </p>
+          <div className="empty">
+            <p>{valid ? t.empty : t.noResult}</p>
+            {status === "unconfigured" && <Notice>{t.emptyHint}</Notice>}
+          </div>
         )}
       </section>
     </main>

@@ -76,30 +76,45 @@ try {
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByText("密码错误").waitFor();
   await accessible();
+  await page.getByRole("button", { name: "显示密码" }).click();
+  assert.equal(await page.getByLabel("管理员密码").getAttribute("type"), "text");
+  await page.getByRole("button", { name: "隐藏密码" }).click();
   await page.getByLabel("管理员密码").fill(password);
   await page.getByRole("button", { name: "登录" }).click();
 
   const pill = (name) =>
     page.getByRole("row").filter({ hasText: name }).locator(".pill");
   const open = (name) =>
-    page.getByRole("button", { name: name + " · 虚拟机网络" }).click();
+    page.getByRole("button", { name: name + " · 虚拟机详情" }).click();
   const becomes = (name, text) =>
     pill(name).filter({ hasText: text }).waitFor({ timeout: 15000 });
 
-  await open("Windows Studio");
-  await page.getByRole("button", { name: "开机" }).click();
+  const row = (name) => page.getByRole("row").filter({ hasText: name });
+  // Each row offers one everyday action; the risky ones stay out of the list.
+  await row("Windows Studio").getByRole("button", { name: "开机" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "强制关机" }).count(), 0);
+  await row("Windows Studio").getByRole("button", { name: "开机" }).click();
+  await row("Windows Studio").getByText("正在开机").waitFor();
   await becomes("Windows Studio", "运行中");
 
   await open("Atlas Linux");
+  await row("Atlas Linux").getByText("受保护").first().waitFor();
+  const risk = page.locator(".vm-power.risk");
+  await risk.getByText("高风险操作").waitFor();
+  for (const name of ["重启", "挂起", "强制关机"])
+    await risk.getByRole("button", { name }).waitFor();
+  assert.equal(await risk.getByRole("button", { name: "正常关机" }).count(), 0);
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "确认执行" });
-  await page.getByRole("button", { name: "正常关机" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await row("Atlas Linux").getByRole("button", { name: "正常关机" }).click();
+  await dialog.getByText("受保护的虚拟机").waitFor();
   assert(await confirm.isDisabled());
   await dialog.getByRole("button", { name: "取消" }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal((await pill("Atlas Linux").innerText()).trim(), "运行中");
 
-  await page.getByRole("button", { name: "正常关机" }).click();
+  await row("Atlas Linux").getByRole("button", { name: "正常关机" }).click();
   await dialog.getByRole("textbox").fill("Atlas Linux");
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
