@@ -111,6 +111,14 @@ try {
         ),
         "overflow " + width,
       );
+      // The tab bar stays one row high and never scrolls.
+      const bar = await page.getByRole("tablist").evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        scrolls: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth,
+        overflow: getComputedStyle(el).overflow,
+        rows: new Set([...el.children].map((c) => c.getBoundingClientRect().top)).size,
+      }));
+      assert.deepEqual(bar, { height: 44, scrolls: false, overflow: "visible", rows: 1 }, "tab bar " + width);
     }
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     const audit = await page.evaluate(() =>
