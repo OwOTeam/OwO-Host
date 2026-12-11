@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "./format";
 import { fmt, t } from "./i18n";
+import { Markdown } from "./Markdown";
 import { Connection, Notice, PageHeader } from "./ui";
 
 export interface UpdateStatus {
@@ -207,8 +208,8 @@ export function Update() {
           </div>
           <div className="release-body">
             <h3>{t.updNotes}</h3>
-            {/* Release notes are written by whoever publishes, so they are shown as plain text. */}
-            <pre>{latest.notes || "—"}</pre>
+            {/* Written by whoever publishes: rendered as Markdown into elements, never as HTML. */}
+            {latest.notes ? <Markdown text={latest.notes} /> : <p>—</p>}
             <a href={latest.url} target="_blank" rel="noopener noreferrer">
               {t.updOpenRelease}
             </a>

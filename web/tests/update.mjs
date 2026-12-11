@@ -22,7 +22,29 @@ const newer = {
   latest: {
     tag: "v1.1.0",
     name: "OwO VM v1.1.0",
-    notes: "- faster list\n<script>window.__xss = 1</script>",
+    notes: [
+      "### 新增",
+      "",
+      "- **告警**：支持 `webhook`，详见 [文档](https://example.com/docs)",
+      "- 这个 [链接](javascript:alert(1)) 不能点",
+      "- 很长的地址 https://example.com/" + "a".repeat(120),
+      "",
+      "### 变更",
+      "",
+      "1. 第一步",
+      "2. 第二步",
+      "",
+      "| 项目 | 状态 |",
+      "|:--|--:|",
+      "| 告警 | `ok` |",
+      "",
+      "```sh",
+      "sudo owovmctl autoapply on",
+      "```",
+      "",
+      "<script>window.__xss = 1</script>",
+      '<img src=x onerror="window.__xss = 2">',
+    ].join("\n"),
     url: "https://github.com/OwOTeam/OwO-VM/releases/tag/v1.1.0",
     publishedAt: "2026-12-20T08:00:00Z",
   },
@@ -80,7 +102,27 @@ try {
   await chip.waitFor();
   await chip.click();
   await page.getByText("有新版本 v1.1.0").first().waitFor();
-  assert((await page.locator(".release pre").innerText()).includes("<script>"));
+  // The notes are Markdown: formatted, with every link checked and nothing run as HTML.
+  const notes = page.locator(".release .markdown");
+  await notes.locator("h5").first().waitFor();
+  assert.equal(await notes.locator("h5").first().innerText(), "新增");
+  assert.equal(await notes.locator("h5").count(), 2);
+  assert.equal(await notes.locator("ul li").count(), 3);
+  assert.equal(await notes.locator("ul li strong").innerText(), "告警");
+  assert.equal(await notes.locator("ul li code").first().innerText(), "webhook");
+  const docs = notes.getByRole("link", { name: "文档" });
+  assert.equal(await docs.getAttribute("href"), "https://example.com/docs");
+  assert.equal(await docs.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await docs.getAttribute("target"), "_blank");
+  assert.equal(await notes.locator('a[href^="javascript"]').count(), 0, "an unsafe link is not a link");
+  assert.equal(await notes.getByText("这个 链接 不能点").count(), 1, "its label stays");
+  assert.equal(await notes.locator("ol li").count(), 2);
+  assert.equal(await notes.locator("table th").first().innerText(), "项目");
+  assert.equal(await notes.locator("table td code").innerText(), "ok");
+  assert.equal(await notes.locator("pre code").innerText(), "sudo owovmctl autoapply on");
+  assert.equal(await notes.locator("script, img, iframe, style").count(), 0, "no markup from the notes becomes an element");
+  assert((await notes.innerText()).includes("<script>window.__xss = 1</script>"), "raw HTML shows as the text it is");
+  assert((await notes.locator("li", { hasText: "很长的地址" }).locator("a").getAttribute("href")).startsWith("https://example.com/aaaa"));
   assert.equal(await page.evaluate(() => window.__xss), undefined, "notes must not run as HTML");
   assert.equal(await page.getByRole("link", { name: /GitHub/ }).getAttribute("rel"), "noopener noreferrer");
   await accessible("available");
