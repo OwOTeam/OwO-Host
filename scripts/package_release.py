@@ -21,7 +21,7 @@ def run(*args, env=None, capture=False):
 
 def notices(env):
     dirs = run("go", "list", "-deps", "-f", "{{with .Module}}{{.Dir}}{{end}}",
-               "./cmd/owovm", "./cmd/mock-vmrest", env=env, capture=True)
+               "./cmd/owovm", "./cmd/owovmctl", "./cmd/mock-vmrest", env=env, capture=True)
     sources = {Path(p) / "LICENSE" for p in dirs.splitlines() if p and Path(p) != ROOT}
     sources.add(Path(run("go", "env", "GOROOT", env=env, capture=True).strip()) / "LICENSE")
     for package in ("react", "react-dom", "scheduler"):
@@ -35,9 +35,12 @@ def package(target, version, stage):
     folder.mkdir()
     env = dict(os.environ, GOOS=target, GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0", GOTOOLCHAIN=TOOLCHAIN)
     suffix = ".exe" if target == "windows" else ""
-    for cmd in ("owovm", "mock-vmrest"):
+    for cmd in ("owovm", "owovmctl", "mock-vmrest"):
         # The version lets the panel compare itself with the latest GitHub release.
-        flags = ["-ldflags", f"-X owovm/internal/update.Version={version}"] if cmd == "owovm" else []
+        flags = {
+            "owovm": ["-ldflags", f"-X owovm/internal/update.Version={version}"],
+            "owovmctl": ["-ldflags", f"-X main.version={version}"],
+        }.get(cmd, [])
         run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
     shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")

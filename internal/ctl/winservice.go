@@ -1,0 +1,428 @@
+package ctl
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"owovm/internal/update"
+)
+
+const (
+	taskName          = "OwOVM"
+	defaultVMRestPath = `C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe`
+	logLimit          = 5 << 20
+)
+
+// winTask runs the panel for one Windows user. A hidden scheduled task starts owovmctl at logon;
+// owovmctl, acting as a small supervisor, keeps owovm (and optionally vmrest) running and
+// writes their output to a log file. Everything lives under the user's profile, so no
+// administrator rights are needed and the panel can update its own program file.
+type winTask struct {
+	run  Runner
+	root string
+	user string
+	self string // the owovmctl program to install beside the panel
+
+	protect   func([]byte) ([]byte, error) // encrypts a secret for this user only
+	unprotect func([]byte) ([]byte, error)
+	alive     func(pid int) bool // is this process still the supervisor
+	kill      func(pid int) error
+	start     Starter // launches a child inside a job object that ends with the supervisor
+	wait      func(time.Duration)
+	version   func(binary string) (string, error)
+}
+
+func (w *winTask) p(parts ...string) string {
+	return filepath.Join(append([]string{w.root}, parts...)...)
+}
+func (w *winTask) Name() string { return "计划任务" }
+func (w *winTask) Paths() Paths {
+	return Paths{Binary: w.p("bin", "owovm.exe"), Data: w.p("data"), Logs: w.p("logs", "owovm.log"), Config: w.p("config.json")}
+}
+func (w *winTask) ctlExe() string  { return w.p("bin", "owovmctl.exe") }
+func (w *winTask) pidFile() string { return w.p("run", "supervisor.pid") }
+
+func (w *winTask) Install(o InstallOptions) error {
+	c := o.Config
+	if c.Source == "vmware" && c.Endpoint == "" {
+		c.Endpoint = "http://127.0.0.1:8697"
+	}
+	if c.ManageVMRest && c.VMRestPath == "" {
+		c.VMRestPath = defaultVMRestPath
+	}
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if _, err := w.version(o.Binary); err != nil {
+		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", o.Binary, err)
+	}
+	if c.ManageVMRest {
+		if _, err := os.Stat(c.VMRestPath); err != nil {
+			return fmt.Errorf("找不到 vmrest：%s", c.VMRestPath)
+		}
+	}
+	if running, _ := w.running(); running {
+		if err := w.Stop(); err != nil {
+			return err
+		}
+	}
+	for _, dir := range []string{"bin", "data", "logs", "run"} {
+		if err := os.MkdirAll(w.p(dir), 0o700); err != nil {
+			return err
+		}
+	}
+	if err := replaceProgram(w.Paths().Binary, o.Binary); err != nil {
+		return err
+	}
+	if err := copyFile(w.self, w.ctlExe()); err != nil {
+		return err
+	}
+	if err := w.Save(c); err != nil {
+		return err
+	}
+	file := w.p("task.xml")
+	if err := os.WriteFile(file, UTF16LE(TaskXML(w.user, w.ctlExe(), `run-panel -root "`+w.root+`"`, w.root)), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	if out, err := w.run.Output("schtasks", "/Create", "/TN", taskName, "/XML", file, "/F"); err != nil {
+		return fmt.Errorf("创建计划任务失败：%s", out)
+	}
+	if o.NoAutostart {
+		if err := w.SetAutostart(false); err != nil {
+			return err
+		}
+	}
+	if o.Start {
+		return w.Start()
+	}
+	return nil
+}
+
+// SetAutostart enables or disables the logon task. Windows starts it when the user signs in, so
+// "at boot" needs automatic sign-in on that account.
+func (w *winTask) SetAutostart(on bool) error {
+	flag := "/DISABLE"
+	if on {
+		flag = "/ENABLE"
+	}
+	if out, err := w.run.Output("schtasks", "/Change", "/TN", taskName, flag); err != nil {
+		return fmt.Errorf("修改计划任务失败（可能还没有安装）：%s", out)
+	}
+	return nil
+}
+
+func (w *winTask) Uninstall(purge bool) error {
+	if running, _ := w.running(); running {
+		if err := w.Stop(); err != nil {
+			return err
+		}
+	}
+	if st, _ := w.State(); st.Installed {
+		if out, err := w.run.Output("schtasks", "/Delete", "/TN", taskName, "/F"); err != nil {
+			return fmt.Errorf("删除计划任务失败：%s", out)
+		}
+	}
+	if purge {
+		return os.RemoveAll(w.root)
+	}
+	for _, p := range []string{w.p("bin"), w.p("run")} {
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *winTask) running() (bool, int) {
+	raw, err := os.ReadFile(w.pidFile())
+	if err != nil {
+		return false, 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		return false, 0
+	}
+	return w.alive(pid), pid
+}
+
+func (w *winTask) Start() error {
+	if running, _ := w.running(); running {
+		return nil
+	}
+	if out, err := w.run.Output("schtasks", "/Run", "/TN", taskName); err != nil {
+		return fmt.Errorf("启动失败（可能还没有安装）：%s", out)
+	}
+	for range 40 {
+		if running, _ := w.running(); running {
+			return nil
+		}
+		w.wait(250 * time.Millisecond)
+	}
+	return errors.New("计划任务已触发，但 10 秒内没有看到程序运行，请看 owovmctl logs")
+}
+
+func (w *winTask) Stop() error {
+	running, pid := w.running()
+	if !running {
+		return nil
+	}
+	w.run.Output("schtasks", "/End", "/TN", taskName)
+	for range 40 {
+		if ok, _ := w.running(); !ok {
+			return nil
+		}
+		w.wait(250 * time.Millisecond)
+	}
+	if err := w.kill(pid); err != nil {
+		return fmt.Errorf("无法停止进程 %d：%w", pid, err)
+	}
+	return nil
+}
+
+func (w *winTask) Restart() error {
+	if err := w.Stop(); err != nil {
+		return err
+	}
+	return w.Start()
+}
+
+func (w *winTask) State() (State, error) {
+	var st State
+	if _, err := w.run.Output("schtasks", "/Query", "/TN", taskName); err != nil {
+		return st, nil
+	}
+	st.Installed, st.Enabled = true, true
+	// The task definition says <Enabled>false</Enabled> in its settings once it is disabled.
+	if xml, err := w.run.Output("schtasks", "/Query", "/TN", taskName, "/XML"); err == nil && strings.Contains(xml, "<Enabled>false</Enabled>") {
+		st.Enabled = false
+	}
+	st.Running, st.PID = w.running()
+	if st.Running {
+		st.Detail = "running"
+	}
+	return st, nil
+}
+
+func (w *winTask) Logs(ctx context.Context, lines int, follow bool, out io.Writer) error {
+	return tailFile(ctx, w.Paths().Logs, lines, follow, out)
+}
+
+func (w *winTask) Load() (Config, error) {
+	raw, err := os.ReadFile(w.Paths().Config)
+	if err != nil {
+		return Config{}, fmt.Errorf("读不到 %s，还没有安装：%w", w.Paths().Config, err)
+	}
+	c := DefaultConfig()
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return c, fmt.Errorf("配置文件已损坏：%w", err)
+	}
+	if secret, err := os.ReadFile(w.p("config.secret")); err == nil {
+		blob, derr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(secret)))
+		if derr == nil {
+			if plain, perr := w.unprotect(blob); perr == nil {
+				var s secrets
+				if json.Unmarshal(plain, &s) == nil {
+					c.VMRestPassword, c.AlertWebhooks = s.VMRestPassword, s.AlertWebhooks
+				} else {
+					c.VMRestPassword = string(plain) // the first versions kept only the password
+				}
+			}
+		}
+	}
+	return c, nil
+}
+
+// secrets is what config.secret holds, encrypted for this Windows user.
+type secrets struct {
+	VMRestPassword string   `json:"vmrestPassword,omitempty"`
+	AlertWebhooks  []string `json:"alertWebhooks,omitempty"`
+}
+
+// Save keeps the vmrest password and the alert addresses encrypted for this Windows user, never in plain text.
+func (w *winTask) Save(c Config) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(w.root, 0o700); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(w.Paths().Config, raw); err != nil {
+		return err
+	}
+	secret := w.p("config.secret")
+	if c.VMRestPassword == "" && len(c.AlertWebhooks) == 0 {
+		return os.RemoveAll(secret)
+	}
+	plain, err := json.Marshal(secrets{c.VMRestPassword, c.AlertWebhooks})
+	if err != nil {
+		return err
+	}
+	blob, err := w.protect(plain)
+	if err != nil {
+		return fmt.Errorf("无法加密 vmrest 密码：%w", err)
+	}
+	return writeAtomic(secret, []byte(base64.StdEncoding.EncodeToString(blob)))
+}
+
+func (w *winTask) Upgrade(binary string) error {
+	if _, err := w.version(binary); err != nil {
+		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", binary, err)
+	}
+	was, _ := w.running()
+	if err := w.Stop(); err != nil {
+		return err
+	}
+	if err := replaceProgram(w.Paths().Binary, binary); err != nil {
+		return err
+	}
+	if was {
+		return w.Start()
+	}
+	return nil
+}
+
+func (w *winTask) Rollback() error {
+	was, _ := w.running()
+	if err := w.Stop(); err != nil {
+		return err
+	}
+	if err := update.Rollback(w.Paths().Binary); err != nil {
+		return err
+	}
+	if was {
+		return w.Start()
+	}
+	return nil
+}
+
+func (w *winTask) Passwd(in io.Reader, out, errOut io.Writer) error {
+	return w.run.Attach(in, out, errOut, w.Paths().Binary, "passwd", "-data", w.Paths().Data)
+}
+
+func (w *winTask) VMRestSetup(in io.Reader, out, errOut io.Writer) error {
+	c, err := w.Load()
+	path := defaultVMRestPath
+	if err == nil && c.VMRestPath != "" {
+		path = c.VMRestPath
+	}
+	return w.run.Attach(in, out, errOut, path, "-C")
+}
+
+// RunPanel is what the scheduled task starts: it keeps the panel running until it is stopped.
+func (w *winTask) RunPanel(ctx context.Context) error {
+	if running, pid := w.running(); running && pid != os.Getpid() {
+		return fmt.Errorf("已有一个管理程序在运行（进程 %d）", pid)
+	}
+	c, err := w.Load()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(w.p("run"), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(w.pidFile(), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(w.pidFile())
+	log := &RotatingWriter{Path: w.Paths().Logs, Max: logLimit}
+	defer log.Close()
+	env := []string{"OWOVM_SUPERVISED=1"}
+	if c.VMRestUser != "" {
+		env = append(env, "OWOVM_VMREST_USER="+c.VMRestUser, "OWOVM_VMREST_PASSWORD="+c.VMRestPassword)
+	}
+	if len(c.AlertWebhooks) > 0 {
+		env = append(env, "OWOVM_ALERT_WEBHOOKS="+strings.Join(c.AlertWebhooks, " "))
+	}
+	specs := []ChildSpec{{Name: "owovm", Exe: w.Paths().Binary, Args: c.Args(w.Paths().Data, true), Env: env, Dir: w.root}}
+	if c.ManageVMRest {
+		specs = append([]ChildSpec{{Name: "vmrest", Exe: c.VMRestPath, Dir: filepath.Dir(c.VMRestPath)}}, specs...)
+	}
+	(&Supervisor{
+		Specs: specs, Start: w.start, Log: log,
+		Min: 2 * time.Second, Max: time.Minute, Healthy: time.Minute,
+		Now: time.Now,
+		Sleep: func(ctx context.Context, d time.Duration) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(d):
+			}
+		},
+	}).Run(ctx)
+	return nil
+}
+
+func writeAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func copyFile(from, to string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if from == to {
+		return nil
+	}
+	tmp := to + ".new"
+	if err := os.WriteFile(tmp, data, 0o755); err != nil {
+		return err
+	}
+	return os.Rename(tmp, to)
+}
+
+// tailFile prints the last lines of a file and, with follow, whatever is added until ctx ends.
+func tailFile(ctx context.Context, path string, lines int, follow bool, out io.Writer) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("还没有日志：%w", err)
+	}
+	defer f.Close()
+	var ring []string
+	scan := bufio.NewScanner(f)
+	scan.Buffer(make([]byte, 64<<10), 1<<20)
+	for scan.Scan() {
+		ring = append(ring, scan.Text())
+		if len(ring) > lines {
+			ring = ring[1:]
+		}
+	}
+	for _, l := range ring {
+		fmt.Fprintln(out, l)
+	}
+	if !follow {
+		return nil
+	}
+	reader := bufio.NewReader(f)
+	for {
+		line, err := reader.ReadString('\n')
+		if line != "" {
+			fmt.Fprint(out, line)
+		}
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(500 * time.Millisecond):
+			}
+		}
+	}
+}

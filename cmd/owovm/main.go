@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"owovm/internal/alert"
 	"owovm/internal/devices"
 	"owovm/internal/host"
 	"owovm/internal/httpapi"
@@ -147,11 +148,14 @@ func run() error {
 	httpapi.RegisterNetwork(mux, m, client)
 	cpuSampler := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m))
 	httpapi.RegisterVMStats(mux, cpuSampler)
-	hostMonitor := monitor.New(host.Identify(ctx))
+	hostIdentity := host.Identify(ctx)
+	hostMonitor := monitor.New(hostIdentity)
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, protected))
+	httpapi.RegisterAlerts(mux, alerts, gate != nil)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/devices", "/operations", "/update"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/devices", "/operations", "/alerts", "/update"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -164,6 +168,7 @@ func run() error {
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
 	go updater.Run(ctx)
+	go alerts.Run(ctx)
 	go cpuSampler.Run(ctx)
 	done := make(chan error, 1)
 	go func() {
@@ -187,6 +192,9 @@ func run() error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 		slog.Info("restarting after update")
+		if os.Getenv("OWOVM_SUPERVISED") == "1" {
+			return errRestartRequested
+		}
 		return relaunch(programFile)
 	}
 }
@@ -208,6 +216,9 @@ func main() {
 		err = rollbackUpdate(os.Args[2:])
 	default:
 		err = run()
+	}
+	if errors.Is(err, errRestartRequested) {
+		os.Exit(75) // ctl.RestartCode
 	}
 	if err != nil {
 		slog.Error("startup", "error", err)

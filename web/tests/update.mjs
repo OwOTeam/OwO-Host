@@ -69,7 +69,7 @@ try {
   // Up to date: no chip, and the page says so.
   await page.goto(base + "/update");
   await page.getByText("已是最新版本").waitFor();
-  assert.equal(await page.locator(".update-chip").count(), 0);
+  assert.equal(await page.locator(".update-chip:not(.alert-chip)").count(), 0);
   await accessible("up to date");
 
   // A newer release shows a chip on every page and the notes as plain text.

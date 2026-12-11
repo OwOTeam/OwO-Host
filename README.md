@@ -17,6 +17,7 @@
 | 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出 |
 | 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮 |
 | 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、备注、这台虚拟机的操作记录 |
+| 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
 | 操作记录 | `/operations` | 电源操作（包括被拦截的）、登录成败、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 
@@ -112,6 +113,73 @@ go run ./cmd/owovm -source mock
 - Linux 上可以用 Unix 套接字：`-endpoint unix:///tmp/vmware-<用户>/vmrest.sock`，路径以实际监听地址为准。
 - 面板找不到 `vmrun` 时用 `-vmrun <路径>` 指定。默认值：Windows 为 `C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe`，Linux 为 `vmrun`。
 
+## 用 owovmctl 安装并管理（推荐）
+
+`owovmctl` 是随发布包提供的部署和管理工具，Windows 和 Linux 各一个程序。它把面板装成后台服务、负责启停和排障；面板停下时也能用，所以不做成网页。
+
+```text
+owovmctl                      交互菜单
+owovmctl install              安装并启动，缺的信息逐项询问
+owovmctl status               状态、地址、面板是否响应
+owovmctl start | stop | restart
+owovmctl autostart on|off|status   开机自启的开关（Windows 为登录后自启）
+owovmctl logs [-n 100] [-f]   日志，-f 持续输出
+owovmctl config               查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
+owovmctl config alert list|add <格式>=<地址>|rm <序号>   告警推送渠道
+owovmctl passwd               设置管理员密码
+owovmctl vmrest-setup         设置 vmrest 账号
+owovmctl doctor               体检，给出怎么修
+owovmctl upgrade <owovm>      换上新的 owovm 程序，旧的留作 .previous
+owovmctl rollback             换回升级前的程序
+owovmctl uninstall [-purge]   卸载；默认保留数据，-purge 连密码、记录、备注一起删
+owovmctl url                  打印面板地址
+```
+
+停止、重启、卸载面板**不影响运行中的虚拟机**。安装时默认开启开机自启，不想要就加 `-autostart=false`，之后随时可用 `owovmctl autostart on|off` 改；`owovmctl status` 的“自启”一行显示当前状态。配置项：`source`、`endpoint`、`listen`、`port`、`update-check`、`vmrun`、`vmrest-user`、`vmrest-password`、`manage-vmrest`、`vmrest-path`。改完配置后重启生效，面板在运行时会问你要不要现在重启。
+
+### Windows
+
+不需要管理员权限。在解压后的目录里：
+
+```powershell
+.\owovmctl.exe install
+```
+
+按提示选数据来源（`vmware` 连接 Workstation，`mock` 模拟，`none` 只看宿主机）、vmrest 地址和要保护的虚拟机，再设置管理员密码。非交互时用参数，例如：
+
+```powershell
+$env:OWOVM_VMREST_USER = "账号"; $env:OWOVM_VMREST_PASSWORD = "密码"
+.\owovmctl.exe install -source vmware -endpoint http://127.0.0.1:8697 -protect "Production VM" -manage-vmrest
+```
+
+它做了这些事：
+
+- 把 `owovm.exe`、`owovmctl.exe` 复制到 `%LOCALAPPDATA%\OwOVM\bin`，数据在 `data`，日志在 `logs\owovm.log`，配置在 `config.json`。
+- 注册一个隐藏的计划任务 `OwOVM`：你**登录**后自动运行，运行在你的会话里（VMware Workstation 的虚拟机也在这里）。没有人登录时不会运行；想让它开机就运行，请为这个账户设置 Windows 自动登录。`autostart off` 只是禁用这个任务，不删除。
+- 任务运行的是 `owovmctl run-panel`，一个很小的守护程序：盯着 `owovm`，崩溃后自动重启（间隔 2 秒起、最多 60 秒），自己结束时子进程一起结束。加了 `-manage-vmrest` 时同样守护 `vmrest.exe`。
+- vmrest 密码用 Windows 数据保护（DPAPI）加密保存，只有你这个 Windows 用户能解开，不会明文放在文件里。
+- 面板的软件更新照常可用，更新后守护程序自动重启它。
+
+### Linux（Debian 等 systemd 系统）
+
+需要 root。把解压后的 `owovm` 和 `owovmctl` 放在同一目录：
+
+```sh
+sudo ./owovmctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录> -protect "Production VM"
+```
+
+`-vm-dir` 可重复。它运行内置的安装脚本（装三个 systemd 服务，见下文“安装为 Linux 服务”），再写好 `/etc/owovm/env`。之后：
+
+```sh
+sudo ./owovmctl vmrest-setup   # 以虚拟机所属用户设置 vmrest 账号
+sudo ./owovmctl passwd         # 以服务用户设置面板密码（服务要读它）
+sudo ./owovmctl config set vmrest-user 账号
+sudo ./owovmctl config set vmrest-password   # 交互输入，不留在 shell 历史里
+sudo ./owovmctl start
+```
+
+`uninstall` 不会停止 `owovm-guests`，因为它停止时会把所有运行中的虚拟机正常关机。Debian 宿主机上还没有验收，第一次用请先在测试机上试。
+
 ## 登录、局域网访问和电源操作
 
 没有设置密码时，面板只能从本机访问，并且**只读**：不能开关虚拟机，不能写备注，不能更新。
@@ -161,6 +229,47 @@ go run ./cmd/owovm passwd
 - **CPU 占用：** 运行中的虚拟机显示环形图和 5 分钟趋势。这是**宿主机视角**：面板读取运行这台虚拟机的 `vmware-vmx` 进程用掉的 CPU 时间，按 vCPU 数折算成 0–100%，不是客户机内部的负载。读不到时页面说明原因。内存、磁盘、网络的占用没有可靠的数据来源，暂不提供。
 - **网络：** 展开后按需读取网卡类型、VMnet、MAC 和客户机 IP，可单独刷新、复制。客户机没有 VMware Tools 时读不到 IP，但网卡仍能看到。
 
+## 告警
+
+面板每 5 秒检查一次，**只在状态变化时**通知（出现一次、恢复一次），页面上随时能看到当前告警，顶栏有“N 个告警”的提示。
+
+| 告警 | 条件 | 级别 |
+|---|---|---|
+| 虚拟机意外停止 | 在运行的虚拟机停了，而且 10 分钟内没有从本面板做过电源操作 | 受保护的虚拟机为严重，其他为警告 |
+| 读不到虚拟机清单 | vmrest 离线、认证失败等，持续 2 分钟 | 严重 |
+| 磁盘将满 | 某个卷已用 90% 以上（降到 85% 以下才算恢复） | 警告 |
+| 反复登录失败 | 10 分钟内输错密码 5 次以上 | 警告 |
+| 有新版本 | 每个版本提示一次 | 提示 |
+
+从 Workstation 里手动关掉虚拟机也会触发“意外停止”，因为面板只能分辨是不是自己做的。
+
+### 配置通知渠道
+
+渠道是 webhook，格式写成 `格式=地址`。在宿主机上：
+
+```sh
+owovmctl config alert add wecom=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...
+owovmctl config alert add text=https://ntfy.sh/your-topic
+owovmctl config alert list
+owovmctl restart
+```
+
+| 格式 | 用于 |
+|---|---|
+| `wecom`、`dingtalk` | 企业微信、钉钉群机器人（钉钉机器人要求关键词时填 `OwO VM`） |
+| `feishu` | 飞书群机器人 |
+| `slack`、`discord` | Slack、Discord 的 Incoming Webhook |
+| `text` | 纯文本，例如 ntfy |
+| `json`（省略格式时） | 通用 JSON，字段见下 |
+
+JSON 字段：`schemaVersion`、`event`（`firing` 或 `resolved`）、`key`、`severity`（`critical`、`warning`、`info`）、`title`、`detail`、`time`、`host`。
+
+重启后打开“告警”页，点**发送测试**，确认对应的应用里收到消息。失败的渠道会显示原因；每次发送最多重试 3 次。
+
+机器人地址里带着密钥，所以它**不会出现在命令行、页面或日志里**：Linux 存在仅 root 可读的 `/etc/owovm/env`，Windows 用你的账户加密保存，页面上只显示格式和主机名。要直接指定，也可以给面板设环境变量 `OWOVM_ALERT_WEBHOOKS`（多个用空格分隔）。没有配置渠道时，告警仍会显示在页面上。
+
+历史保存在数据目录的 `alerts.jsonl`，保留最近 200 条。
+
 ## 操作记录
 
 “操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、软件更新。每条有时间、来源地址、对象、动作和结果。记录里不含密码、会话和 vmrest 凭据。
@@ -177,11 +286,14 @@ go run ./cmd/owovm passwd
 | `cert.pem`、`key.pem` | 自动生成的自签证书（局域网访问时） |
 | `operations.jsonl` | 操作记录 |
 | `notes.json` | 虚拟机备注 |
+| `alerts.jsonl` | 告警历史 |
 | `update/pending/` | 已验证、等待安装的更新包 |
 
 数据目录里有密码哈希和私钥，权限应只给运行面板的用户。
 
 ## 安装为 Linux 服务
+
+下面是不用 `owovmctl` 的手动方式，`owovmctl install` 做的就是同样的事。
 
 适合无桌面的 Debian 宿主机：开机自启，宿主机关机时先把运行中的虚拟机正常关闭（需要 VMware Tools）。
 
@@ -298,10 +410,14 @@ owovm rollback                           换回更新前的程序
 | 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
 | 关机、重启失败 | 需要 VMware Tools；详情见服务日志 |
 | 电源按钮灰了，写着“清单已过期” | 面板暂时读不到 vmrest，恢复后自动可用 |
+| Windows 上重启后面板没有自动运行 | 计划任务在**登录**后才运行；用 `owovmctl status` 和 `owovmctl logs` 看原因 |
 | 另一台电脑打不开 | 检查 `-listen` 的地址、防火墙、端口，用域名访问时加了 `-host` |
 | 备注不能编辑 | 没有设置密码 |
+| 告警页“发送测试”没反应或失败 | 没设管理员密码时不提供；失败时表格里有原因，常见的是地址不对或对方限流 |
+| 手动关了虚拟机却收到“意外停止” | 面板分不出是谁关的，只知道不是它关的；从面板操作就不会误报 |
 | CPU 占用显示“没有找到这台虚拟机的运行进程” | 面板和 VMware 不在同一台机器上，或进程查找失败。模拟来源下也是这样 |
 | “软件更新”页提示没有公钥或没有签名 | 见“给发布者”，在此之前只能看到新版本，不能在线安装 |
+| `owovmctl doctor` 显示失败 | 每一项都带“怎么办”，按提示处理 |
 | 浏览器反复提示证书警告 | 自签证书不被信任；换成自己的证书，或在浏览器里信任它 |
 
 ## 开发与验证
@@ -333,6 +449,7 @@ node web/tests/ops.mjs
 
 - 默认模式运行后，`python scripts/check_host.py http://127.0.0.1:8780` 核对采样和 SSE。
 - Linux 上 `python3 scripts/check_devices_linux.py ./bin/owovm-linux` 在私有挂载命名空间里验证设备目录变化能传到 SSE。
+- `owovmctl` 的命令、守护程序和配置有单元测试（`go test ./internal/ctl ./cmd/owovmctl`），用假的 systemd 和计划任务，不会改动本机。
 - 想在真实虚拟机上试 CPU 读数：`OWOVM_TEST_VMX=<运行中虚拟机的 .vmx 路径> go test ./internal/vmstats -run Windows -v`。
 
 打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。

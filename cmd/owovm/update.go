@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -9,6 +10,10 @@ import (
 
 	"owovm/internal/update"
 )
+
+// errRestartRequested ends the program with exit status 75, which owovmctl's supervisor on
+// Windows takes as "start me again now". It is used instead of relaunching when owovmctl runs us.
+var errRestartRequested = errors.New("restart requested")
 
 // programFile is read before anything can replace the program.
 var programFile = executablePath()

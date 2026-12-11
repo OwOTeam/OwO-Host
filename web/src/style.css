@@ -27,6 +27,7 @@
   --nav-hover: rgb(255 255 255 / 0.08);
   --nav-active-bg: rgb(255 255 255 / 0.14);
   --nav-accent: #8fb3ff;
+  --nav-danger: #ffb4ae;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow: 0 1px 2px light-dark(rgb(15 30 55 / 0.06), rgb(0 0 0 / 0.3));
   --s1: 4px;
@@ -870,6 +871,41 @@ table.ops td:first-child {
 .update-chip:hover {
   background: var(--nav-hover);
 }
+.alert-chip.critical {
+  border-color: var(--nav-danger);
+  color: var(--nav-danger);
+}
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.alert-list li {
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.alert-list li.critical {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.alert-list li.warning {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.alert-list p {
+  margin: var(--s1) 0;
+  overflow-wrap: anywhere;
+}
+.alert-none {
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.alerts-result {
+  padding: 0 var(--s6) var(--s3);
+}
+table.channels td:first-child {
+  font-family: var(--body);
+}
 .release {
   margin-bottom: var(--s4);
 }
@@ -1123,6 +1159,11 @@ main.login {
   }
   .facts div:nth-child(-n + 2) {
     border-bottom: 1px solid var(--line);
+  }
+  .alert-list li,
+  .alert-none,
+  .alerts-result {
+    padding-inline: var(--s3);
   }
   table.ops tr {
     padding: var(--s3);

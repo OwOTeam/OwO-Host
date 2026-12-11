@@ -1,0 +1,303 @@
+package ctl
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"owovm/deploy"
+	"owovm/internal/update"
+)
+
+// systemd manages the panel as the services install.sh creates. root prefixes every path and is
+// empty in real use, so tests can run on a scratch directory.
+type systemd struct {
+	run  Runner
+	root string
+	euid func() int
+}
+
+const unitName = "owovm"
+
+func (s *systemd) path(p string) string { return filepath.Join(s.root, filepath.FromSlash(p)) }
+func (s *systemd) Name() string         { return "systemd" }
+func (s *systemd) Paths() Paths {
+	return Paths{
+		Binary: s.path("/usr/local/bin/owovm"),
+		Data:   s.path("/var/lib/owovm"),
+		Config: s.path("/etc/owovm/env"),
+	}
+}
+
+func (s *systemd) needRoot() error {
+	if s.euid() != 0 {
+		return errors.New("需要 root 权限，请用 sudo 运行")
+	}
+	return nil
+}
+
+func (s *systemd) ctl(args ...string) (string, error) { return s.run.Output("systemctl", args...) }
+
+func (s *systemd) Install(o InstallOptions) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	if o.Config.Source != "vmware" {
+		return errors.New("Linux 服务只支持 vmware 数据源")
+	}
+	if o.Config.Endpoint == "" && o.VMUser != "" {
+		// vmrest's socket, the same default install.sh writes.
+		o.Config.Endpoint = "unix:///tmp/vmware-" + o.VMUser + "/vmrest.sock"
+	}
+	if err := o.Config.Validate(); err != nil {
+		return err
+	}
+	if o.VMUser == "" || len(o.VMDirs) == 0 {
+		return errors.New("需要虚拟机所属的用户和虚拟机所在的目录")
+	}
+	if _, err := os.Stat(o.Binary); err != nil {
+		return fmt.Errorf("找不到 owovm 程序：%w", err)
+	}
+	dir, err := os.MkdirTemp("", "owovmctl-install-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if err := fs.WalkDir(deploy.Linux, "linux", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := deploy.Linux.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(p, ".sh") {
+			mode = 0o755
+		}
+		return os.WriteFile(filepath.Join(dir, filepath.Base(p)), data, mode)
+	}); err != nil {
+		return err
+	}
+	args := append([]string{filepath.Join(dir, "install.sh"), o.Binary, o.VMUser}, o.VMDirs...)
+	if err := s.run.Attach(os.Stdin, os.Stdout, os.Stderr, "bash", args...); err != nil {
+		return fmt.Errorf("install.sh 失败：%w", err)
+	}
+	if err := s.Save(o.Config); err != nil {
+		return err
+	}
+	if o.NoAutostart {
+		return s.SetAutostart(false)
+	}
+	return nil
+}
+
+// SetAutostart changes whether the panel and the vmrest service it needs start at boot. The
+// shutdown hook owovm-guests is left alone: it only acts when the host stops.
+func (s *systemd) SetAutostart(on bool) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	verb := "disable"
+	if on {
+		verb = "enable"
+	}
+	if out, err := s.ctl(verb, unitName, "owovm-vmrest"); err != nil {
+		return fmt.Errorf("systemctl %s 失败：%s", verb, out)
+	}
+	return nil
+}
+
+func (s *systemd) Uninstall(purge bool) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	// owovm-guests is only disabled, never stopped: stopping it shuts down every running virtual machine.
+	s.ctl("disable", "--now", "owovm")
+	s.ctl("disable", "--now", "owovm-vmrest")
+	s.ctl("disable", "owovm-guests")
+	for _, p := range []string{"/etc/systemd/system/owovm.service", "/etc/systemd/system/owovm-vmrest.service",
+		"/etc/systemd/system/owovm-guests.service", "/usr/local/bin/owovm", "/usr/local/bin/owovm.previous", "/usr/local/lib/owovm"} {
+		if err := os.RemoveAll(s.path(p)); err != nil {
+			return err
+		}
+	}
+	s.ctl("daemon-reload")
+	if purge {
+		for _, p := range []string{"/etc/owovm", "/var/lib/owovm"} {
+			if err := os.RemoveAll(s.path(p)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *systemd) Start() error   { return s.act("start") }
+func (s *systemd) Stop() error    { return s.act("stop") }
+func (s *systemd) Restart() error { return s.act("restart") }
+
+func (s *systemd) act(verb string) error {
+	if out, err := s.ctl(verb, unitName); err != nil {
+		return fmt.Errorf("systemctl %s %s 失败：%s", verb, unitName, out)
+	}
+	return nil
+}
+
+func (s *systemd) State() (State, error) {
+	var st State
+	if _, err := os.Stat(s.path("/etc/systemd/system/owovm.service")); err != nil {
+		return st, nil
+	}
+	st.Installed = true
+	active, _ := s.ctl("is-active", unitName)
+	enabled, _ := s.ctl("is-enabled", unitName)
+	st.Running, st.Enabled, st.Detail = active == "active", enabled == "enabled", active
+	if pid, err := s.ctl("show", unitName, "-p", "MainPID", "--value"); err == nil {
+		fmt.Sscan(pid, &st.PID)
+	}
+	return st, nil
+}
+
+func (s *systemd) Logs(_ context.Context, lines int, follow bool, out io.Writer) error {
+	args := []string{"-u", unitName, "-n", fmt.Sprint(lines), "--no-pager"}
+	if follow {
+		args = append(args, "-f")
+	}
+	return s.run.Attach(nil, out, out, "journalctl", args...)
+}
+
+func (s *systemd) Load() (Config, error) {
+	raw, err := os.ReadFile(s.Paths().Config)
+	if err != nil {
+		return Config{}, fmt.Errorf("读不到 %s，服务可能还没有安装：%w", s.Paths().Config, err)
+	}
+	env := ParseEnv(string(raw))
+	c := DefaultConfig()
+	c.Source = "vmware"
+	c.Endpoint = env.Get("OWOVM_ENDPOINT")
+	if l := env.Get("OWOVM_LISTEN"); l != "" {
+		c.Listen = l
+	}
+	c.VMRestUser, c.VMRestPassword = env.Get("OWOVM_VMREST_USER"), env.Get("OWOVM_VMREST_PASSWORD")
+	c.AlertWebhooks = strings.Fields(env.Get("OWOVM_ALERT_WEBHOOKS"))
+	words, err := SplitArgs(env.Get("OWOVM_ARGS"))
+	if err != nil {
+		return c, fmt.Errorf("OWOVM_ARGS 无法解析：%w", err)
+	}
+	c.ApplyArgs(words)
+	return c, nil
+}
+
+// Save edits only the settings this tool owns and leaves the rest of the file as it was.
+func (s *systemd) Save(c Config) error {
+	if c.Source != "vmware" {
+		return errors.New("Linux 服务只支持 vmware 数据源")
+	}
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	file := s.Paths().Config
+	raw, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	env := ParseEnv(string(raw))
+	env.Set("OWOVM_ENDPOINT", c.Endpoint)
+	env.Set("OWOVM_LISTEN", c.Listen)
+	env.Set("OWOVM_VMREST_USER", c.VMRestUser)
+	env.Set("OWOVM_VMREST_PASSWORD", c.VMRestPassword)
+	env.Set("OWOVM_ALERT_WEBHOOKS", strings.Join(c.AlertWebhooks, " "))
+	env.Set("OWOVM_ARGS", JoinArgs(c.Args(s.Paths().Data, false)))
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(env.String()), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
+}
+
+func (s *systemd) Upgrade(binary string) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	if _, err := binaryVersion(binary); err != nil {
+		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", binary, err)
+	}
+	return replaceProgram(s.Paths().Binary, binary)
+}
+
+func (s *systemd) Rollback() error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	return update.Rollback(s.Paths().Binary)
+}
+
+// Passwd runs as the service user: the password file must be readable by the service.
+func (s *systemd) Passwd(in io.Reader, out, errOut io.Writer) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	user := s.unitUser()
+	if user == "" {
+		return errors.New("服务还没有安装，找不到运行用户")
+	}
+	return s.run.Attach(in, out, errOut, "runuser", "-u", user, "--", s.Paths().Binary, "passwd", "-data", s.Paths().Data)
+}
+
+// VMRestSetup lets the VM owner create the vmrest account.
+func (s *systemd) VMRestSetup(in io.Reader, out, errOut io.Writer) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	user := s.unitUser()
+	if user == "" {
+		return errors.New("服务还没有安装，找不到运行用户")
+	}
+	return s.run.Attach(in, out, errOut, "runuser", "-u", user, "--", "vmrest", "-C")
+}
+
+func (s *systemd) unitUser() string {
+	raw, err := os.ReadFile(s.path("/etc/systemd/system/owovm.service"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "User="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// replaceProgram puts new in place of current and keeps the old one as current+".previous".
+func replaceProgram(current, next string) error {
+	data, err := os.ReadFile(next)
+	if err != nil {
+		return err
+	}
+	staged := current + ".new"
+	if err := os.WriteFile(staged, data, 0o755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(current); err == nil {
+		if err := os.Rename(current, current+".previous"); err != nil {
+			os.Remove(staged)
+			return err
+		}
+	}
+	if err := os.Rename(staged, current); err != nil {
+		os.Rename(current+".previous", current)
+		os.Remove(staged)
+		return err
+	}
+	return nil
+}

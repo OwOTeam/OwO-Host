@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"owovm/internal/alert"
 	"owovm/internal/auth"
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
@@ -14,6 +15,7 @@ import (
 	"owovm/internal/update"
 	"strings"
 	"testing"
+	"time"
 )
 
 type stub struct{ applied []string }
@@ -47,6 +49,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	RegisterPower(mux, monitor, operations, record)
 	RegisterOperations(mux, record)
 	RegisterNotes(mux, monitor, memo)
+	RegisterAlerts(mux, alert.NewManager("", "test-host", nil, func(time.Time) alert.Inputs { return alert.Inputs{} }), true)
 	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, record, func() { t.Error("a refused install must not restart the panel") })
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
 	defer server.Close()
@@ -85,6 +88,8 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(401, "loginRequired", "GET", "/api/v1/operations", "")
 	expect(401, "loginRequired", "PUT", "/api/v1/vms/1/note", `{"text":"x"}`)
 	expect(401, "loginRequired", "GET", "/api/v1/update", "")
+	expect(401, "loginRequired", "GET", "/api/v1/alerts", "")
+	expect(401, "loginRequired", "POST", "/api/v1/alerts/test", "")
 	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
 	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
 	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
@@ -105,6 +110,11 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(400, "tooLong", "PUT", "/api/v1/vms/1/note", `{"text":"`+strings.Repeat("x", 201)+`"}`)
 	expect(404, "notFound", "PUT", "/api/v1/vms/9/note", `{"text":"x"}`)
 	expect(403, "", "PUT", "/api/v1/vms/1/note", `{"text":"x"}`, "Sec-Fetch-Site", "cross-site")
+
+	// Alerts: readable once signed in; a test with no channels has nothing to send.
+	expect(200, `"schemaVersion":1`, "GET", "/api/v1/alerts", "")
+	expect(200, `"results":[]`, "POST", "/api/v1/alerts/test", "")
+	expect(403, "", "POST", "/api/v1/alerts/test", "", "Sec-Fetch-Site", "cross-site")
 
 	// Updates: status is readable, installing a version nobody checked is refused and recorded.
 	expect(200, `"schemaVersion":1`, "GET", "/api/v1/update", "")

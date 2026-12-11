@@ -4,6 +4,7 @@ import { Devices } from "./Devices";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
+import { Alerts, useAlerts } from "./Alerts";
 import { Operations } from "./Operations";
 import { Update, useUpdate } from "./Update";
 import { Overview } from "./Overview";
@@ -29,6 +30,15 @@ const pages = [
     skip: t.skipDevices,
     target: "#devices",
     Page: Devices,
+  },
+  {
+    group: t.navMonitor,
+    icon: "bell",
+    path: "/alerts",
+    title: t.alerts,
+    skip: t.skipAlerts,
+    target: "#alerts",
+    Page: Alerts,
   },
   {
     group: t.navVirtual,
@@ -115,6 +125,8 @@ function App() {
   }, [current, detailId]);
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
+  const { view: alertView } = useAlerts();
+  const firing = alertView?.active ?? [];
   return (
     <>
       {!locked && (
@@ -149,6 +161,14 @@ function App() {
             </nav>
           )}
           <div className="tools">
+            {shown && firing.length > 0 && (
+              <a
+                className={"update-chip alert-chip" + (firing.some((a) => a.severity === "critical") ? " critical" : "")}
+                href="/alerts"
+              >
+                {fmt(t.alertChip, { n: firing.length })}
+              </a>
+            )}
             {shown && updates?.available && updates.latest && (
               <a className="update-chip" href="/update">
                 {fmt(t.updateAvailableChip, { tag: updates.latest.tag })}

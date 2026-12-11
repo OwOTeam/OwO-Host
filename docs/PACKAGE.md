@@ -2,6 +2,21 @@
 
 解压后在本目录打开终端。Windows 运行 `.\owovm.exe`，Linux 运行 `./owovm`，然后打开 http://127.0.0.1:8780 。宿主机监控可独立运行。网页已内嵌，无需安装 Go、Node.js 或 VMware。Ctrl+C 退出。
 
+## 安装为后台服务
+
+包里的 `owovmctl` 负责安装、启停和管理面板，不需要记命令：直接运行 `owovmctl`（Windows 为 `.\owovmctl.exe`）进入菜单，或：
+
+| 命令 | 作用 |
+|---|---|
+| `owovmctl install` | 安装并启动，缺的信息会逐项询问 |
+| `owovmctl status`、`start`、`stop`、`restart` | 状态和启停，不影响运行中的虚拟机 |
+| `owovmctl logs -f` | 看日志 |
+| `owovmctl config` | 查看和修改配置 |
+| `owovmctl passwd` | 设置管理员密码 |
+| `owovmctl doctor` | 体检并给出修复建议 |
+
+Windows 不需要管理员权限，面板在你登录后自动运行；Linux 用 `sudo owovmctl install -vm-user <用户> -vm-dir <目录>`。详见项目 README。
+
 ## 用模拟器查看虚拟机
 
 先退出面板，然后打开两个终端：

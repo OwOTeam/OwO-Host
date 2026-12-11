@@ -1,0 +1,310 @@
+package ctl
+
+import (
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// recorder is a Runner that remembers every command and answers from a table.
+type recorder struct {
+	calls   []string
+	answers map[string]string
+	fail    map[string]bool
+}
+
+func (r *recorder) Output(name string, args ...string) (string, error) {
+	line := name + " " + strings.Join(args, " ")
+	r.calls = append(r.calls, line)
+	if r.fail[line] {
+		return "denied", errors.New("exit status 1")
+	}
+	return r.answers[line], nil
+}
+
+func (r *recorder) Attach(_ io.Reader, _, _ io.Writer, name string, args ...string) error {
+	_, err := r.Output(name, args...)
+	return err
+}
+
+func (r *recorder) ran(prefix string) bool {
+	for _, c := range r.calls {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func newSystemd(t *testing.T, euid int) (*systemd, *recorder) {
+	t.Helper()
+	rec := &recorder{answers: map[string]string{}, fail: map[string]bool{}}
+	return &systemd{run: rec, root: t.TempDir(), euid: func() int { return euid }}, rec
+}
+
+func writeUnit(t *testing.T, s *systemd) {
+	t.Helper()
+	unit := s.path("/etc/systemd/system/owovm.service")
+	os.MkdirAll(filepath.Dir(unit), 0o755)
+	os.WriteFile(unit, []byte("[Service]\nUser=vmadmin\nExecStart=/usr/local/bin/owovm\n"), 0o644)
+}
+
+func TestSystemdConfigRoundTripKeepsTheRestOfTheFile(t *testing.T) {
+	s, _ := newSystemd(t, 0)
+	env := s.Paths().Config
+	os.MkdirAll(filepath.Dir(env), 0o700)
+	os.WriteFile(env, []byte("# vmrest account created with: vmrest -C\nOWOVM_VMREST_USER=\nOWOVM_VMREST_PASSWORD=\nOWOVM_ENDPOINT=unix:///tmp/vmware-me/vmrest.sock\nOWOVM_LISTEN=127.0.0.1\nOWOVM_ARGS=\nCUSTOM=keep\n"), 0o600)
+
+	c, err := s.Load()
+	if err != nil || c.Source != "vmware" || c.Listen != "127.0.0.1" || c.Port != 8780 || c.Endpoint != "unix:///tmp/vmware-me/vmrest.sock" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	c.Listen, c.Port = "192.168.1.10", 9000
+	c.Protect = []string{"Production VM"}
+	c.Hosts = []string{"vmhost.lan"}
+	c.VMRestUser, c.VMRestPassword = "api", "s3cret"
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(env)
+	for _, want := range []string{"# vmrest account", "CUSTOM=keep", "OWOVM_LISTEN=192.168.1.10", "OWOVM_VMREST_USER=api",
+		`OWOVM_ARGS=-port 9000 -protect "Production VM" -host vmhost.lan`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("missing %q in\n%s", want, raw)
+		}
+	}
+	back, err := s.Load()
+	if err != nil || back.Port != 9000 || !reflect.DeepEqual(back.Protect, c.Protect) || back.VMRestPassword != "s3cret" {
+		t.Fatalf("%+v %v", back, err)
+	}
+	if info, _ := os.Stat(env); os.PathSeparator == '/' && info.Mode().Perm() != 0o600 {
+		t.Errorf("the file holds a password: mode %v", info.Mode())
+	}
+	bad := back
+	bad.Listen = "0.0.0.0"
+	if s.Save(bad) == nil {
+		t.Error("an invalid config must not be written")
+	}
+}
+
+func TestSystemdStatesAndActions(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	if st, _ := s.State(); st.Installed {
+		t.Fatal("no unit file means not installed")
+	}
+	writeUnit(t, s)
+	rec.answers["systemctl is-active owovm"] = "active"
+	rec.answers["systemctl is-enabled owovm"] = "enabled"
+	rec.answers["systemctl show owovm -p MainPID --value"] = "4242"
+	st, _ := s.State()
+	if !st.Installed || !st.Running || !st.Enabled || st.PID != 4242 {
+		t.Fatalf("%+v", st)
+	}
+	for verb, fn := range map[string]func() error{"start": s.Start, "stop": s.Stop, "restart": s.Restart} {
+		if err := fn(); err != nil || !rec.ran("systemctl "+verb+" owovm") {
+			t.Errorf("%s: %v %v", verb, err, rec.calls)
+		}
+	}
+	// Stopping the panel must not touch the shutdown hook or vmrest.
+	for _, c := range rec.calls {
+		if strings.Contains(c, "owovm-guests") || strings.Contains(c, "owovm-vmrest") {
+			t.Errorf("stop/start must leave other services alone: %s", c)
+		}
+	}
+	rec.fail["systemctl start owovm"] = true
+	if err := s.Start(); err == nil || !strings.Contains(err.Error(), "denied") {
+		t.Errorf("the reason must reach the user: %v", err)
+	}
+	if got := s.unitUser(); got != "vmadmin" {
+		t.Errorf("unit user %q", got)
+	}
+}
+
+func TestSystemdInstallRunsTheEmbeddedScriptAndWritesTheConfig(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	binary := filepath.Join(t.TempDir(), "owovm")
+	os.WriteFile(binary, []byte("x"), 0o755)
+	c := DefaultConfig()
+	c.Source, c.Protect = "vmware", []string{"prod"}
+	if err := s.Install(InstallOptions{Config: c, Binary: binary, VMUser: "vmadmin", VMDirs: []string{"/vm", "/vm2"}}); err != nil {
+		t.Fatal(err)
+	}
+	var bash string
+	for _, call := range rec.calls {
+		if strings.HasPrefix(call, "bash ") {
+			bash = call
+		}
+	}
+	if !strings.Contains(bash, "install.sh "+binary+" vmadmin /vm /vm2") {
+		t.Fatalf("calls: %v", rec.calls)
+	}
+	got, err := s.Load()
+	if err != nil || got.Endpoint != "unix:///tmp/vmware-vmadmin/vmrest.sock" || !reflect.DeepEqual(got.Protect, []string{"prod"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestSystemdInstallRefusesWhatCannotWork(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "owovm")
+	os.WriteFile(binary, []byte("x"), 0o755)
+	vmware := DefaultConfig()
+	vmware.Source = "vmware"
+	cases := map[string]struct {
+		euid int
+		opt  InstallOptions
+	}{
+		"not root":       {1000, InstallOptions{Config: vmware, Binary: binary, VMUser: "u", VMDirs: []string{"/vm"}}},
+		"mock source":    {0, InstallOptions{Config: DefaultConfig(), Binary: binary, VMUser: "u", VMDirs: []string{"/vm"}}},
+		"no user":        {0, InstallOptions{Config: vmware, Binary: binary, VMDirs: []string{"/vm"}}},
+		"no directory":   {0, InstallOptions{Config: vmware, Binary: binary, VMUser: "u"}},
+		"missing binary": {0, InstallOptions{Config: vmware, Binary: "/no/such", VMUser: "u", VMDirs: []string{"/vm"}}},
+	}
+	for name, c := range cases {
+		s, rec := newSystemd(t, c.euid)
+		if err := s.Install(c.opt); err == nil {
+			t.Errorf("%s must be refused", name)
+		}
+		if rec.ran("bash") {
+			t.Errorf("%s: nothing may run before the checks pass", name)
+		}
+	}
+}
+
+func TestSystemdUninstallNeverStopsTheShutdownHook(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	writeUnit(t, s)
+	os.WriteFile(s.path("/usr/local/bin/owovm"), nil, 0o755)
+	os.MkdirAll(s.path("/usr/local/bin"), 0o755)
+	os.MkdirAll(s.path("/var/lib/owovm"), 0o700)
+	os.WriteFile(s.path("/var/lib/owovm/password"), []byte("hash"), 0o600)
+	if err := s.Uninstall(false); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range rec.calls {
+		if strings.Contains(c, "owovm-guests") && (strings.Contains(c, "stop") || strings.Contains(c, "--now")) {
+			t.Fatalf("stopping owovm-guests would shut down every running VM: %s", c)
+		}
+	}
+	if _, err := os.Stat(s.path("/etc/systemd/system/owovm.service")); err == nil {
+		t.Error("the unit file must be removed")
+	}
+	if _, err := os.Stat(s.path("/var/lib/owovm/password")); err != nil {
+		t.Error("data is kept unless purge is asked for")
+	}
+	if err := s.Uninstall(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(s.path("/var/lib/owovm")); err == nil {
+		t.Error("purge removes the data")
+	}
+	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1 }}).Uninstall(false); err == nil {
+		t.Error("uninstall needs root")
+	}
+}
+
+func TestSystemdPasswdRunsAsTheServiceUser(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	if err := s.Passwd(nil, io.Discard, io.Discard); err == nil {
+		t.Fatal("without a unit there is no user to run as")
+	}
+	writeUnit(t, s)
+	if err := s.Passwd(nil, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	want := "runuser -u vmadmin -- " + s.Paths().Binary + " passwd -data " + s.Paths().Data
+	if !rec.ran(want) {
+		t.Fatalf("calls %v, want %s", rec.calls, want)
+	}
+}
+
+func TestReplaceProgramKeepsThePreviousOne(t *testing.T) {
+	dir := t.TempDir()
+	current, next := filepath.Join(dir, "owovm"), filepath.Join(dir, "next")
+	os.WriteFile(current, []byte("old"), 0o755)
+	os.WriteFile(next, []byte("new"), 0o755)
+	if err := replaceProgram(current, next); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(current); string(got) != "new" {
+		t.Fatalf("%s", got)
+	}
+	if prev, _ := os.ReadFile(current + ".previous"); string(prev) != "old" {
+		t.Fatalf("%s", prev)
+	}
+	if _, err := os.Stat(current + ".new"); err == nil {
+		t.Fatal("no staging file may remain")
+	}
+	if err := replaceProgram(current, filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("a missing source must fail")
+	}
+	if got, _ := os.ReadFile(current); string(got) != "new" {
+		t.Fatal("a failed upgrade must leave the program as it was")
+	}
+}
+
+func TestSystemdAutostartTouchesOnlyThePanelAndVMRest(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	if err := s.SetAutostart(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAutostart(false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(rec.calls, "|") != "systemctl enable owovm owovm-vmrest|systemctl disable owovm owovm-vmrest" {
+		t.Fatalf("%v", rec.calls)
+	}
+	for _, c := range rec.calls {
+		if strings.Contains(c, "owovm-guests") {
+			t.Fatalf("the shutdown hook must keep working either way: %s", c)
+		}
+	}
+	rec.fail["systemctl enable owovm owovm-vmrest"] = true
+	if err := s.SetAutostart(true); err == nil || !strings.Contains(err.Error(), "denied") {
+		t.Fatalf("the reason must reach the user: %v", err)
+	}
+	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1000 }}).SetAutostart(true); err == nil {
+		t.Fatal("changing boot services needs root")
+	}
+	// Installing with autostart off disables right after the script.
+	s2, rec2 := newSystemd(t, 0)
+	binary := filepath.Join(t.TempDir(), "owovm")
+	os.WriteFile(binary, []byte("x"), 0o755)
+	c := DefaultConfig()
+	c.Source = "vmware"
+	if err := s2.Install(InstallOptions{Config: c, Binary: binary, VMUser: "u", VMDirs: []string{"/vm"}, NoAutostart: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !rec2.ran("systemctl disable owovm owovm-vmrest") {
+		t.Fatalf("%v", rec2.calls)
+	}
+}
+
+func TestSystemdKeepsAlertWebhooksInTheEnvironmentFile(t *testing.T) {
+	s, _ := newSystemd(t, 0)
+	env := s.Paths().Config
+	os.MkdirAll(filepath.Dir(env), 0o700)
+	os.WriteFile(env, []byte("OWOVM_ENDPOINT=unix:///tmp/vmware-me/vmrest.sock\nOWOVM_LISTEN=127.0.0.1\nOWOVM_ARGS=\n"), 0o600)
+	c, _ := s.Load()
+	if len(c.AlertWebhooks) != 0 {
+		t.Fatalf("%v", c.AlertWebhooks)
+	}
+	c.AlertWebhooks = []string{"wecom=https://qyapi.example/send?key=k", "text=http://192.168.0.5:8080/owovm"}
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(env)
+	if !strings.Contains(string(raw), "OWOVM_ALERT_WEBHOOKS=wecom=https://qyapi.example/send?key=k text=http://192.168.0.5:8080/owovm") {
+		t.Fatalf("%s", raw)
+	}
+	if strings.Contains(ParseEnv(string(raw)).Get("OWOVM_ARGS"), "qyapi") {
+		t.Fatal("the addresses belong in their own variable, not in the arguments")
+	}
+	back, _ := s.Load()
+	if !reflect.DeepEqual(back.AlertWebhooks, c.AlertWebhooks) {
+		t.Fatalf("%v", back.AlertWebhooks)
+	}
+}
