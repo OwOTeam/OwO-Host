@@ -17,4 +17,10 @@
 
 在启动面板的终端设置 OWOVM_VMREST_USER 和 OWOVM_VMREST_PASSWORD。运行面板时传入 `-source vmware -endpoint http://127.0.0.1:8697`，地址按本机 vmrest 设置填写。使用 HTTPS 时证书须受系统信任。清单只包含虚拟机库里登记的虚拟机。
 
+## 登录、局域网访问和电源操作
+
+先运行 `owovm passwd` 设置面板密码。其余用法见项目 README：`-listen` 开放局域网（需要密码，自动使用 HTTPS），`-protect "虚拟机名"` 让关机、重启、挂起要输入名称。
+
+Linux 包的 `deploy/` 目录带有 systemd 服务和安装脚本，用法：`sudo deploy/install.sh ./owovm 虚拟机用户 虚拟机目录...`。
+
 更新时退出旧程序，把新包解压到另一个目录，再启动新程序。要回退，退出新程序后运行旧目录中的程序。

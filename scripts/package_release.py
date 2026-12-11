@@ -39,18 +39,20 @@ def package(target, version, stage):
         run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
     shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")
+    if target == "linux":
+        shutil.copytree(ROOT / "deploy/linux", folder / "deploy")
     (folder / "THIRD-PARTY.txt").write_text(notices(env), encoding="utf-8")
     if target == "windows":
         archive = stage / (name + ".zip")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
-            for file in sorted(folder.iterdir()):
-                out.write(file, name + "/" + file.name)
+            for file in sorted(f for f in folder.rglob("*") if f.is_file()):
+                out.write(file, name + "/" + file.relative_to(folder).as_posix())
     else:
         archive = stage / (name + ".tar.gz")
         with tarfile.open(archive, "w:gz") as out:
-            for file in sorted(folder.iterdir()):
-                info = out.gettarinfo(str(file), name + "/" + file.name)
-                info.mode = 0o755 if file.suffix == "" else 0o644
+            for file in sorted(f for f in folder.rglob("*") if f.is_file()):
+                info = out.gettarinfo(str(file), name + "/" + file.relative_to(folder).as_posix())
+                info.mode = 0o755 if file.suffix in ("", ".sh") else 0o644
                 with file.open("rb") as src:
                     out.addfile(info, src)
     return archive
