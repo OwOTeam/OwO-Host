@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { clock } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
+import { useManage } from "./manageApi";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
@@ -203,6 +204,8 @@ function arrange(rows: Machine[], query: string, filter: Filter, sort: Sort) {
 
 export function Inventory() {
   const { snapshot, status } = useInventory();
+  const caps = useManage();
+  const manageable = !!snapshot?.canOperate && !!caps;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -235,11 +238,18 @@ export function Inventory() {
   return (
     <main>
       <PageHeader title={t.title}>
-        {snapshot && (
-          <span className="source">
-            {t.source} · {t[snapshot.source]}
-          </span>
-        )}
+        <span className="heading-tools">
+          {snapshot && (
+            <span className="source">
+              {t.source} · {t[snapshot.source]}
+            </span>
+          )}
+          {manageable && (
+            <a className="button primary" href="/vms/new">
+              {t.newVM}
+            </a>
+          )}
+        </span>
       </PageHeader>
       <Connection
         tone={status === "connected" ? "ok" : status === "loading" ? "idle" : "warn"}

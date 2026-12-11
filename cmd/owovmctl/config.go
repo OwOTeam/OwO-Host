@@ -12,7 +12,7 @@ import (
 	"owovm/internal/ctl"
 )
 
-var configKeys = []string{"source", "endpoint", "listen", "port", "update-check", "vmrun", "vmrest-user", "vmrest-password", "manage-vmrest", "vmrest-path"}
+var configKeys = []string{"source", "endpoint", "listen", "port", "update-check", "vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "manage-vmrest", "vmrest-path"}
 
 func (a *app) showConfig() error {
 	c, err := a.svc.Load()
@@ -25,8 +25,8 @@ func (a *app) showConfig() error {
 	}
 	fmt.Fprintf(a.out, "source          %s\nendpoint        %s\nlisten          %s\nport            %d\nupdate-check    %t\nvmrun           %s\nvmrest-user     %s\nvmrest-password %s\n",
 		c.Source, c.Endpoint, c.Listen, c.Port, c.UpdateCheck, c.VMRun, c.VMRestUser, password)
-	fmt.Fprintf(a.out, "manage-vmrest   %t\nvmrest-path     %s\nprotect         %s\nhost            %s\n",
-		c.ManageVMRest, c.VMRestPath, strings.Join(c.Protect, "、"), strings.Join(c.Hosts, "、"))
+	fmt.Fprintf(a.out, "manage-vmrest   %t\nvmrest-path     %s\nvm-dir          %s\nimages          %s\nprotect         %s\nhost            %s\n",
+		c.ManageVMRest, c.VMRestPath, c.VMDir, c.ImagesDir, strings.Join(c.Protect, "、"), strings.Join(c.Hosts, "、"))
 	fmt.Fprintln(a.out, "地址           ", c.URL())
 	a.listAlerts(c)
 	return nil
@@ -76,6 +76,10 @@ func setKey(c *ctl.Config, key, value string) error {
 		c.UpdateCheck = b
 	case "vmrun":
 		c.VMRun = value
+	case "vm-dir":
+		c.VMDir = value
+	case "images":
+		c.ImagesDir = value
 	case "vmrest-user":
 		c.VMRestUser = value
 	case "vmrest-password":
@@ -119,7 +123,7 @@ func (a *app) config(args []string) error {
 				return err
 			}
 			value = string(raw)
-		case !slices.Contains([]string{"vmrun", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
+		case !slices.Contains([]string{"vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
 			return fmt.Errorf("%w：owovmctl config set %s <值>", errUsage, args[1])
 		}
 		if err := setKey(&c, args[1], value); err != nil {

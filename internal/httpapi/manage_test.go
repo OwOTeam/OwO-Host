@@ -1,0 +1,153 @@
+package httpapi
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"owovm/internal/auth"
+	"owovm/internal/images"
+	"owovm/internal/inventory"
+	"owovm/internal/journal"
+	"owovm/internal/manage"
+	"owovm/internal/power"
+)
+
+// fakeVMware is a driver that only records what reached it.
+type fakeVMware struct {
+	stub
+	calls []string
+}
+
+func (v *fakeVMware) PowerState(context.Context, string) (string, string)       { return "poweredOff", "" }
+func (v *fakeVMware) Register(context.Context, string, string) (string, string) { return "9", "" }
+func (v *fakeVMware) Delete(_ context.Context, id string) string {
+	v.calls = append(v.calls, "delete "+id)
+	return ""
+}
+func (v *fakeVMware) CreateDisk(context.Context, string, int) string { return "" }
+func (v *fakeVMware) GrowDisk(context.Context, string, int) string   { return "" }
+func (v *fakeVMware) Snapshots(context.Context, string) ([]manage.Snapshot, string) {
+	return []manage.Snapshot{{Name: "base"}, {Name: "child", Depth: 1}}, ""
+}
+func (v *fakeVMware) TakeSnapshot(_ context.Context, _, name string) string {
+	v.calls = append(v.calls, "snapshot "+name)
+	return ""
+}
+func (v *fakeVMware) RevertSnapshot(_ context.Context, _, name string) string {
+	v.calls = append(v.calls, "revert "+name)
+	return ""
+}
+func (v *fakeVMware) DeleteSnapshot(_ context.Context, _, name string) string {
+	v.calls = append(v.calls, "deleteSnapshot "+name)
+	return ""
+}
+
+type readTwo struct{ *fakeVMware }
+
+func (r readTwo) Read(context.Context) ([]inventory.Machine, string) {
+	return []inventory.Machine{
+		{ID: "1", Name: "prod", Path: "/x/prod.vmx", Power: "poweredOff"},
+		{ID: "2", Name: "lab", Path: "/x/lab.vmx", Power: "poweredOff"},
+	}, "connected"
+}
+
+func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
+	encoded, _ := auth.Hash("long enough password")
+	gate, _ := auth.NewGate(encoded)
+	driver := &fakeVMware{}
+	monitor := inventory.New("vmware", readTwo{driver})
+	monitor.Refresh(context.Background())
+	operations := power.New(driver, []string{"prod"})
+	store, err := images.Open(filepath.Join(t.TempDir(), "images"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := journal.Open("")
+	mux := http.NewServeMux()
+	RegisterManage(mux, monitor, manage.New(driver, operations, monitor, store, ""), store, record)
+	RegisterOperations(mux, record)
+	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	defer server.Close()
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	call := func(method, path, body string, header ...string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		for i := 0; i < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(data)
+	}
+	expect := func(status int, contains, method, path, body string, header ...string) {
+		t.Helper()
+		if got, data := call(method, path, body, header...); got != status || !strings.Contains(data, contains) {
+			t.Fatalf("%s %s: %d %s", method, path, got, data)
+		}
+	}
+
+	for _, route := range [][2]string{
+		{"GET", "/api/v1/manage"}, {"POST", "/api/v1/vms"}, {"DELETE", "/api/v1/vms/2"}, {"GET", "/api/v1/vms/2/config"},
+		{"POST", "/api/v1/vms/2/config"}, {"GET", "/api/v1/vms/2/snapshots"}, {"POST", "/api/v1/vms/2/snapshots"},
+		{"POST", "/api/v1/vms/2/snapshots/revert"}, {"POST", "/api/v1/vms/2/snapshots/delete"},
+		{"GET", "/api/v1/images"}, {"PUT", "/api/v1/images/a.iso"}, {"DELETE", "/api/v1/images/a.iso"},
+	} {
+		expect(401, "loginRequired", route[0], route[1], "{}")
+	}
+	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
+
+	// Writes from another site are refused before they reach a handler.
+	cross := []string{"Sec-Fetch-Site", "cross-site"}
+	expect(403, "", "DELETE", "/api/v1/vms/2", `{"confirm":"lab"}`, cross...)
+	expect(403, "", "POST", "/api/v1/vms/2/snapshots", `{"name":"x"}`, cross...)
+	expect(403, "", "PUT", "/api/v1/images/a.iso", "data", cross...)
+
+	// Deleting needs the name, and a protected machine cannot be deleted at all.
+	expect(400, "confirmRequired", "DELETE", "/api/v1/vms/2", `{}`)
+	expect(403, "protected", "DELETE", "/api/v1/vms/1", `{"confirm":"prod"}`)
+	if len(driver.calls) != 0 {
+		t.Fatal("a refused request reached VMware:", driver.calls)
+	}
+	expect(200, "ok", "DELETE", "/api/v1/vms/2", `{"confirm":"lab"}`)
+
+	// Reverting a protected machine needs its name; other snapshot calls pass through.
+	expect(400, "confirmRequired", "POST", "/api/v1/vms/1/snapshots/revert", `{"name":"base"}`)
+	expect(200, "ok", "POST", "/api/v1/vms/1/snapshots/revert", `{"name":"base","confirm":"prod"}`)
+	expect(409, "exists", "POST", "/api/v1/vms/2/snapshots", `{"name":"base"}`)
+	expect(200, `"depth":1`, "GET", "/api/v1/vms/2/snapshots", "")
+	expect(400, "invalidName", "POST", "/api/v1/vms/2/snapshots", `{"name":"-x"}`)
+	expect(404, "notFound", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"nope"}`)
+	expect(200, "ok", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"child"}`)
+	expect(501, "unsupported", "POST", "/api/v1/vms", `{"name":"New","guest":"ubuntu-64","firmware":"bios","network":"nat","cpu":1,"memoryMiB":1024,"diskGiB":8}`)
+
+	// Images: only plain .iso names, no overwriting, and a refused name never touches the disk.
+	expect(400, "invalidName", "PUT", "/api/v1/images/a.exe", "data")
+	expect(400, "invalidName", "PUT", "/api/v1/images/..%5Cx.iso", "data")
+	expect(200, "ok", "PUT", "/api/v1/images/a.iso", "data")
+	expect(409, "exists", "PUT", "/api/v1/images/a.iso", "data")
+	expect(200, `"name":"a.iso"`, "GET", "/api/v1/images", "")
+	expect(200, "ok", "DELETE", "/api/v1/images/a.iso", "")
+	expect(404, "notFound", "DELETE", "/api/v1/images/a.iso", "")
+
+	_, log := call("GET", "/api/v1/operations", "")
+	for _, want := range []string{`"kind":"vm"`, `"action":"delete"`, `"action":"revert"`, `"detail":"base"`, `"kind":"image"`, `"result":"protected"`} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("journal lacks %s: %s", want, log)
+		}
+	}
+	want := "delete 2,revert base,deleteSnapshot child"
+	if strings.Join(driver.calls, ",") != want {
+		t.Fatal(driver.calls)
+	}
+}

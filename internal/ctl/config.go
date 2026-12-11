@@ -22,6 +22,8 @@ type Config struct {
 	Hosts          []string `json:"hosts,omitempty"`
 	UpdateCheck    bool     `json:"updateCheck"`
 	VMRun          string   `json:"vmrun,omitempty"`
+	VMDir          string   `json:"vmDir,omitempty"`     // where new virtual machines are created; empty turns creation off
+	ImagesDir      string   `json:"imagesDir,omitempty"` // installer ISO library; empty uses the data directory
 	VMRestUser     string   `json:"vmrestUser,omitempty"`
 	VMRestPassword string   `json:"-"` // kept apart from the file's plain text
 	// AlertWebhooks are "format=address" entries. Robot addresses contain their key, so they are
@@ -112,12 +114,18 @@ func (c Config) Args(dataDir string, core bool) []string {
 	if c.VMRun != "" {
 		a = append(a, "-vmrun", c.VMRun)
 	}
+	if c.VMDir != "" {
+		a = append(a, "-vm-dir", c.VMDir)
+	}
+	if c.ImagesDir != "" {
+		a = append(a, "-images", c.ImagesDir)
+	}
 	return append(a, c.Extra...)
 }
 
 // ApplyArgs reads the extra arguments of a systemd unit back into the config.
 func (c *Config) ApplyArgs(args []string) {
-	c.Port, c.Protect, c.Hosts, c.UpdateCheck, c.VMRun, c.Extra = 8780, nil, nil, true, "", nil
+	c.Port, c.Protect, c.Hosts, c.UpdateCheck, c.VMRun, c.VMDir, c.ImagesDir, c.Extra = 8780, nil, nil, true, "", "", "", nil
 	for i := 0; i < len(args); i++ {
 		next := func() (string, bool) {
 			if i+1 < len(args) {
@@ -146,6 +154,14 @@ func (c *Config) ApplyArgs(args []string) {
 		case arg == "vmrun":
 			if v, ok := next(); ok {
 				c.VMRun = v
+			}
+		case arg == "vm-dir":
+			if v, ok := next(); ok {
+				c.VMDir = v
+			}
+		case arg == "images":
+			if v, ok := next(); ok {
+				c.ImagesDir = v
 			}
 		case arg == "update-check=false":
 			c.UpdateCheck = false

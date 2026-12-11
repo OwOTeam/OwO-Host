@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+import { t } from "./i18n";
+
+export interface Capabilities {
+  canCreate: boolean;
+  vmDir: string;
+  imagesDir: string;
+  guests: string[];
+  maxCpu: number;
+  minMemoryMiB: number;
+  maxMemoryMiB: number;
+  maxDiskGiB: number;
+  maxImageBytes: number;
+}
+export interface ImageInfo {
+  name: string;
+  sizeBytes: number;
+  modified: string;
+  usedBy: string[];
+}
+
+/** Calls the API and returns the error code the server sent, or "apiError" when it cannot be reached. */
+export async function call<T = Record<string, never>>(
+  method: string,
+  url: string,
+  body?: unknown,
+): Promise<{ ok: boolean; data: T; error: string }> {
+  try {
+    const response = await fetch(url, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, data, error: response.ok ? "" : (data.error ?? "apiError") };
+  } catch {
+    return { ok: false, data: {} as T, error: "apiError" };
+  }
+}
+
+export const manageMessages: Record<string, string> = {
+  invalidSpec: t.mgInvalidSpec,
+  invalidName: t.mgInvalidName,
+  confirmRequired: t.mgConfirmRequired,
+  imageMissing: t.mgImageMissing,
+  protected: t.mgProtected,
+  notFound: t.mgNotFound,
+  exists: t.mgExists,
+  busy: t.powerBusy,
+  stateConflict: t.mgStateConflict,
+  inUse: t.mgInUse,
+  noSlot: t.mgNoSlot,
+  tooLarge: t.mgTooLarge,
+  unsupported: t.mgUnsupported,
+  saveFailed: t.mgSaveFailed,
+  unavailable: t.mgUnavailable,
+  loginRequired: t.sessionExpired,
+  apiError: t.apiError,
+};
+export const manageError = (code: string) => manageMessages[code] ?? t.mgFailed;
+
+/** Capabilities of this panel. null means managing is not available here; undefined means still loading. */
+export function useManage(enabled = true) {
+  const [caps, setCaps] = useState<Capabilities | null | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void (async () => {
+      const result = await call<Capabilities & { schemaVersion: number }>("GET", "/api/v1/manage");
+      if (active) setCaps(result.ok && result.data.schemaVersion === 1 ? result.data : null);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+  return caps;
+}
+
+export function useImages(refresh = 0) {
+  const [images, setImages] = useState<ImageInfo[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const result = await call<{ images: ImageInfo[] }>("GET", "/api/v1/images");
+      if (!active) return;
+      setFailed(!result.ok);
+      if (result.ok) setImages(result.data.images);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
+  return { images, failed };
+}

@@ -1,0 +1,277 @@
+// Image library, new-VM wizard, hardware editor, snapshots and deletion against a private mock and panel.
+// The image library is real; creating, editing and snapshots need VMware's own tools, so those answers are
+// faked in the browser. Needs bin/owovm and bin/mock-vmrest.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const require = createRequire(import.meta.url);
+const bin = (name) =>
+  fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
+  (process.platform === "win32" ? ".exe" : "");
+const password = randomBytes(12).toString("base64url");
+const salt = randomBytes(16);
+const encode = (b) => b.toString("base64").replace(/=+$/, "");
+const data = mkdtempSync(path.join(tmpdir(), "owovm-manage-"));
+const vmDir = path.join(data, "vms");
+writeFileSync(
+  path.join(data, "password"),
+  `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
+);
+const servers = [
+  spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8801"]),
+  spawn(bin("owovm"), [
+    ..."-source mock -endpoint http://127.0.0.1:8801 -port 8802".split(" "),
+    "-data", data, "-vm-dir", vmDir, "-protect", "Atlas Linux",
+  ]),
+];
+const base = "http://127.0.0.1:8802";
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(base + "/api/v1/session")).ok) break;
+    } catch (error) {
+      if (i > 50) throw error;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const page = await browser.newPage();
+  const accessible = async (label) => {
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const wide = await page.evaluate(() =>
+          document.documentElement.scrollWidth <= innerWidth
+            ? []
+            : [...document.querySelectorAll("body *")].filter((e) => !e.closest(".side")).filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right)),
+        );
+        assert.deepEqual(wide, [], `${label} overflow ${theme} ${width}`);
+      }
+      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      const result = await page.evaluate(() =>
+        window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }),
+      );
+      assert.deepEqual(
+        result.violations.map((v) => `${label} ${theme} ${v.id}: ${v.nodes.map((n) => n.target + " " + n.any.map((c) => c.message)).join("; ")}`),
+        [],
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await page.goto(base + "/images");
+  await page.getByLabel("管理员密码").fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+
+  // --- Image library (real) ---
+  await page.getByRole("heading", { name: "系统镜像" }).waitFor();
+  await page.getByText("镜像库是空的").waitFor();
+  assert((await page.getByRole("navigation", { name: "页面导航" }).getByRole("link", { name: "系统镜像" }).count()) === 1);
+  const iso = (name, size = 2048) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.alloc(size, 1) });
+  await page.getByLabel("选择 .iso 文件").setInputFiles(iso("debian.iso"));
+  await page.getByRole("status").filter({ hasText: "debian.iso 已上传" }).waitFor();
+  await page.getByRole("row").filter({ hasText: "debian.iso" }).waitFor();
+  await page.getByLabel("选择 .iso 文件").setInputFiles(iso("debian.iso"));
+  await page.getByRole("status").filter({ hasText: "同名对象已存在" }).waitFor();
+  await page.getByLabel("选择 .iso 文件").setInputFiles(iso("notes.txt"));
+  await page.getByRole("status").filter({ hasText: "名称不可用" }).waitFor();
+  await page.getByLabel("选择 .iso 文件").setInputFiles(iso("ubuntu 24.04.iso", 4096));
+  await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor();
+  await accessible("images");
+  await page.getByRole("button", { name: "删除 ubuntu 24.04.iso" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("文件会从宿主机删除").waitFor();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).count(), 1);
+  await page.getByRole("button", { name: "删除 ubuntu 24.04.iso" }).click();
+  await dialog.getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "ubuntu 24.04.iso 已删除" }).waitFor();
+  await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("row").filter({ hasText: "debian.iso" }).count(), 1);
+
+  // --- New VM wizard ---
+  let created = null;
+  await page.route("**/api/v1/vms", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    created = route.request().postDataJSON();
+    return route.fulfill({ json: { result: "ok", id: "vm-02" } });
+  });
+  await page.goto(base + "/vms");
+  await page.getByRole("link", { name: "新建虚拟机" }).click();
+  await page.getByRole("heading", { name: /第 1 步/ }).waitFor();
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("alert").filter({ hasText: "名称不能为空" }).waitFor();
+  assert.equal(await page.getByLabel("名称").getAttribute("aria-invalid"), "true");
+  await page.getByLabel("名称").fill("Build/Box");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("alert").filter({ hasText: "名称不能为空" }).waitFor();
+  await page.getByLabel("名称").fill("Build Box");
+  await accessible("wizard 1");
+  await page.getByLabel("客户机系统").selectOption("debian12-64");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("heading", { name: /第 2 步/ }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H2", "focus moves to the new step");
+  await page.getByLabel("vCPU 数量").fill("0");
+  await page.getByLabel("内存（MiB）").fill("2050");
+  await page.getByRole("button", { name: "下一步" }).click();
+  assert.equal(await page.getByRole("alert").count(), 2);
+  await page.getByLabel("vCPU 数量").fill("4");
+  await page.getByLabel("内存（MiB）").fill("8192");
+  await page.getByLabel("磁盘容量（GiB）").fill("80");
+  await page.getByLabel("网络").selectOption("bridged");
+  await accessible("wizard 2");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("radio", { name: /debian\.iso/ }).check();
+  await accessible("wizard 3");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("heading", { name: /第 4 步/ }).waitFor();
+  await page.getByText("Debian 12").first().waitFor();
+  await accessible("wizard 4");
+  await page.getByRole("button", { name: "上一步" }).click();
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("button", { name: "创建虚拟机" }).click();
+  await page.waitForURL("**/vms/vm-02");
+  assert.deepEqual(created, { name: "Build Box", guest: "debian12-64", firmware: "bios", cpu: 4, memoryMiB: 8192, diskGiB: 80, network: "bridged", image: "debian.iso" });
+  await page.unroute("**/api/v1/vms");
+
+  // --- Detail page: hardware, snapshots, delete (VMware tools faked) ---
+  const config = {
+    schemaVersion: 1, cpu: 2, memoryMiB: 4096, firmware: "bios",
+    disks: [{ slot: "scsi0:0", file: "Windows Studio.vmdk", sizeBytes: 40 * 2 ** 30 }],
+    cds: [{ slot: "sata0:0", image: path.join(data, "images", "debian.iso") }],
+    nics: [{ slot: "ethernet0", type: "nat" }],
+  };
+  let applied = null;
+  const snapshots = [{ name: "clean install", depth: 0 }, { name: "after updates", depth: 1 }];
+  const calls = [];
+  await page.route("**/api/v1/vms/*/config", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: config });
+    applied = route.request().postDataJSON();
+    return route.fulfill({ json: { result: "ok" } });
+  });
+  await page.route("**/api/v1/vms/*/snapshots**", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: { schemaVersion: 1, snapshots } });
+    const body = request.postDataJSON();
+    calls.push(request.url().split("/").pop() + " " + JSON.stringify(body));
+    if (request.url().endsWith("/snapshots") && body.name === "clean install") return route.fulfill({ status: 409, json: { error: "exists" } });
+    if (request.url().endsWith("/snapshots")) snapshots.push({ name: body.name, depth: 0 });
+    return route.fulfill({ json: { result: "ok" } });
+  });
+  await page.route("**/api/v1/vms/vm-02", (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    calls.push("delete-vm " + route.request().postData());
+    return route.fulfill({ json: { result: "ok" } });
+  });
+
+  await page.goto(base + "/vms/vm-02");
+  await page.getByRole("heading", { name: "硬件配置" }).waitFor();
+  await page.getByText("sata0:0 · debian.iso").waitFor();
+  await page.getByText("scsi0:0 · 40 GiB").waitFor();
+  await page.getByRole("heading", { name: "快照" }).waitFor();
+  await page.getByText("after updates").waitFor();
+  await accessible("detail");
+
+  await page.getByLabel("快照名称").fill("clean install");
+  await page.getByRole("button", { name: "创建快照" }).click();
+  await page.getByRole("status").filter({ hasText: "同名对象已存在" }).waitFor();
+  await page.getByLabel("快照名称").fill("before upgrade");
+  await page.getByRole("button", { name: "创建快照" }).click();
+  await page.getByRole("status").filter({ hasText: "快照“before upgrade”已创建" }).waitFor();
+  await page.getByText("before upgrade", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "恢复 clean install" }).click();
+  await dialog.getByText("此后的更改会丢失").waitFor();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await page.getByRole("button", { name: "恢复 clean install" }).click();
+  await dialog.getByRole("button", { name: "恢复", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "已恢复到“clean install”" }).waitFor();
+  await page.getByRole("button", { name: "删除快照 after updates" }).click();
+  await dialog.getByRole("button", { name: "删除快照", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "快照“after updates”已删除" }).waitFor();
+  assert.deepEqual(calls, [
+    'snapshots {"name":"clean install"}', 'snapshots {"name":"before upgrade"}',
+    'revert {"name":"clean install","confirm":""}', 'delete {"name":"after updates","confirm":""}',
+  ]);
+
+  // Deleting needs the typed name and stays off for a running or protected machine.
+  await page.getByRole("button", { name: "删除虚拟机" }).click();
+  const remove = dialog.getByRole("button", { name: "删除虚拟机", exact: true });
+  assert(await remove.isDisabled());
+  await dialog.getByRole("textbox").fill("Windows Studio");
+  await remove.click();
+  await page.waitForURL("**/vms");
+  assert.equal(calls.at(-1), 'delete-vm {"confirm":"Windows Studio"}');
+
+  await page.goto(base + "/vms");
+  await page.getByRole("link", { name: "详情" }).first().click();
+  await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
+  assert(await page.getByRole("button", { name: "删除虚拟机" }).isDisabled());
+  await page.getByText("受保护的虚拟机不能在这里删除").first().waitFor();
+  // A protected machine needs its name to revert.
+  await page.getByRole("button", { name: "恢复 clean install" }).click();
+  assert(await dialog.getByRole("button", { name: "恢复", exact: true }).isDisabled());
+  await dialog.getByRole("textbox").fill("Atlas Linux");
+  await dialog.getByRole("button", { name: "恢复", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "已恢复到" }).waitFor();
+  assert.equal(calls.at(-1), 'revert {"name":"clean install","confirm":"Atlas Linux"}');
+
+  // --- Hardware editor ---
+  await page.goto(base + "/vms/vm-02/edit");
+  await page.getByRole("heading", { name: "编辑配置 · Windows Studio" }).waitFor();
+  await page.getByText("还没有更改").waitFor();
+  await page.getByLabel("vCPU 数量").fill("4");
+  await page.getByLabel("内存（MiB）").fill("8192");
+  await page.getByLabel("扩容到").fill("30");
+  await page.getByRole("alert").filter({ hasText: "必须大于当前容量" }).waitFor();
+  assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());
+  await page.getByLabel("扩容到").fill("80");
+  await page.getByRole("button", { name: "新增硬盘" }).click();
+  await page.getByLabel("磁盘容量（GiB）").fill("10");
+  await page.getByRole("button", { name: "新增网卡" }).click();
+  await page.locator("#new-nic-0").selectOption("hostonly");
+  await page.locator("#cd-sata0\\:0").selectOption("");
+  await page.locator("li", { hasText: "ethernet0" }).getByRole("button", { name: "移除" }).click();
+  await page.getByText("有 7 项待应用的更改").waitFor();
+  await accessible("editor");
+  await page.getByRole("button", { name: "应用更改" }).click();
+  await dialog.getByText("硬盘 scsi0:0 扩容到 80 GiB").waitFor();
+  await dialog.getByText("移除 ethernet0").waitFor();
+  await dialog.getByRole("button", { name: "应用更改" }).click();
+  await page.getByRole("status").filter({ hasText: "配置已更新" }).waitFor();
+  assert.deepEqual(applied, {
+    confirm: "",
+    changes: [
+      { op: "remove", slot: "ethernet0" }, { op: "cpu", value: 4 }, { op: "memory", value: 8192 },
+      { op: "growDisk", slot: "scsi0:0", sizeGiB: 80 }, { op: "setCD", slot: "sata0:0", image: "" },
+      { op: "addDisk", sizeGiB: 10 }, { op: "addNIC", type: "hostonly" },
+    ],
+  });
+
+  // A running machine cannot be edited.
+  await page.goto(base + "/vms");
+  await page.getByRole("link", { name: "详情" }).first().click();
+  await page.getByRole("link", { name: "编辑配置" }).click();
+  await page.getByText("关机后才能修改配置").waitFor();
+  assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());
+  assert(await page.getByLabel("vCPU 数量").isDisabled());
+
+  // The real image calls are in the journal, refusals included; the faked VMware calls are not.
+  const log = await page.evaluate(() => fetch("/api/v1/operations").then((r) => r.text()));
+  for (const want of ['"kind":"image"', '"action":"upload"', '"action":"delete"', '"result":"exists"', '"result":"invalidName"'])
+    assert(log.includes(want), "journal lacks " + want);
+  assert(!readdirSync(path.join(data, "images")).some((f) => f.endsWith(".part")), "no partial upload is left");
+  console.log("Images, wizard, editor, snapshots and delete checks passed");
+} finally {
+  await browser.close();
+  servers.forEach((server) => server.kill());
+  rmSync(data, { recursive: true, force: true });
+}

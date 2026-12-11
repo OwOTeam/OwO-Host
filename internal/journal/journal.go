@@ -1,4 +1,4 @@
-// Package journal keeps a record of who did what: power operations and logins.
+// Package journal keeps a record of who did what: power operations, machine changes, images and logins.
 package journal
 
 import (
@@ -20,11 +20,12 @@ const (
 type Entry struct {
 	At     time.Time `json:"at"`
 	Client string    `json:"client"`
-	Kind   string    `json:"kind"` // "power" or "login"
+	Kind   string    `json:"kind"` // "power", "vm", "image", "update" or "login"
 	VMID   string    `json:"vmId,omitempty"`
 	VM     string    `json:"vm,omitempty"`
 	Action string    `json:"action,omitempty"`
-	Result string    `json:"result"` // "ok" or an error code
+	Detail string    `json:"detail,omitempty"` // what the action touched: a snapshot or image name, a summary of edits
+	Result string    `json:"result"`           // "ok" or an error code
 }
 
 type Journal struct {

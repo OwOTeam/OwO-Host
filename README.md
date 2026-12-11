@@ -15,8 +15,9 @@
 |---|---|---|
 | 宿主机概览 | `/` | CPU、内存、存储、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要 |
 | 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出 |
-| 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮 |
-| 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、备注、这台虚拟机的操作记录 |
+| 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new` |
+| 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
+| 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
 | 操作记录 | `/operations` | 电源操作（包括被拦截的）、登录成败、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
@@ -137,7 +138,7 @@ owovmctl uninstall [-purge]   卸载；默认保留数据，-purge 连密码、�
 owovmctl url                  打印面板地址
 ```
 
-停止、重启、卸载面板**不影响运行中的虚拟机**。安装时默认开启开机自启，不想要就加 `-autostart=false`，之后随时可用 `owovmctl autostart on|off` 改；`owovmctl status` 的“自启”一行显示当前状态。配置项：`source`、`endpoint`、`listen`、`port`、`update-check`、`vmrun`、`vmrest-user`、`vmrest-password`、`manage-vmrest`、`vmrest-path`。改完配置后重启生效，面板在运行时会问你要不要现在重启。
+停止、重启、卸载面板**不影响运行中的虚拟机**。安装时默认开启开机自启，不想要就加 `-autostart=false`，之后随时可用 `owovmctl autostart on|off` 改；`owovmctl status` 的“自启”一行显示当前状态。配置项：`source`、`endpoint`、`listen`、`port`、`update-check`、`vmrun`、`vm-dir`、`images`、`vmrest-user`、`vmrest-password`、`manage-vmrest`、`vmrest-path`。改完配置后重启生效，面板在运行时会问你要不要现在重启。
 
 ### Windows
 
@@ -397,7 +398,10 @@ owovm rollback                           换回更新前的程序
 | `-tls-cert`、`-tls-key` | 空 | 自己的证书和私钥，两者一起给 |
 | `-protect` | 无 | 需要输入名称确认的虚拟机，可重复 |
 | `-host` | 无 | 浏览器可以使用的额外主机名，可重复 |
-| `-vmrun` | 系统默认路径 | `vmrun` 可执行文件 |
+| `-vmrun` | 系统默认路径 | `vmrun` 可执行文件；快照和重启用它 |
+| `-vdiskmanager` | 系统默认路径 | `vmware-vdiskmanager` 可执行文件；新建和扩容磁盘用它 |
+| `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
+| `-images` | 数据目录下的 `images` | 系统镜像目录 |
 | `-update-check` | `true` | 是否向 GitHub 检测新版本 |
 
 环境变量：`OWOVM_VMREST_USER`、`OWOVM_VMREST_PASSWORD`（vmrest 账号，`-source vmware` 时读取）。

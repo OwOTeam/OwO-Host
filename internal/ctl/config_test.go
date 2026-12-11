@@ -57,17 +57,18 @@ func TestArgsAndApplyArgsRoundTrip(t *testing.T) {
 	c.Hosts = []string{"vmhost.lan"}
 	c.UpdateCheck = false
 	c.VMRun = `C:\vm\vmrun.exe`
+	c.VMDir, c.ImagesDir = "/srv/vms", "/srv/isos"
 	c.Extra = []string{"-unknown", "x"}
 	args := c.Args("/data", true)
 	want := []string{"-source", "vmware", "-data", "/data", "-listen", "192.168.1.10", "-endpoint", "http://127.0.0.1:8697",
-		"-port", "9000", "-protect", "Production VM", "-protect", "db", "-host", "vmhost.lan", "-update-check=false", "-vmrun", `C:\vm\vmrun.exe`, "-unknown", "x"}
+		"-port", "9000", "-protect", "Production VM", "-protect", "db", "-host", "vmhost.lan", "-update-check=false", "-vmrun", `C:\vm\vmrun.exe`, "-vm-dir", "/srv/vms", "-images", "/srv/isos", "-unknown", "x"}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("\n got %q\nwant %q", args, want)
 	}
 	var back Config
 	back.ApplyArgs(c.Args("/data", false))
 	if back.Port != 9000 || !reflect.DeepEqual(back.Protect, c.Protect) || !reflect.DeepEqual(back.Hosts, c.Hosts) ||
-		back.UpdateCheck || back.VMRun != c.VMRun || !reflect.DeepEqual(back.Extra, c.Extra) {
+		back.UpdateCheck || back.VMRun != c.VMRun || back.VMDir != c.VMDir || back.ImagesDir != c.ImagesDir || !reflect.DeepEqual(back.Extra, c.Extra) {
 		t.Fatalf("%+v", back)
 	}
 }

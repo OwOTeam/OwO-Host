@@ -30,7 +30,8 @@ type Client struct {
 	base, user, password string
 	http, writer         *http.Client // writer waits longer for power changes
 	failures             sync.Map     // route -> last logged cause
-	VMRun                string       // vmrun executable, needed to restart a guest
+	VMRun                string       // vmrun executable: restarts and snapshots
+	VDiskManager         string       // vmware-vdiskmanager executable: creates and grows disks
 }
 
 func New(base, user, password string) (*Client, error) {
@@ -95,7 +96,7 @@ func (c *Client) fetch(ctx context.Context, client *http.Client, method, route s
 		return "offline", e.Error()
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode/100 != 2 {
 		detail, _ := io.ReadAll(io.LimitReader(res.Body, 300))
 		cause = fmt.Sprintf("HTTP %d %s", res.StatusCode, strings.TrimSpace(string(detail)))
 		switch res.StatusCode {
@@ -113,6 +114,9 @@ func (c *Client) fetch(ctx context.Context, client *http.Client, method, route s
 			return "noIP", cause
 		}
 		return "upstreamError", cause
+	}
+	if out == nil || res.StatusCode == http.StatusNoContent {
+		return "", ""
 	}
 	if e := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out); e != nil {
 		return "invalid", e.Error()

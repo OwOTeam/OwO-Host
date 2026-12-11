@@ -15,8 +15,10 @@ import (
 	"owovm/internal/devices"
 	"owovm/internal/host"
 	"owovm/internal/httpapi"
+	"owovm/internal/images"
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
+	"owovm/internal/manage"
 	"owovm/internal/monitor"
 	"owovm/internal/notes"
 	"owovm/internal/power"
@@ -24,6 +26,7 @@ import (
 	"owovm/internal/vmstats"
 	"owovm/internal/vmware"
 	"owovm/web"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,6 +47,13 @@ func defaultVMRun() string {
 	return "vmrun"
 }
 
+func defaultVDiskManager() string {
+	if runtime.GOOS == "windows" {
+		return `C:\Program Files (x86)\VMware\VMware Workstation\vmware-vdiskmanager.exe`
+	}
+	return "vmware-vdiskmanager"
+}
+
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
@@ -54,6 +64,9 @@ func run() error {
 	keyFile := flag.String("tls-key", "", "TLS key file")
 	checkUpdates := flag.Bool("update-check", true, "ask GitHub for new releases every few hours")
 	vmrun := flag.String("vmrun", defaultVMRun(), "vmrun executable")
+	vdisk := flag.String("vdiskmanager", defaultVDiskManager(), "vmware-vdiskmanager executable")
+	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
+	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
@@ -107,6 +120,7 @@ func run() error {
 		}
 		if *source == "vmware" {
 			c.VMRun = *vmrun
+			c.VDiskManager = *vdisk
 		}
 		reader = c
 		client = c
@@ -131,6 +145,14 @@ func run() error {
 	if client != nil && gate != nil {
 		operations = power.New(client, protected)
 		httpapi.RegisterPower(mux, m, operations, record)
+		if *imagesDir == "" {
+			*imagesDir = filepath.Join(*dataDir, "images")
+		}
+		library, err := images.Open(*imagesDir)
+		if err != nil {
+			return fmt.Errorf("image folder: %w", err)
+		}
+		httpapi.RegisterManage(mux, m, manage.New(client, operations, m, library, *vmDir), library, record)
 	}
 	httpapi.Register(mux, m, operations, memo, gate != nil)
 	httpapi.RegisterOperations(mux, record)
@@ -155,7 +177,7 @@ func run() error {
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/devices", "/operations", "/alerts", "/update"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/devices", "/operations", "/alerts", "/update"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

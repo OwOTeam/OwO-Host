@@ -67,7 +67,7 @@ const help = `owovmctl：安装、启停和管理 OwO VM 面板
   owovmctl doctor            体检并给出修复建议
   owovmctl url               打印面板地址
 
-配置项：source endpoint listen port update-check vmrun vmrest-user vmrest-password manage-vmrest vmrest-path
+配置项：source endpoint listen port update-check vmrun vm-dir images vmrest-user vmrest-password manage-vmrest vmrest-path
 停止或重启面板不会影响运行中的虚拟机。`
 
 func (a *app) run(ctx context.Context, args []string) error {

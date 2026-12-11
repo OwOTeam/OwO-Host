@@ -1,0 +1,363 @@
+// Package vmx reads and edits VMware .vmx configuration text. It touches no files and has no dependencies.
+package vmx
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// File keeps every line, so comments and keys it does not know survive an edit.
+type File struct{ lines []string }
+
+var ErrValue = errors.New("vmx values cannot hold quotes or line breaks")
+
+func Parse(text string) *File {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return &File{lines: strings.Split(strings.TrimSuffix(text, "\n"), "\n")}
+}
+
+// String uses \n; VMware reads both line endings.
+func (f *File) String() string { return strings.Join(f.lines, "\n") + "\n" }
+
+func split(line string) (key, value string, ok bool) {
+	k, v, found := strings.Cut(line, "=")
+	k = strings.TrimSpace(k)
+	if !found || k == "" || strings.HasPrefix(k, "#") {
+		return "", "", false
+	}
+	v = strings.TrimSpace(v)
+	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
+		v = v[1 : len(v)-1]
+	}
+	return k, v, true
+}
+
+func (f *File) index(key string) int {
+	for i, line := range f.lines {
+		if k, _, ok := split(line); ok && strings.EqualFold(k, key) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Get matches the key without regard to case, as VMware does.
+func (f *File) Get(key string) (string, bool) {
+	if i := f.index(key); i >= 0 {
+		_, v, _ := split(f.lines[i])
+		return v, true
+	}
+	return "", false
+}
+
+func (f *File) Set(key, value string) error {
+	if strings.ContainsAny(value, "\"\r\n") {
+		return ErrValue
+	}
+	line := key + ` = "` + value + `"`
+	if i := f.index(key); i >= 0 {
+		f.lines[i] = line
+	} else {
+		f.lines = append(f.lines, line)
+	}
+	return nil
+}
+
+// RemovePrefix drops every key that starts with prefix, such as "scsi0:1.".
+func (f *File) RemovePrefix(prefix string) {
+	kept := f.lines[:0]
+	for _, line := range f.lines {
+		if k, _, ok := split(line); ok && len(k) >= len(prefix) && strings.EqualFold(k[:len(prefix)], prefix) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	f.lines = kept
+}
+
+func (f *File) truthy(key string) bool {
+	v, _ := f.Get(key)
+	return strings.EqualFold(v, "TRUE")
+}
+
+// Hardware is the part of a configuration the panel shows and edits.
+type Hardware struct {
+	CPU       int
+	MemoryMiB int
+	Firmware  string // "bios" or "efi"
+	Disks     []Disk
+	CDs       []CD
+	NICs      []NIC
+}
+type Disk struct{ Slot, File string }
+type CD struct{ Slot, Image string }
+type NIC struct{ Slot, Type string }
+
+var (
+	deviceSlot = regexp.MustCompile(`(?i)^((?:scsi|sata|ide|nvme)(\d+):(\d+))\.`)
+	netSlot    = regexp.MustCompile(`(?i)^(ethernet\d+)\.`)
+	slotName   = regexp.MustCompile(`^(?:(?:scsi|sata|ide|nvme)\d+:\d+|ethernet\d+)$`)
+)
+
+// SlotName reports whether s names a disk, CD/DVD or network slot the panel may change.
+func SlotName(s string) bool {
+	return slotName.MatchString(s)
+}
+
+func (f *File) Hardware() Hardware {
+	h := Hardware{Firmware: "bios"}
+	h.CPU, _ = f.number("numvcpus", 1)
+	h.MemoryMiB, _ = f.number("memsize", 0)
+	if v, _ := f.Get("firmware"); strings.EqualFold(v, "efi") {
+		h.Firmware = "efi"
+	}
+	slots, nets := map[string]bool{}, map[string]bool{}
+	for _, line := range f.lines {
+		k, _, ok := split(line)
+		if !ok {
+			continue
+		}
+		if m := deviceSlot.FindStringSubmatch(k); m != nil {
+			slots[strings.ToLower(m[1])] = true
+		} else if m := netSlot.FindStringSubmatch(k); m != nil {
+			nets[strings.ToLower(m[1])] = true
+		}
+	}
+	for _, slot := range sortedSlots(slots) {
+		if !f.truthy(slot + ".present") {
+			continue
+		}
+		file, _ := f.Get(slot + ".fileName")
+		kind, _ := f.Get(slot + ".deviceType")
+		switch {
+		case strings.Contains(strings.ToLower(kind), "cdrom"):
+			h.CDs = append(h.CDs, CD{slot, file})
+		case strings.HasSuffix(strings.ToLower(file), ".vmdk"):
+			h.Disks = append(h.Disks, Disk{slot, file})
+		}
+	}
+	for _, slot := range sortedSlots(nets) {
+		if f.truthy(slot + ".present") {
+			kind, _ := f.Get(slot + ".connectionType")
+			if kind == "" {
+				kind = "bridged"
+			}
+			h.NICs = append(h.NICs, NIC{slot, kind})
+		}
+	}
+	return h
+}
+
+func (f *File) number(key string, fallback int) (int, bool) {
+	v, ok := f.Get(key)
+	n, err := strconv.Atoi(v)
+	if !ok || err != nil {
+		return fallback, false
+	}
+	return n, true
+}
+
+// sortedSlots orders "scsi0:10" after "scsi0:2".
+func sortedSlots(set map[string]bool) []string {
+	out := make([]string, 0, len(set))
+	for s := range set {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := numbers(out[i]), numbers(out[j])
+		if pa, pb := strings.TrimRight(out[i], "0123456789:"), strings.TrimRight(out[j], "0123456789:"); pa != pb {
+			return pa < pb
+		}
+		for k := range a {
+			if k < len(b) && a[k] != b[k] {
+				return a[k] < b[k]
+			}
+		}
+		return false
+	})
+	return out
+}
+
+func numbers(s string) []int {
+	var out []int
+	for _, part := range regexp.MustCompile(`\d+`).FindAllString(s, -1) {
+		n, _ := strconv.Atoi(part)
+		out = append(out, n)
+	}
+	return out
+}
+
+func (f *File) SetCPU(n int) error {
+	// One socket with n cores avoids client-edition socket limits.
+	if err := f.Set("numvcpus", strconv.Itoa(n)); err != nil {
+		return err
+	}
+	return f.Set("cpuid.coresPerSocket", strconv.Itoa(n))
+}
+
+func (f *File) SetMemory(mib int) error { return f.Set("memsize", strconv.Itoa(mib)) }
+
+func (f *File) controller(name, device string) error {
+	if f.truthy(name + ".present") {
+		return nil
+	}
+	if err := f.Set(name+".present", "TRUE"); err != nil {
+		return err
+	}
+	return f.Set(name+".virtualDev", device)
+}
+
+func (f *File) freeSlot(controller string, units int, reserved int) (string, bool) {
+	for unit := range units {
+		slot := fmt.Sprintf("%s:%d", controller, unit)
+		if unit != reserved && !f.truthy(slot+".present") {
+			return slot, true
+		}
+	}
+	return "", false
+}
+
+var ErrNoSlot = errors.New("no free slot")
+
+// AddDisk attaches file (relative to the .vmx or absolute) on the first free SCSI unit; unit 7 belongs to the controller.
+func (f *File) AddDisk(file string) (string, error) {
+	if err := f.controller("scsi0", "lsilogic"); err != nil {
+		return "", err
+	}
+	slot, ok := f.freeSlot("scsi0", 16, 7)
+	if !ok {
+		return "", ErrNoSlot
+	}
+	f.RemovePrefix(slot + ".")
+	for k, v := range map[string]string{".present": "TRUE", ".fileName": file} {
+		if err := f.Set(slot+k, v); err != nil {
+			return "", err
+		}
+	}
+	return slot, nil
+}
+
+// AddCD attaches a CD/DVD drive on the SATA controller. image "" leaves the drive empty.
+func (f *File) AddCD(image string) (string, error) {
+	if err := f.controller("sata0", "ahci"); err != nil {
+		return "", err
+	}
+	slot, ok := f.freeSlot("sata0", 30, -1)
+	if !ok {
+		return "", ErrNoSlot
+	}
+	f.RemovePrefix(slot + ".")
+	return slot, f.SetCD(slot, image)
+}
+
+// SetCD points an existing drive at an image file, or empties it.
+func (f *File) SetCD(slot, image string) error {
+	f.RemovePrefix(slot + ".")
+	values := [][2]string{{".present", "TRUE"}, {".deviceType", "cdrom-image"}, {".fileName", image}, {".startConnected", "TRUE"}}
+	if image == "" {
+		values = [][2]string{{".present", "TRUE"}, {".deviceType", "cdrom-raw"}, {".autodetect", "TRUE"}, {".startConnected", "FALSE"}}
+	}
+	for _, kv := range values {
+		if err := f.Set(slot+kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var networks = map[string]bool{"nat": true, "bridged": true, "hostonly": true}
+
+func ValidNetwork(kind string) bool { return networks[kind] }
+
+func (f *File) AddNIC(kind string) (string, error) {
+	for n := range 10 {
+		slot := fmt.Sprintf("ethernet%d", n)
+		if !f.truthy(slot + ".present") {
+			f.RemovePrefix(slot + ".")
+			return slot, f.setNIC(slot, kind, true)
+		}
+	}
+	return "", ErrNoSlot
+}
+
+func (f *File) SetNIC(slot, kind string) error { return f.setNIC(slot, kind, false) }
+
+func (f *File) setNIC(slot, kind string, create bool) error {
+	if !networks[kind] {
+		return fmt.Errorf("unknown network type %q", kind)
+	}
+	values := [][2]string{{".connectionType", kind}}
+	if create {
+		values = append([][2]string{{".present", "TRUE"}, {".virtualDev", "e1000e"}, {".addressType", "generated"}, {".startConnected", "TRUE"}}, values...)
+	}
+	for _, kv := range values {
+		if err := f.Set(slot+kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Remove detaches a disk, drive or adapter. A disk's .vmdk files stay on the host.
+func (f *File) Remove(slot string) { f.RemovePrefix(slot + ".") }
+
+// Spec describes a new machine.
+type Spec struct {
+	Name, Guest, Firmware, Network string
+	CPU, MemoryMiB                 int
+	DiskFile                       string // relative to the .vmx
+	Image                          string // path of an installer ISO, or empty
+}
+
+// hardwareVersion 19 opens in Workstation 16.2 and every later release.
+const hardwareVersion = "19"
+
+func New(s Spec) (*File, error) {
+	f := Parse(".encoding = \"UTF-8\"\n")
+	device := "lsilogic"
+	if strings.HasPrefix(s.Guest, "windows") {
+		device = "lsisas1068"
+	}
+	for _, kv := range [][2]string{
+		{"config.version", "8"}, {"virtualHW.version", hardwareVersion},
+		{"displayName", s.Name}, {"guestOS", s.Guest},
+		{"firmware", s.Firmware}, {"vmci0.present", "TRUE"},
+	} {
+		if err := f.Set(kv[0], kv[1]); err != nil {
+			return nil, err
+		}
+	}
+	if err := errors.Join(f.SetCPU(s.CPU), f.SetMemory(s.MemoryMiB), f.controller("scsi0", device)); err != nil {
+		return nil, err
+	}
+	if _, err := f.AddDisk(s.DiskFile); err != nil {
+		return nil, err
+	}
+	if _, err := f.AddCD(s.Image); err != nil {
+		return nil, err
+	}
+	if _, err := f.AddNIC(s.Network); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+var capacity = regexp.MustCompile(`(?m)^RW (\d+) `)
+
+// DiskBytes adds up the extents of a virtual disk from the head of its .vmdk file: a text descriptor,
+// or the descriptor embedded in a monolithic sparse file. ok is false when none is found.
+func DiskBytes(head []byte) (bytes int64, ok bool) {
+	for _, m := range capacity.FindAllSubmatch(head, -1) {
+		sectors, err := strconv.ParseInt(string(m[1]), 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		bytes += sectors * 512
+		ok = true
+	}
+	return bytes, ok
+}

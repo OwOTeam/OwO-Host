@@ -40,6 +40,14 @@ func New(driver Driver, protected []string) *Service {
 
 func (s *Service) Protected(name string) bool { return slices.Contains(s.protected, name) }
 
+// Hold reserves a machine for one operation. ok is false while another operation, of any kind, holds it.
+func (s *Service) Hold(id string) (release func(), ok bool) {
+	if _, running := s.busy.LoadOrStore(id, true); running {
+		return nil, false
+	}
+	return func() { s.busy.Delete(id) }, true
+}
+
 // Do requires the machine's name as confirmation before interrupting a protected machine.
 func (s *Service) Do(ctx context.Context, m inventory.Machine, action, confirm string) string {
 	r, known := rules[action]
@@ -49,10 +57,11 @@ func (s *Service) Do(ctx context.Context, m inventory.Machine, action, confirm s
 	if action != "on" && s.Protected(m.Name) && confirm != m.Name {
 		return "confirmRequired"
 	}
-	if _, running := s.busy.LoadOrStore(m.ID, true); running {
+	release, ok := s.Hold(m.ID)
+	if !ok {
 		return "busy"
 	}
-	defer s.busy.Delete(m.ID)
+	defer release()
 	state, code := s.driver.PowerState(ctx, m.ID)
 	switch {
 	case code != "":

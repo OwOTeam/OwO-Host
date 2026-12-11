@@ -7,8 +7,12 @@ import { Login } from "./Login";
 import { Alerts, useAlerts } from "./Alerts";
 import { Operations } from "./Operations";
 import { Update, useUpdate } from "./Update";
+import { Images } from "./Images";
+import { useManage } from "./manageApi";
+import { NewVM } from "./NewVM";
 import { Overview } from "./Overview";
 import { VMDetail } from "./VMDetail";
+import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
 import "./style.css";
 
@@ -51,6 +55,16 @@ const pages = [
   },
   {
     group: t.navVirtual,
+    icon: "disc",
+    path: "/images",
+    title: t.images,
+    skip: t.skipImages,
+    target: "#images",
+    Page: Images,
+    manage: true,
+  },
+  {
+    group: t.navVirtual,
     icon: "journal",
     path: "/operations",
     title: t.operations,
@@ -82,10 +96,14 @@ function savedTheme(): Theme {
 }
 
 function App() {
-  // /vms/<id> is the detail page of one VM; the navigation still marks "虚拟机".
-  const detailId = location.pathname.match(/^\/vms\/([^/]+)\/?$/)?.[1];
+  // /vms/new, /vms/<id> and /vms/<id>/edit are sub-pages of "虚拟机", which the navigation keeps marked.
+  const sub = location.pathname.match(/^\/vms\/([^/]+)(\/edit)?\/?$/);
+  const creating = sub?.[1] === "new" && !sub[2];
+  const editId = sub?.[2] ? sub[1] : undefined;
+  const detailId = sub && !creating && !editId ? sub[1] : undefined;
+  const subTitle = creating ? t.newVM : editId ? t.editTitle : t.vmDetail;
   const current =
-    pages.find((page) => page.path === (detailId ? "/vms" : location.pathname)) ??
+    pages.find((page) => page.path === (sub ? "/vms" : location.pathname)) ??
     pages[0];
   const { Page } = current;
   const [session, setSession] = useState<{
@@ -121,8 +139,9 @@ function App() {
     }
   }, [theme]);
   useEffect(() => {
-    if (!detailId) document.title = current.title + " · OwO VM";
-  }, [current, detailId]);
+    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO VM";
+  }, [current, detailId, editId, creating]);
+  const manage = useManage(!!session && !locked);
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
@@ -130,8 +149,8 @@ function App() {
   return (
     <>
       {!locked && (
-        <a className="skip" href={detailId ? "#vm-detail" : current.target}>
-          {detailId ? t.skipVMDetail : current.skip}
+        <a className="skip" href={sub ? (creating ? "#new-vm" : editId ? "#vm-edit" : "#vm-detail") : current.target}>
+          {sub ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : t.skipVMDetail) : current.skip}
         </a>
       )}
       <div className="app">
@@ -147,12 +166,12 @@ function App() {
             <nav className="crumbs" aria-label={t.breadcrumb}>
               <ol>
                 <li>{current.group}</li>
-                {detailId ? (
+                {sub ? (
                   <>
                     <li>
                       <a href={current.path}>{current.title}</a>
                     </li>
-                    <li aria-current="page">{t.vmDetail}</li>
+                    <li aria-current="page">{subTitle}</li>
                   </>
                 ) : (
                   <li aria-current="page">{current.title}</li>
@@ -204,7 +223,7 @@ function App() {
                 <div className="nav-group" key={group}>
                   <p className="nav-title">{group}</p>
                   {pages
-                    .filter((page) => page.group === group)
+                    .filter((page) => page.group === group && (!("manage" in page) || !!manage))
                     .map((page) => (
                       <a
                         key={page.path}
@@ -226,7 +245,11 @@ function App() {
               </div>
             ) : (
               session &&
-              (detailId ? (
+              (creating ? (
+                <NewVM />
+              ) : editId ? (
+                <VMEdit id={decodeURIComponent(editId)} />
+              ) : detailId ? (
                 <VMDetail id={decodeURIComponent(detailId)} />
               ) : (
                 <Page />

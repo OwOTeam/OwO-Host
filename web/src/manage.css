@@ -1,0 +1,366 @@
+/* Creating, editing and snapshotting machines, and the image library. Tokens only. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: var(--s1) var(--s4);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--accent-bg);
+}
+.button.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.button.primary:hover {
+  filter: brightness(1.1);
+}
+@media (pointer: coarse) {
+  .button {
+    min-height: 44px;
+  }
+}
+.heading-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+.vm-delete {
+  margin-block: var(--s4);
+}
+.images-card,
+.vm-hw,
+.vm-snapshots,
+.wizard,
+.edit-set > .card {
+  margin-bottom: var(--s4);
+}
+.pad {
+  display: block;
+  padding: var(--s2) var(--s6);
+}
+.result {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.result.warn {
+  color: var(--warn);
+}
+
+/* Forms */
+.form-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.form-body.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.field select {
+  margin-left: 0;
+}
+.field input:not([type="radio"]),
+.field select {
+  max-width: 28rem;
+}
+.field.inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.field.inline.grow {
+  flex: 1 1 14rem;
+}
+.field.inline.grow input {
+  flex: 1 1 10rem;
+}
+.field-error {
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+fieldset {
+  min-width: 0;
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  padding: 0;
+  margin-bottom: var(--s2);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: var(--s1) var(--s3);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  overflow-wrap: anywhere;
+}
+.choice:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--accent-bg);
+}
+.choice input {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.wizard-buttons {
+  justify-content: flex-end;
+  margin-top: var(--s2);
+}
+.progress progress {
+  width: 100%;
+  max-width: 28rem;
+  display: block;
+  accent-color: var(--primary);
+}
+
+/* Wizard steps */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s6);
+  margin: 0;
+  padding: var(--s3) var(--s6);
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+}
+.steps .step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 100%;
+  font: 600 0.8rem var(--mono);
+}
+.steps li.done .step-no {
+  color: var(--good);
+  border-color: var(--good);
+}
+.steps li[aria-current="step"] {
+  color: var(--text);
+  font-weight: 650;
+}
+.steps li[aria-current="step"] .step-no {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.form-body h2:focus {
+  outline: none;
+}
+.review,
+.hw-list {
+  margin: 0;
+}
+.review div,
+.hw-list div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--line);
+}
+.review div:first-child {
+  border-top: 0;
+}
+.review dd,
+.hw-list dd {
+  font: 1rem/1.5 var(--body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hw-list {
+  padding: 0 var(--s6);
+}
+.hw-list div:first-child {
+  border-top: 0;
+}
+
+/* Editor */
+.edit-set {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.devices li.gone .dev-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.devices li.empty {
+  color: var(--muted);
+}
+.devices .dev-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.devices .dev-name code {
+  display: inline;
+  margin: 0;
+}
+.devices .dev-note {
+  flex-basis: 100%;
+}
+.devices .badge {
+  background: var(--accent-bg);
+  color: var(--primary);
+  padding-block: 0;
+}
+.devices input[type="number"] {
+  width: 7rem;
+}
+.apply-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.apply-bar .buttons {
+  margin: 0;
+}
+.apply-bar .result {
+  flex-basis: 100%;
+  min-height: 0;
+}
+.change-list {
+  margin: 0 0 var(--s3);
+  padding-left: var(--s6);
+}
+
+/* Snapshots */
+.snap-form {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.snap-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.snap-tree li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s2) var(--s6);
+  padding-inline-start: calc(var(--s6) + var(--depth, 0) * var(--s6));
+  border-top: 1px solid var(--line);
+}
+.snap-tree .snap-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.snap-tree .buttons {
+  margin: 0;
+}
+
+/* Image library: table on wide screens, stacked rows on the phone layout of style.css */
+table.images th:nth-child(2),
+table.images th:nth-child(3) {
+  width: 9rem;
+}
+table.images th:last-child {
+  width: 6rem;
+}
+table.images tbody th {
+  font-weight: 600;
+  font-family: var(--mono);
+}
+@media (max-width: 649px) {
+  .form-body,
+  .pad,
+  .hw-list,
+  .steps,
+  .devices li,
+  .snap-tree li,
+  .apply-bar {
+    padding-inline: var(--s3);
+  }
+  .snap-tree li {
+    padding-inline-start: calc(var(--s3) + var(--depth, 0) * var(--s4));
+  }
+  .review div,
+  .hw-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .apply-bar {
+    position: static;
+  }
+  table.images tbody th,
+  table.images td {
+    padding-inline: var(--s3);
+  }
+}
+main small {
+  overflow-wrap: anywhere;
+}

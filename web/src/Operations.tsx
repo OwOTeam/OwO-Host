@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { labels } from "./VMPower";
 import { t } from "./i18n";
+import { manageMessages } from "./manageApi";
 import { Dot, Notice, PageHeader } from "./ui";
 
 export interface Entry {
@@ -10,9 +11,27 @@ export interface Entry {
   vmId?: string;
   vm?: string;
   action?: string;
+  detail?: string;
   result: string;
 }
+/** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
+function actionLabel(e: Entry) {
+  if (e.kind === "login") return t.opLogin;
+  if (e.kind === "update") return t.opUpdate;
+  const manage: Record<string, string> = {
+    create: t.opCreate,
+    config: t.opConfig,
+    snapshot: t.opSnapshot,
+    revert: t.opRevert,
+    deleteSnapshot: t.opDeleteSnapshot,
+    upload: t.opUpload,
+    delete: e.kind === "image" ? t.opImageDelete : t.opVMDelete,
+  };
+  const label = manage[e.action ?? ""] ?? labels[e.action as keyof typeof labels] ?? e.action;
+  return e.detail ? label + " · " + e.detail : label;
+}
 const results: Record<string, string> = {
+  ...manageMessages,
   ok: t.opOk,
   confirmRequired: t.opBlocked,
   wrongPassword: t.opWrongPassword,
@@ -100,11 +119,7 @@ export function OperationTable({
               </td>
             )}
             <td data-label={t.opAction}>
-              {e.kind === "login"
-                ? t.opLogin
-                : e.kind === "update"
-                  ? t.opUpdate
-                  : (labels[e.action as keyof typeof labels] ?? e.action)}
+              {actionLabel(e)}
             </td>
             <td data-label={t.opResult}>
               <span className={"pill " + (e.result === "ok" ? "on" : "hold")}>

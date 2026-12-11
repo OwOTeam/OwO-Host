@@ -1,0 +1,219 @@
+// Package manage creates, deletes and reconfigures virtual machines and takes snapshots.
+// Every method returns an error code, "" on success, and holds the machine so only one operation runs on it.
+package manage
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"owovm/internal/images"
+	"owovm/internal/inventory"
+	"owovm/internal/vmx"
+)
+
+// Driver does the work that only VMware's own tools can do. Codes: "unsupported", "upstreamError", "stateConflict", ...
+type Driver interface {
+	PowerState(ctx context.Context, id string) (state, code string)
+	Register(ctx context.Context, name, vmxPath string) (id, code string)
+	Delete(ctx context.Context, id string) (code string)
+	CreateDisk(ctx context.Context, file string, gib int) (code string)
+	GrowDisk(ctx context.Context, file string, gib int) (code string)
+	Snapshots(ctx context.Context, vmxPath string) ([]Snapshot, string)
+	TakeSnapshot(ctx context.Context, vmxPath, name string) (code string)
+	RevertSnapshot(ctx context.Context, vmxPath, name string) (code string)
+	DeleteSnapshot(ctx context.Context, vmxPath, name string) (code string)
+}
+
+// Guard is the power service: it knows protected machines and serializes operations per machine.
+type Guard interface {
+	Protected(name string) bool
+	Hold(id string) (release func(), ok bool)
+}
+
+type Service struct {
+	driver   Driver
+	guard    Guard
+	machines *inventory.Monitor
+	images   *images.Store
+	vmDir    string // where new machines go; empty disables creation
+}
+
+func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.Store, vmDir string) *Service {
+	return &Service{driver, guard, machines, store, vmDir}
+}
+
+func (s *Service) VMDir() string { return s.vmDir }
+
+// Guests are the operating systems the creation wizard offers.
+var Guests = []string{"windows9-64", "windows2019srv-64", "ubuntu-64", "debian12-64", "rhel9-64", "other6xlinux-64", "other-64"}
+
+const (
+	MaxCPU       = 64
+	MinMemoryMiB = 256
+	MaxMemoryMiB = 512 * 1024
+	MaxDiskGiB   = 2048
+	maxChanges   = 32
+)
+
+func (s *Service) find(id string) (inventory.Machine, bool) {
+	i := slices.IndexFunc(s.machines.Snapshot().Machines, func(m inventory.Machine) bool { return m.ID == id })
+	if i < 0 {
+		return inventory.Machine{}, false
+	}
+	return s.machines.Snapshot().Machines[i], true
+}
+
+// ValidName allows a name that is safe as a folder and file name on both systems.
+func ValidName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > 60 || strings.TrimSpace(name) != name || strings.HasSuffix(name, ".") {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return false
+		}
+	}
+	return name != "." && !strings.HasPrefix(name, "..")
+}
+
+type NewMachine struct {
+	Name, Guest, Firmware, Network, Image string
+	CPU, MemoryMiB, DiskGiB               int
+}
+
+func (n NewMachine) valid() bool {
+	return ValidName(n.Name) && slices.Contains(Guests, n.Guest) &&
+		(n.Firmware == "bios" || n.Firmware == "efi") && vmx.ValidNetwork(n.Network) &&
+		n.CPU >= 1 && n.CPU <= MaxCPU && memoryOK(n.MemoryMiB) && n.DiskGiB >= 1 && n.DiskGiB <= MaxDiskGiB
+}
+
+func memoryOK(mib int) bool { return mib >= MinMemoryMiB && mib <= MaxMemoryMiB && mib%4 == 0 }
+
+// Create makes the folder, disk and .vmx, then registers the machine. A failure removes what it made.
+func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
+	if s.vmDir == "" {
+		return "", "unsupported"
+	}
+	if !n.valid() {
+		return "", "invalidSpec"
+	}
+	image := ""
+	if n.Image != "" {
+		path, err := s.images.Path(n.Image)
+		if err != nil {
+			return "", "imageMissing"
+		}
+		image = path
+	}
+	dir := filepath.Join(s.vmDir, n.Name)
+	if err := os.MkdirAll(s.vmDir, 0o750); err != nil {
+		slog.Error("create machine", "error", err)
+		return "", "saveFailed"
+	}
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		if os.IsExist(err) {
+			return "", "exists"
+		}
+		slog.Error("create machine", "error", err)
+		return "", "saveFailed"
+	}
+	done := false
+	defer func() {
+		if !done {
+			os.RemoveAll(dir)
+		}
+	}()
+	disk := n.Name + ".vmdk"
+	if code := s.driver.CreateDisk(ctx, filepath.Join(dir, disk), n.DiskGiB); code != "" {
+		return "", code
+	}
+	f, err := vmx.New(vmx.Spec{Name: n.Name, Guest: n.Guest, Firmware: n.Firmware, Network: n.Network,
+		CPU: n.CPU, MemoryMiB: n.MemoryMiB, DiskFile: disk, Image: image})
+	if err != nil {
+		return "", "invalidSpec"
+	}
+	file := filepath.Join(dir, n.Name+".vmx")
+	if err := os.WriteFile(file, []byte(f.String()), 0o640); err != nil {
+		slog.Error("create machine", "error", err)
+		return "", "saveFailed"
+	}
+	id, code = s.driver.Register(ctx, n.Name, file)
+	if code != "" {
+		return "", code
+	}
+	done = true
+	s.machines.Refresh(ctx)
+	return id, ""
+}
+
+// Delete removes a stopped machine and its files. Protected machines cannot be deleted from here.
+func (s *Service) Delete(ctx context.Context, id, confirm string) string {
+	m, ok := s.find(id)
+	if !ok {
+		return "notFound"
+	}
+	if s.guard.Protected(m.Name) {
+		return "protected"
+	}
+	if confirm != m.Name {
+		return "confirmRequired"
+	}
+	release, ok := s.guard.Hold(id)
+	if !ok {
+		return "busy"
+	}
+	defer release()
+	if state, code := s.driver.PowerState(ctx, id); code != "" {
+		return code
+	} else if state != "poweredOff" {
+		return "stateConflict"
+	}
+	if code := s.driver.Delete(ctx, id); code != "" {
+		return code
+	}
+	s.machines.Refresh(ctx)
+	return ""
+}
+
+// Usage lists, for each image name, the machines that mount it.
+func (s *Service) Usage() map[string][]string {
+	used := map[string][]string{}
+	for _, m := range s.machines.Snapshot().Machines {
+		f, err := readVMX(m.Path)
+		if err != nil {
+			continue
+		}
+		for _, cd := range f.Hardware().CDs {
+			if cd.Image != "" && filepath.Dir(cd.Image) == s.images.Dir() {
+				used[filepath.Base(cd.Image)] = append(used[filepath.Base(cd.Image)], m.Name)
+			}
+		}
+	}
+	return used
+}
+
+// RemoveImage refuses an image a machine still mounts.
+func (s *Service) RemoveImage(name string) error {
+	if len(s.Usage()[name]) > 0 {
+		return ErrInUse
+	}
+	return s.images.Remove(name)
+}
+
+func readVMX(path string) (*vmx.File, error) {
+	if !strings.EqualFold(filepath.Ext(path), ".vmx") {
+		return nil, fmt.Errorf("not a .vmx file")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return vmx.Parse(string(raw)), nil
+}

@@ -1,0 +1,337 @@
+package manage
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"owovm/internal/images"
+	"owovm/internal/inventory"
+	"owovm/internal/power"
+)
+
+// fake stands in for vmrest, vmrun and vmware-vdiskmanager.
+type fake struct {
+	mu        sync.Mutex
+	state     string
+	registry  map[string]string // id -> vmx
+	disks     []string
+	grown     []string
+	snaps     []Snapshot
+	calls     []string
+	failDisk  bool
+	failAfter string
+}
+
+func (f *fake) Read(context.Context) ([]inventory.Machine, string) {
+	var out []inventory.Machine
+	for id, path := range f.registry {
+		out = append(out, inventory.Machine{ID: id, Path: path, Name: strings.TrimSuffix(filepath.Base(path), ".vmx"), Power: f.state})
+	}
+	return out, "connected"
+}
+func (f *fake) PowerState(context.Context, string) (string, string) { return f.state, "" }
+func (f *fake) Register(_ context.Context, _, path string) (string, string) {
+	f.calls = append(f.calls, "register")
+	if f.failAfter == "register" {
+		return "", "upstreamError"
+	}
+	id := "id" + filepath.Base(path)
+	f.registry[id] = path
+	return id, ""
+}
+func (f *fake) Delete(_ context.Context, id string) string {
+	f.calls = append(f.calls, "delete")
+	delete(f.registry, id)
+	return ""
+}
+func (f *fake) CreateDisk(_ context.Context, file string, _ int) string {
+	if f.failDisk {
+		return "upstreamError"
+	}
+	f.disks = append(f.disks, file)
+	os.WriteFile(file, []byte("RW 2097152 SPARSE \"x\"\n"), 0o600)
+	return ""
+}
+func (f *fake) GrowDisk(_ context.Context, file string, _ int) string {
+	f.grown = append(f.grown, file)
+	return ""
+}
+func (f *fake) Snapshots(context.Context, string) ([]Snapshot, string) { return f.snaps, "" }
+func (f *fake) TakeSnapshot(_ context.Context, _, name string) string {
+	f.snaps = append(f.snaps, Snapshot{Name: name})
+	f.calls = append(f.calls, "take "+name)
+	return ""
+}
+func (f *fake) RevertSnapshot(_ context.Context, _, name string) string {
+	f.calls = append(f.calls, "revert "+name)
+	return ""
+}
+func (f *fake) DeleteSnapshot(_ context.Context, _, name string) string {
+	f.calls = append(f.calls, "delete "+name)
+	return ""
+}
+
+func setup(t *testing.T, protected ...string) (*Service, *fake, string, *images.Store) {
+	t.Helper()
+	root := t.TempDir()
+	store, err := images.Open(filepath.Join(root, "images"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &fake{state: "poweredOff", registry: map[string]string{}}
+	monitor := inventory.New("mock", d)
+	return New(d, power.New(d2{d}, protected), monitor, store, filepath.Join(root, "vms")), d, root, store
+}
+
+// d2 gives power.Service the one method it needs from the fake.
+type d2 struct{ *fake }
+
+func (d2) Power(context.Context, inventory.Machine, string) string { return "" }
+
+func newMachine(image string) NewMachine {
+	return NewMachine{Name: "Lab", Guest: "ubuntu-64", Firmware: "bios", Network: "nat", CPU: 2, MemoryMiB: 2048, DiskGiB: 20, Image: image}
+}
+
+func TestCreateWritesFilesAndRegisters(t *testing.T) {
+	s, d, root, store := setup(t)
+	store.Save("u.iso", strings.NewReader("iso"), 100)
+	id, code := s.Create(context.Background(), newMachine("u.iso"))
+	if code != "" || id != "idLab.vmx" {
+		t.Fatal(id, code)
+	}
+	text, err := os.ReadFile(filepath.Join(root, "vms", "Lab", "Lab.vmx"))
+	if err != nil || !strings.Contains(string(text), `displayName = "Lab"`) || !strings.Contains(string(text), "u.iso") {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	if len(d.disks) != 1 {
+		t.Fatal("no disk was created")
+	}
+	if _, code := s.Create(context.Background(), newMachine("")); code != "exists" {
+		t.Fatal("a second machine with the same folder must be refused:", code)
+	}
+}
+
+func TestCreateRefusesBadInputAndCleansUp(t *testing.T) {
+	s, d, root, _ := setup(t)
+	bad := newMachine("")
+	bad.Name = "../x"
+	if _, code := s.Create(context.Background(), bad); code != "invalidSpec" {
+		t.Fatal(code)
+	}
+	bad = newMachine("")
+	bad.MemoryMiB = 2050
+	if _, code := s.Create(context.Background(), bad); code != "invalidSpec" {
+		t.Fatal(code)
+	}
+	if _, code := s.Create(context.Background(), newMachine("missing.iso")); code != "imageMissing" {
+		t.Fatal(code)
+	}
+	d.failAfter = "register"
+	if _, code := s.Create(context.Background(), newMachine("")); code != "upstreamError" {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(filepath.Join(root, "vms", "Lab")); !os.IsNotExist(err) {
+		t.Fatal("a failed creation left its folder behind")
+	}
+	s.vmDir = ""
+	if _, code := s.Create(context.Background(), newMachine("")); code != "unsupported" {
+		t.Fatal(code)
+	}
+}
+
+func TestDeleteNeedsNameStoppedAndNotProtected(t *testing.T) {
+	s, d, _, _ := setup(t, "Prod")
+	d.registry["a"] = "/x/Lab.vmx"
+	d.registry["p"] = "/x/Prod.vmx"
+	s.machines.Refresh(context.Background())
+	ctx := context.Background()
+	if code := s.Delete(ctx, "p", "Prod"); code != "protected" {
+		t.Fatal(code)
+	}
+	if code := s.Delete(ctx, "a", ""); code != "confirmRequired" {
+		t.Fatal(code)
+	}
+	d.state = "poweredOn"
+	if code := s.Delete(ctx, "a", "Lab"); code != "stateConflict" {
+		t.Fatal(code)
+	}
+	d.state = "poweredOff"
+	if code := s.Delete(ctx, "nope", "Lab"); code != "notFound" {
+		t.Fatal(code)
+	}
+	if len(d.calls) != 0 {
+		t.Fatal("a refused request reached VMware:", d.calls)
+	}
+	if code := s.Delete(ctx, "a", "Lab"); code != "" || d.registry["a"] != "" {
+		t.Fatal(code)
+	}
+}
+
+const base = "displayName = \"Lab\"\nnumvcpus = \"1\"\nmemsize = \"1024\"\nscsi0.present = \"TRUE\"\nscsi0:0.present = \"TRUE\"\nscsi0:0.fileName = \"Lab.vmdk\"\nethernet0.present = \"TRUE\"\nethernet0.connectionType = \"nat\"\n"
+
+func machineOnDisk(t *testing.T, s *Service, d *fake, root string) string {
+	t.Helper()
+	dir := filepath.Join(root, "vms", "Lab")
+	os.MkdirAll(dir, 0o750)
+	vmxPath := filepath.Join(dir, "Lab.vmx")
+	os.WriteFile(vmxPath, []byte(base), 0o600)
+	os.WriteFile(filepath.Join(dir, "Lab.vmdk"), []byte("RW 2097152 SPARSE \"Lab-s001.vmdk\"\n"), 0o600)
+	d.registry["a"] = vmxPath
+	s.machines.Refresh(context.Background())
+	return vmxPath
+}
+
+func TestApplyEditsHardwareAtomically(t *testing.T) {
+	s, d, root, store := setup(t, "Prod")
+	vmxPath := machineOnDisk(t, s, d, root)
+	store.Save("u.iso", strings.NewReader("iso"), 100)
+	ctx := context.Background()
+
+	cfg, code := s.Config("a")
+	if code != "" || cfg.CPU != 1 || cfg.Disks[0].Bytes != 2097152*512 {
+		t.Fatalf("%+v %s", cfg, code)
+	}
+	changes := []Change{
+		{Op: "cpu", Value: 4}, {Op: "memory", Value: 4096}, {Op: "addDisk", SizeGiB: 10},
+		{Op: "addCD", Image: "u.iso"}, {Op: "addNIC", Type: "hostonly"}, {Op: "growDisk", Slot: "scsi0:0", SizeGiB: 4},
+	}
+	if code := s.Apply(ctx, "a", "", changes); code != "" {
+		t.Fatal(code)
+	}
+	if len(d.disks) != 1 || !strings.HasSuffix(d.disks[0], "Lab-1.vmdk") || len(d.grown) != 1 {
+		t.Fatal(d.disks, d.grown)
+	}
+	cfg, _ = s.Config("a")
+	if cfg.CPU != 4 || cfg.MemoryMiB != 4096 || len(cfg.Disks) != 2 || len(cfg.CDs) != 1 || len(cfg.NICs) != 2 {
+		t.Fatalf("%+v", cfg)
+	}
+	if _, err := os.Stat(vmxPath + ".owovm.bak"); err != nil {
+		t.Fatal("the previous configuration was not kept")
+	}
+
+	// Anything wrong refuses the whole batch and writes nothing.
+	before, _ := os.ReadFile(vmxPath)
+	for name, bad := range map[string][]Change{
+		"unknown slot":   {{Op: "cpu", Value: 2}, {Op: "remove", Slot: "scsi0:5"}},
+		"too many cores": {{Op: "cpu", Value: 999}},
+		"smaller disk":   {{Op: "growDisk", Slot: "scsi0:0", SizeGiB: 1}},
+		"missing image":  {{Op: "setCD", Slot: "sata0:0", Image: "gone.iso"}},
+		"unknown op":     {{Op: "format"}},
+		"no changes":     nil,
+	} {
+		if code := s.Apply(ctx, "a", "", bad); code == "" {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	after, _ := os.ReadFile(vmxPath)
+	if string(before) != string(after) {
+		t.Fatal("a refused batch changed the file")
+	}
+	d.state = "poweredOn"
+	if code := s.Apply(ctx, "a", "", changes[:1]); code != "stateConflict" {
+		t.Fatal("a running machine must not be edited:", code)
+	}
+}
+
+func TestApplyUndoesNewDisksWhenALaterStepFails(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	d.failDisk = true
+	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "addDisk", SizeGiB: 5}}); code != "upstreamError" {
+		t.Fatal(code)
+	}
+	cfg, _ := s.Config("a")
+	if len(cfg.Disks) != 1 {
+		t.Fatal("the failed disk was attached")
+	}
+}
+
+func TestProtectedMachinesNeedTheirNameForEditsAndSnapshots(t *testing.T) {
+	s, d, root, _ := setup(t, "Lab")
+	machineOnDisk(t, s, d, root)
+	ctx := context.Background()
+	if code := s.Apply(ctx, "a", "", []Change{{Op: "cpu", Value: 2}}); code != "confirmRequired" {
+		t.Fatal(code)
+	}
+	if code := s.Apply(ctx, "a", "Lab", []Change{{Op: "cpu", Value: 2}}); code != "" {
+		t.Fatal(code)
+	}
+	// Taking a snapshot changes nothing; reverting and deleting do.
+	if code := s.Take(ctx, "a", "before"); code != "" {
+		t.Fatal(code)
+	}
+	if code := s.Revert(ctx, "a", "before", ""); code != "confirmRequired" {
+		t.Fatal(code)
+	}
+	if code := s.DeleteSnapshot(ctx, "a", "before", ""); code != "confirmRequired" {
+		t.Fatal(code)
+	}
+	if code := s.Revert(ctx, "a", "before", "Lab"); code != "" {
+		t.Fatal(code)
+	}
+	if code := s.Revert(ctx, "a", "never", "Lab"); code != "notFound" {
+		t.Fatal(code)
+	}
+}
+
+func TestSnapshotRules(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	ctx := context.Background()
+	for _, name := range []string{"", " x", "-x", strings.Repeat("n", 61), "a\nb"} {
+		if code := s.Take(ctx, "a", name); code != "invalidName" {
+			t.Errorf("%q: %s", name, code)
+		}
+	}
+	if code := s.Take(ctx, "a", "one"); code != "" {
+		t.Fatal(code)
+	}
+	if code := s.Take(ctx, "a", "one"); code != "exists" {
+		t.Fatal(code)
+	}
+	d.state = "suspended"
+	if code := s.Take(ctx, "a", "two"); code != "stateConflict" {
+		t.Fatal(code)
+	}
+	if code := s.DeleteSnapshot(ctx, "a", "one", ""); code != "" {
+		t.Fatal("deleting works in any state:", code)
+	}
+}
+
+func TestOneOperationPerMachine(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	release, ok := s.guard.Hold("a")
+	if !ok {
+		t.Fatal("hold")
+	}
+	defer release()
+	if code := s.Take(context.Background(), "a", "x"); code != "busy" {
+		t.Fatal(code)
+	}
+}
+
+func TestRemoveImageRefusesMountedImage(t *testing.T) {
+	s, d, root, store := setup(t)
+	machineOnDisk(t, s, d, root)
+	store.Save("u.iso", strings.NewReader("iso"), 100)
+	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "addCD", Image: "u.iso"}}); code != "" {
+		t.Fatal(code)
+	}
+	if err := s.RemoveImage("u.iso"); err != ErrInUse {
+		t.Fatal("a mounted image was removed:", err)
+	}
+	if used := s.Usage()["u.iso"]; len(used) != 1 || used[0] != "Lab" {
+		t.Fatal(used)
+	}
+	if err := s.Apply(context.Background(), "a", "", []Change{{Op: "setCD", Slot: "sata0:0"}}); err != "" {
+		t.Fatal(err)
+	}
+	if err := s.RemoveImage("u.iso"); err != nil {
+		t.Fatal(err)
+	}
+}

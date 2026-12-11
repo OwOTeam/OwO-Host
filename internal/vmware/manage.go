@@ -1,0 +1,121 @@
+package vmware
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os/exec"
+	"strings"
+	"time"
+
+	"owovm/internal/manage"
+)
+
+// Snapshots of a running machine write its memory, which can take minutes.
+const toolTimeout = 10 * time.Minute
+
+// vmrun runs one vmrun command. A missing executable is "unsupported", a failed command "upstreamError".
+func (c *Client) vmrun(ctx context.Context, args ...string) (string, string) {
+	if c.VMRun == "" {
+		return "", "unsupported"
+	}
+	return runTool(ctx, c.VMRun, append([]string{"-T", "ws"}, args...))
+}
+
+func runTool(ctx context.Context, program string, args []string) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, toolTimeout)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, program, args...).CombinedOutput()
+	if err != nil {
+		slog.Warn("vmware tool failed", "tool", program, "command", args[0], "cause", fmt.Sprintf("%v %s", err, strings.TrimSpace(string(output))))
+		return "", "upstreamError"
+	}
+	return string(output), ""
+}
+
+// Register adds a machine that already has a .vmx file to vmrest's library.
+func (c *Client) Register(ctx context.Context, name, vmxPath string) (string, string) {
+	body, _ := json.Marshal(map[string]string{"name": name, "path": vmxPath})
+	var registered struct{ ID string }
+	code, cause := c.fetch(ctx, c.writer, "POST", "/api/vms/registration", bytes.NewReader(body), &registered)
+	if code != "" {
+		slog.Warn("vmrest register failed", "cause", cause)
+		return "", code
+	}
+	if registered.ID == "" {
+		return "", "invalid"
+	}
+	return registered.ID, ""
+}
+
+// Delete removes the machine from the library and from disk.
+func (c *Client) Delete(ctx context.Context, id string) string {
+	code, cause := c.fetch(ctx, c.writer, "DELETE", "/api/vms/"+url.PathEscape(id), nil, nil)
+	if code != "" {
+		slog.Warn("vmrest delete failed", "cause", cause)
+	}
+	return code
+}
+
+func (c *Client) diskTool(ctx context.Context, args ...string) string {
+	if c.VDiskManager == "" {
+		return "unsupported"
+	}
+	_, code := runTool(ctx, c.VDiskManager, args)
+	return code
+}
+
+// CreateDisk makes a growable single-file disk of gib GiB.
+func (c *Client) CreateDisk(ctx context.Context, file string, gib int) string {
+	return c.diskTool(ctx, "-c", "-s", fmt.Sprintf("%dGB", gib), "-a", "lsilogic", "-t", "0", file)
+}
+
+func (c *Client) GrowDisk(ctx context.Context, file string, gib int) string {
+	return c.diskTool(ctx, "-x", fmt.Sprintf("%dGB", gib), file)
+}
+
+func (c *Client) Snapshots(ctx context.Context, vmxPath string) ([]manage.Snapshot, string) {
+	out, code := c.vmrun(ctx, "listSnapshots", vmxPath, "showTree")
+	if code != "" {
+		return nil, code
+	}
+	return parseSnapshots(out), ""
+}
+
+func (c *Client) TakeSnapshot(ctx context.Context, vmxPath, name string) string {
+	_, code := c.vmrun(ctx, "snapshot", vmxPath, name)
+	return code
+}
+
+func (c *Client) RevertSnapshot(ctx context.Context, vmxPath, name string) string {
+	_, code := c.vmrun(ctx, "revertToSnapshot", vmxPath, name)
+	return code
+}
+
+func (c *Client) DeleteSnapshot(ctx context.Context, vmxPath, name string) string {
+	_, code := c.vmrun(ctx, "deleteSnapshot", vmxPath, name)
+	return code
+}
+
+// parseSnapshots reads `vmrun listSnapshots <vmx> showTree`: a count line, then one name per line,
+// indented under its parent. The indent width is not fixed, so depth is the number of open parents.
+func parseSnapshots(output string) []manage.Snapshot {
+	var list []manage.Snapshot
+	var indents []int
+	for _, line := range strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n") {
+		name := strings.TrimSpace(line)
+		if name == "" || strings.HasPrefix(name, "Total snapshots:") {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		for len(indents) > 0 && indents[len(indents)-1] >= indent {
+			indents = indents[:len(indents)-1]
+		}
+		list = append(list, manage.Snapshot{Name: name, Depth: len(indents)})
+		indents = append(indents, indent)
+	}
+	return list
+}

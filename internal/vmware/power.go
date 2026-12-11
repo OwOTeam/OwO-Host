@@ -2,10 +2,8 @@ package vmware
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/url"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -38,13 +36,6 @@ func (c *Client) Power(ctx context.Context, m inventory.Machine, action string) 
 }
 
 func (c *Client) restart(ctx context.Context, vmx string) string {
-	if c.VMRun == "" {
-		return "unsupported"
-	}
-	output, err := exec.CommandContext(ctx, c.VMRun, "-T", "ws", "reset", vmx, "soft").CombinedOutput()
-	if err != nil {
-		slog.Warn("vmrun reset failed", "vmx", vmx, "cause", fmt.Sprintf("%v %s", err, strings.TrimSpace(string(output))))
-		return "upstreamError"
-	}
-	return ""
+	_, code := c.vmrun(ctx, "reset", vmx, "soft")
+	return code
 }

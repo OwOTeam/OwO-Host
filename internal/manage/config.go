@@ -1,0 +1,256 @@
+package manage
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+
+	"owovm/internal/vmx"
+)
+
+var ErrInUse = errors.New("image is mounted by a machine")
+
+type DiskView struct {
+	Slot, File string
+	Bytes      int64 // 0 when the size cannot be read
+}
+
+// Config is the hardware read from the machine's .vmx.
+type Config struct {
+	CPU, MemoryMiB int
+	Firmware       string
+	Disks          []DiskView
+	CDs            []vmx.CD
+	NICs           []vmx.NIC
+}
+
+// Change is one edit. Op: cpu, memory (Value), addDisk (SizeGiB), growDisk (Slot, SizeGiB), remove (Slot),
+// addCD (Image), setCD (Slot, Image), addNIC (Type), setNIC (Slot, Type).
+type Change struct {
+	Op, Slot, Type, Image string
+	Value, SizeGiB        int
+}
+
+func diskPath(vmxPath, file string) string {
+	if filepath.IsAbs(file) {
+		return file
+	}
+	return filepath.Join(filepath.Dir(vmxPath), file)
+}
+
+func diskBytes(path string) int64 {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+	head := make([]byte, 64<<10)
+	n, _ := io.ReadFull(file, head)
+	size, _ := vmx.DiskBytes(head[:n])
+	return size
+}
+
+func (s *Service) Config(id string) (Config, string) {
+	m, ok := s.find(id)
+	if !ok {
+		return Config{}, "notFound"
+	}
+	f, err := readVMX(m.Path)
+	if err != nil {
+		slog.Warn("read vmx", "vm", m.Name, "error", err)
+		return Config{}, "unavailable"
+	}
+	h := f.Hardware()
+	c := Config{CPU: h.CPU, MemoryMiB: h.MemoryMiB, Firmware: h.Firmware, CDs: h.CDs, NICs: h.NICs}
+	for _, d := range h.Disks {
+		c.Disks = append(c.Disks, DiskView{d.Slot, d.File, diskBytes(diskPath(m.Path, d.File))})
+	}
+	return c, ""
+}
+
+type diskJob struct {
+	file string
+	gib  int
+}
+
+// Apply edits a stopped machine in one step: either every change is written or none is.
+func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Change) string {
+	m, ok := s.find(id)
+	if !ok {
+		return "notFound"
+	}
+	if len(changes) == 0 || len(changes) > maxChanges {
+		return "invalidSpec"
+	}
+	if s.guard.Protected(m.Name) && confirm != m.Name {
+		return "confirmRequired"
+	}
+	release, ok := s.guard.Hold(id)
+	if !ok {
+		return "busy"
+	}
+	defer release()
+	if state, code := s.driver.PowerState(ctx, id); code != "" {
+		return code
+	} else if state != "poweredOff" {
+		return "stateConflict"
+	}
+	f, err := readVMX(m.Path)
+	if err != nil {
+		slog.Warn("read vmx", "vm", m.Name, "error", err)
+		return "unavailable"
+	}
+	var create, grow []diskJob
+	taken := map[string]bool{}
+	for _, c := range changes {
+		code := s.edit(f, m.Path, c, &create, &grow, taken)
+		if code != "" {
+			return code
+		}
+	}
+	var made []string
+	undo := func() {
+		for _, file := range made {
+			os.Remove(file)
+		}
+	}
+	for _, j := range create {
+		if code := s.driver.CreateDisk(ctx, j.file, j.gib); code != "" {
+			undo()
+			return code
+		}
+		made = append(made, j.file)
+	}
+	for _, j := range grow {
+		if code := s.driver.GrowDisk(ctx, j.file, j.gib); code != "" {
+			undo()
+			return code
+		}
+	}
+	if err := writeVMX(m.Path, f.String()); err != nil {
+		slog.Error("write vmx", "vm", m.Name, "error", err)
+		undo()
+		return "saveFailed"
+	}
+	s.machines.Refresh(ctx)
+	return ""
+}
+
+// edit validates one change against the current hardware and applies it to f.
+func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]diskJob, taken map[string]bool) string {
+	h := f.Hardware()
+	has := func(slot string) bool {
+		return slices.ContainsFunc(h.Disks, func(d vmx.Disk) bool { return d.Slot == slot }) ||
+			slices.ContainsFunc(h.CDs, func(d vmx.CD) bool { return d.Slot == slot }) ||
+			slices.ContainsFunc(h.NICs, func(n vmx.NIC) bool { return n.Slot == slot })
+	}
+	image := func() (string, string) {
+		if c.Image == "" {
+			return "", ""
+		}
+		path, err := s.images.Path(c.Image)
+		if err != nil {
+			return "", "imageMissing"
+		}
+		return path, ""
+	}
+	var err error
+	switch c.Op {
+	case "cpu":
+		if c.Value < 1 || c.Value > MaxCPU {
+			return "invalidSpec"
+		}
+		err = f.SetCPU(c.Value)
+	case "memory":
+		if !memoryOK(c.Value) {
+			return "invalidSpec"
+		}
+		err = f.SetMemory(c.Value)
+	case "addDisk":
+		if c.SizeGiB < 1 || c.SizeGiB > MaxDiskGiB {
+			return "invalidSpec"
+		}
+		base := filepath.Base(vmxPath)
+		base = base[:len(base)-len(filepath.Ext(base))]
+		file := ""
+		for n := 1; ; n++ {
+			file = base + "-" + strconv.Itoa(n) + ".vmdk"
+			if _, statErr := os.Stat(filepath.Join(filepath.Dir(vmxPath), file)); statErr != nil && !taken[file] {
+				break
+			}
+		}
+		taken[file] = true
+		if _, err = f.AddDisk(file); err == nil {
+			*create = append(*create, diskJob{filepath.Join(filepath.Dir(vmxPath), file), c.SizeGiB})
+		}
+	case "growDisk":
+		i := slices.IndexFunc(h.Disks, func(d vmx.Disk) bool { return d.Slot == c.Slot })
+		if i < 0 || c.SizeGiB < 1 || c.SizeGiB > MaxDiskGiB {
+			return "invalidSpec"
+		}
+		path := diskPath(vmxPath, h.Disks[i].File)
+		if current := diskBytes(path); current > 0 && int64(c.SizeGiB)<<30 <= current {
+			return "invalidSpec"
+		}
+		*grow = append(*grow, diskJob{path, c.SizeGiB})
+	case "remove":
+		if !has(c.Slot) {
+			return "invalidSpec"
+		}
+		f.Remove(c.Slot)
+	case "addCD":
+		path, code := image()
+		if code != "" {
+			return code
+		}
+		_, err = f.AddCD(path)
+	case "setCD":
+		path, code := image()
+		if code != "" {
+			return code
+		}
+		if !slices.ContainsFunc(h.CDs, func(d vmx.CD) bool { return d.Slot == c.Slot }) {
+			return "invalidSpec"
+		}
+		err = f.SetCD(c.Slot, path)
+	case "addNIC":
+		_, err = f.AddNIC(c.Type)
+	case "setNIC":
+		if !slices.ContainsFunc(h.NICs, func(n vmx.NIC) bool { return n.Slot == c.Slot }) {
+			return "invalidSpec"
+		}
+		err = f.SetNIC(c.Slot, c.Type)
+	default:
+		return "invalidSpec"
+	}
+	switch {
+	case errors.Is(err, vmx.ErrNoSlot):
+		return "noSlot"
+	case err != nil:
+		return "invalidSpec"
+	}
+	return ""
+}
+
+// writeVMX keeps the previous file as .owovm.bak, then replaces it in one rename.
+func writeVMX(path, text string) error {
+	if old, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".owovm.bak", old, 0o640); err != nil {
+			return err
+		}
+	}
+	tmp := path + ".owovm.tmp"
+	if err := os.WriteFile(tmp, []byte(text), 0o640); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}

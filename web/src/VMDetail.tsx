@@ -14,6 +14,10 @@ import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
 import { VMNote } from "./VMNote";
+import { useManage } from "./manageApi";
+import { VMDelete } from "./VMDelete";
+import { VMHardware } from "./VMHardware";
+import { VMSnapshots } from "./VMSnapshots";
 import { PowerDialog, QuickAction, RiskActions, usePower, useTransition } from "./VMPower";
 
 function Detail({
@@ -31,6 +35,8 @@ function Detail({
   const power = usePower(vm, start);
   const { entries, failed } = useOperations(vm.id);
   const operable = snapshot.canOperate;
+  const caps = useManage();
+  const manageable = operable && !!caps;
   useEffect(() => {
     document.title = vm.name + " · OwO VM";
   }, [vm.name]);
@@ -90,6 +96,8 @@ function Detail({
       {vm.power === "poweredOn" && <VMCpu id={vm.id} />}
       {operable && <RiskActions power={power} stale={stale} />}
       <VMNetwork key={vm.id + vm.power} id={vm.id} />
+      {manageable && <VMHardware vm={vm} />}
+      {manageable && <VMSnapshots vm={vm} stale={stale} />}
       <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
       <section className="card" aria-labelledby="vm-ops-title">
         <div className="listHead">
@@ -97,6 +105,7 @@ function Detail({
         </div>
         <OperationTable entries={entries} failed={failed} showTarget={false} />
       </section>
+      {manageable && <VMDelete vm={vm} stale={stale} />}
     </>
   );
 }
