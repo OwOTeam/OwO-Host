@@ -1,0 +1,136 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"owovm/internal/alert"
+	"owovm/internal/journal"
+	"time"
+)
+
+// emailView is what the browser sees. The password is never sent back: only whether one is set.
+type emailView struct {
+	SchemaVersion int           `json:"schemaVersion"`
+	Editable      bool          `json:"editable"`
+	Settings      emailSettings `json:"settings"`
+}
+
+type emailSettings struct {
+	Enabled     bool     `json:"enabled"`
+	Host        string   `json:"host"`
+	Port        int      `json:"port"`
+	Security    string   `json:"security"`
+	Username    string   `json:"username"`
+	PasswordSet bool     `json:"passwordSet"`
+	From        string   `json:"from"`
+	To          []string `json:"to"`
+}
+
+func viewOf(s alert.EmailSettings, editable bool) emailView {
+	to := s.To
+	if to == nil {
+		to = []string{}
+	}
+	return emailView{1, editable, emailSettings{s.Enabled, s.Host, s.Port, s.Security, s.Username, s.Password != "", s.From, to}}
+}
+
+// emailForm is what the settings form sends. Password is empty to leave the stored one alone.
+type emailForm struct {
+	Enabled       bool     `json:"enabled"`
+	Host          string   `json:"host"`
+	Port          int      `json:"port"`
+	Security      string   `json:"security"`
+	Username      string   `json:"username"`
+	Password      string   `json:"password"`
+	ClearPassword bool     `json:"clearPassword"`
+	From          string   `json:"from"`
+	To            []string `json:"to"`
+}
+
+func (f emailForm) settings() alert.EmailSettings {
+	return alert.EmailSettings{Enabled: f.Enabled, Host: f.Host, Port: f.Port, Security: f.Security, Username: f.Username, Password: f.Password, From: f.From, To: f.To}
+}
+
+func (f emailForm) change() alert.PasswordChange {
+	switch {
+	case f.ClearPassword:
+		return alert.ClearPassword
+	case f.Password != "":
+		return alert.SetPassword
+	}
+	return alert.KeepPassword
+}
+
+func readForm(w http.ResponseWriter, r *http.Request) (emailForm, bool) {
+	var f emailForm
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&f) != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": "请求内容无法识别"})
+		return f, false
+	}
+	return f, true
+}
+
+// RegisterEmail serves the mail settings. Changing them and sending test mail are registered
+// only when canEdit is true, which main sets only behind a password: both make the server
+// connect to an address the administrator typed.
+func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore, canEdit bool, record *journal.Journal) {
+	mux.HandleFunc("GET /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, viewOf(store.Get(), canEdit))
+	})
+	if !canEdit {
+		return
+	}
+	mux.HandleFunc("PUT /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
+		form, ok := readForm(w, r)
+		if !ok {
+			return
+		}
+		saved, err := store.Save(form.settings(), form.change())
+		result := "ok"
+		if err != nil {
+			result = "invalid"
+		}
+		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", VM: "邮件通知", Action: "save", Result: result})
+		if err != nil {
+			slog.Warn("email settings refused", "client", clientAddress(r), "reason", err)
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": err.Error()})
+			return
+		}
+		m.SetEmail(saved)
+		slog.Info("email settings saved", "client", clientAddress(r), "enabled", saved.Enabled, "host", saved.Host)
+		reply(w, http.StatusOK, viewOf(saved, true))
+	})
+	mux.HandleFunc("POST /api/v1/alerts/email/test", func(w http.ResponseWriter, r *http.Request) {
+		form, ok := readForm(w, r)
+		if !ok {
+			return
+		}
+		// Test what is on the screen, saved or not. A password left blank means the stored one.
+		s := form.settings()
+		switch form.change() {
+		case alert.KeepPassword:
+			s.Password = store.Get().Password
+		case alert.ClearPassword:
+			s.Password = ""
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 60*time.Second)
+		defer cancel()
+		err := m.TestEmail(ctx, s)
+		result := "ok"
+		if err != nil {
+			result = "failed"
+		}
+		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", VM: "邮件通知", Action: "test", Result: result})
+		switch {
+		case err == nil:
+			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": true})
+		case errors.Is(err, alert.ErrTooSoon):
+			reply(w, http.StatusTooManyRequests, map[string]any{"schemaVersion": 1, "ok": false, "error": "tooSoon", "message": err.Error()})
+		default:
+			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": false, "error": "failed", "message": err.Error()})
+		}
+	})
+}

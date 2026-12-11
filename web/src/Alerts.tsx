@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { EmailSettings } from "./EmailSettings";
 import { clock } from "./format";
 import { fmt, t } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
@@ -184,6 +185,8 @@ export function Alerts() {
           {message.text}
         </div>
       </section>
+
+      <EmailSettings onChange={() => void refresh()} />
 
       <section className="card" aria-labelledby="history-title">
         <div className="listHead">

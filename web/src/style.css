@@ -1034,6 +1034,62 @@ code.command {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.mail-body {
+  padding: var(--s3) var(--s6) var(--s4);
+  border-top: 1px solid var(--line);
+}
+.mail-intro {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.mail-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3) var(--s6);
+}
+.mail-form .field {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  min-width: 0;
+}
+.mail-form .wide,
+.mail-form .check:first-of-type {
+  grid-column: 1 / -1;
+}
+.mail-form .field input,
+.mail-form .field select,
+.mail-form .field textarea {
+  width: 100%;
+  min-width: 0;
+}
+.mail-form .field textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+}
+.mail-form .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text);
+}
+.mail-form .check input {
+  width: auto;
+  min-height: 0;
+}
+.mail-form .buttons {
+  margin: 0;
+}
+.mail-form .result {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+
 /* Login */
 .auth {
   display: grid;
@@ -1255,6 +1311,12 @@ main.login {
   .alert-none,
   .alerts-result {
     padding-inline: var(--s3);
+  }
+  .mail-body {
+    padding-inline: var(--s3);
+  }
+  .mail-form {
+    grid-template-columns: minmax(0, 1fr);
   }
   table.ops tr {
     padding: var(--s3);

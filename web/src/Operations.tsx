@@ -18,6 +18,7 @@ export interface Entry {
 function actionLabel(e: Entry) {
   if (e.kind === "login") return t.opLogin;
   if (e.kind === "update") return t.opUpdate;
+  if (e.kind === "settings") return e.action === "test" ? t.opTestMail : t.opSettings;
   const manage: Record<string, string> = {
     create: t.opCreate,
     config: t.opConfig,
@@ -39,6 +40,8 @@ const results: Record<string, string> = {
   busy: t.powerBusy,
   stateConflict: t.powerState,
   unsupported: t.powerUnsupported,
+  invalid: t.opSettingsInvalid,
+  failed: t.opFailed,
 };
 const when = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",

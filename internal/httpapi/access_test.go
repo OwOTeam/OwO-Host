@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"bufio"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/textproto"
 	"owovm/internal/alert"
 	"owovm/internal/auth"
 	"owovm/internal/inventory"
@@ -13,6 +16,7 @@ import (
 	"owovm/internal/notes"
 	"owovm/internal/power"
 	"owovm/internal/update"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +53,11 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	RegisterPower(mux, monitor, operations, record)
 	RegisterOperations(mux, record)
 	RegisterNotes(mux, monitor, memo)
-	RegisterAlerts(mux, alert.NewManager("", "test-host", nil, func(time.Time) alert.Inputs { return alert.Inputs{} }), true)
+	manager := alert.NewManager("", "test-host", nil, func(time.Time) alert.Inputs { return alert.Inputs{} })
+	RegisterAlerts(mux, manager, true)
+	emails, _ := alert.OpenEmailStore("")
+	RegisterEmail(mux, manager, emails, true, record)
+	relay := localRelay(t)
 	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, record, func() { t.Error("a refused install must not restart the panel") })
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
 	defer server.Close()
@@ -89,6 +97,9 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(401, "loginRequired", "PUT", "/api/v1/vms/1/note", `{"text":"x"}`)
 	expect(401, "loginRequired", "GET", "/api/v1/update", "")
 	expect(401, "loginRequired", "GET", "/api/v1/alerts", "")
+	expect(401, "loginRequired", "GET", "/api/v1/alerts/email", "")
+	expect(401, "loginRequired", "PUT", "/api/v1/alerts/email", `{}`)
+	expect(401, "loginRequired", "POST", "/api/v1/alerts/email/test", `{}`)
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/test", "")
 	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
 	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
@@ -116,6 +127,42 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(200, `"results":[]`, "POST", "/api/v1/alerts/test", "")
 	expect(403, "", "POST", "/api/v1/alerts/test", "", "Sec-Fetch-Site", "cross-site")
 
+	// Mail settings: the password goes in and never comes back out.
+	form := func(extra string) string {
+		return `{"enabled":true,"host":"127.0.0.1","port":` + relay + `,"security":"none","username":"","from":"owovm@example.com","to":["ops@example.com"]` + extra + `}`
+	}
+	expect(200, `"editable":true`, "GET", "/api/v1/alerts/email", "")
+	expect(400, "端口", "PUT", "/api/v1/alerts/email", strings.Replace(form(""), `"port":`+relay, `"port":0`, 1))
+	expect(403, "", "PUT", "/api/v1/alerts/email", form(""), "Sec-Fetch-Site", "cross-site")
+	expect(200, `"passwordSet":false`, "PUT", "/api/v1/alerts/email", form(""))
+	// A login must not cross the network unencrypted (a local relay on this machine is the exception).
+	remote := strings.NewReplacer(`"host":"127.0.0.1"`, `"host":"smtp.example.com"`, `"username":""`, `"username":"me"`).Replace(form(`,"password":"hunter2"`))
+	expect(400, "不加密", "PUT", "/api/v1/alerts/email", remote)
+	if emails.Get().Host != "127.0.0.1" || emails.Get().Password != "" {
+		t.Fatal("a refused form must change nothing")
+	}
+	// A password with a user, over an encrypted setting, is stored but not shown.
+	secured := strings.NewReplacer(`"security":"none"`, `"security":"starttls"`, `"username":""`, `"username":"me"`).Replace(form(`,"password":"hunter2-secret"`))
+	expect(200, `"passwordSet":true`, "PUT", "/api/v1/alerts/email", secured)
+	if _, body := call("GET", "/api/v1/alerts/email", ""); strings.Contains(body, "hunter2") || strings.Contains(body, `"password"`) {
+		t.Fatal("the password must never be sent back: " + body)
+	}
+	if stored := emails.Get(); stored.Password != "hunter2-secret" || stored.Username != "me" {
+		t.Fatalf("%+v", stored)
+	}
+	// Leaving the field empty keeps it; the box to clear it removes it.
+	keep := strings.Replace(secured, `,"password":"hunter2-secret"`, "", 1)
+	expect(200, `"passwordSet":true`, "PUT", "/api/v1/alerts/email", keep)
+	if emails.Get().Password != "hunter2-secret" {
+		t.Fatal("an empty password field must keep the stored one")
+	}
+	unsecured := strings.NewReplacer(`"security":"starttls"`, `"security":"none"`, `"username":"me"`, `"username":""`).Replace(keep)
+	expect(200, `"passwordSet":false`, "PUT", "/api/v1/alerts/email", strings.Replace(unsecured, `}`, `,"clearPassword":true}`, 1))
+	// Test mail goes out with what is on the screen, and says so when it cannot.
+	expect(200, `"ok":true`, "POST", "/api/v1/alerts/email/test", form(""))
+	expect(429, "tooSoon", "POST", "/api/v1/alerts/email/test", form(""))
+	expect(403, "", "POST", "/api/v1/alerts/email/test", form(""), "Sec-Fetch-Site", "cross-site")
+
 	// Updates: status is readable, installing a version nobody checked is refused and recorded.
 	expect(200, `"schemaVersion":1`, "GET", "/api/v1/update", "")
 	expect(200, `"available":false`, "POST", "/api/v1/update/check", "")
@@ -125,7 +172,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 
 	// The journal saw the failed login, the refused shutdown and the real one, and nothing secret.
 	_, log := call("GET", "/api/v1/operations", "")
-	for _, want := range []string{`"kind":"update"`, `"result":"stale"`, `"result":"wrongPassword"`, `"kind":"login"`, `"result":"confirmRequired"`, `"action":"shutdown"`, `"vm":"prod"`} {
+	for _, want := range []string{`"kind":"settings"`, `"action":"save"`, `"action":"test"`, `"kind":"update"`, `"result":"stale"`, `"result":"wrongPassword"`, `"kind":"login"`, `"result":"confirmRequired"`, `"action":"shutdown"`, `"vm":"prod"`} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("journal lacks %s: %s", want, log)
 		}
@@ -141,4 +188,48 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	if len(machine.applied) != 1 || machine.applied[0] != "shutdown" {
 		t.Fatal(machine.applied)
 	}
+}
+
+// localRelay accepts any mail on a loopback port, so test mail has somewhere to go.
+func localRelay(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(10 * time.Second))
+				c.Write([]byte("220 relay ready\r\n"))
+				r := textproto.NewReader(bufio.NewReader(c))
+				for {
+					line, err := r.ReadLine()
+					if err != nil {
+						return
+					}
+					switch strings.ToUpper(strings.Fields(line + " x")[0]) {
+					case "EHLO", "HELO":
+						c.Write([]byte("250 relay\r\n"))
+					case "DATA":
+						c.Write([]byte("354 go on\r\n"))
+						r.ReadDotBytes()
+						c.Write([]byte("250 queued\r\n"))
+					case "QUIT":
+						c.Write([]byte("221 bye\r\n"))
+						return
+					default:
+						c.Write([]byte("250 ok\r\n"))
+					}
+				}
+			}()
+		}
+	}()
+	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 }

@@ -3,11 +3,15 @@ package alert
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -46,14 +50,40 @@ type Manager struct {
 	Sleep    func(context.Context, time.Duration)
 	Now      func() time.Time
 
+	// EmailTLS and EmailDial let tests reach a mail server of their own.
+	EmailTLS  *tls.Config
+	EmailDial func(ctx context.Context, address string) (net.Conn, error)
+
 	engine   *Engine
 	channels []Channel
 	path     string
 
-	mu      sync.Mutex
-	status  []ChannelStatus
-	history []Record
-	size    int64
+	mu       sync.Mutex
+	email    EmailSettings
+	status   map[string]*ChannelStatus
+	history  []Record
+	size     int64
+	lastTest time.Time
+}
+
+// sender is one way to reach the administrator.
+type sender interface {
+	ID() string // keeps the status of two channels with the same label apart
+	Label() string
+	Send(ctx context.Context, host string, e Event) error
+}
+
+// webhook adapts a Channel, which needs the manager's HTTP client.
+type webhook struct {
+	id     string
+	c      Channel
+	client func() *http.Client
+}
+
+func (w webhook) ID() string    { return w.id }
+func (w webhook) Label() string { return w.c.Label() }
+func (w webhook) Send(ctx context.Context, host string, e Event) error {
+	return w.c.Send(ctx, w.client(), host, e)
 }
 
 // NewManager reads the earlier history from dir ("" keeps it in memory only).
@@ -70,10 +100,7 @@ func NewManager(dir, host string, channels []Channel, inputs func(time.Time) Inp
 		Now:    time.Now,
 		engine: NewEngine(), channels: channels,
 	}
-	m.status = make([]ChannelStatus, len(channels))
-	for i, c := range channels {
-		m.status[i].Label = c.Label()
-	}
+	m.status = map[string]*ChannelStatus{}
 	if dir == "" {
 		return m
 	}
@@ -118,34 +145,66 @@ func (m *Manager) Tick(ctx context.Context) {
 	}
 }
 
+// senders lists every configured channel: the webhooks, then the mail server if one is set up.
+func (m *Manager) senders() []sender {
+	m.mu.Lock()
+	email := m.email
+	m.mu.Unlock()
+	out := make([]sender, 0, len(m.channels)+1)
+	for i, c := range m.channels {
+		out = append(out, webhook{"webhook:" + strconv.Itoa(i), c, func() *http.Client { return m.Client }})
+	}
+	if email.Configured() {
+		out = append(out, m.emailSender(email))
+	}
+	return out
+}
+
+func (m *Manager) emailSender(s EmailSettings) EmailSender {
+	return EmailSender{S: s, TLS: m.EmailTLS, Dial: m.EmailDial, Now: m.Now}
+}
+
+// SetEmail changes the mail settings while the panel runs.
+func (m *Manager) SetEmail(s EmailSettings) {
+	m.mu.Lock()
+	m.email = s
+	m.mu.Unlock()
+}
+
 // deliver tries each channel up to three times, with a growing pause.
 func (m *Manager) deliver(ctx context.Context, e Event) (delivered, failed int) {
-	for i, c := range m.channels {
+	for _, s := range m.senders() {
 		var err error
 		for attempt := 0; attempt < 3; attempt++ {
-			if err = c.Send(ctx, m.Client, m.Host, e); err == nil {
+			if err = s.Send(ctx, m.Host, e); err == nil {
 				break
 			}
 			m.Sleep(ctx, time.Duration(attempt*2+1)*time.Second)
 		}
-		m.mark(i, err)
+		m.mark(s, err)
 		if err == nil {
 			delivered++
 		} else {
 			failed++
-			slog.Warn("alert delivery failed", "channel", c.Label(), "error", err)
+			slog.Warn("alert delivery failed", "channel", s.Label(), "error", err)
 		}
 	}
 	return
 }
 
-func (m *Manager) mark(i int, err error) {
+func (m *Manager) mark(s sender, err error) {
 	now := m.Now().UTC()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.status[i].LastAt, m.status[i].OK, m.status[i].Error = &now, err == nil, ""
+	st := m.status[s.ID()]
+	if st == nil {
+		st = &ChannelStatus{}
+		m.status[s.ID()] = st
+	}
+	st.Label = s.Label()
+	st.LastAt, st.OK, st.Error = &now, err == nil, ""
 	if err != nil {
-		m.status[i].Error = err.Error()
+		st.Error = err.Error()
 	}
 }
 
@@ -202,17 +261,58 @@ func (m *Manager) Test(ctx context.Context) []TestResult {
 		Alert: Alert{Key: "test", Severity: Info, Title: "这是一条测试消息", Detail: "收到它说明这个渠道配置正确。"},
 		Kind:  "firing", At: m.Now(),
 	}
-	out := make([]TestResult, 0, len(m.channels))
-	for i, c := range m.channels {
-		err := c.Send(ctx, m.Client, m.Host, e)
-		m.mark(i, err)
-		r := TestResult{Label: c.Label(), OK: err == nil}
+	senders := m.senders()
+	out := make([]TestResult, 0, len(senders))
+	for _, s := range senders {
+		err := s.Send(ctx, m.Host, e)
+		m.mark(s, err)
+		r := TestResult{Label: s.Label(), OK: err == nil}
 		if err != nil {
 			r.Error = err.Error()
 		}
 		out = append(out, r)
 	}
 	return out
+}
+
+// ErrTooSoon is returned when test mail is asked for again right away.
+var ErrTooSoon = errors.New("请稍等几秒再试")
+
+// TestEmail sends one test message with the given settings, which need not be saved yet, so a
+// form can be checked before it is stored. It is rate limited: it makes the server call out.
+func (m *Manager) TestEmail(ctx context.Context, s EmailSettings) error {
+	m.mu.Lock()
+	if now := m.Now(); now.Sub(m.lastTest) < 3*time.Second {
+		m.mu.Unlock()
+		return ErrTooSoon
+	}
+	m.lastTest = m.Now()
+	m.mu.Unlock()
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	sender := m.emailSender(s)
+	err := sender.SendMessage(ctx, "[OwO VM] 测试邮件",
+		text(m.Host, Event{Alert: Alert{Severity: Info, Title: "这是一封测试邮件", Detail: "收到它说明 SMTP 设置正确，之后的告警会发到这个邮箱。"}, Kind: "firing", At: m.Now()}))
+	if err == nil {
+		m.mu.Lock()
+		saved := m.email
+		m.mu.Unlock()
+		if saved.Configured() && saved.Host == s.Host { // the saved channel works too
+			m.mark(sender, nil)
+		}
+	}
+	return err
+}
+
+// statusOf must be called with m.mu held.
+func (m *Manager) statusOf(id, label string) ChannelStatus {
+	if st := m.status[id]; st != nil {
+		out := *st
+		out.Label = label
+		return out
+	}
+	return ChannelStatus{Label: label}
 }
 
 func (m *Manager) View() View {
@@ -222,10 +322,12 @@ func (m *Manager) View() View {
 	for i, r := range m.history { // newest first
 		history[len(m.history)-1-i] = r
 	}
-	return View{
-		SchemaVersion: 1,
-		Channels:      append([]ChannelStatus(nil), m.status...),
-		Active:        m.engine.Active(),
-		History:       history,
+	view := View{SchemaVersion: 1, Active: m.engine.Active(), History: history}
+	for i, c := range m.channels {
+		view.Channels = append(view.Channels, m.statusOf("webhook:"+strconv.Itoa(i), c.Label()))
 	}
+	if m.email.Configured() {
+		view.Channels = append(view.Channels, m.statusOf("email", m.email.Label()))
+	}
+	return view
 }

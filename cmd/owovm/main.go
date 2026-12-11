@@ -174,6 +174,15 @@ func run() error {
 	hostMonitor := monitor.New(hostIdentity)
 	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, protected))
 	httpapi.RegisterAlerts(mux, alerts, gate != nil)
+	emailStore, err := alert.OpenEmailStore(*dataDir)
+	if err != nil {
+		// Keep the damaged file for inspection and start again, so saving works.
+		slog.Warn("mail settings are damaged and were set aside", "error", err)
+		os.Rename(filepath.Join(*dataDir, "email.json"), filepath.Join(*dataDir, "email.json.damaged"))
+		emailStore, _ = alert.OpenEmailStore(*dataDir)
+	}
+	alerts.SetEmail(emailStore.Get())
+	httpapi.RegisterEmail(mux, alerts, emailStore, gate != nil, record)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
