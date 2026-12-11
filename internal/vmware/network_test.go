@@ -7,6 +7,15 @@ import (
 	"testing"
 )
 
+func TestUntrustedCertificateIsReported(t *testing.T) {
+	s := httptest.NewTLSServer(http.NotFoundHandler())
+	defer s.Close()
+	c, _ := New(s.URL, "", "")
+	if _, status := c.Read(context.Background()); status != "certificate" {
+		t.Fatal(status)
+	}
+}
+
 func TestNetworkReadsFieldsIndependently(t *testing.T) {
 	for _, tc := range []struct {
 		name, nics, ip         string
@@ -17,6 +26,8 @@ func TestNetworkReadsFieldsIndependently(t *testing.T) {
 		{"powered off", `{"num":0,"nics":[]}`, "", 200, 409, 0, "", "stateConflict"},
 		{"restricted", "", `{"ip":"2001:db8::1"}`, 403, 200, 0, "forbidden", ""},
 		{"invalid", `{}`, "", 200, 401, 0, "invalid", "unauthorized"},
+		{"no guest IP", `{"num":0,"nics":[]}`, `{"Code":118,"Message":"Unable to get the IP address"}`, 200, 500, 0, "", ""},
+		{"server error", `{"num":0,"nics":[]}`, `{"Code":2,"Message":"Internal server error"}`, 200, 500, 0, "", "upstreamError"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

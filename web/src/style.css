@@ -116,7 +116,6 @@ main {
   color: var(--muted);
 }
 label {
-  margin-left: auto;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -333,3 +332,18 @@ code {
 .vm-network button{border:1px solid var(--line);border-radius:var(--small);padding:var(--s1) var(--s2)}
 .vm-network button:disabled{color:var(--muted);cursor:default}
 .vm-network p,.vm-network ul{margin:var(--s2) 0}
+
+.theme{margin-left:auto}
+input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--small);padding:var(--s2)}
+.bar button,.login button,.vm-power button{font:inherit;font-weight:600;color:var(--primary);background:var(--surface);border:1px solid var(--line);border-radius:var(--small);padding:var(--s1) var(--s3);min-height:32px;cursor:pointer}
+.vm-power button:disabled,.login button:disabled{color:var(--muted);cursor:default}
+.login{max-width:420px}
+.login form,.login label,.vm-power label{display:flex;flex-direction:column;gap:var(--s2)}
+.login form{margin:var(--s6) 0 var(--s3);gap:var(--s4)}
+.vm-power{font:1rem/1.5 var(--body);padding:var(--s3);background:var(--bg);border-radius:var(--small);margin-bottom:var(--s3)}
+.buttons{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s2) 0}
+.vm-power dialog{color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s6);max-width:min(420px,calc(100vw - 32px));overflow-wrap:anywhere}
+.vm-power dialog::backdrop{background:rgb(0 0 0 / 0.5)}
+.vm-power dialog h3,.vm-power dialog p{margin:0 0 var(--s3)}
+.vm-power dialog .buttons{justify-content:flex-end;margin:var(--s4) 0 0}
+.vm-power button.danger:enabled{color:var(--warn);border-color:var(--warn)}

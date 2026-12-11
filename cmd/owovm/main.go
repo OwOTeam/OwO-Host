@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -15,17 +16,69 @@ import (
 	"owovm/internal/httpapi"
 	"owovm/internal/inventory"
 	"owovm/internal/monitor"
+	"owovm/internal/power"
 	"owovm/internal/vmware"
 	"owovm/web"
+	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
 
+// list collects a repeatable flag.
+type list []string
+
+func (l *list) String() string     { return strings.Join(*l, ",") }
+func (l *list) Set(v string) error { *l = append(*l, v); return nil }
+
+func defaultVMRun() string {
+	if runtime.GOOS == "windows" {
+		return `C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe`
+	}
+	return "vmrun"
+}
+
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
-	port := flag.Uint("port", 8780, "loopback port")
+	listen := flag.String("listen", "127.0.0.1", "IP address to listen on; other than loopback needs a password")
+	port := flag.Uint("port", 8780, "port")
+	dataDir := flag.String("data", defaultDataDir(), "directory for the password and certificate")
+	certFile := flag.String("tls-cert", "", "TLS certificate file")
+	keyFile := flag.String("tls-key", "", "TLS key file")
+	vmrun := flag.String("vmrun", defaultVMRun(), "vmrun executable")
+	var names, protected list
+	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
+	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
 	flag.Parse()
+
+	address := net.ParseIP(*listen)
+	if address == nil || address.IsUnspecified() {
+		return errors.New("listen needs one specific IP address")
+	}
+	if (*certFile == "") != (*keyFile == "") {
+		return errors.New("tls-cert and tls-key go together")
+	}
+	gate, err := loadGate(*dataDir)
+	if err != nil {
+		return err
+	}
+	hosts := []string{"localhost", "127.0.0.1", "::1", address.String()}
+	for _, name := range names {
+		hosts = append(hosts, strings.ToLower(name))
+	}
+	if !address.IsLoopback() {
+		if gate == nil {
+			return fmt.Errorf("set a password first: owovm passwd -data %s", *dataDir)
+		}
+		if *certFile == "" {
+			if *certFile, *keyFile, err = selfSigned(*dataDir, hosts); err != nil {
+				return err
+			}
+		}
+	}
+
 	var reader inventory.Reader
 	var client *vmware.Client
 	switch *source {
@@ -46,6 +99,9 @@ func run() error {
 		if e != nil {
 			return e
 		}
+		if *source == "vmware" {
+			c.VMRun = *vmrun
+		}
 		reader = c
 		client = c
 	default:
@@ -59,7 +115,13 @@ func run() error {
 	defer stop()
 	m := inventory.New(*source, reader)
 	mux := http.NewServeMux()
-	httpapi.Register(mux, m)
+	// Power operations exist only behind a password.
+	var operations *power.Service
+	if client != nil && gate != nil {
+		operations = power.New(client, protected)
+		httpapi.RegisterPower(mux, m, operations)
+	}
+	httpapi.Register(mux, m, operations)
 	httpapi.RegisterNetwork(mux, m, client)
 	hostMonitor := monitor.New(host.Identify(ctx))
 	httpapi.RegisterHost(mux, hostMonitor)
@@ -69,17 +131,23 @@ func run() error {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
-	ln, e := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	ln, e := net.Listen("tcp", net.JoinHostPort(address.String(), strconv.Itoa(int(*port))))
 	if e != nil {
 		return e
 	}
-	srv := http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: httpapi.Secure(mux, gate, hosts), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
 	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
-	slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source)
+	go func() {
+		if *certFile != "" {
+			done <- srv.ServeTLS(ln, *certFile, *keyFile)
+			return
+		}
+		done <- srv.Serve(ln)
+	}()
+	slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "", "login", gate != nil)
 	select {
 	case e := <-done:
 		return e
@@ -89,9 +157,16 @@ func run() error {
 		return srv.Shutdown(shutdown)
 	}
 }
+
 func main() {
-	if e := run(); e != nil {
-		slog.Error("startup", "error", e)
+	var err error
+	if len(os.Args) > 1 && os.Args[1] == "passwd" {
+		err = setPassword(os.Args[2:])
+	} else {
+		err = run()
+	}
+	if err != nil {
+		slog.Error("startup", "error", err)
 		os.Exit(1)
 	}
 }

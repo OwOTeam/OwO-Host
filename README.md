@@ -1,6 +1,6 @@
 # OwO VM
 
-部署在宿主机上的只读面板。首页实时显示本机的 CPU、内存、存储和网卡。虚拟机页面可以连接 VMware Workstation Pro 或本地模拟服务。
+部署在宿主机上的管理面板。首页实时显示本机的 CPU、内存、存储和网卡。虚拟机页面可以连接 VMware Workstation Pro 或本地模拟服务。
 
 ## 使用发布包
 
@@ -40,14 +40,40 @@ go run ./cmd/owovm -source mock
 单独运行 `go run ./cmd/owovm` 可查看未配置状态。连接已有 vmrest 时设置环境变量 `OWOVM_VMREST_USER` 和 `OWOVM_VMREST_PASSWORD`，然后运行：
 
 ```sh
-go run ./cmd/owovm -source vmware -endpoint https://localhost:8697
+go run ./cmd/owovm -source vmware -endpoint http://127.0.0.1:8697
 ```
 
-端口和地址以宿主机配置为准。HTTPS 证书需要受系统信任。面板始终绑定回环地址。模拟器的其他场景是 steady、empty、auth、timeout、missing。
+vmrest 默认使用 HTTP；给它配置了证书时改用 HTTPS，证书需要受系统信任。清单只包含 Workstation 虚拟机库里登记的虚拟机。面板始终绑定回环地址。模拟器的其他场景是 steady、empty、auth、timeout、missing。
 
 Linux 上也可以用 Unix 套接字连接 vmrest，例如 `-source vmware -endpoint unix:///tmp/vmware-USER/vmrest.sock`。路径以实际监听地址为准。vmrest 凭据仍通过上述环境变量设置。
 
 在虚拟机清单中选择名称可展开网络详情。面板按需读取网卡、VMnet、MAC 和客户机 IP；客户机没有报告 IP 时仍可查看网卡。
+
+## 登录、局域网访问和电源操作
+
+设置管理员密码（至少 10 个字符）后，面板要求登录，虚拟机页面出现电源操作：
+
+```sh
+go run ./cmd/owovm passwd
+```
+
+默认只监听 127.0.0.1。要让局域网里的电脑访问，指定本机的局域网地址，面板会改用 HTTPS，首次启动生成自签证书：
+
+```sh
+go run ./cmd/owovm -source vmware -endpoint http://127.0.0.1:8697 -listen 192.168.1.10 -protect "Production VM"
+```
+
+`-protect` 指定的虚拟机在关机、重启、挂起前要输入名称，名称与页面显示一致。用域名访问时加 `-host 域名`。不要把面板暴露到公网。
+
+### 安装为 Linux 服务
+
+先构建网页和 Linux 程序，把程序和 `deploy/linux/` 复制到宿主机，再运行：
+
+```sh
+sudo bash install.sh ./owovm <虚拟机所属用户> <虚拟机所在目录>
+```
+
+脚本会列出剩下要做的事：设置 vmrest 账号和面板密码，填写 `/etc/owovm/env`。宿主机关机时，仍在运行的虚拟机会先正常关闭（需要 VMware Tools）。回退时把 `/usr/local/bin/owovm.previous` 换回原名并重启 owovm。Debian 宿主机上尚未验收。
 
 ## 开发与验证
 
@@ -61,6 +87,8 @@ go vet ./...
 在 web 目录执行 `npx playwright install chromium`。启动 cycle 模拟器和面板后，运行 `npm --prefix web run test:ui`。可通过 CHROMIUM_PATH 指定本机 Chromium。
 
 以默认模式运行服务后，在同一系统上执行 `python scripts/check_host.py http://127.0.0.1:8780` 验证采样与 SSE。浏览器测试使用 `node web/tests/overview.mjs`。测试其他端口时设置 OWOVM_TEST_URL。
+
+登录和电源操作用 `node web/tests/power.mjs` 检查，它使用 `bin/` 下的 owovm 和 mock-vmrest，自行启动和停止。
 
 运行 `node web/tests/devices.mjs` 可检查设备页的刷新、插拔和权限提示。在支持用户挂载命名空间的 Linux 中，可用 `python3 scripts/check_devices_linux.py ./bin/owovm-linux` 验证临时设备目录变化是否通过真实采集器传到 SSE。
 

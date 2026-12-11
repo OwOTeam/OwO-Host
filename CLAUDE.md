@@ -1,7 +1,7 @@
 # OwO VM 工程约定
 
-本地原型按个人项目 A 档执行。权威范围、需求编号与设计见 docs/DESIGN.md，排期见 docs/PLAN.md。对外发布前重新评定门禁。设计文档统一位于 docs/。
-Go 使用 gofmt、标准库 HTTP 与显式错误；React 使用 TypeScript strict、语义化控件与 CSS tokens。领域层零第三方依赖，平台协议只在适配器内处理。只读接口版本化；凭据由环境注入，日志不输出凭据。
+按个人项目 A 档执行。面板可在局域网执行电源操作：登录、确认和跨站防护须有测试，发布前跑 govulncheck 与 npm audit，电源操作先在测试虚拟机验收。权威范围、需求编号与设计见 docs/DESIGN.md，排期见 docs/PLAN.md。对外发布前重新评定门禁。设计文档统一位于 docs/。
+Go 使用 gofmt、标准库 HTTP 与显式错误；React 使用 TypeScript strict、语义化控件与 CSS tokens。领域层零第三方依赖，平台协议只在适配器内处理。接口版本化；凭据由环境注入，日志不输出凭据。
 新增模块通过入口注册；概览、设备和虚拟机共用导航、主题和页面外框。提交前运行 Go 测试、vet、前端类型检查和浏览器冒烟；依赖由 npm 锁文件固定。
 
 ## 开发注意事项

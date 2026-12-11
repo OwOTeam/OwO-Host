@@ -32,9 +32,12 @@ func (c *Client) Network(ctx context.Context, id string) Network {
 		result.AdapterError = "invalid"
 	}
 	result.Adapters = config.NICs
-	result.IPError = c.get(ctx, route+"/ip", &guest)
-	if result.IPError == "" {
+	switch status := c.get(ctx, route+"/ip", &guest); status {
+	case "":
 		result.IP = guest.IP
+	case "noIP": // an empty IP already says the guest reported none
+	default:
+		result.IPError = status
 	}
 	return result
 }

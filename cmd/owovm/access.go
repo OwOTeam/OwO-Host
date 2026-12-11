@@ -1,0 +1,133 @@
+package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+
+	"golang.org/x/term"
+
+	"owovm/internal/auth"
+)
+
+const passwordFile = "password"
+
+func defaultDataDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "owovm-data"
+	}
+	return filepath.Join(dir, "owovm")
+}
+
+// loadGate returns nil when no password has been set.
+func loadGate(dir string) (*auth.Gate, error) {
+	encoded, err := os.ReadFile(filepath.Join(dir, passwordFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return auth.NewGate(string(encoded))
+}
+
+func setPassword(args []string) error {
+	flags := flag.NewFlagSet("passwd", flag.ExitOnError)
+	dir := flags.String("data", defaultDataDir(), "directory for the password and certificate")
+	flags.Parse(args)
+	input := int(os.Stdin.Fd())
+	if !term.IsTerminal(input) {
+		return errors.New("run passwd in an interactive terminal")
+	}
+	read := func(prompt string) (string, error) {
+		fmt.Print(prompt)
+		value, err := term.ReadPassword(input)
+		fmt.Println()
+		return string(value), err
+	}
+	password, err := read("New password: ")
+	if err != nil {
+		return err
+	}
+	if len([]rune(password)) < auth.MinPassword {
+		return fmt.Errorf("use at least %d characters", auth.MinPassword)
+	}
+	again, err := read("Repeat password: ")
+	if err != nil {
+		return err
+	}
+	if again != password {
+		return errors.New("passwords differ")
+	}
+	encoded, err := auth.Hash(password)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(*dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(*dir, passwordFile), []byte(encoded+"\n"), 0o600); err != nil {
+		return err
+	}
+	fmt.Println("Password saved. Restart owovm to apply it.")
+	return nil
+}
+
+// selfSigned creates a certificate once and reuses it afterwards.
+func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error) {
+	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	if _, err := os.Stat(certFile); err == nil {
+		return certFile, keyFile, nil
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", err
+	}
+	template := x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()),
+		Subject:      pkix.Name{CommonName: "OwO VM"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().AddDate(0, 0, 825),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	for _, host := range hosts {
+		if ip := net.ParseIP(host); ip != nil {
+			template.IPAddresses = append(template.IPAddresses, ip)
+		} else {
+			template.DNSNames = append(template.DNSNames, host)
+		}
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+	if err != nil {
+		return "", "", err
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", err
+	}
+	// The key goes first: an existing certificate means both files are complete.
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}), 0o644); err != nil {
+		return "", "", err
+	}
+	return certFile, keyFile, nil
+}

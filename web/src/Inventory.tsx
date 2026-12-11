@@ -4,6 +4,8 @@ import t from "./locales/zh-CN.json";
 
 import { VMNetwork } from "./VMNetwork";
 
+import { VMPower } from "./VMPower";
+
 type Status =
   | "forbidden"
   | "notFound"
@@ -12,6 +14,7 @@ type Status =
   | "connected"
   | "partial"
   | "offline"
+  | "certificate"
   | "unauthorized"
   | "invalid"
   | "upstreamError"
@@ -26,8 +29,10 @@ interface Machine {
   cpu: number | null;
   memoryMiB: number | null;
   partial: boolean;
+  protected: boolean;
 }
 interface Snapshot {
+  canOperate: boolean;
   status: Status;
   source: Source;
   updatedAt: string | null;
@@ -166,6 +171,7 @@ export function Inventory() {
                         </span>
                       </button>
                       <code>{vm.path}</code>
+                      {vm.protected && <small>{t.protected} </small>}
                       {vm.partial && (
                         <small className="warn">{t.partialRow}</small>
                       )}
@@ -188,6 +194,9 @@ export function Inventory() {
                   {expanded === vm.id && (
                     <tr>
                       <td colSpan={4}>
+                        {snapshot?.canOperate && !stale && (
+                          <VMPower key={vm.id} {...vm} />
+                        )}
                         <VMNetwork key={vm.id + vm.power} id={vm.id} />
                       </td>
                     </tr>

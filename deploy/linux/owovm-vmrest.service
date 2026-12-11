@@ -1,0 +1,16 @@
+[Unit]
+Description=VMware REST API for OwO VM
+Wants=vmware.service
+After=vmware.service
+
+[Service]
+User=@USER@
+# Unix socket only: no TCP port is opened.
+ExecStart=/usr/bin/vmrest -U -p -1
+# Virtual machines started through vmrest must survive when this service stops.
+KillMode=process
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

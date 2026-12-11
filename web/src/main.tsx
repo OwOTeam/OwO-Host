@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Inventory } from "./Inventory";
 import { Overview } from "./Overview";
 import t from "./locales/zh-CN.json";
 import "./style.css";
 import { Devices } from "./Devices";
+import { Login } from "./Login";
 const pages = [
   {
     path: "/",
@@ -32,6 +33,29 @@ function App() {
   const current =
     pages.find((page) => page.path === location.pathname) ?? pages[0];
   const { Page } = current;
+  const [session, setSession] = useState<{
+    authRequired: boolean;
+    authenticated: boolean;
+  } | null>(null);
+  const checkSession = useCallback(async () => {
+    try {
+      const response = await fetch("/api/v1/session");
+      if (response.ok) setSession(await response.json());
+    } catch {
+      /* The pages report an unreachable server themselves. */
+      setSession((last) => last ?? { authRequired: false, authenticated: false });
+    }
+  }, []);
+  useEffect(() => {
+    void checkSession();
+    const timer = window.setInterval(checkSession, 15000);
+    return () => clearInterval(timer);
+  }, [checkSession]);
+  const locked = session?.authRequired && !session.authenticated;
+  async function logout() {
+    await fetch("/api/v1/logout", { method: "POST" });
+    await checkSession();
+  }
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem("owo-theme") ?? "system";
@@ -52,9 +76,11 @@ function App() {
   }, [current]);
   return (
     <>
-      <a className="skip" href={current.target}>
-        {current.skip}
-      </a>{" "}
+      {!locked && (
+        <a className="skip" href={current.target}>
+          {current.skip}
+        </a>
+      )}
       <header>
         <div className="bar">
           <strong className="brand">
@@ -64,7 +90,7 @@ function App() {
             {t.brand}
           </strong>
           <span className="section">{t.hostPanel}</span>
-          <label>
+          <label className="theme">
             {t.theme}
             <select value={theme} onChange={(e) => setTheme(e.target.value)}>
               {(["system", "light", "dark"] as const).map((v) => (
@@ -74,22 +100,33 @@ function App() {
               ))}
             </select>
           </label>
+          {session?.authenticated && (
+            <button type="button" onClick={() => void logout()}>
+              {t.logout}
+            </button>
+          )}
         </div>
       </header>
-      <div className="shell">
-        <nav aria-label={t.navigation}>
-          {pages.map((page) => (
-            <a
-              key={page.path}
-              href={page.path}
-              aria-current={page === current ? "page" : undefined}
-            >
-              {page.title}
-            </a>
-          ))}
-        </nav>
-        <Page />
-      </div>
+      {locked ? (
+        <Login onDone={() => void checkSession()} />
+      ) : (
+        session && (
+          <div className="shell">
+            <nav aria-label={t.navigation}>
+              {pages.map((page) => (
+                <a
+                  key={page.path}
+                  href={page.path}
+                  aria-current={page === current ? "page" : undefined}
+                >
+                  {page.title}
+                </a>
+              ))}
+            </nav>
+            <Page />
+          </div>
+        )
+      )}
     </>
   );
 }

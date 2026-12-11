@@ -15,6 +15,6 @@
 
 ## 接入已有 vmrest
 
-在启动面板的终端设置 OWOVM_VMREST_USER 和 OWOVM_VMREST_PASSWORD。运行面板时传入 `-source vmware -endpoint https://localhost:8697`，地址按本机 vmrest 设置填写。证书须受系统信任。真实 Workstation Pro 兼容性待验证。
+在启动面板的终端设置 OWOVM_VMREST_USER 和 OWOVM_VMREST_PASSWORD。运行面板时传入 `-source vmware -endpoint http://127.0.0.1:8697`，地址按本机 vmrest 设置填写。使用 HTTPS 时证书须受系统信任。清单只包含虚拟机库里登记的虚拟机。
 
 更新时退出旧程序，把新包解压到另一个目录，再启动新程序。要回退，退出新程序后运行旧目录中的程序。

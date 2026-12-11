@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Install or update the OwO VM services. Safe to run again; /etc/owovm/env and the password are kept.
+#   sudo ./install.sh <owovm binary> <user that owns the VMs> <directory holding the VMs>...
+set -Eeuo pipefail
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+[[ $# -ge 3 ]] || { echo "usage: $0 <owovm binary> <vm user> <vm directory>..." >&2; exit 1; }
+binary=$1 user=$2
+shift 2
+here=$(cd "$(dirname "$0")" && pwd)
+id "$user" >/dev/null
+for dir in "$@"; do [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1; }; done
+
+# Keep the running version for rollback.
+[[ ! -x /usr/local/bin/owovm ]] || cp -p /usr/local/bin/owovm /usr/local/bin/owovm.previous
+install -m 755 "$binary" /usr/local/bin/owovm
+install -D -m 755 "$here/stop-guests.sh" /usr/local/lib/owovm/stop-guests.sh
+for unit in owovm-vmrest owovm owovm-guests; do
+  sed -e "s|@USER@|$user|g" -e "s|@VM_DIRS@|$*|g" "$here/$unit.service" >"/etc/systemd/system/$unit.service"
+done
+install -d -m 700 /etc/owovm
+install -d -m 700 -o "$user" /var/lib/owovm
+if [[ ! -f /etc/owovm/env ]]; then
+  (
+    umask 077
+    cat >/etc/owovm/env <<ENV
+# vmrest account created with: vmrest -C (run as $user)
+OWOVM_VMREST_USER=
+OWOVM_VMREST_PASSWORD=
+OWOVM_ENDPOINT=unix:///tmp/vmware-$user/vmrest.sock
+# The LAN address browsers will use
+OWOVM_LISTEN=127.0.0.1
+# Example: -protect "Production VM" -host vmhost.lan
+OWOVM_ARGS=
+ENV
+  )
+fi
+systemctl daemon-reload
+systemctl enable owovm-vmrest owovm-guests owovm
+# Starting this only arms the shutdown hook; it touches no virtual machine.
+systemctl start owovm-guests
+
+if grep -q '^OWOVM_VMREST_PASSWORD=.' /etc/owovm/env && [[ -f /var/lib/owovm/password ]]; then
+  systemctl restart owovm-vmrest owovm
+  systemctl --no-pager --lines=0 status owovm-vmrest owovm
+else
+  cat <<NEXT
+Installed, not started yet. Next:
+  1. sudo -u $user -H vmrest -C
+  2. sudo -u $user /usr/local/bin/owovm passwd -data /var/lib/owovm
+  3. sudo nano /etc/owovm/env
+  4. sudo systemctl start owovm
+NEXT
+fi

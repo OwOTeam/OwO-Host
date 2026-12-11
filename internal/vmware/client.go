@@ -2,9 +2,12 @@ package vmware
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -20,9 +23,14 @@ import (
 
 const Media = "application/vnd.vmware.vmw.rest-v1+json"
 
+// vmrest answers HTTP 500 with this code while the guest reports no IP, for example without VMware Tools.
+const codeNoGuestIP = 118
+
 type Client struct {
 	base, user, password string
-	http                 *http.Client
+	http, writer         *http.Client // writer waits longer for power changes
+	failures             sync.Map     // route -> last logged cause
+	VMRun                string       // vmrun executable, needed to restart a guest
 }
 
 func New(base, user, password string) (*Client, error) {
@@ -30,59 +38,93 @@ func New(base, user, password string) (*Client, error) {
 	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("invalid vmrest endpoint")
 	}
-	httpClient := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	refuseRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	var transport http.RoundTripper
 	if u.Scheme == "unix" {
 		if runtime.GOOS != "linux" || u.Host != "" || !filepath.IsAbs(u.Path) {
 			return nil, errors.New("unix vmrest endpoint requires an absolute Linux socket path")
 		}
 		var dialer net.Dialer
-		httpClient.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "unix", u.Path)
 		}}
-		return &Client{"http://localhost", user, password, httpClient}, nil
+		base = "http://localhost"
+	} else {
+		if u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return nil, errors.New("invalid vmrest endpoint")
+		}
+		if u.Scheme == "http" && (user != "" || password != "") && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
+			return nil, errors.New("remote credentials require HTTPS")
+		}
 	}
-	if u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, errors.New("invalid vmrest endpoint")
-	}
-	if u.Scheme == "http" && (user != "" || password != "") && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
-		return nil, errors.New("remote credentials require HTTPS")
-	}
-	return &Client{strings.TrimRight(base, "/"), user, password, httpClient}, nil
+	return &Client{
+		base: strings.TrimRight(base, "/"), user: user, password: password,
+		http:   &http.Client{Timeout: 3 * time.Second, Transport: transport, CheckRedirect: refuseRedirect},
+		writer: &http.Client{Timeout: powerTimeout, Transport: transport, CheckRedirect: refuseRedirect},
+	}, nil
 }
+
+// get logs a route's failure cause when it changes, so polling does not repeat it.
 func (c *Client) get(ctx context.Context, route string, out any) string {
-	req, e := http.NewRequestWithContext(ctx, "GET", c.base+route, nil)
+	status, cause := c.fetch(ctx, c.http, "GET", route, nil, out)
+	if status == "" {
+		c.failures.Delete(route)
+	} else if last, _ := c.failures.Swap(route, cause); last != cause {
+		slog.Warn("vmrest request failed", "route", route, "cause", cause)
+	}
+	return status
+}
+func (c *Client) fetch(ctx context.Context, client *http.Client, method, route string, body io.Reader, out any) (status, cause string) {
+	req, e := http.NewRequestWithContext(ctx, method, c.base+route, body)
 	if e != nil {
-		return "invalid"
+		return "invalid", e.Error()
 	}
 	req.Header.Set("Accept", Media)
+	if body != nil {
+		req.Header.Set("Content-Type", Media)
+	}
 	if c.user != "" {
 		req.SetBasicAuth(c.user, c.password)
 	}
-	res, e := c.http.Do(req)
+	res, e := client.Do(req)
 	if e != nil {
-		return "offline"
+		var certificate *tls.CertificateVerificationError
+		if errors.As(e, &certificate) {
+			return "certificate", e.Error()
+		}
+		return "offline", e.Error()
 	}
 	defer res.Body.Close()
-	switch res.StatusCode {
-	case 401:
-		return "unauthorized"
-	case 403:
-		return "forbidden"
-	case 404:
-		return "notFound"
-	case 409:
-		return "stateConflict"
-	case 200:
-	default:
-		return "upstreamError"
+	if res.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(io.LimitReader(res.Body, 300))
+		cause = fmt.Sprintf("HTTP %d %s", res.StatusCode, strings.TrimSpace(string(detail)))
+		switch res.StatusCode {
+		case http.StatusUnauthorized:
+			return "unauthorized", cause
+		case http.StatusForbidden:
+			return "forbidden", cause
+		case http.StatusNotFound:
+			return "notFound", cause
+		case http.StatusConflict:
+			return "stateConflict", cause
+		}
+		var failure struct{ Code int }
+		if json.Unmarshal(detail, &failure) == nil && failure.Code == codeNoGuestIP {
+			return "noIP", cause
+		}
+		return "upstreamError", cause
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out) != nil {
-		return "invalid"
+	if e := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out); e != nil {
+		return "invalid", e.Error()
 	}
-	return ""
+	return "", ""
 }
 
 type entry struct{ ID, Path string }
+
+type powerState struct {
+	Power string `json:"power_state"`
+}
 
 func (c *Client) machine(ctx context.Context, item entry) inventory.Machine {
 	name := path.Base(strings.ReplaceAll(item.Path, "\\", "/"))
@@ -102,9 +144,7 @@ func (c *Client) machine(ctx context.Context, item entry) inventory.Machine {
 	} else {
 		m.Partial = true
 	}
-	var state struct {
-		Power string `json:"power_state"`
-	}
+	var state powerState
 	if c.get(ctx, route+"/power", &state) == "" && state.Power != "" {
 		m.Power = state.Power
 	} else {

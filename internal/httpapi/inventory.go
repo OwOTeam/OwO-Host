@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"owovm/internal/inventory"
+	"owovm/internal/power"
 	"time"
 )
 
@@ -15,14 +16,18 @@ type row struct {
 	CPU     *int   `json:"cpu"`
 	Memory  *int   `json:"memoryMiB"`
 	Partial bool   `json:"partial"`
+
+	Protected bool `json:"protected"`
 }
 
-func Register(mux *http.ServeMux, m *inventory.Monitor) {
+// Register serves the inventory. operations is nil when this server cannot change power states.
+func Register(mux *http.ServeMux, m *inventory.Monitor, operations *power.Service) {
 	mux.HandleFunc("GET /api/v1/inventory", func(w http.ResponseWriter, r *http.Request) {
 		s := m.Snapshot()
 		rows := make([]row, 0, len(s.Machines))
 		for _, v := range s.Machines {
-			rows = append(rows, row{v.ID, v.Name, v.Path, v.Power, v.CPU, v.Memory, v.Partial})
+			protected := operations != nil && operations.Protected(v.Name)
+			rows = append(rows, row{v.ID, v.Name, v.Path, v.Power, v.CPU, v.Memory, v.Partial, protected})
 		}
 		var updated *time.Time
 		if !s.Updated.IsZero() {
@@ -30,6 +35,6 @@ func Register(mux *http.ServeMux, m *inventory.Monitor) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]any{"schemaVersion": 1, "updatedAt": updated, "vms": rows, "status": s.Status, "source": s.Source})
+		json.NewEncoder(w).Encode(map[string]any{"schemaVersion": 1, "updatedAt": updated, "vms": rows, "status": s.Status, "source": s.Source, "canOperate": operations != nil})
 	})
 }

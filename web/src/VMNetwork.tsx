@@ -27,6 +27,8 @@ function message(code?: string) {
       return t.stateConflict;
     case "offline":
       return t.offline;
+    case "certificate":
+      return t.certificate;
     default:
       return t.upstreamError;
   }

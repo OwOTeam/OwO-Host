@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"io"
 	"log"
 	"net/http"
 	"owovm/internal/vmware"
+	"sync"
 	"time"
 )
 
@@ -61,7 +63,14 @@ func handler(scenario string) http.Handler {
 		w.Header().Set("Content-Type", vmware.Media)
 		json.NewEncoder(w).Encode(map[string]any{"id": m.ID, "cpu": map[string]int{"processors": m.CPU}, "memory": m.Memory})
 	})
+	var mu sync.Mutex
+	changed := map[string]string{} // power states set by PUT, which also stop the cycle
 	currentPower := func(m fixture) string {
+		mu.Lock()
+		defer mu.Unlock()
+		if power, ok := changed[m.ID]; ok {
+			return power
+		}
 		power := m.Power
 		if scenario == "cycle" && m.ID == "vm-01" && int(time.Since(started).Seconds()/10)%2 == 1 {
 			power = "poweredOff"
@@ -104,6 +113,24 @@ func handler(scenario string) http.Handler {
 			return
 		}
 		power := currentPower(m)
+		w.Header().Set("Content-Type", vmware.Media)
+		json.NewEncoder(w).Encode(map[string]string{"power_state": power})
+	})
+	mux.HandleFunc("PUT /api/vms/{id}/power", func(w http.ResponseWriter, r *http.Request) {
+		m, ok := find(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		action, _ := io.ReadAll(io.LimitReader(r.Body, 16))
+		power, ok := map[string]string{"on": "poweredOn", "off": "poweredOff", "shutdown": "poweredOff", "suspend": "suspended"}[string(action)]
+		if !ok || r.Header.Get("Content-Type") != vmware.Media {
+			w.WriteHeader(400)
+			return
+		}
+		mu.Lock()
+		changed[m.ID] = power
+		mu.Unlock()
 		w.Header().Set("Content-Type", vmware.Media)
 		json.NewEncoder(w).Encode(map[string]string{"power_state": power})
 	})

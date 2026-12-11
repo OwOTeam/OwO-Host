@@ -34,6 +34,24 @@ func TestScenarios(t *testing.T) {
 		})
 	}
 }
+func TestPowerChanges(t *testing.T) {
+	server := httptest.NewServer(handler("steady"))
+	defer server.Close()
+	client, _ := vmware.New(server.URL, "", "")
+	ctx := context.Background()
+	m := inventory.Machine{ID: "vm-02"}
+	for _, step := range []struct{ action, state string }{{"on", "poweredOn"}, {"suspend", "suspended"}, {"on", "poweredOn"}, {"shutdown", "poweredOff"}} {
+		if code := client.Power(ctx, m, step.action); code != "" {
+			t.Fatal(step.action, code)
+		}
+		if state, code := client.PowerState(ctx, m.ID); state != step.state || code != "" {
+			t.Fatal(step.action, state, code)
+		}
+	}
+	if code := client.Power(ctx, m, "restart"); code != "unsupported" {
+		t.Fatal(code)
+	}
+}
 func TestRetainAndRecover(t *testing.T) {
 	var current = http.NewServeMux()
 	current.Handle("/", handler("steady"))
