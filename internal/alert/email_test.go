@@ -58,7 +58,7 @@ func TestMailThroughSTARTTLSWithPlainAuth(t *testing.T) {
 	}
 	msg, body := parse(t, got[0].Data)
 	subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-	if subject != "[OwO VM 严重] 虚拟机 prod 意外停止" {
+	if subject != "[OwO! VM 严重] 虚拟机 prod 意外停止" {
 		t.Fatalf("subject %q", subject)
 	}
 	for header, want := range map[string]string{"Mime-Version": "1.0", "Content-Type": "text/plain; charset=utf-8", "Content-Transfer-Encoding": "base64", "Auto-Submitted": "auto-generated"} {
@@ -66,7 +66,7 @@ func TestMailThroughSTARTTLSWithPlainAuth(t *testing.T) {
 			t.Errorf("%s = %q", header, msg.Header.Get(header))
 		}
 	}
-	if from, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("From")); from != "OwO VM <owovm@example.com>" {
+	if from, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("From")); from != "OwO! VM <owovm@example.com>" {
 		t.Errorf("from %q", from)
 	}
 	if to := msg.Header.Get("To"); to != "admin@example.com, ops@example.com" {
@@ -78,7 +78,7 @@ func TestMailThroughSTARTTLSWithPlainAuth(t *testing.T) {
 	if id := msg.Header.Get("Message-Id"); !strings.HasSuffix(id, "@example.com>") || !strings.HasPrefix(id, "<") {
 		t.Errorf("message id %q", id)
 	}
-	for _, want := range []string{"OwO VM 告警 · debian", "[严重] 虚拟机 prod 意外停止", "当前状态：已关机。"} {
+	for _, want := range []string{"OwO! VM 告警 · debian", "[严重] 虚拟机 prod 意外停止", "当前状态：已关机。"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
 		}
@@ -95,10 +95,10 @@ func TestResolvedMailAndTLSFromTheStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg, body := parse(t, srv.Sent()[0].Data)
-	if subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); subject != "[OwO VM 恢复] 虚拟机 prod 意外停止" {
+	if subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); subject != "[OwO! VM 恢复] 虚拟机 prod 意外停止" {
 		t.Fatalf("%q", subject)
 	}
-	if !strings.Contains(body, "OwO VM 恢复") {
+	if !strings.Contains(body, "OwO! VM 恢复") {
 		t.Fatal(body)
 	}
 }

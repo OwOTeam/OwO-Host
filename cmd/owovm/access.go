@@ -98,7 +98,7 @@ func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error
 	}
 	template := x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "OwO VM"},
+		Subject:      pkix.Name{CommonName: "OwO! VM"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(0, 0, 825),
 		KeyUsage:     x509.KeyUsageDigitalSignature,

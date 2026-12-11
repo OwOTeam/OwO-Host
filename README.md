@@ -1,4 +1,4 @@
-# OwO VM
+# OwO! VM
 
 装在宿主机上的 VMware Workstation 管理面板。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和 USB/PCI 设备，查看并开关宿主机上的虚拟机，记录谁做过什么操作，并能从 GitHub 更新自己。
 
@@ -259,7 +259,7 @@ owovmctl restart
 
 | 格式 | 用于 |
 |---|---|
-| `wecom`、`dingtalk` | 企业微信、钉钉群机器人（钉钉机器人要求关键词时填 `OwO VM`） |
+| `wecom`、`dingtalk` | 企业微信、钉钉群机器人（钉钉机器人要求关键词时填 `OwO! VM`） |
 | `feishu` | 飞书群机器人 |
 | `slack`、`discord` | Slack、Discord 的 Incoming Webhook |
 | `text` | 纯文本，例如 ntfy |
@@ -283,7 +283,7 @@ JSON 字段：`schemaVersion`、`event`（`firing` 或 `resolved`）、`key`、`
 
 密码只进不出：保存后页面不再显示，只提示“已设置”；密码框留空保存表示不改，要删就勾“清除已保存的密码”。Windows 上用你的账户加密保存，Linux 上存在数据目录的 `email.json`（只有运行面板的用户可读）。修改和发送测试需要先设置管理员密码，并会写入操作记录（不含密码）。
 
-邮件标题形如 `[OwO VM 严重] 虚拟机 prod 意外停止`，恢复时是 `[OwO VM 恢复] …`。
+邮件标题形如 `[OwO! VM 严重] 虚拟机 prod 意外停止`，恢复时是 `[OwO! VM 恢复] …`。
 
 机器人地址里带着密钥，所以它**不会出现在命令行、页面或日志里**：Linux 存在仅 root 可读的 `/etc/owovm/env`，Windows 用你的账户加密保存，页面上只显示格式和主机名。要直接指定，也可以给面板设环境变量 `OWOVM_ALERT_WEBHOOKS`（多个用空格分隔）。没有配置渠道时，告警仍会显示在页面上。
 

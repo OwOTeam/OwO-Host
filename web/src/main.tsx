@@ -139,7 +139,7 @@ function App() {
     }
   }, [theme]);
   useEffect(() => {
-    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO VM";
+    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! VM";
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
   const shown = !locked && !!session;

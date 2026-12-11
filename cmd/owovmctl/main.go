@@ -1,4 +1,4 @@
-// Command owovmctl installs, starts, stops and configures the OwO VM panel on Linux and Windows.
+// Command owovmctl installs, starts, stops and configures the OwO! VM panel on Linux and Windows.
 package main
 
 import (
@@ -44,7 +44,7 @@ func main() {
 
 var errUsage = errors.New("用法见 owovmctl help")
 
-const help = `owovmctl：安装、启停和管理 OwO VM 面板
+const help = `owovmctl：安装、启停和管理 OwO! VM 面板
 
   owovmctl                   打开交互菜单
   owovmctl install           安装并启动（缺少的信息会逐项询问）

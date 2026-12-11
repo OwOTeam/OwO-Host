@@ -150,7 +150,7 @@ try {
 
   const firing = received.find((r) => r.body.includes("意外停止"));
   assert(firing, "the webhook got the message");
-  assert(firing.body.includes("OwO VM 告警") && firing.body.includes("[严重]"), firing.body);
+  assert(firing.body.includes("OwO! VM 告警") && firing.body.includes("[严重]"), firing.body);
   assert.equal(firing.url, "/hook/SECRET-KEY");
 
   // The page shows the channel by host only, never the key in its address.
@@ -163,7 +163,7 @@ try {
   // It recovers when the mock brings the VM back, and that is announced too.
   await stopped.waitFor({ state: "detached", timeout: 40000 });
   await page.locator("table.ops").last().getByText("恢复").first().waitFor();
-  assert(received.some((r) => r.body.includes("OwO VM 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
+  assert(received.some((r) => r.body.includes("OwO! VM 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
 
   const before = received.length;
   await page.getByRole("button", { name: "发送测试", exact: true }).click();
@@ -209,7 +209,7 @@ try {
   await mail.getByRole("button", { name: "发送测试邮件" }).click();
   await mail.getByText("测试邮件已发送到 admin@example.com、ops@example.com、third@example.com").waitFor();
   assert.equal(mails.length, mailsBefore + 1);
-  assert.equal(subjectOf(mails.at(-1)), "[OwO VM] 测试邮件");
+  assert.equal(subjectOf(mails.at(-1)), "[OwO! VM] 测试邮件");
   assert.deepEqual(mails.at(-1).to, ["admin@example.com", "ops@example.com", "third@example.com"]);
   assert((bodyOf(mails.at(-1))).includes("收到它说明 SMTP 设置正确"));
   assert.equal(await page.locator("table.channels").getByText("邮件").count(), 0, "a test does not save");
@@ -250,7 +250,7 @@ try {
 
   // The real thing: the mock stops Atlas Linux, and the mail arrives by itself.
   const deadline = Date.now() + 60000;
-  while (!mails.some((m) => subjectOf(m).includes("[OwO VM 严重] 虚拟机 Atlas Linux 意外停止"))) {
+  while (!mails.some((m) => subjectOf(m).includes("[OwO! VM 严重] 虚拟机 Atlas Linux 意外停止"))) {
     assert(Date.now() < deadline, "no alert mail arrived: " + mails.map(subjectOf).join(" | "));
     await page.waitForTimeout(500);
   }

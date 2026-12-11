@@ -47,7 +47,7 @@ func (a *app) menu(ctx context.Context) error {
 		{"13", "卸载", func(context.Context) error { return a.uninstall(nil) }},
 	}
 	for {
-		fmt.Fprintln(a.out, "\nOwO VM 管理")
+		fmt.Fprintln(a.out, "\nOwO! VM 管理")
 		for _, it := range items {
 			fmt.Fprintf(a.out, " %2s) %s\n", it.key, it.label)
 		}

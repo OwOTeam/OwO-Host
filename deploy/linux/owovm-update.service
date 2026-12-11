@@ -1,5 +1,5 @@
 [Unit]
-Description=Install a verified OwO VM update
+Description=Install a verified OwO! VM update
 ConditionPathExists=/var/lib/owovm/update/pending/release.json
 
 [Service]

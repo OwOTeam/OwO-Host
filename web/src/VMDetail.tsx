@@ -38,7 +38,7 @@ function Detail({
   const caps = useManage();
   const manageable = operable && !!caps;
   useEffect(() => {
-    document.title = vm.name + " · OwO VM";
+    document.title = vm.name + " · OwO! VM";
   }, [vm.name]);
   return (
     <>

@@ -48,7 +48,7 @@ func (a *app) status() error {
 	case st.Installed:
 		state = "已停止"
 	}
-	fmt.Fprintf(a.out, "服务      %s（%s）\n状态      %s\n自启      %s\n", a.svc.Name(), "OwO VM", state, yesNo(st.Enabled, "是", "否"))
+	fmt.Fprintf(a.out, "服务      %s（%s）\n状态      %s\n自启      %s\n", a.svc.Name(), "OwO! VM", state, yesNo(st.Enabled, "是", "否"))
 	if !st.Installed {
 		fmt.Fprintln(a.out, "\n还没有安装，运行 owovmctl install。")
 		return nil

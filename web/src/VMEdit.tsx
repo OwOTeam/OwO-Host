@@ -338,7 +338,7 @@ export function VMEdit({ id }: { id: string }) {
   const vm = snapshot?.vms.find((v) => v.id === id);
   const { config, error, reload } = useConfig(id);
   useEffect(() => {
-    if (vm) document.title = t.editTitle + " · " + vm.name + " · OwO VM";
+    if (vm) document.title = t.editTitle + " · " + vm.name + " · OwO! VM";
   }, [vm]);
   return (
     <main id="vm-edit" tabIndex={-1}>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update the OwO VM services. Safe to run again; /etc/owovm/env and the password are kept.
+# Install or update the OwO! VM services. Safe to run again; /etc/owovm/env and the password are kept.
 #   sudo ./install.sh <owovm binary> <user that owns the VMs> <directory holding the VMs>...
 set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }

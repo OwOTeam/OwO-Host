@@ -141,7 +141,7 @@ func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		json.NewEncoder(w).Encode(release{Tag: f.tag, Name: "OwO VM " + f.tag, Notes: "- faster\n- <script>alert(1)</script>", URL: "https://github.com/x", Assets: assets})
+		json.NewEncoder(w).Encode(release{Tag: f.tag, Name: "OwO! VM " + f.tag, Notes: "- faster\n- <script>alert(1)</script>", URL: "https://github.com/x", Assets: assets})
 		return
 	}
 	if name, ok := strings.CutPrefix(r.URL.Path, "/dl/"); ok {

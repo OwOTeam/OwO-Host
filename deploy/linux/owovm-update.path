@@ -1,5 +1,5 @@
 [Unit]
-Description=Install an update that the OwO VM panel has downloaded and verified
+Description=Install an update that the OwO! VM panel has downloaded and verified
 
 [Path]
 # The panel writes release.json last, so its presence means the download is complete.

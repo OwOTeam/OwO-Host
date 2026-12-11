@@ -1,4 +1,4 @@
-# OwO VM 便携包
+# OwO! VM 便携包
 
 解压后在本目录打开终端。Windows 运行 `.\owovm.exe`，Linux 运行 `./owovm`，然后打开 http://127.0.0.1:8780 。宿主机监控可独立运行。网页已内嵌，无需安装 Go、Node.js 或 VMware。Ctrl+C 退出。
 

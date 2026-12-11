@@ -292,7 +292,7 @@ func (m *Manager) TestEmail(ctx context.Context, s EmailSettings) error {
 		return err
 	}
 	sender := m.emailSender(s)
-	err := sender.SendMessage(ctx, "[OwO VM] 测试邮件",
+	err := sender.SendMessage(ctx, "[OwO! VM] 测试邮件",
 		text(m.Host, Event{Alert: Alert{Severity: Info, Title: "这是一封测试邮件", Detail: "收到它说明 SMTP 设置正确，之后的告警会发到这个邮箱。"}, Kind: "firing", At: m.Now()}))
 	if err == nil {
 		m.mu.Lock()

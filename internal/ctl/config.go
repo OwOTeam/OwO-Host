@@ -1,4 +1,4 @@
-// Package ctl installs, configures and runs the OwO VM panel as a background service.
+// Package ctl installs, configures and runs the OwO! VM panel as a background service.
 package ctl
 
 import (

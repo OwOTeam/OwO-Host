@@ -1,10 +1,10 @@
 # Workstation Pro 真机验收
 
-状态：Windows 已部分通过（见下文）；已在 Debian 13 x64 核对 Workstation 26.0.0.25388281、vmrest 1.3.1 和两台运行中的 VM。vmrun 清单已确认，REST 结果另行记录。使用已打包的程序和真实 vmrest。准备一台可改变电源状态的测试 VM。在 Workstation 中操作，在 OwO VM 中观察。
+状态：Windows 已部分通过（见下文）；已在 Debian 13 x64 核对 Workstation 26.0.0.25388281、vmrest 1.3.1 和两台运行中的 VM。vmrun 清单已确认，REST 结果另行记录。使用已打包的程序和真实 vmrest。准备一台可改变电源状态的测试 VM。在 Workstation 中操作，在 OwO! VM 中观察。
 
 | 项目 | 操作与通过条件 |
 |---|---|
-| 环境 | 记录宿主机系统、体系结构、Workstation Pro 与 vmrest 版本、OwO VM 包名、SHA-256，以及启动 vmrest 的用户。 |
+| 环境 | 记录宿主机系统、体系结构、Workstation Pro 与 vmrest 版本、OwO! VM 包名、SHA-256，以及启动 vmrest 的用户。 |
 | 连接与权限 | 使用实际监听地址、系统信任的证书和正确凭据启动面板。确认来源为 VMware。分别验证错误密码、无权访问和证书不受信任时的提示；检查页面与日志均不包含密码。 |
 | 清单可见性 | 用同一账户对照 Workstation 中已登记的虚拟机。核对运行和关机 VM 的 ID、配置路径、显示名、vCPU 和内存；覆盖空清单、空格及非 ASCII 路径。 |
 | 电源状态 | 通过：运行、暂停、恢复、挂起、强制关机、开机。客户机正常关机未测。 |

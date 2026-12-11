@@ -21,7 +21,7 @@ const newer = {
   ...idle,
   latest: {
     tag: "v1.1.0",
-    name: "OwO VM v1.1.0",
+    name: "OwO! VM v1.1.0",
     notes: [
       "### 新增",
       "",

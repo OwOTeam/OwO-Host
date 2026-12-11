@@ -1,5 +1,5 @@
 [Unit]
-Description=OwO VM dashboard
+Description=OwO! VM dashboard
 Requires=owovm-vmrest.service
 Wants=network-online.target
 After=owovm-vmrest.service network-online.target
