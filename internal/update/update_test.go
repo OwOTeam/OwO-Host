@@ -490,3 +490,13 @@ func TestManualChecksAreRateLimited(t *testing.T) {
 		t.Fatalf("%d requests for 5 clicks", hits)
 	}
 }
+
+func TestCompiledInKeysAreUsable(t *testing.T) {
+	keys := decodeKeys(trustedKeys)
+	if len(keys) != len(trustedKeys) {
+		t.Fatalf("%d of %d compiled-in keys do not decode to an ed25519 public key", len(keys), len(trustedKeys))
+	}
+	if len(keys) == 0 {
+		t.Fatal("a release build needs at least one trusted key, or panels can never update")
+	}
+}

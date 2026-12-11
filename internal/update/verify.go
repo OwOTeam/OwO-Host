@@ -12,7 +12,9 @@ import (
 // maintainer generates a key with `go run ./cmd/release-sign keygen` and lists it here; a list
 // allows a new key to be added before an old one is retired. With no key the panel only
 // reports new versions and never installs them.
-var trustedKeys = []string{}
+var trustedKeys = []string{
+	"v44zVxjiQTXX7YVwejTW82nLmeUZ9SyNx00pvnoazns=",
+}
 
 func decodeKeys(encoded []string) []ed25519.PublicKey {
 	var keys []ed25519.PublicKey
