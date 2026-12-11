@@ -113,6 +113,43 @@ func (s *systemd) SetAutostart(on bool) error {
 	return nil
 }
 
+// SetAutoApply turns the unattended installation of verified updates on or off. The units are
+// written from the copies built into this program, so it also upgrades an older installation.
+func (s *systemd) SetAutoApply(on bool) error {
+	if err := s.needRoot(); err != nil {
+		return err
+	}
+	if on {
+		for _, name := range []string{"owovm-update.path", "owovm-update.service"} {
+			data, err := deploy.Linux.ReadFile("linux/" + name)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(s.path("/etc/systemd/system"), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(s.path("/etc/systemd/system/"+name), data, 0o644); err != nil {
+				return err
+			}
+		}
+		s.ctl("daemon-reload")
+		if out, err := s.ctl("enable", "--now", "owovm-update.path"); err != nil {
+			return fmt.Errorf("systemctl enable 失败：%s", out)
+		}
+		return nil
+	}
+	if out, err := s.ctl("disable", "--now", "owovm-update.path"); err != nil {
+		return fmt.Errorf("systemctl disable 失败：%s", out)
+	}
+	return nil
+}
+
+// AutoApplyEnabled reports whether the path unit is enabled.
+func (s *systemd) AutoApplyEnabled() bool {
+	out, _ := s.ctl("is-enabled", "owovm-update.path")
+	return out == "enabled"
+}
+
 func (s *systemd) Uninstall(purge bool) error {
 	if err := s.needRoot(); err != nil {
 		return err
@@ -121,7 +158,8 @@ func (s *systemd) Uninstall(purge bool) error {
 	s.ctl("disable", "--now", "owovm")
 	s.ctl("disable", "--now", "owovm-vmrest")
 	s.ctl("disable", "owovm-guests")
-	for _, p := range []string{"/etc/systemd/system/owovm.service", "/etc/systemd/system/owovm-vmrest.service",
+	s.ctl("disable", "--now", "owovm-update.path")
+	for _, p := range []string{"/etc/systemd/system/owovm-update.path", "/etc/systemd/system/owovm-update.service", "/etc/systemd/system/owovm.service", "/etc/systemd/system/owovm-vmrest.service",
 		"/etc/systemd/system/owovm-guests.service", "/usr/local/bin/owovm", "/usr/local/bin/owovm.previous", "/usr/local/lib/owovm"} {
 		if err := os.RemoveAll(s.path(p)); err != nil {
 			return err

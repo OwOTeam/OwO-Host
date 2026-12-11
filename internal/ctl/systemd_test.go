@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"owovm/deploy"
 )
 
 // recorder is a Runner that remembers every command and answers from a table.
@@ -306,5 +308,67 @@ func TestSystemdKeepsAlertWebhooksInTheEnvironmentFile(t *testing.T) {
 	back, _ := s.Load()
 	if !reflect.DeepEqual(back.AlertWebhooks, c.AlertWebhooks) {
 		t.Fatalf("%v", back.AlertWebhooks)
+	}
+}
+
+func TestSystemdAutoApplyInstallsAndRemovesTheUpdateUnits(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	rec.answers["systemctl is-enabled owovm-update.path"] = "disabled"
+	if s.AutoApplyEnabled() {
+		t.Fatal("disabled")
+	}
+	if err := s.SetAutoApply(true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"owovm-update.path", "owovm-update.service"} {
+		if raw, err := os.ReadFile(s.path("/etc/systemd/system/" + name)); err != nil || len(raw) == 0 {
+			t.Fatalf("%s was not written: %v", name, err)
+		}
+	}
+	if !rec.ran("systemctl daemon-reload") || !rec.ran("systemctl enable --now owovm-update.path") {
+		t.Fatalf("%v", rec.calls)
+	}
+	rec.answers["systemctl is-enabled owovm-update.path"] = "enabled"
+	if !s.AutoApplyEnabled() {
+		t.Fatal("enabled")
+	}
+	if err := s.SetAutoApply(false); err != nil || !rec.ran("systemctl disable --now owovm-update.path") {
+		t.Fatalf("%v %v", err, rec.calls)
+	}
+	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1000 }}).SetAutoApply(true); err == nil {
+		t.Fatal("installing a root service needs root")
+	}
+	rec.fail["systemctl enable --now owovm-update.path"] = true
+	if err := s.SetAutoApply(true); err == nil || !strings.Contains(err.Error(), "denied") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The helper runs as root on a directory the panel's user can write to, so the unit files are
+// part of the security design and must not drift.
+func TestUpdateUnitsKeepTheirSafeguards(t *testing.T) {
+	path, _ := deploy.Linux.ReadFile("linux/owovm-update.path")
+	service, _ := deploy.Linux.ReadFile("linux/owovm-update.service")
+	for _, want := range []string{"PathExists=/var/lib/owovm/update/pending/release.json", "Unit=owovm-update.service", "WantedBy=multi-user.target"} {
+		if !strings.Contains(string(path), want) {
+			t.Errorf("path unit lacks %s", want)
+		}
+	}
+	for _, want := range []string{
+		"ExecStart=/usr/local/bin/owovm apply-update -auto -data /var/lib/owovm",
+		"ExecStartPost=/usr/bin/systemctl --no-block restart owovm.service",
+		"NoNewPrivileges=yes", "ProtectSystem=full", "ProtectHome=yes", "PrivateTmp=yes",
+		"RuntimeDirectory=owovm-update", "ReadWritePaths=/usr/local/bin /var/lib/owovm",
+		"ConditionPathExists=/var/lib/owovm/update/pending/release.json", "Type=oneshot",
+	} {
+		if !strings.Contains(string(service), want) {
+			t.Errorf("service unit lacks %s", want)
+		}
+	}
+	script, _ := deploy.Linux.ReadFile("linux/install.sh")
+	for _, want := range []string{"owovm-update.path", "owovm-update.service", "systemctl enable --now owovm-update.path"} {
+		if !strings.Contains(string(script), want) {
+			t.Errorf("install.sh lacks %s", want)
+		}
 	}
 }

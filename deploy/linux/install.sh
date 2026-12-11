@@ -26,6 +26,10 @@ if [[ ! -f $inventory ]]; then
 fi
 install -d -m 700 /etc/owovm
 install -d -m 700 -o "$user" /var/lib/owovm
+# Lets the panel's "download and update" finish without a password: this root-owned unit
+# installs a download that passed the signature check. Turn it off with: owovmctl autoapply off
+install -m 644 "$here/owovm-update.path" /etc/systemd/system/owovm-update.path
+install -m 644 "$here/owovm-update.service" /etc/systemd/system/owovm-update.service
 if [[ ! -f /etc/owovm/env ]]; then
   (
     umask 077
@@ -43,6 +47,7 @@ ENV
 fi
 systemctl daemon-reload
 systemctl enable owovm-vmrest owovm-guests owovm
+systemctl enable --now owovm-update.path
 # Starting this only arms the shutdown hook; it touches no virtual machine.
 systemctl start owovm-guests
 

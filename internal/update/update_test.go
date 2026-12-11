@@ -19,8 +19,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCompare(t *testing.T) {
@@ -498,5 +500,146 @@ func TestCompiledInKeysAreUsable(t *testing.T) {
 	}
 	if len(keys) == 0 {
 		t.Fatal("a release build needs at least one trusted key, or panels can never update")
+	}
+}
+
+func TestApplyNeverGoesBackwardsOrTrustsTheTagInTheJSON(t *testing.T) {
+	f := newFixture(t, "linux")
+	u := f.updater(func(o *Options) { o.CanReplace = func(string) bool { return false } })
+	u.Check(context.Background())
+	if _, err := u.Install(context.Background(), "v1.1.0"); err != nil {
+		t.Fatal(err)
+	}
+	stage := StagedDir(f.data)
+	keys := []ed25519.PublicKey{f.pub}
+
+	// An older, validly signed release must not install over a newer program.
+	Version = "v1.2.0"
+	if _, err := Apply(stage, f.exe, keys, "linux", u.o.Verify); !errors.Is(err, ErrNotNewer) {
+		t.Fatalf("a downgrade must be refused: %v", err)
+	}
+	Version = "v1.1.0"
+	if _, err := Apply(stage, f.exe, keys, "linux", u.o.Verify); !errors.Is(err, ErrNotNewer) {
+		t.Fatalf("the same version is not an update: %v", err)
+	}
+	Version = currentVersion
+
+	// release.json is not signed. Claiming a higher tag for the same archive must not work.
+	meta := filepath.Join(stage, "release.json")
+	os.WriteFile(meta, []byte(`{"tag":"v9.9.9","archive":"`+f.archiveName()+`"}`), 0o600)
+	if _, err := Apply(stage, f.exe, keys, "linux", u.o.Verify); !errors.Is(err, ErrBadArchive) {
+		t.Fatalf("a forged tag must be refused: %v", err)
+	}
+	os.WriteFile(meta, []byte(`{"tag":"v1.1.0","archive":"../`+f.archiveName()+`"}`), 0o600)
+	if _, err := Apply(stage, f.exe, keys, "linux", u.o.Verify); err == nil {
+		t.Fatal("a path in the archive name must be refused")
+	}
+	f.unchanged()
+}
+
+func TestStagedFilesThatAreLinksAreRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating links needs extra rights on Windows")
+	}
+	f := newFixture(t, "linux")
+	u := f.updater(func(o *Options) { o.CanReplace = func(string) bool { return false } })
+	u.Check(context.Background())
+	u.Install(context.Background(), "v1.1.0")
+	stage := StagedDir(f.data)
+	secret := filepath.Join(t.TempDir(), "secret")
+	os.WriteFile(secret, []byte("not for the helper to read"), 0o600)
+	for _, name := range []string{sumsName, sigName, "release.json", f.archiveName()} {
+		path := filepath.Join(stage, name)
+		original, _ := os.ReadFile(path)
+		os.Remove(path)
+		if err := os.Symlink(secret, path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Apply(stage, f.exe, []ed25519.PublicKey{f.pub}, "linux", u.o.Verify); err == nil {
+			t.Fatalf("%s as a link must be refused", name)
+		}
+		os.Remove(path)
+		os.WriteFile(path, original, 0o600)
+	}
+	f.unchanged()
+	// Clearing deletes the link, not what it points at.
+	os.Remove(filepath.Join(stage, sumsName))
+	os.Symlink(secret, filepath.Join(stage, sumsName))
+	ClearStaged(stage)
+	if _, err := os.Stat(secret); err != nil {
+		t.Fatal("ClearStaged followed a link")
+	}
+	if _, err := os.Stat(stage); err == nil {
+		t.Fatal("the staging directory should be gone")
+	}
+}
+
+func TestClearStagedLeavesDirectoriesAlone(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pending")
+	os.MkdirAll(filepath.Join(dir, "inner"), 0o700)
+	os.WriteFile(filepath.Join(dir, "release.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(dir, "inner", "keep"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(dir, "unrelated.txt"), []byte("x"), 0o600)
+	ClearStaged(dir)
+	if _, err := os.Stat(filepath.Join(dir, "release.json")); err == nil {
+		t.Fatal("known files go")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "unrelated.txt")); err != nil {
+		t.Fatal("files that are not ours stay")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "inner", "keep")); err != nil {
+		t.Fatal("a directory tree must never be deleted from a directory someone else can write")
+	}
+}
+
+func TestResultFileAndAutoApplyShowInTheStatus(t *testing.T) {
+	f := newFixture(t, "linux")
+	result := filepath.Join(t.TempDir(), "run", "result.json")
+	auto := false
+	u := f.updater(func(o *Options) {
+		o.ResultFile = result
+		o.AutoApply = func() bool { return auto }
+	})
+	if s := u.Status(); s.AutoApply || s.Result != nil {
+		t.Fatalf("%+v", s)
+	}
+	auto = true
+	at := time.Now().UTC().Truncate(time.Second)
+	if err := WriteResult(result, ApplyResult{Tag: "v1.1.0", OK: false, Error: "badSignature", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	s := u.Status()
+	if !s.AutoApply || s.Result == nil || s.Result.OK || s.Result.Error != "badSignature" || s.Result.Tag != "v1.1.0" || !u.AutoApplies() {
+		t.Fatalf("%+v", s)
+	}
+	os.WriteFile(result, []byte("garbage"), 0o644)
+	if ReadResult(result) != nil {
+		t.Fatal("an unreadable result is no result")
+	}
+	if ReadResult(filepath.Join(t.TempDir(), "none")) != nil {
+		t.Fatal("a missing file is no result")
+	}
+}
+
+func TestCheckStageDirRefusesLinks(t *testing.T) {
+	data := t.TempDir()
+	if err := CheckStageDir(data); !errors.Is(err, ErrNothingStaged) {
+		t.Fatalf("nothing staged: %v", err)
+	}
+	os.MkdirAll(filepath.Join(data, "update", "pending"), 0o700)
+	if err := CheckStageDir(data); err != nil {
+		t.Fatalf("a plain directory is fine: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	elsewhere := t.TempDir()
+	os.MkdirAll(filepath.Join(elsewhere, "pending"), 0o700)
+	os.RemoveAll(filepath.Join(data, "update"))
+	if err := os.Symlink(elsewhere, filepath.Join(data, "update")); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckStageDir(data); !errors.Is(err, ErrBadArchive) {
+		t.Fatalf("a linked directory must be refused: %v", err)
 	}
 }

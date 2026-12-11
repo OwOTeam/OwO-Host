@@ -70,6 +70,7 @@ Linux 客户端还支持 unix:/// 端点。WSL 套接字契约测试覆盖认证
 
 |M14 部署与管理工具|FR-025|`owovmctl`；Windows 真机验收完成，Linux 待 Debian 验收|
 
+|M16 免密码更新（Linux）|FR-024 补充|root 辅助服务、`owovmctl update`；单元测试在 Debian 上通过，端到端待两个新发布之间验证|
 |M15 告警|FR-026|规则引擎、webhook 渠道、告警页、`owovmctl config alert`；Debian 生产机上配置渠道并验收|
 
 M9–M11 的 Debian 验收随 FR-013 一起做。

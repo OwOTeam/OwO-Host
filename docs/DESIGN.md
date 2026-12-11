@@ -186,12 +186,26 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |安装|只从归档里取 `owo-vm-<版本>-<系统>-x64/owovm(.exe)` 这一个文件，不按归档里的路径写盘；先运行新程序的 `owovm version`，输出必须是 `owovm <版本>`，再换入。旧程序保留为 `owovm.previous`|
 |权限|只有设置了密码才注册安装接口；点击需登录并确认；更新说明按纯文本显示；只接受页面刚检测到的那个版本号|
 |替换|程序文件所在目录可写时，面板直接换入，然后释放端口并重新启动自己（Linux 原地替换进程，Windows 启动新进程）；不可写时只下载并验证，页面给出命令|
-|系统服务|systemd 服务的程序文件属于 root，面板用户无权改写。此时面板把验证过的下载放在数据目录，管理员运行 `sudo owovm apply-update -data /var/lib/owovm`，它重新验签、核对哈希后换入，再 `systemctl restart owovm`|
+|系统服务|systemd 服务的程序文件属于 root，面板用户无权改写，所以最后一步由一个 root 辅助服务完成，不需要任何密码（见下）。没有安装辅助服务时，面板只下载并验证，页面给出 `sudo owovm apply-update -data /var/lib/owovm`|
 |回退|`owovm rollback` 把程序和 `.previous` 互换，再运行一次就换回来|
 |范围|只换 `owovm`。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
 |影响|面板重启不影响运行中的虚拟机（NFR-06）。更新结果写入操作记录，对象为版本号|
 
 发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOVM_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
+
+### 无密码完成更新（Linux）
+
+“需要 root 时让用户在网页里输入密码”被否决：密码会经过浏览器和面板进程，任何一个漏洞都能拿到它；`owovm.service` 也设置了 `NoNewPrivileges`，`sudo` 本来就用不了。换成下面这个办法，root 密码只在你自己的终端里出现：
+
+1. 你在页面点“下载并更新”，面板（以虚拟机用户运行）下载并验证，放进 `/var/lib/owovm/update/pending/`，最后写入 `release.json`，页面显示“已交给系统服务安装”。
+2. `owovm-update.path` 发现 `release.json` 出现，启动 root 的 `owovm-update.service`，它运行**已安装的、root 拥有的** `owovm apply-update -auto`。
+3. 辅助程序**不信任暂存目录里的任何东西**：重新验证 ed25519 签名和压缩包哈希；压缩包名必须是 `owo-vm-<版本>-<系统>-x64.<扩展名>`，版本只取自这个已签名的名字，不取 `release.json`；版本必须比已安装的高（带有效签名的旧版本不能用来回退）；暂存目录不能经由符号链接到达，读取的文件必须是普通文件（读取时再核对 inode）；只删除自己的几个文件，不删目录树。
+4. 成功则替换程序、旧版留作 `.previous`，服务单元的 `ExecStartPost` 重启面板；失败则不重启，并清掉暂存文件，避免反复重试同一个坏包。
+5. 结果写在 `/run/owovm-update/result.json`（只有 root 能写，面板用户只读），页面据此显示成功或失败原因；页面等待最长 2 分钟，超时给出排查提示。
+
+单元自身也受限：`NoNewPrivileges`、`PrivateTmp`、`ProtectHome`、`ProtectSystem=full`，只开放写 `/usr/local/bin` 和 `/var/lib/owovm`。残余风险：能写 `/var/lib/owovm` 的人可以触发一次安装，但只有带你的签名、版本更高的发布才会被装上，所以最坏情况是你自己发布的新版本被提前装上。要完全手动就 `owovmctl autoapply off`。
+
+另有 `owovmctl update`：在终端里检测、显示更新说明、确认、下载验证、替换、重启。需要 root 时（Linux）用 `sudo owovmctl update`，密码由 sudo 在终端里问，不经过网页；程序文件没有写权限时，它在下载**之前**就会提示。
 
 页面：导航“系统 / 软件更新”。有新版本时顶栏出现“新版本 vX”，各页面都能看到。
 

@@ -14,6 +14,8 @@ export interface UpdateStatus {
   staged?: string;
   applyCommand?: string;
   installing: boolean;
+  autoApply?: boolean;
+  result?: { tag: string; ok: boolean; error?: string; at: string };
 }
 
 const CHANGED = "owovm-update-changed";
@@ -70,6 +72,7 @@ const failures: Record<string, string> = {
   badArchive: t.updFailBadArchive,
   verifyFailed: t.updFailVerify,
   stale: t.updFailStale,
+  notNewer: t.updFailNotNewer,
   busy: t.updFailBusy,
   blocked: t.updFailBlocked,
   loginRequired: t.sessionExpired,
@@ -105,6 +108,10 @@ export function Update() {
       } else if (result.result === "installed") {
         setMessage({ text: t.updInstalled, failed: false });
         waitForRestart(tag);
+      } else if (result.result === "applying") {
+        // A root-owned system service installs it and restarts the panel; no password is needed.
+        setMessage({ text: t.updApplying, failed: false });
+        waitForRestart(tag, true);
       } else {
         setStaged(true);
         setMessage({ text: "", failed: false });
@@ -119,16 +126,32 @@ export function Update() {
 
   // The panel goes away for a moment while it restarts. Sessions live in memory, so the new
   // program answers 401 until you sign in again: that also means it is back, so reload.
-  function waitForRestart(tag: string) {
+  function waitForRestart(tag: string, watchResult = false) {
+    const began = Date.now();
     const timer = window.setInterval(async () => {
       try {
         const response = await fetch("/api/v1/update", { signal: AbortSignal.timeout(2000) });
-        if (response.status === 401 || (response.ok && (await response.json()).current === tag)) {
+        if (response.status === 401) {
           clearInterval(timer);
-          location.reload();
+          return location.reload();
+        }
+        const status = response.ok ? await response.json() : null;
+        if (status?.current === tag) {
+          clearInterval(timer);
+          return location.reload();
+        }
+        const done = status?.result;
+        if (watchResult && done && done.tag === tag && !done.ok) {
+          clearInterval(timer);
+          const why = failures[done.error ?? ""] ?? done.error ?? t.updFailed;
+          setMessage({ text: fmt(t.updApplyFailed, { reason: why }), failed: true });
         }
       } catch {
         /* Still restarting. */
+      }
+      if (watchResult && Date.now() - began > 120000) {
+        clearInterval(timer);
+        setMessage({ text: t.updApplyTimeout, failed: true });
       }
     }, 1500);
   }
@@ -213,6 +236,7 @@ export function Update() {
             <p>{t.updStaged}</p>
             <code className="command">{status.applyCommand}</code>
             <p>{t.updStagedRestart}</p>
+            <small>{t.updAutoHint}</small>
           </div>
         </section>
       )}

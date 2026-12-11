@@ -114,6 +114,28 @@ try {
   await page.getByText("sudo systemctl restart owovm").waitFor();
   await accessible("staged");
 
+  // On a system service a root-owned helper finishes the job without a password: the page says
+  // so, then reloads when the panel is back, or shows why the helper refused.
+  status = newer;
+  statusCode = 200;
+  await page.goto(base + "/update");
+  install = { status: 200, json: { result: "applying" } };
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("已交给系统服务安装").waitFor();
+  status = { ...newer, autoApply: true, result: { tag: "v1.1.0", ok: false, error: "badSignature", at: new Date().toISOString() } };
+  await page.getByText("系统服务没能安装：签名不符，已拒绝安装，没有改动任何文件。").waitFor({ timeout: 8000 });
+  assert.equal(await page.getByRole("button", { name: "下载并更新" }).isEnabled(), true, "after a refusal you can try again");
+  status = newer;
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("已交给系统服务安装").waitFor();
+  const back = page.waitForEvent("load", { timeout: 8000 });
+  statusCode = 401;
+  await back;
+  statusCode = 200;
+  status = { ...idle, current: "v1.1.0" };
+
   // After an in-place update the new program has no sessions, so it answers 401 until you sign in
   // again. That means it is back: the page must reload instead of waiting for a version it can
   // no longer read.

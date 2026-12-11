@@ -1,0 +1,10 @@
+[Unit]
+Description=Install an update that the OwO VM panel has downloaded and verified
+
+[Path]
+# The panel writes release.json last, so its presence means the download is complete.
+PathExists=/var/lib/owovm/update/pending/release.json
+Unit=owovm-update.service
+
+[Install]
+WantedBy=multi-user.target

@@ -10,8 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"owovm/internal/ctl"
+	"owovm/internal/update"
 )
 
 type fakeSvc struct {
@@ -373,6 +375,148 @@ func TestAlertChannelsAreAddedListedAndRemovedWithoutShowingTheKey(t *testing.T)
 		t.Fatalf("%v %v", err, f.cfg.AlertWebhooks)
 	}
 	if err := run("bogus"); !errors.Is(err, errUsage) {
+		t.Fatalf("%v", err)
+	}
+}
+
+type fakeUpdater struct {
+	status     update.Status
+	checkErr   error
+	installErr error
+	replaced   bool
+	installed  []string
+}
+
+func (f *fakeUpdater) Check(context.Context) error { return f.checkErr }
+func (f *fakeUpdater) Status() update.Status       { return f.status }
+func (f *fakeUpdater) Install(_ context.Context, tag string) (bool, error) {
+	f.installed = append(f.installed, tag)
+	return f.replaced, f.installErr
+}
+
+func newUpdateApp(t *testing.T, state ctl.State, fu *fakeUpdater) (*app, *fakeSvc, *bytes.Buffer) {
+	t.Helper()
+	a, f, out := newApp(t, state)
+	a.updater = fu
+	f.paths.Binary = filepath.Join(t.TempDir(), "owovm")
+	return a, f, out
+}
+
+func available(tag string) update.Status {
+	return update.Status{Available: true, Latest: &update.Info{Tag: tag, Notes: "### 修复\n- 修了一个问题", Published: time.Now()}}
+}
+
+func TestUpdateInstallsAfterShowingTheNotesAndRestarts(t *testing.T) {
+	fu := &fakeUpdater{status: available("v1.1.0"), replaced: true}
+	a, f, out := newUpdateApp(t, ctl.State{Installed: true, Running: true}, fu)
+	if err := a.run(context.Background(), []string{"update", "-yes"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(fu.installed) != 1 || fu.installed[0] != "v1.1.0" || strings.Join(f.calls, ",") != "restart" {
+		t.Fatalf("%v %v", fu.installed, f.calls)
+	}
+	for _, want := range []string{"当前版本： v1.2.3", "最新版本：v1.1.0", "修了一个问题", ".previous"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
+func TestUpdateAsksFirstAndSaysWhatWentWrong(t *testing.T) {
+	// A script must not update without -yes.
+	fu := &fakeUpdater{status: available("v1.1.0"), replaced: true}
+	a, _, _ := newUpdateApp(t, ctl.State{Installed: true}, fu)
+	if err := a.run(context.Background(), []string{"update"}); err == nil || len(fu.installed) != 0 {
+		t.Fatalf("%v %v", err, fu.installed)
+	}
+	// Answering no in a terminal changes nothing either.
+	a.interactive = true
+	a.in = strings.NewReader("n\n")
+	if err := a.run(context.Background(), []string{"update"}); err == nil || len(fu.installed) != 0 {
+		t.Fatalf("%v %v", err, fu.installed)
+	}
+
+	for code, want := range map[error]string{
+		update.ErrBadSignature: "签名不符",
+		update.ErrHashMismatch: "哈希",
+		update.ErrNotNewer:     "不是比当前更新",
+		update.ErrOffline:      "无法连接 GitHub",
+	} {
+		fu := &fakeUpdater{status: available("v1.1.0"), installErr: code}
+		a, f, out := newUpdateApp(t, ctl.State{Installed: true, Running: true}, fu)
+		err := a.run(context.Background(), []string{"update", "-yes"})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", code, err)
+		}
+		if len(f.calls) != 0 {
+			t.Errorf("a failed update must not restart the panel: %v\n%s", f.calls, out)
+		}
+	}
+	fu = &fakeUpdater{checkErr: update.ErrRateLimited}
+	a, _, _ = newUpdateApp(t, ctl.State{Installed: true}, fu)
+	if err := a.run(context.Background(), []string{"update", "-yes"}); err == nil || !strings.Contains(err.Error(), "限制") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestUpdateStatesThatNeedNoDownload(t *testing.T) {
+	fu := &fakeUpdater{status: update.Status{Available: false, Latest: &update.Info{Tag: "v1.2.3"}}}
+	a, _, out := newUpdateApp(t, ctl.State{Installed: true}, fu)
+	if err := a.run(context.Background(), []string{"update"}); err != nil || !strings.Contains(out.String(), "已是最新版本") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for blocked, want := range map[string]string{"noKey": "公钥", "noSignature": "签名文件", "dev": "开发版"} {
+		st := available("v1.3.0")
+		st.Blocked = blocked
+		fu := &fakeUpdater{status: st}
+		a, _, _ := newUpdateApp(t, ctl.State{Installed: true}, fu)
+		if err := a.run(context.Background(), []string{"update", "-yes"}); err == nil || !strings.Contains(err.Error(), want) || len(fu.installed) != 0 {
+			t.Errorf("%s: %v %v", blocked, err, fu.installed)
+		}
+	}
+}
+
+func TestUpdateWithoutWriteAccessSaysSudoBeforeDownloading(t *testing.T) {
+	fu := &fakeUpdater{status: available("v1.1.0")}
+	a, f, _ := newUpdateApp(t, ctl.State{Installed: true}, fu)
+	f.paths.Binary = filepath.Join(t.TempDir(), "no", "such", "dir", "owovm")
+	err := a.run(context.Background(), []string{"update", "-yes"})
+	if err == nil || !strings.Contains(err.Error(), "sudo owovmctl update") || len(fu.installed) != 0 {
+		t.Fatalf("%v %v", err, fu.installed)
+	}
+}
+
+type fakeLinux struct {
+	*fakeSvc
+	on bool
+}
+
+func (f *fakeLinux) SetAutoApply(on bool) error { f.on = on; return nil }
+func (f *fakeLinux) AutoApplyEnabled() bool     { return f.on }
+
+func TestAutoApplyCommand(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true})
+	linux := &fakeLinux{fakeSvc: f}
+	a.svc = linux
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"autoapply", "on"}); err != nil || !linux.on || !strings.Contains(out.String(), "不再需要密码") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out.Reset()
+	a.run(ctx, []string{"autoapply", "status"})
+	if !strings.Contains(out.String(), "开启") {
+		t.Fatalf("%s", out)
+	}
+	out.Reset()
+	if err := a.run(ctx, []string{"autoapply", "off"}); err != nil || linux.on || !strings.Contains(out.String(), "sudo") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := a.run(ctx, []string{"autoapply", "maybe"}); !errors.Is(err, errUsage) {
+		t.Fatalf("%v", err)
+	}
+	// A service without the root helper (Windows) says so instead of pretending.
+	a.svc = f
+	if err := a.run(ctx, []string{"autoapply", "on"}); err == nil || !strings.Contains(err.Error(), "Windows") {
 		t.Fatalf("%v", err)
 	}
 }

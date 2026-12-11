@@ -43,6 +43,7 @@ const (
 	ErrBusy          Error = "busy"
 	ErrNothingStaged Error = "nothingStaged"
 	ErrNoPrevious    Error = "noPrevious"
+	ErrNotNewer      Error = "notNewer"
 )
 
 const (
@@ -107,6 +108,10 @@ type Status struct {
 	Staged        string     `json:"staged,omitempty"`
 	ApplyCommand  string     `json:"applyCommand,omitempty"`
 	Installing    bool       `json:"installing"`
+	// AutoApply is true when a system service installs staged updates, so no command is needed.
+	AutoApply bool `json:"autoApply"`
+	// Result is how that service's last attempt ended.
+	Result *ApplyResult `json:"result,omitempty"`
 }
 
 type Options struct {
@@ -126,6 +131,10 @@ type Options struct {
 	Verify func(path, tag string) error
 	// CanReplace says whether this process may overwrite Exe. Tests replace it.
 	CanReplace func(exe string) bool
+	// AutoApply says whether a system service picks up a staged update on its own.
+	AutoApply func() bool
+	// ResultFile is where that service reports how it did; empty means it does not.
+	ResultFile string
 }
 
 type Updater struct {
@@ -168,6 +177,12 @@ func New(o Options) *Updater {
 	}
 	if o.CanReplace == nil {
 		o.CanReplace = writableNextTo
+	}
+	if o.AutoApply == nil {
+		o.AutoApply = autoApplyInstalled
+	}
+	if o.ResultFile == "" {
+		o.ResultFile = DefaultResultFile
 	}
 	return &Updater{o: o}
 }
@@ -224,6 +239,8 @@ func (u *Updater) Status() Status {
 		s.Staged = staged.Tag
 		s.ApplyCommand = fmt.Sprintf("sudo %s apply-update -data %s", u.o.Exe, u.o.DataDir)
 	}
+	s.AutoApply = u.o.AutoApply()
+	s.Result = ReadResult(u.o.ResultFile)
 	return s
 }
 
@@ -256,6 +273,9 @@ func (u *Updater) fail(code Error) {
 	u.checkedAt = time.Now().UTC()
 	u.mu.Unlock()
 }
+
+// AutoApplies reports whether a system service will install what Install leaves staged.
+func (u *Updater) AutoApplies() bool { return u.o.AutoApply() }
 
 // Check asks GitHub for the latest stable release.
 func (u *Updater) Check(ctx context.Context) error {

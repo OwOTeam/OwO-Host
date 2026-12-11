@@ -1,0 +1,19 @@
+[Unit]
+Description=Install a verified OwO VM update
+ConditionPathExists=/var/lib/owovm/update/pending/release.json
+
+[Service]
+# Runs as root because the program file belongs to root. It trusts nothing in the staging
+# directory: signature, checksum, file name and version are checked again before anything is replaced.
+Type=oneshot
+User=root
+RuntimeDirectory=owovm-update
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/bin/owovm apply-update -auto -data /var/lib/owovm
+# Only after a successful install; --no-block so this unit does not wait for the panel.
+ExecStartPost=/usr/bin/systemctl --no-block restart owovm.service
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/usr/local/bin /var/lib/owovm

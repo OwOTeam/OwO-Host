@@ -123,6 +123,8 @@ owovmctl install              安装并启动，缺的信息逐项询问
 owovmctl status               状态、地址、面板是否响应
 owovmctl start | stop | restart
 owovmctl autostart on|off|status   开机自启的开关（Windows 为登录后自启）
+owovmctl update               从 GitHub 更新面板（Linux 用 sudo 运行）
+owovmctl autoapply on|off|status   Linux：让网页里的“下载并更新”无需密码完成
 owovmctl logs [-n 100] [-f]   日志，-f 持续输出
 owovmctl config               查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
 owovmctl config alert list|add <格式>=<地址>|rm <序号>   告警推送渠道
@@ -341,7 +343,11 @@ JSON 字段：`schemaVersion`、`event`（`firing` 或 `resolved`）、`key`、`
 
 满足时，点“下载并更新”，面板会：下载发布包 → 用公钥验证校验清单的签名 → 核对压缩包哈希 → 只取出 `owovm` 一个文件 → 运行新程序确认版本 → 换入 → 重启自己。运行中的虚拟机不受影响，重启后需要重新登录。任何一步不符，都会拒绝并保持原样。不满足时，页面会写明原因（没有公钥、没有签名、没设密码……），仍然可以看到新版本。
 
-**程序文件不可写时**（例如 Linux 系统服务，程序在 root 的 `/usr/local/bin`）：面板只下载并验证，页面给出命令，在宿主机上运行再重启服务：
+**Linux 系统服务（程序在 root 的 `/usr/local/bin`）**：面板自己改不了程序文件，也**不会在网页里向你要 root 密码**。`owovmctl install` 默认装了一个 root 辅助服务：你点“下载并更新”，面板下载并验证，辅助服务**重新验证签名和版本**后安装并重启面板，页面自动刷新，全程不用密码。失败时页面会写明原因（签名不符、不是更新的版本……）。想关掉它：`sudo owovmctl autoapply off`；老的安装用 `sudo owovmctl autoapply on` 补装。
+
+**在终端里更新**：`sudo owovmctl update` 会显示新版本和更新说明，确认后下载、验证、替换并重启面板；密码由 `sudo` 在你的终端里问，不经过网页。
+
+没有辅助服务时（或关闭了它），页面只下载并验证，然后给出命令，在宿主机上运行再重启服务：
 
 ```sh
 sudo owovm apply-update -data /var/lib/owovm

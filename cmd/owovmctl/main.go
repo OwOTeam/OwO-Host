@@ -21,6 +21,7 @@ type app struct {
 	out, errOut io.Writer
 	interactive bool
 	probes      ctl.Probes
+	updater     releaseUpdater // replaced in tests
 }
 
 func main() {
@@ -50,6 +51,8 @@ const help = `owovmctl：安装、启停和管理 OwO VM 面板
   owovmctl uninstall         卸载，保留数据；加 -purge 一并删除数据
   owovmctl start|stop|restart
   owovmctl autostart on|off|status   开机（Windows 为登录）时自动启动
+  owovmctl update            从 GitHub 更新面板（需要 root 时会提示 sudo）
+  owovmctl autoapply on|off|status   Linux：让面板里的“下载并更新”无需密码完成
   owovmctl status            查看状态
   owovmctl logs [-n 100] [-f]
   owovmctl config            查看配置
@@ -95,6 +98,10 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.do("重启", a.svc.Restart)
 	case "autostart":
 		return a.autostart(rest)
+	case "autoapply":
+		return a.autoApply(rest)
+	case "update":
+		return a.updateProgram(ctx, rest)
 	case "status":
 		return a.status()
 	case "logs":

@@ -293,5 +293,10 @@
   "alertDelivered": "{ok} 个渠道",
   "alertDeliveredNone": "无渠道",
   "alertDeliveredFailed": "{ok} 个成功，{failed} 个失败",
-  "alertLoadFailed": "无法读取告警状态"
+  "alertLoadFailed": "无法读取告警状态",
+  "updApplying": "已下载并验证，已交给系统服务安装，面板即将重启，页面会自动刷新。",
+  "updApplyFailed": "系统服务没能安装：{reason}",
+  "updApplyTimeout": "等了 2 分钟还没有完成。在宿主机上运行 owovmctl doctor，或查看 journalctl -u owovm-update。",
+  "updAutoHint": "想让这一步无需命令自动完成：sudo owovmctl autoapply on",
+  "updFailNotNewer": "这不是比当前更新的版本，已拒绝安装。"
 }

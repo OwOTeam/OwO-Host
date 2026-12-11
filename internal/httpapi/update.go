@@ -67,6 +67,12 @@ func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, reco
 			go restart()
 			return
 		}
+		// A root-owned systemd unit finishes the job without a password; otherwise the
+		// administrator runs one command.
+		if u.AutoApplies() {
+			reply(w, http.StatusOK, map[string]string{"result": "applying"})
+			return
+		}
 		reply(w, http.StatusOK, map[string]string{"result": "staged"})
 	})
 }

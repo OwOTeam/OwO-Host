@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type pending struct {
@@ -24,7 +25,7 @@ type pending struct {
 
 func readPending(dir string) (pending, error) {
 	var p pending
-	raw, err := os.ReadFile(filepath.Join(dir, "release.json"))
+	raw, err := readRegular(filepath.Join(dir, "release.json"), 4<<10)
 	if err != nil {
 		return p, err
 	}
@@ -148,11 +149,11 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 	if err != nil {
 		return "", ErrNothingStaged
 	}
-	sums, err := os.ReadFile(filepath.Join(stageDir, sumsName))
+	sums, err := readRegular(filepath.Join(stageDir, sumsName), 64<<10)
 	if err != nil {
 		return "", ErrBadChecksums
 	}
-	sig, err := os.ReadFile(filepath.Join(stageDir, sigName))
+	sig, err := readRegular(filepath.Join(stageDir, sigName), 4<<10)
 	if err != nil {
 		return "", ErrBadSignature
 	}
@@ -163,10 +164,20 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 	if err != nil {
 		return "", err
 	}
-	if filepath.Base(p.Archive) != p.Archive {
+	// The tag in release.json is not signed, but the archive name is (it is in the signed list)
+	// and contains the tag. Insisting on the exact name makes the tag as trustworthy as the signature.
+	ext := "tar.gz"
+	if goos == "windows" {
+		ext = "zip"
+	}
+	if p.Archive != fmt.Sprintf("owo-vm-%s-%s-x64.%s", p.Tag, goos, ext) {
 		return "", ErrBadArchive
 	}
-	archive, err := os.ReadFile(filepath.Join(stageDir, p.Archive))
+	// An old release is validly signed too: never go backwards by way of this path.
+	if !Newer(Version, p.Tag) {
+		return "", ErrNotNewer
+	}
+	archive, err := readRegular(filepath.Join(stageDir, p.Archive), maxArchive)
 	if err != nil {
 		return "", ErrBadArchive
 	}
@@ -196,8 +207,66 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 		os.Remove(next)
 		return "", err
 	}
-	os.RemoveAll(stageDir)
+	ClearStaged(stageDir)
 	return p.Tag, nil
+}
+
+// readRegular reads a plain file of at most limit bytes. A symbolic link or anything else is
+// refused: when a privileged helper reads a directory that an unprivileged user can write to,
+// a link could point it at any file on the system.
+func readRegular(path string, limit int64) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, ErrBadArchive
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return nil, ErrBadArchive // swapped between the check and the open
+	}
+	return io.ReadAll(io.LimitReader(f, limit+1))
+}
+
+// ClearStaged removes the files a download leaves, and only those. It never follows links and
+// never deletes a directory tree, because the directory may be writable by someone else.
+func ClearStaged(dir string) {
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		name := e.Name()
+		known := name == "release.json" || name == sumsName || name == sigName || strings.HasPrefix(name, "owo-vm-")
+		if info, err := e.Info(); err == nil && !info.IsDir() && known {
+			os.Remove(filepath.Join(dir, name))
+		}
+	}
+	os.Remove(dir) // only succeeds when it is empty
+}
+
+// CheckStageDir refuses a staging directory that is reached through a symbolic link. A helper
+// running as root must not be steered by a directory the panel's user can rearrange.
+func CheckStageDir(dataDir string) error {
+	root, err := filepath.EvalSymlinks(dataDir)
+	if err != nil {
+		return ErrNothingStaged
+	}
+	want := filepath.Join(root, "update", "pending")
+	got, err := filepath.EvalSymlinks(want)
+	if err != nil {
+		return ErrNothingStaged
+	}
+	if got != want {
+		return ErrBadArchive
+	}
+	return nil
 }
 
 // extractOne copies exactly one named file out of a zip or tar.gz, never trusting other paths.
