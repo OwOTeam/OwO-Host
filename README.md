@@ -1,29 +1,71 @@
 # OwO VM
 
-部署在宿主机上的管理面板。首页实时显示本机的 CPU、内存、存储和网卡。虚拟机页面可以连接 VMware Workstation Pro 或本地模拟服务。
+装在宿主机上的 VMware Workstation 管理面板。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和 USB/PCI 设备，查看并开关宿主机上的虚拟机，记录谁做过什么操作，并能从 GitHub 更新自己。
 
-## 使用发布包
+- 运行在 Windows 或 Linux x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
+- 没有 VMware 也能用：宿主机监控独立工作。
+- 默认只监听本机。设置密码后可以开放给局域网，此时强制使用 HTTPS。**不要暴露到公网。**
+- 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
 
-从 `bin/releases/v0.1.0-rc.1/` 选择 Windows x64 ZIP 或 Linux x64 tar.gz。用同目录的 SHA256SUMS.txt 校验，解压后运行 owovm。包内 README 包含两个系统的启动命令和模拟器用法。
+当前状态：功能齐全，Windows 上已在真实 Workstation 上验证；Debian 宿主机上的整机重启、systemd 安装和局域网访问还没有验收，见[开发计划](docs/PLAN.md)。
 
-开发者可从仓库根目录运行 `python scripts/package_release.py` 重新打包。脚本需要 Python 3.12+、Go 和 npm，使用锁文件构建前端，按发布工具链编译两个平台。验收时在目标系统运行 `python scripts/check_release.py <压缩包路径>`；末尾可追加 `node web/tests/browser.mjs` 验证网页。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+## 功能
 
-## 本机启动
+| 页面 | 地址 | 内容 |
+|---|---|---|
+| 宿主机概览 | `/` | CPU、内存、存储、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要 |
+| 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出 |
+| 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮 |
+| 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、备注、这台虚拟机的操作记录 |
+| 操作记录 | `/operations` | 电源操作（包括被拦截的）、登录成败、更新，按时间倒序 |
+| 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 
-使用 Go 1.25+、Node.js 22.12+ 和 npm。先在仓库根目录构建网页：
+界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
+
+## 快速开始
+
+### 用发布包
+
+1. 从 GitHub 发布页下载 Windows x64 的 ZIP 或 Linux x64 的 tar.gz，以及同一页的 `SHA256SUMS.txt`。
+2. 校验哈希：
+
+   ```powershell
+   Get-FileHash .\owo-vm-<版本>-windows-x64.zip -Algorithm SHA256
+   ```
+
+   ```sh
+   sha256sum -c SHA256SUMS.txt --ignore-missing
+   ```
+
+3. 解压，在目录里运行：
+
+   ```powershell
+   .\owovm.exe
+   ```
+
+   ```sh
+   ./owovm
+   ```
+
+4. 浏览器打开 <http://127.0.0.1:8780>。Ctrl+C 退出。
+
+包内的 `README.md` 有同样的命令，Linux 包还带 `deploy/`（系统服务）。包里的 `mock-vmrest` 是模拟 vmrest 的小程序，用来在没有 VMware 的机器上看虚拟机页面。
+
+### 从源码运行
+
+需要 Go 1.25+、Node.js 22.12+ 和 npm。
 
 ```sh
 npm --prefix web ci
 npm --prefix web run build
+go run ./cmd/owovm
 ```
 
-运行 `go run ./cmd/owovm`，打开 [宿主机概览](http://127.0.0.1:8780)。无需安装 VMware。在 WSL 中运行时显示该 Linux 环境可见的资源。
+必须先构建网页，否则程序会提示 `build web assets first`。在 WSL 里运行时看到的是该 Linux 环境的资源。
 
-打开[设备页](http://127.0.0.1:8780/devices)可查看此系统识别到的 USB 和 PCI/PCIe 设备。清单每 5 秒更新。
+### 先用模拟虚拟机试一试
 
-## 使用模拟虚拟机
-
-以模拟模式启动时，打开两个终端，各运行一条命令：
+打开两个终端：
 
 ```sh
 go run ./cmd/mock-vmrest -scenario cycle
@@ -33,64 +75,266 @@ go run ./cmd/mock-vmrest -scenario cycle
 go run ./cmd/owovm -source mock
 ```
 
-浏览器打开[虚拟机清单](http://127.0.0.1:8780/vms)。模拟器每 10 秒切换 Atlas Linux 的电源状态。停止模拟器可以观察断线提示，重新启动后会自动恢复。Ctrl+C 停止服务。
+打开 <http://127.0.0.1:8780/vms>，页面标明“模拟 vmrest”，列出三台虚拟机，Atlas Linux 每 10 秒切换一次电源状态。停掉模拟器可以看到断线提示，重启后自动恢复。其他场景：`steady`（不变）、`empty`、`auth`（认证失败）、`timeout`、`missing`（虚拟机消失）。
 
-## 接入 VMware
+## 接入真实的 VMware
 
-单独运行 `go run ./cmd/owovm` 可查看未配置状态。连接已有 vmrest 时设置环境变量 `OWOVM_VMREST_USER` 和 `OWOVM_VMREST_PASSWORD`，然后运行：
+面板通过 vmrest（Workstation Pro 自带的 REST 服务）读取虚拟机。重启通过 `vmrun` 完成。
 
-```sh
-go run ./cmd/owovm -source vmware -endpoint http://127.0.0.1:8697
-```
+1. 给 vmrest 设置账号，只需做一次：
 
-vmrest 默认使用 HTTP；给它配置了证书时改用 HTTPS，证书需要受系统信任。清单只包含 Workstation 虚拟机库里登记的虚拟机。面板始终绑定回环地址。模拟器的其他场景是 steady、empty、auth、timeout、missing。
+   ```powershell
+   & "C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe" -C
+   ```
 
-Linux 上也可以用 Unix 套接字连接 vmrest，例如 `-source vmware -endpoint unix:///tmp/vmware-USER/vmrest.sock`。路径以实际监听地址为准。vmrest 凭据仍通过上述环境变量设置。
+   ```sh
+   vmrest -C
+   ```
 
-在虚拟机清单中选择名称可展开网络详情。面板按需读取网卡、VMnet、MAC 和客户机 IP；客户机没有报告 IP 时仍可查看网卡。
+2. 启动 vmrest，默认监听 `127.0.0.1:8697`。
+3. 把账号放进环境变量，再启动面板：
+
+   ```powershell
+   $env:OWOVM_VMREST_USER = "账号"
+   $env:OWOVM_VMREST_PASSWORD = "密码"
+   .\owovm.exe -source vmware -endpoint http://127.0.0.1:8697
+   ```
+
+   ```sh
+   export OWOVM_VMREST_USER=账号 OWOVM_VMREST_PASSWORD=密码
+   ./owovm -source vmware -endpoint http://127.0.0.1:8697
+   ```
+
+凭据只通过环境变量传入，不会出现在页面和日志里。
+
+- **清单只包含登记过的虚拟机。** vmrest 只列出 Workstation 虚拟机库里的虚拟机，用 `vmrun` 启动但没登记的不会出现。在 Workstation 里打开一次就会登记；无桌面的 Linux 上见下文“安装为 Linux 服务”。
+- vmrest 配了 HTTPS 时改用 `https://`，证书必须被系统信任，否则页面会单独提示“证书不受信任”。
+- Linux 上可以用 Unix 套接字：`-endpoint unix:///tmp/vmware-<用户>/vmrest.sock`，路径以实际监听地址为准。
+- 面板找不到 `vmrun` 时用 `-vmrun <路径>` 指定。默认值：Windows 为 `C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe`，Linux 为 `vmrun`。
 
 ## 登录、局域网访问和电源操作
 
-设置管理员密码（至少 10 个字符）后，面板要求登录，虚拟机页面出现电源操作：
+没有设置密码时，面板只能从本机访问，并且**只读**：不能开关虚拟机，不能写备注，不能更新。
+
+### 设置密码
 
 ```sh
 go run ./cmd/owovm passwd
 ```
 
-默认只监听 127.0.0.1。要让局域网里的电脑访问，指定本机的局域网地址，面板会改用 HTTPS，首次启动生成自签证书：
+发布包里是 `.\owovm.exe passwd` 或 `./owovm passwd`。密码至少 10 个字符，用 PBKDF2-SHA256 加盐保存在数据目录里。设置后所有接口都要登录，会话 12 小时有效，重启面板后需要重新登录，连续输错会被限速约 1 分钟。只有一个管理员账号。
+
+### 让局域网里的电脑访问
+
+用 `-listen` 指定本机的一个局域网地址：
 
 ```sh
-go run ./cmd/owovm -source vmware -endpoint http://127.0.0.1:8697 -listen 192.168.1.10 -protect "Production VM"
+./owovm -source vmware -endpoint http://127.0.0.1:8697 -listen 192.168.1.10 -protect "Production VM"
 ```
 
-`-protect` 指定的虚拟机在关机、重启、挂起前要输入名称，名称与页面显示一致。用域名访问时加 `-host 域名`。不要把面板暴露到公网。
+- 监听非本机地址必须已设置密码，并且自动启用 HTTPS；缺密码时拒绝启动。
+- 没给证书时，首次启动在数据目录里生成自签证书，浏览器会警告一次，确认即可。要用自己的证书：`-tls-cert 证书文件 -tls-key 私钥文件`。
+- 用域名访问时加 `-host 域名`（可重复），否则会被当作未知主机拒绝。
+- 写请求有跨站保护，Cookie 带 HttpOnly、Secure、SameSite=Strict。
 
-### 安装为 Linux 服务
+### 电源操作
 
-先构建网页和 Linux 程序，把程序和 `deploy/linux/` 复制到宿主机，再运行：
+| 操作 | 可用状态 | 说明 |
+|---|---|---|
+| 开机 | 已关机、已挂起 | 直接执行 |
+| 正常关机 | 运行中 | 需要 VMware Tools |
+| 重启 | 运行中 | 通过 `vmrun` 软重启，需要 VMware Tools |
+| 挂起 | 运行中 | |
+| 强制关机 | 运行中、已暂停 | 相当于断电，任何虚拟机都要二次确认 |
+
+列表每行只放一个常用按钮；重启、挂起、强制关机在详情页的“高风险操作”里。点击后状态点显示“正在关机”等，直到下一轮采集看到真实状态。
+
+**受保护的虚拟机**用 `-protect "名称"` 指定（可重复）。对它关机、重启、挂起、强制关机前，必须输入和页面显示一致的名称，由服务端核对，直接调用接口缺名称也会被拒绝。名称旁有锁形徽章。
+
+同一台虚拟机同时只执行一个操作，重复请求返回 409。目标状态已经达到时直接算成功。
+
+## 虚拟机页面
+
+- **搜索与筛选：** 搜索框匹配名称、路径和备注，空格分隔的词都要命中；可按状态筛选（全部、运行中、已关机、挂起 / 暂停），按名称、状态或配置内存排序。
+- **备注：** 在详情页给每台虚拟机写不超过 200 字的备注，列表里会显示。备注保存在面板数据目录的 `notes.json`，不会改虚拟机的任何文件。只有设置了密码才能编辑。
+- **详情页：** 点名称旁的“详情”，或在列表里点名称展开快速查看。
+- **CPU 占用：** 运行中的虚拟机显示环形图和 5 分钟趋势。这是**宿主机视角**：面板读取运行这台虚拟机的 `vmware-vmx` 进程用掉的 CPU 时间，按 vCPU 数折算成 0–100%，不是客户机内部的负载。读不到时页面说明原因。内存、磁盘、网络的占用没有可靠的数据来源，暂不提供。
+- **网络：** 展开后按需读取网卡类型、VMnet、MAC 和客户机 IP，可单独刷新、复制。客户机没有 VMware Tools 时读不到 IP，但网卡仍能看到。
+
+## 操作记录
+
+“操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、软件更新。每条有时间、来源地址、对象、动作和结果。记录里不含密码、会话和 vmrest 凭据。
+
+记录追加写入数据目录的 `operations.jsonl`，页面显示最近 500 条，文件超过 1 MiB 时转存为 `operations.1.jsonl`。重启后记录仍在。
+
+## 数据目录
+
+用 `-data` 指定，默认是系统的用户配置目录下的 `owovm`（Windows：`%APPDATA%\owovm`，Linux：`~/.config/owovm`）。Linux 系统服务用 `/var/lib/owovm`。
+
+| 文件 | 内容 |
+|---|---|
+| `password` | 管理员密码的哈希 |
+| `cert.pem`、`key.pem` | 自动生成的自签证书（局域网访问时） |
+| `operations.jsonl` | 操作记录 |
+| `notes.json` | 虚拟机备注 |
+| `update/pending/` | 已验证、等待安装的更新包 |
+
+数据目录里有密码哈希和私钥，权限应只给运行面板的用户。
+
+## 安装为 Linux 服务
+
+适合无桌面的 Debian 宿主机：开机自启，宿主机关机时先把运行中的虚拟机正常关闭（需要 VMware Tools）。
+
+1. 在本机构建网页和 Linux 程序（或使用发布包），把程序和 `deploy/linux/` 复制到宿主机。
+2. 在宿主机上运行：
+
+   ```sh
+   sudo bash install.sh ./owovm <虚拟机所属用户> <虚拟机所在目录>
+   ```
+
+   可以列多个目录。脚本可重复运行，已有的 `/etc/owovm/env` 和密码会保留。
+
+3. 脚本结束时会列出剩下的步骤：
+
+   ```sh
+   sudo -u <用户> -H vmrest -C                              # 设置 vmrest 账号
+   sudo -u <用户> /usr/local/bin/owovm passwd -data /var/lib/owovm
+   sudo nano /etc/owovm/env                                 # 填 vmrest 账号、监听地址、-protect 等
+   sudo systemctl start owovm-vmrest owovm
+   ```
+
+4. 把每台虚拟机向 vmrest 登记一次，面板才会列出它。无桌面的机器上没有虚拟机库文件，安装脚本会先建一个空的（否则登记返回错误码 146）。登记请求是对 vmrest 套接字的 `POST /api/vms/registration`，请求体 `{"name":"…","path":"….vmx"}`，用虚拟机所属用户发送。
+
+安装后有三个服务：
+
+| 服务 | 作用 |
+|---|---|
+| `owovm-vmrest` | 以虚拟机所有者身份运行 vmrest，只开 Unix 套接字 |
+| `owovm` | 面板。vmrest 凭据来自仅 root 可读的 `/etc/owovm/env` |
+| `owovm-guests` | 宿主机关机时，对仍在运行的虚拟机逐台正常关机 |
+
+`/etc/owovm/env` 里的 `OWOVM_LISTEN` 是浏览器使用的局域网地址，`OWOVM_ARGS` 放 `-protect "名称"`、`-host 域名` 这类额外参数。改完后 `sudo systemctl restart owovm`。
+
+`owo-vm-production`、`owo-vm-test` 这类原有的自启服务显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。
+
+## 软件更新
+
+面板启动时和之后每 6 小时，会向 GitHub 的发布页请求最新的稳定版，请求里没有本机信息。有新版本时顶栏出现“新版本 vX”，“软件更新”页显示版本、发布时间和更新说明（按纯文本显示）。
+
+要在页面里一键更新，需要同时满足：
+
+- 已设置密码并登录；
+- 这个发布带有 ed25519 签名（`SHA256SUMS.txt.sig`），并且你的面板程序里编入了对应的公钥；
+- 面板运行的系统是 Windows 或 Linux x64，不是开发版。
+
+满足时，点“下载并更新”，面板会：下载发布包 → 用公钥验证校验清单的签名 → 核对压缩包哈希 → 只取出 `owovm` 一个文件 → 运行新程序确认版本 → 换入 → 重启自己。运行中的虚拟机不受影响，重启后需要重新登录。任何一步不符，都会拒绝并保持原样。不满足时，页面会写明原因（没有公钥、没有签名、没设密码……），仍然可以看到新版本。
+
+**程序文件不可写时**（例如 Linux 系统服务，程序在 root 的 `/usr/local/bin`）：面板只下载并验证，页面给出命令，在宿主机上运行再重启服务：
 
 ```sh
-sudo bash install.sh ./owovm <虚拟机所属用户> <虚拟机所在目录>
+sudo owovm apply-update -data /var/lib/owovm
+sudo systemctl restart owovm
 ```
 
-脚本会列出剩下要做的事：设置 vmrest 账号和面板密码，填写 `/etc/owovm/env`，再把每台虚拟机向 vmrest 登记一次。无桌面的宿主机上没有虚拟机库文件，脚本会先建一个空的，否则登记会失败（错误码 146）。宿主机关机时，仍在运行的虚拟机会先正常关闭（需要 VMware Tools）。回退时把 `/usr/local/bin/owovm.previous` 换回原名并重启 owovm。Debian 宿主机上尚未验收。
+**回退：** 更新会把旧程序留作 `owovm.previous`。运行 `owovm rollback` 把两者互换，再重启面板；再运行一次又换回来。
+
+**关闭检测：** 启动参数 `-update-check=false`。此时面板不会联系 GitHub。
+
+### 给发布者
+
+自更新的信任根是你的签名密钥。
+
+```sh
+go run ./cmd/release-sign keygen -out release.key
+```
+
+- 把打印出的公钥行加进 `internal/update/verify.go` 的 `trustedKeys`，提交，再发布一个版本，这样新装的面板才信任它。
+- 私钥 `release.key` 自己保管，不要进仓库。泄露后别人能让所有已安装的面板接受恶意版本，要立刻换钥并发新版本。
+- 打包时设置环境变量，脚本会生成 `SHA256SUMS.txt.sig`：
+
+  ```sh
+  OWOVM_SIGN_KEY_FILE=release.key python scripts/package_release.py
+  ```
+
+- 把压缩包、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig` 一起传到 GitHub 发布页。没有签名文件的发布，面板不会安装。
+- 版本号取自 `docs/CHANGELOG.md` 里最新的 `## vX.Y.Z — 日期` 标题，必须和 GitHub 的标签一致。
+
+## 启动参数
+
+```text
+owovm [参数]
+owovm passwd [-data 目录]                设置管理员密码
+owovm version                            打印版本
+owovm apply-update [-data 目录]          安装面板下载好的更新
+owovm rollback                           换回更新前的程序
+```
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `-source` | `none` | `none`、`mock` 或 `vmware` |
+| `-endpoint` | 空 | vmrest 地址；`mock` 时默认 `http://127.0.0.1:8698` |
+| `-listen` | `127.0.0.1` | 监听的 IP，只能是一个具体地址；非本机地址需要密码并启用 HTTPS |
+| `-port` | `8780` | 端口 |
+| `-data` | 用户配置目录下的 `owovm` | 密码、证书、记录、备注的目录 |
+| `-tls-cert`、`-tls-key` | 空 | 自己的证书和私钥，两者一起给 |
+| `-protect` | 无 | 需要输入名称确认的虚拟机，可重复 |
+| `-host` | 无 | 浏览器可以使用的额外主机名，可重复 |
+| `-vmrun` | 系统默认路径 | `vmrun` 可执行文件 |
+| `-update-check` | `true` | 是否向 GitHub 检测新版本 |
+
+环境变量：`OWOVM_VMREST_USER`、`OWOVM_VMREST_PASSWORD`（vmrest 账号，`-source vmware` 时读取）。
+
+## 常见问题
+
+| 现象 | 原因与做法 |
+|---|---|
+| 启动提示 `build web assets first` | 从源码运行前先 `npm --prefix web ci` 再 `npm --prefix web run build` |
+| 启动提示 `set a password first` | 用了 `-listen` 的非本机地址，先 `owovm passwd` |
+| 页面“尚未配置 VMware 数据源” | 启动时没有 `-source`，见“接入真实的 VMware” |
+| 页面“vmrest 认证失败” | `OWOVM_VMREST_USER` 和 `OWOVM_VMREST_PASSWORD` 与 `vmrest -C` 设置的不符 |
+| 页面“无法连接 vmrest” | vmrest 没运行，或 `-endpoint` 地址不对。面板会保留上次的清单并标明已过期 |
+| 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
+| 虚拟机没有出现在清单里 | 没有登记到 Workstation 虚拟机库 |
+| 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
+| 关机、重启失败 | 需要 VMware Tools；详情见服务日志 |
+| 电源按钮灰了，写着“清单已过期” | 面板暂时读不到 vmrest，恢复后自动可用 |
+| 另一台电脑打不开 | 检查 `-listen` 的地址、防火墙、端口，用域名访问时加了 `-host` |
+| 备注不能编辑 | 没有设置密码 |
+| CPU 占用显示“没有找到这台虚拟机的运行进程” | 面板和 VMware 不在同一台机器上，或进程查找失败。模拟来源下也是这样 |
+| “软件更新”页提示没有公钥或没有签名 | 见“给发布者”，在此之前只能看到新版本，不能在线安装 |
+| 浏览器反复提示证书警告 | 自签证书不被信任；换成自己的证书，或在浏览器里信任它 |
 
 ## 开发与验证
 
-前端热更新使用 `npm --prefix web run dev`，API 转发到本地 8780。修改网页后重新构建，再启动或编译 Go 程序。发布时运行 `go build ./cmd/owovm` 即可生成包含网页的程序。
+前端热更新：`npm --prefix web run dev`，API 转发到本地 8780。改完网页要重新 `npm --prefix web run build`，再启动或编译 Go 程序，因为网页是编进程序里的。
 
 ```sh
 go test ./...
 go vet ./...
+npm --prefix web run build
 ```
 
-在 web 目录执行 `npx playwright install chromium`。启动 cycle 模拟器和面板后，运行 `npm --prefix web run test:ui`。可通过 CHROMIUM_PATH 指定本机 Chromium。
+浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOVM_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。
 
-以默认模式运行服务后，在同一系统上执行 `python scripts/check_host.py http://127.0.0.1:8780` 验证采样与 SSE。浏览器测试使用 `node web/tests/overview.mjs`。测试其他端口时设置 OWOVM_TEST_URL。
+| 测试 | 需要的服务 |
+|---|---|
+| `web/tests/overview.mjs` | 默认模式的面板（不加 `-source`）在 8780 |
+| `web/tests/browser.mjs`、`vm-network.mjs`、`vm-cpu.mjs`、`devices.mjs`、`shell.mjs` | cycle 模拟器和 `-source mock` 的面板在 8780 |
+| `web/tests/update.mjs` | 同上，建议加 `-update-check=false` |
+| `web/tests/power.mjs`、`ops.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 
-登录和电源操作用 `node web/tests/power.mjs` 检查，它使用 `bin/` 下的 owovm 和 mock-vmrest，自行启动和停止。
+```sh
+go build -o bin/owovm ./cmd/owovm
+go build -o bin/mock-vmrest ./cmd/mock-vmrest
+node web/tests/ops.mjs
+```
 
-运行 `node web/tests/devices.mjs` 可检查设备页的刷新、插拔和权限提示。在支持用户挂载命名空间的 Linux 中，可用 `python3 scripts/check_devices_linux.py ./bin/owovm-linux` 验证临时设备目录变化是否通过真实采集器传到 SSE。
+其他检查：
 
-[功能清单与设计](docs/DESIGN.md) · [开发计划](docs/PLAN.md) · [开发注意事项](CLAUDE.md)
+- 默认模式运行后，`python scripts/check_host.py http://127.0.0.1:8780` 核对采样和 SSE。
+- Linux 上 `python3 scripts/check_devices_linux.py ./bin/owovm-linux` 在私有挂载命名空间里验证设备目录变化能传到 SSE。
+- 想在真实虚拟机上试 CPU 读数：`OWOVM_TEST_VMX=<运行中虚拟机的 .vmx 路径> go test ./internal/vmstats -run Windows -v`。
 
+打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+
+[功能清单与设计](docs/DESIGN.md) · [开发计划](docs/PLAN.md) · [更新记录](docs/CHANGELOG.md) · [开发注意事项](CLAUDE.md)
