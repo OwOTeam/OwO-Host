@@ -13,44 +13,69 @@
   margin-bottom: var(--s4);
 }
 .meters > div {
-  padding: var(--s4) var(--s6);
+  padding: var(--s4) var(--s4);
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+}
+.meters > div > div {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s1);
 }
 .meters h2 {
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   font-weight: 600;
 }
 .meters strong {
   display: block;
   color: var(--text);
-  font: 600 clamp(1.4rem, 2vw, 2rem) / 1.4 var(--mono);
+  font: 600 clamp(1.2rem, 1.6vw, 1.6rem) / 1.4 var(--mono);
+  overflow-wrap: anywhere;
 }
 .meters small,
 .volume,
 .panel label {
   overflow-wrap: anywhere;
 }
-.track {
-  height: 8px;
-  margin-block: var(--s1);
-  border-radius: 100px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  overflow: hidden;
+.donut {
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
 }
-.track span {
-  display: block;
-  height: 100%;
-  background: var(--primary);
+.donut circle {
+  fill: none;
+  stroke-width: 8;
 }
-.track.high span {
-  background: var(--warn);
+.donut-track {
+  stroke: var(--surface-2);
 }
-.track.full span {
-  background: var(--danger);
+.donut-value {
+  stroke: var(--primary);
+  stroke-linecap: round;
+}
+.donut.high .donut-value {
+  stroke: var(--warn);
+}
+.donut.full .donut-value {
+  stroke: var(--danger);
+}
+.donut text {
+  fill: var(--text);
+  font: 600 17px var(--mono);
+}
+.netmark {
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  background: var(--accent-bg);
+  color: var(--primary);
+}
+.netmark .icon {
+  width: 34px;
+  height: 34px;
 }
 .panel .heading {
   margin-bottom: var(--s3);
@@ -71,7 +96,7 @@
 }
 .trend svg {
   width: 100%;
-  height: 80px;
+  height: 96px;
   margin-top: var(--s3);
   fill: none;
   background: var(--surface-2);
@@ -87,6 +112,11 @@
 .series {
   stroke: var(--primary);
   stroke-width: 2;
+}
+.area {
+  fill: var(--primary);
+  fill-opacity: 0.14;
+  stroke: none;
 }
 .volume {
   display: grid;

@@ -90,16 +90,36 @@ function App() {
           {current.skip}
         </a>
       )}
-      <div className={"app" + (shown ? "" : " locked")}>
-        {shown && (
-          <div className="side">
-            <strong className="brand">
-              <span className="logo" aria-hidden="true">
-                <Icon name="logo" />
-              </span>
-              <span>{t.brand}</span>
-            </strong>
-            <nav aria-label={t.navigation}>
+      <div className="app">
+        <header className="top">
+          <strong className="brand">
+            <span className="logo" aria-hidden="true">
+              <Icon name="logo" />
+            </span>
+            <span>{t.brand}</span>
+            <small>{t.hostPanel}</small>
+          </strong>
+          <div className="tools">
+            <label className="theme">
+              {t.theme}
+              <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                {(["system", "light", "dark"] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {t[v]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {session?.authenticated && (
+              <button type="button" onClick={() => void logout()}>
+                {t.logout}
+              </button>
+            )}
+          </div>
+        </header>
+        <div className={"body" + (shown ? "" : " locked")}>
+          {shown && (
+            <nav className="side" aria-label={t.navigation}>
               {groups.map((group) => (
                 <div className="nav-group" key={group}>
                   <p className="nav-title">{group}</p>
@@ -118,46 +138,16 @@ function App() {
                 </div>
               ))}
             </nav>
-          </div>
-        )}
-        <div className="stage">
-          <header className="top">
-            <div className="crumb">
-              <span>
-                {t.brand} · {t.hostPanel}
-              </span>
-              {shown && (
-                <>
-                  <span aria-hidden="true">/</span>
-                  <strong>{current.title}</strong>
-                </>
-              )}
-            </div>
-            <div className="tools">
-              <label className="theme">
-                {t.theme}
-                <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-                  {(["system", "light", "dark"] as const).map((v) => (
-                    <option key={v} value={v}>
-                      {t[v]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {session?.authenticated && (
-                <button type="button" onClick={() => void logout()}>
-                  {t.logout}
-                </button>
-              )}
-            </div>
-          </header>
-          {locked ? (
-            <div className="auth">
-              <Login onDone={() => void checkSession()} />
-            </div>
-          ) : (
-            session && <Page />
           )}
+          <div className="stage">
+            {locked ? (
+              <div className="auth">
+                <Login onDone={() => void checkSession()} />
+              </div>
+            ) : (
+              session && <Page />
+            )}
+          </div>
         </div>
       </div>
     </>

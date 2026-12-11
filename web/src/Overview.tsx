@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import t from "./locales/zh-CN.json";
 import { useInventory } from "./Inventory";
+import { Icon } from "./Icon";
 import "./overview.css";
 
 interface Rate {
@@ -108,17 +109,25 @@ function Trend({
   const end = last ? Date.parse(last.at) : 0;
   let move = true;
   const segments: string[] = [];
+  const areas: string[] = [];
+  let first = 0;
+  let lastX = 0;
   points.forEach((p, i) => {
     const v = values[i];
     if (v == null) {
+      if (!move) areas.push("L" + lastX.toFixed(2) + " 63 L" + first.toFixed(2) + " 63Z");
       move = true;
       return;
     }
     const x = 300 + (Date.parse(p.at) - end) / 1000;
     const y = 63 - (60 * v) / max;
     segments.push((move ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
+    areas.push((move ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2));
+    if (move) first = x;
+    lastX = x;
     move = false;
   });
+  if (!move) areas.push("L" + lastX.toFixed(2) + " 63 L" + first.toFixed(2) + " 63Z");
   return (
     <div className="trend">
       <div>
@@ -132,6 +141,7 @@ function Trend({
         aria-label={title + " · " + t.fiveMinutes}
       >
         <path className="gridline" d="M0 3H300 M0 33H300 M0 63H300" />
+        <path className="area" d={areas.join(" ")} />
         <path className="series" d={segments.join(" ")} />
       </svg>
       <div>
@@ -141,12 +151,25 @@ function Trend({
     </div>
   );
 }
-function Track({ percent }: { percent: number }) {
-  const level = percent >= 90 ? " full" : percent >= 75 ? " high" : "";
+const circle = 2 * Math.PI * 34;
+function Donut({ percent }: { percent: number }) {
+  const value = Math.min(100, Math.max(0, percent));
+  const level = value >= 90 ? " full" : value >= 75 ? " high" : "";
   return (
-    <div className={"track" + level} aria-hidden="true">
-      <span style={{ width: Math.min(100, Math.max(0, percent)) + "%" }} />
-    </div>
+    <svg className={"donut" + level} viewBox="0 0 88 88" aria-hidden="true">
+      <circle className="donut-track" cx="44" cy="44" r="34" />
+      <circle
+        className="donut-value"
+        cx="44"
+        cy="44"
+        r="34"
+        strokeDasharray={(circle * value) / 100 + " " + circle}
+        transform="rotate(-90 44 44)"
+      />
+      <text x="44" y="49" textAnchor="middle">
+        {Math.round(value)}%
+      </text>
+    </svg>
   );
 }
 function VMwareSummary() {
@@ -252,15 +275,28 @@ export function Overview() {
           [
             t.network,
             traffic ? bytes(traffic.rx) + "/s" : "—",
-            selected ? selected.name + " · " + t.receive : t.waitSample,
+            selected
+              ? selected.name +
+                " · " +
+                t.receive +
+                (traffic ? " · " + t.send + " " + bytes(traffic.tx) + "/s" : "")
+              : t.waitSample,
             undefined,
           ],
         ].map(([label, value, detail, ratio]) => (
           <div key={label as string}>
-            <h2>{label}</h2>
-            <strong>{value}</strong>
-            {typeof ratio === "number" && <Track percent={ratio} />}
-            <small>{detail}</small>
+            {typeof ratio === "number" ? (
+              <Donut percent={ratio} />
+            ) : (
+              <span className="donut netmark" aria-hidden="true">
+                <Icon name="network" />
+              </span>
+            )}
+            <div>
+              <h2>{label}</h2>
+              <strong>{value}</strong>
+              <small>{detail}</small>
+            </div>
           </div>
         ))}
       </div>
