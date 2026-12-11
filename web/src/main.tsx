@@ -4,8 +4,11 @@ import { Devices } from "./Devices";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
+import { Operations } from "./Operations";
+import { Update, useUpdate } from "./Update";
 import { Overview } from "./Overview";
-import { t } from "./i18n";
+import { VMDetail } from "./VMDetail";
+import { fmt, t } from "./i18n";
 import "./style.css";
 
 const pages = [
@@ -36,8 +39,26 @@ const pages = [
     target: "#inventory",
     Page: Inventory,
   },
+  {
+    group: t.navVirtual,
+    icon: "journal",
+    path: "/operations",
+    title: t.operations,
+    skip: t.skipOperations,
+    target: "#operations",
+    Page: Operations,
+  },
+  {
+    group: t.navSystem,
+    icon: "update",
+    path: "/update",
+    title: t.update,
+    skip: t.skipUpdate,
+    target: "#update",
+    Page: Update,
+  },
 ] as const;
-const groups = [t.navMonitor, t.navVirtual];
+const groups = [t.navMonitor, t.navVirtual, t.navSystem];
 const themes = ["system", "light", "dark"] as const;
 type Theme = (typeof themes)[number];
 
@@ -51,8 +72,11 @@ function savedTheme(): Theme {
 }
 
 function App() {
+  // /vms/<id> is the detail page of one VM; the navigation still marks "虚拟机".
+  const detailId = location.pathname.match(/^\/vms\/([^/]+)\/?$/)?.[1];
   const current =
-    pages.find((page) => page.path === location.pathname) ?? pages[0];
+    pages.find((page) => page.path === (detailId ? "/vms" : location.pathname)) ??
+    pages[0];
   const { Page } = current;
   const [session, setSession] = useState<{
     authRequired: boolean;
@@ -87,14 +111,15 @@ function App() {
     }
   }, [theme]);
   useEffect(() => {
-    document.title = current.title + " · OwO VM";
-  }, [current]);
+    if (!detailId) document.title = current.title + " · OwO VM";
+  }, [current, detailId]);
   const shown = !locked && !!session;
+  const { status: updates } = useUpdate();
   return (
     <>
       {!locked && (
-        <a className="skip" href={current.target}>
-          {current.skip}
+        <a className="skip" href={detailId ? "#vm-detail" : current.target}>
+          {detailId ? t.skipVMDetail : current.skip}
         </a>
       )}
       <div className="app">
@@ -110,11 +135,25 @@ function App() {
             <nav className="crumbs" aria-label={t.breadcrumb}>
               <ol>
                 <li>{current.group}</li>
-                <li aria-current="page">{current.title}</li>
+                {detailId ? (
+                  <>
+                    <li>
+                      <a href={current.path}>{current.title}</a>
+                    </li>
+                    <li aria-current="page">{t.vmDetail}</li>
+                  </>
+                ) : (
+                  <li aria-current="page">{current.title}</li>
+                )}
               </ol>
             </nav>
           )}
           <div className="tools">
+            {shown && updates?.available && updates.latest && (
+              <a className="update-chip" href="/update">
+                {fmt(t.updateAvailableChip, { tag: updates.latest.tag })}
+              </a>
+            )}
             <label className="theme">
               <span className="label-text">{t.theme}</span>
               <select
@@ -166,7 +205,12 @@ function App() {
                 <Login onDone={() => void checkSession()} />
               </div>
             ) : (
-              session && <Page />
+              session &&
+              (detailId ? (
+                <VMDetail id={decodeURIComponent(detailId)} />
+              ) : (
+                <Page />
+              ))
             )}
           </div>
         </div>

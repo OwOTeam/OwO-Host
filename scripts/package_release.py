@@ -36,7 +36,9 @@ def package(target, version, stage):
     env = dict(os.environ, GOOS=target, GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0", GOTOOLCHAIN=TOOLCHAIN)
     suffix = ".exe" if target == "windows" else ""
     for cmd in ("owovm", "mock-vmrest"):
-        run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o",
+        # The version lets the panel compare itself with the latest GitHub release.
+        flags = ["-ldflags", f"-X owovm/internal/update.Version={version}"] if cmd == "owovm" else []
+        run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
     shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")
     if target == "linux":
@@ -69,9 +71,17 @@ def main():
         archives = [package(target, version, stage) for target in ("windows", "linux")]
         checksums = stage / "SHA256SUMS.txt"
         checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in archives), encoding="ascii", newline="\n")
+        files = [*archives, checksums]
+        # A signed checksum list is what lets installed panels update themselves.
+        key = os.environ.get("OWOVM_SIGN_KEY_FILE")
+        if key:
+            run("go", "run", "./cmd/release-sign", "sign", "-key", key, "-in", str(checksums))
+            files.append(checksums.with_name(checksums.name + ".sig"))
+        else:
+            print("WARNING: OWOVM_SIGN_KEY_FILE is not set; this release is unsigned and panels cannot update to it.")
         dest = OUT / version
         dest.mkdir(exist_ok=True)
-        for file in [*archives, checksums]:
+        for file in files:
             file.replace(dest / file.name)
         print(dest)
 

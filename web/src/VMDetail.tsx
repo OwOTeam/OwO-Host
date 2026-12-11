@@ -1,0 +1,129 @@
+import { useEffect } from "react";
+import { clock } from "./format";
+import { Icon } from "./Icon";
+import { t } from "./i18n";
+import {
+  stateLabels,
+  stateTone,
+  useInventory,
+  type Machine,
+  type Snapshot,
+} from "./Inventory";
+import { OperationTable, useOperations } from "./Operations";
+import { Connection, Dot, Notice, PageHeader } from "./ui";
+import { VMCpu } from "./VMCpu";
+import { VMNetwork } from "./VMNetwork";
+import { VMNote } from "./VMNote";
+import { PowerDialog, QuickAction, RiskActions, usePower, useTransition } from "./VMPower";
+
+function Detail({
+  vm,
+  snapshot,
+  status,
+  stale,
+}: {
+  vm: Machine;
+  snapshot: Snapshot;
+  status: string;
+  stale: boolean;
+}) {
+  const { moving, start } = useTransition(vm.power);
+  const power = usePower(vm, start);
+  const { entries, failed } = useOperations(vm.id);
+  const operable = snapshot.canOperate;
+  useEffect(() => {
+    document.title = vm.name + " · OwO VM";
+  }, [vm.name]);
+  return (
+    <>
+      <PageHeader title={vm.name}>
+        <span className="identity">
+          <span className={"pill " + (moving ? "hold" : (stateTone[vm.power] ?? ""))}>
+            <Dot />
+            {moving ? moving.label : (stateLabels[vm.power] ?? vm.power)}
+          </span>
+          {vm.protected && (
+            <span className="badge lock">
+              <Icon name="lock" />
+              {t.protected}
+            </span>
+          )}
+        </span>
+      </PageHeader>
+      <code className="vm-path">{vm.path}</code>
+      <Connection tone={status === "connected" ? "ok" : "warn"}>
+        {t[status as keyof typeof t] as string}
+        {stale && " · " + t.stale}
+      </Connection>
+      {operable && (
+        <div className="identity-actions">
+          <QuickAction power={power} stale={stale} />
+          <PowerDialog power={power} />
+        </div>
+      )}
+      <section aria-labelledby="facts-title">
+        <h2 id="facts-title" className="sr-only">
+          {t.facts}
+        </h2>
+        <dl className="facts">
+          <div>
+            <dt>{t.cpu}</dt>
+            <dd>{vm.cpu ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>{t.memory}</dt>
+            <dd>{vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}</dd>
+          </div>
+          <div>
+            <dt>{t.source}</dt>
+            <dd className="text">{t[snapshot.source]}</dd>
+          </div>
+          <div>
+            <dt>{t.updated}</dt>
+            <dd className="text">
+              {snapshot.updatedAt ? clock(snapshot.updatedAt) : t.never}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      {vm.partial && <Notice>{t.partialRow}</Notice>}
+      {vm.power === "poweredOn" && <VMCpu id={vm.id} />}
+      {operable && <RiskActions power={power} stale={stale} />}
+      <VMNetwork key={vm.id + vm.power} id={vm.id} />
+      <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
+      <section className="card" aria-labelledby="vm-ops-title">
+        <div className="listHead">
+          <h2 id="vm-ops-title">{t.opThisVM}</h2>
+        </div>
+        <OperationTable entries={entries} failed={failed} showTarget={false} />
+      </section>
+    </>
+  );
+}
+
+export function VMDetail({ id }: { id: string }) {
+  const { snapshot, status } = useInventory();
+  const vm = snapshot?.vms.find((v) => v.id === id);
+  const valid = !!snapshot?.updatedAt;
+  const stale = valid && status !== "connected" && status !== "partial";
+  return (
+    <main id="vm-detail" tabIndex={-1}>
+      <a className="back" href="/vms">
+        ‹ {t.backToList}
+      </a>
+      {snapshot && vm ? (
+        <Detail vm={vm} snapshot={snapshot} status={status} stale={stale} />
+      ) : snapshot && valid ? (
+        <>
+          <h1>{t.vmDetail}</h1>
+          <Notice>{t.vmMissing}</Notice>
+        </>
+      ) : (
+        <>
+          <h1>{t.vmDetail}</h1>
+          <p className="empty">{status === "loading" ? t.loading : t[status]}</p>
+        </>
+      )}
+    </main>
+  );
+}

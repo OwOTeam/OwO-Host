@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import { labels } from "./VMPower";
+import { t } from "./i18n";
+import { Dot, Notice, PageHeader } from "./ui";
+
+export interface Entry {
+  at: string;
+  client: string;
+  kind: string;
+  vmId?: string;
+  vm?: string;
+  action?: string;
+  result: string;
+}
+const results: Record<string, string> = {
+  ok: t.opOk,
+  confirmRequired: t.opBlocked,
+  wrongPassword: t.opWrongPassword,
+  locked: t.opLocked,
+  busy: t.powerBusy,
+  stateConflict: t.powerState,
+  unsupported: t.powerUnsupported,
+};
+const when = new Intl.DateTimeFormat("zh-CN", {
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+/** Recent journal entries, newest first. vm limits them to one machine. */
+export function useOperations(vm?: string) {
+  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    const controller = new AbortController();
+    async function poll() {
+      try {
+        const query = vm ? "?vm=" + encodeURIComponent(vm) : "";
+        const response = await fetch("/api/v1/operations" + query, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        const data = await response.json();
+        if (!response.ok || data.schemaVersion !== 1) throw Error();
+        if (active) {
+          setEntries(data.entries);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      }
+      if (active) timer = window.setTimeout(poll, 5000);
+    }
+    void poll();
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [vm]);
+  return { entries, failed };
+}
+
+export function OperationTable({
+  entries,
+  failed,
+  showTarget = true,
+}: {
+  entries: Entry[] | null;
+  failed: boolean;
+  showTarget?: boolean;
+}) {
+  if (failed && !entries) return <Notice role="status">{t.opLoadFailed}</Notice>;
+  if (!entries) return <p className="empty">{t.collecting}</p>;
+  if (!entries.length) return <p className="empty">{t.opEmpty}</p>;
+  return (
+    <table className="ops">
+      <thead>
+        <tr>
+          <th scope="col">{t.opTime}</th>
+          {showTarget && <th scope="col">{t.opTarget}</th>}
+          <th scope="col">{t.opAction}</th>
+          <th scope="col">{t.opResult}</th>
+          <th scope="col">{t.opClient}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e, i) => (
+          <tr key={e.at + i}>
+            <td data-label={t.opTime}>
+              <time dateTime={e.at}>{when.format(new Date(e.at))}</time>
+            </td>
+            {showTarget && (
+              <td data-label={t.opTarget}>
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.vm}
+              </td>
+            )}
+            <td data-label={t.opAction}>
+              {e.kind === "login"
+                ? t.opLogin
+                : e.kind === "update"
+                  ? t.opUpdate
+                  : (labels[e.action as keyof typeof labels] ?? e.action)}
+            </td>
+            <td data-label={t.opResult}>
+              <span className={"pill " + (e.result === "ok" ? "on" : "hold")}>
+                <Dot />
+                {results[e.result] ?? t.opFailed + " · " + e.result}
+              </span>
+            </td>
+            <td data-label={t.opClient}>{e.client || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function Operations() {
+  const { entries, failed } = useOperations();
+  return (
+    <main id="operations" tabIndex={-1}>
+      <PageHeader title={t.operations}>
+        <small>{t.opHint}</small>
+      </PageHeader>
+      <section className="card" aria-labelledby="ops-title">
+        <div className="listHead">
+          <h2 id="ops-title">{t.operations}</h2>
+        </div>
+        <OperationTable entries={entries} failed={failed} />
+      </section>
+    </main>
+  );
+}

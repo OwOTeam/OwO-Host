@@ -1,0 +1,157 @@
+// Update page and header chip with the update API faked. Needs a panel on :8780.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+
+const require = createRequire(import.meta.url);
+const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+});
+const idle = {
+  schemaVersion: 1,
+  current: "v1.0.0",
+  enabled: true,
+  checkedAt: new Date().toISOString(),
+  latest: null,
+  available: false,
+  installing: false,
+};
+const newer = {
+  ...idle,
+  latest: {
+    tag: "v1.1.0",
+    name: "OwO VM v1.1.0",
+    notes: "- faster list\n<script>window.__xss = 1</script>",
+    url: "https://github.com/OwOTeam/OwO-VM/releases/tag/v1.1.0",
+    publishedAt: "2026-12-20T08:00:00Z",
+  },
+  available: true,
+};
+try {
+  const page = await browser.newPage();
+  let status = idle;
+  const posts = [];
+  let install = { status: 200, json: { result: "installed" } };
+  await page.route("**/api/v1/update", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/v1/update/check", (route) => {
+    posts.push("check");
+    return route.fulfill({ json: status });
+  });
+  await page.route("**/api/v1/update/install", (route) => {
+    posts.push(route.request().postData());
+    return route.fulfill(install);
+  });
+  const accessible = async (label) => {
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [320, 1024]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          label + " overflow " + width,
+        );
+      }
+      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      const result = await page.evaluate(() =>
+        window.axe.run(document, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] },
+        }),
+      );
+      assert.deepEqual(
+        result.violations.map((v) => label + " " + v.id + " " + v.nodes.map((n) => n.target)),
+        [],
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  // Up to date: no chip, and the page says so.
+  await page.goto(base + "/update");
+  await page.getByText("已是最新版本").waitFor();
+  assert.equal(await page.locator(".update-chip").count(), 0);
+  await accessible("up to date");
+
+  // A newer release shows a chip on every page and the notes as plain text.
+  status = newer;
+  await page.goto(base + "/vms");
+  const chip = page.getByRole("link", { name: "新版本 v1.1.0" });
+  await chip.waitFor();
+  await chip.click();
+  await page.getByText("有新版本 v1.1.0").first().waitFor();
+  assert((await page.locator(".release pre").innerText()).includes("<script>"));
+  assert.equal(await page.evaluate(() => window.__xss), undefined, "notes must not run as HTML");
+  assert.equal(await page.getByRole("link", { name: /GitHub/ }).getAttribute("rel"), "noopener noreferrer");
+  await accessible("available");
+
+  // Cancelling sends nothing; confirming sends exactly the version that was shown.
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("更新到 v1.1.0").waitFor();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(posts, []);
+
+  // Refusals leave a clear reason and the button usable.
+  install = { status: 400, json: { error: "badSignature" } };
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("签名不符，已拒绝安装，没有改动任何文件。").waitFor();
+  assert.deepEqual(posts, ['{"version":"v1.1.0"}']);
+  install = { status: 409, json: { error: "stale" } };
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("最新版本已变化").waitFor();
+
+  // A read-only program file leaves a verified download and the command to finish it.
+  install = { status: 200, json: { result: "staged" } };
+  const pendingApply = { ...newer, staged: "v1.1.0", applyCommand: "sudo /usr/local/bin/owovm apply-update -data /var/lib/owovm" };
+  status = pendingApply;
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("sudo /usr/local/bin/owovm apply-update -data /var/lib/owovm").waitFor();
+  await page.getByText("sudo systemctl restart owovm").waitFor();
+  await accessible("staged");
+
+  // An in-place update waits for the panel to come back with the new version, then reloads.
+  status = newer;
+  await page.goto(base + "/update");
+  install = { status: 200, json: { result: "installed" } };
+  await page.getByRole("button", { name: "下载并更新" }).click();
+  await dialog.getByRole("button", { name: "下载并更新" }).click();
+  await page.getByText("已更新，面板正在重启").waitFor();
+  status = { ...idle, current: "v1.1.0" };
+  await page.waitForEvent("load", { timeout: 8000 });
+  await page.getByText("已是最新版本").waitFor();
+
+  // Reasons why installing is not offered.
+  for (const [blocked, text] of [
+    ["noKey", "没有内置发布签名公钥"],
+    ["noSignature", "没有签名文件"],
+    ["noPassword", "没有设置面板密码"],
+    ["dev", "开发版没有版本号"],
+  ]) {
+    status = { ...newer, blocked };
+    await page.goto(base + "/update");
+    await page.getByText(text).waitFor();
+    assert.equal(await page.getByRole("button", { name: "下载并更新" }).count(), 0, blocked);
+  }
+
+  // Manual check, failures from GitHub and the switched-off state.
+  status = { ...idle, error: "rateLimited" };
+  await page.goto(base + "/update");
+  await page.getByText("GitHub 暂时限制了请求").waitFor();
+  status = { ...idle, current: "v1.0.0" };
+  await page.getByRole("button", { name: "立即检查" }).click();
+  await page.getByText("已是最新版本").waitFor();
+  assert(posts.includes("check"));
+  status = { ...idle, enabled: false, checkedAt: null };
+  await page.goto(base + "/update");
+  await page.getByText("更新检测已关闭").first().waitFor();
+  assert(await page.getByRole("button", { name: "立即检查" }).isDisabled());
+  await accessible("disabled");
+
+  console.log("Update chip, notes as text, confirmation, refusals, staged command, restart wait, blocked reasons and axe passed");
+} finally {
+  await browser.close();
+}

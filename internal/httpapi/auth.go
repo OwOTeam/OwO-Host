@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"owovm/internal/auth"
+	"owovm/internal/journal"
 	"slices"
 	"strings"
 )
@@ -15,8 +16,8 @@ const sessionCookie = "owovm_session"
 
 // Secure wraps every request: it checks the Host header, refuses cross-origin writes
 // and, once a password is set, requires a session for the API. A nil gate means no password.
-func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string) http.Handler {
-	registerSession(mux, gate)
+func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal.Journal) http.Handler {
+	registerSession(mux, gate, record)
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, _, err := net.SplitHostPort(r.Host)
@@ -60,7 +61,7 @@ func setSession(w http.ResponseWriter, r *http.Request, token string, maxAge int
 	})
 }
 
-func registerSession(mux *http.ServeMux, gate *auth.Gate) {
+func registerSession(mux *http.ServeMux, gate *auth.Gate, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
 		authenticated := gate != nil && signedIn(r, gate)
 		reply(w, http.StatusOK, map[string]bool{"authRequired": gate != nil, "authenticated": authenticated})
@@ -75,6 +76,16 @@ func registerSession(mux *http.ServeMux, gate *auth.Gate) {
 			return
 		}
 		token, err := gate.Login(clientAddress(r), body.Password)
+		outcome := "ok"
+		switch {
+		case errors.Is(err, auth.ErrLocked):
+			outcome = "locked"
+		case errors.Is(err, auth.ErrWrongPassword):
+			outcome = "wrongPassword"
+		}
+		if err == nil || outcome != "ok" {
+			record.Add(journal.Entry{Client: clientAddress(r), Kind: "login", Result: outcome})
+		}
 		switch {
 		case err == nil:
 			setSession(w, r, token, int(auth.SessionTTL.Seconds()))

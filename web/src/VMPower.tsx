@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 
 export type Action = "on" | "shutdown" | "restart" | "suspend" | "off";
@@ -14,7 +14,7 @@ const primary: Record<string, Action> = {
 const risky: Record<string, Action[]> = {
   poweredOn: ["restart", "suspend", "off"],
 };
-const labels: Record<Action, string> = {
+export const labels: Record<Action, string> = {
   on: t.actionOn,
   shutdown: t.actionShutdown,
   restart: t.actionRestart,
@@ -213,4 +213,16 @@ export function PowerDialog({ power }: { power: Power }) {
       </form>
     </dialog>
   );
+}
+
+/** Shows "shutting down…" until the next poll reports a new state, or the wait runs out. */
+export function useTransition(power: string) {
+  const [transition, setTransition] = useState<Transition | null>(null);
+  useEffect(() => {
+    if (!transition) return;
+    const timer = window.setTimeout(() => setTransition(null), transition.ttl);
+    return () => clearTimeout(timer);
+  }, [transition]);
+  const moving = transition && transition.from === power ? transition : null;
+  return { moving, start: setTransition };
 }

@@ -1,0 +1,492 @@
+package update
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCompare(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"v1.0.0", "v1.0.1", -1},
+		{"v1.2.0", "v1.10.0", -1},
+		{"v0.1.0-rc.1", "v0.1.0", -1},
+		{"v0.1.0-rc.1", "v0.1.0-rc.2", -1},
+		{"v0.1.0-rc.2", "v0.1.0-rc.10", -1},
+		{"v0.1.0-alpha", "v0.1.0-1", 1},
+		{"v0.1.0-rc.1", "v0.2.0", -1},
+		{"1.2.3", "v1.2.3+build5", 0},
+		{"v2.0.0", "v1.9.9", 1},
+	} {
+		if got, err := Compare(c.a, c.b); err != nil || got != c.want {
+			t.Errorf("Compare(%s, %s) = %d, %v; want %d", c.a, c.b, got, err, c.want)
+		}
+	}
+	if _, err := Compare("dev", "v1.0.0"); err == nil {
+		t.Error("dev is not a version")
+	}
+	if Newer("dev", "v1.0.0") || Newer("v1.0.0", "garbage") {
+		t.Error("unreadable versions are never newer")
+	}
+}
+
+// release is a fake GitHub with one signed release.
+type fixture struct {
+	t       *testing.T
+	server  *httptest.Server
+	pub     ed25519.PublicKey
+	priv    ed25519.PrivateKey
+	goos    string
+	tag     string
+	content []byte
+	archive []byte
+	assets  map[string][]byte
+	latest  func(w http.ResponseWriter, r *http.Request)
+	exe     string
+	data    string
+}
+
+const currentVersion = "v1.0.0"
+
+func newFixture(t *testing.T, goos string) *fixture {
+	t.Helper()
+	old := Version
+	Version = currentVersion
+	t.Cleanup(func() { Version = old })
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	f := &fixture{t: t, pub: pub, priv: priv, goos: goos, tag: "v1.1.0", content: []byte("new program v1.1.0")}
+	f.exe = filepath.Join(t.TempDir(), "owovm")
+	f.data = t.TempDir()
+	if err := os.WriteFile(f.exe, []byte("old program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.build(f.content)
+	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+func (f *fixture) archiveName() string {
+	if f.goos == "windows" {
+		return "owo-vm-" + f.tag + "-windows-x64.zip"
+	}
+	return "owo-vm-" + f.tag + "-linux-x64.tar.gz"
+}
+
+// build packs program as the release archive and signs the checksum list.
+func (f *fixture) build(program []byte) {
+	inner := "owo-vm-" + f.tag + "-" + f.goos + "-x64/owovm"
+	if f.goos == "windows" {
+		inner += ".exe"
+	}
+	f.archive = pack(f.t, f.goos, inner, program)
+	sum := sha256.Sum256(f.archive)
+	sums := []byte(hex.EncodeToString(sum[:]) + "  " + f.archiveName() + "\n")
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, sums))
+	f.assets = map[string][]byte{f.archiveName(): f.archive, sumsName: sums, sigName: []byte(sig)}
+}
+
+func pack(t *testing.T, goos, inner string, program []byte) []byte {
+	var buf bytes.Buffer
+	if goos == "windows" {
+		zw := zip.NewWriter(&buf)
+		w, _ := zw.Create(inner)
+		w.Write(program)
+		zw.Close()
+		return buf.Bytes()
+	}
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: inner, Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg})
+	tw.Write(program)
+	tw.Close()
+	gz.Close()
+	return buf.Bytes()
+}
+
+func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/repos/OwOTeam/OwO-VM/releases/latest" {
+		if f.latest != nil {
+			f.latest(w, r)
+			return
+		}
+		var assets []Asset
+		for name, data := range f.assets {
+			assets = append(assets, Asset{Name: name, URL: f.server.URL + "/dl/" + name, Size: int64(len(data))})
+		}
+		w.Header().Set("ETag", `"v1"`)
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		json.NewEncoder(w).Encode(release{Tag: f.tag, Name: "OwO VM " + f.tag, Notes: "- faster\n- <script>alert(1)</script>", URL: "https://github.com/x", Assets: assets})
+		return
+	}
+	if name, ok := strings.CutPrefix(r.URL.Path, "/dl/"); ok {
+		if data, found := f.assets[name]; found {
+			w.Write(data)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func (f *fixture) updater(mutate ...func(*Options)) *Updater {
+	o := Options{
+		API:        f.server.URL,
+		AllowURL:   func(u *url.URL) bool { return u.Host == strings.TrimPrefix(f.server.URL, "http://") },
+		DataDir:    f.data,
+		Exe:        f.exe,
+		Enabled:    true,
+		CanInstall: true,
+		Keys:       []ed25519.PublicKey{f.pub},
+		GOOS:       f.goos,
+		GOARCH:     "amd64",
+		Verify: func(path, tag string) error {
+			got, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(got, f.content) {
+				return ErrVerifyFailed
+			}
+			return nil
+		},
+	}
+	for _, m := range mutate {
+		m(&o)
+	}
+	return New(o)
+}
+
+func (f *fixture) unchanged() {
+	f.t.Helper()
+	if got, _ := os.ReadFile(f.exe); string(got) != "old program" {
+		f.t.Fatalf("the program changed: %q", got)
+	}
+	if _, err := os.Stat(f.exe + ".previous"); err == nil {
+		f.t.Fatal("no previous copy should exist")
+	}
+	if _, err := os.Stat(f.exe + ".new"); err == nil {
+		f.t.Fatal("a half-installed file was left behind")
+	}
+}
+
+func TestCheckReportsANewerRelease(t *testing.T) {
+	f := newFixture(t, "linux")
+	u := f.updater()
+	if err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := u.Status()
+	if !s.Available || s.Latest.Tag != "v1.1.0" || s.Blocked != "" || s.Error != "" || s.CheckedAt == nil {
+		t.Fatalf("%+v", s)
+	}
+	if !strings.Contains(s.Latest.Notes, "<script>") {
+		t.Fatal("notes are plain text and must reach the page unchanged for it to escape them")
+	}
+	// The same ETag answers 304 and must keep the known release.
+	if err := u.Check(context.Background()); err != nil || !u.Status().Available {
+		t.Fatalf("second check: %v %+v", err, u.Status())
+	}
+}
+
+func TestCheckStates(t *testing.T) {
+	f := newFixture(t, "linux")
+	for _, c := range []struct {
+		name   string
+		status int
+		body   string
+		want   Error
+	}{
+		{"rate limit", 403, "", ErrRateLimited},
+		{"no release", 404, "", ErrNoRelease},
+		{"server error", 500, "", ErrBadResponse},
+		{"prerelease", 200, `{"tag_name":"v9.0.0","prerelease":true}`, ErrBadResponse},
+		{"not json", 200, "nope", ErrBadResponse},
+	} {
+		f.latest = func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			fmt.Fprint(w, c.body)
+		}
+		u := f.updater()
+		if err := u.Check(context.Background()); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if s := u.Status(); s.Error != string(c.want) || s.Available {
+			t.Errorf("%s: %+v", c.name, s)
+		}
+	}
+	f.server.Close()
+	u := f.updater()
+	if err := u.Check(context.Background()); !errors.Is(err, ErrOffline) {
+		t.Errorf("offline: %v", err)
+	}
+	if err := f.updater(func(o *Options) { o.Enabled = false }).Check(context.Background()); err != nil {
+		t.Error("a disabled updater must not contact anyone")
+	}
+}
+
+func TestInstallReplacesTheProgramAndKeepsThePreviousOne(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			f := newFixture(t, goos)
+			u := f.updater()
+			u.Check(context.Background())
+			replaced, err := u.Install(context.Background(), "v1.1.0")
+			if err != nil || !replaced {
+				t.Fatalf("replaced %v err %v", replaced, err)
+			}
+			if got, _ := os.ReadFile(f.exe); !bytes.Equal(got, f.content) {
+				t.Fatalf("program is %q", got)
+			}
+			if prev, _ := os.ReadFile(f.exe + ".previous"); string(prev) != "old program" {
+				t.Fatalf("previous is %q", prev)
+			}
+			if _, err := os.Stat(StagedDir(f.data)); err == nil {
+				t.Fatal("the staged download must be removed after installing")
+			}
+			if err := Rollback(f.exe); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(f.exe); string(got) != "old program" {
+				t.Fatalf("after rollback the program is %q", got)
+			}
+		})
+	}
+}
+
+func TestInstallRefusesAnythingUnverified(t *testing.T) {
+	type tamper func(f *fixture)
+	for _, c := range []struct {
+		name string
+		do   tamper
+		want error
+	}{
+		{"archive changed after signing", func(f *fixture) {
+			f.assets[f.archiveName()] = pack(f.t, f.goos, "owo-vm-v1.1.0-linux-x64/owovm", []byte("evil"))
+		}, ErrHashMismatch},
+		{"signed by another key", func(f *fixture) {
+			_, other, _ := ed25519.GenerateKey(rand.Reader)
+			f.priv = other
+			f.build(f.content)
+		}, ErrBadSignature},
+		{"signature is garbage", func(f *fixture) { f.assets[sigName] = []byte("not a signature") }, ErrBadSignature},
+		{"checksum list edited", func(f *fixture) {
+			f.assets[sumsName] = bytes.Replace(f.assets[sumsName], []byte(" "), []byte("0 "), 1)
+		}, ErrBadSignature},
+		{"archive missing from the list", func(f *fixture) {
+			sums := []byte(strings.Repeat("a", 64) + "  other.zip\n")
+			f.assets[sumsName] = sums
+			f.assets[sigName] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, sums)))
+		}, ErrBadChecksums},
+		{"program is not the expected build", func(f *fixture) { f.content = []byte("something else") }, ErrVerifyFailed},
+		{"wrong file inside the archive", func(f *fixture) {
+			f.archive = pack(f.t, f.goos, "../../etc/owovm", []byte("x"))
+			sum := sha256.Sum256(f.archive)
+			sums := []byte(hex.EncodeToString(sum[:]) + "  " + f.archiveName() + "\n")
+			f.assets[f.archiveName()] = f.archive
+			f.assets[sumsName] = sums
+			f.assets[sigName] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, sums)))
+		}, ErrBadArchive},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, "linux")
+			c.do(f)
+			u := f.updater()
+			u.Check(context.Background())
+			if _, err := u.Install(context.Background(), "v1.1.0"); !errors.Is(err, c.want) {
+				t.Fatalf("got %v, want %v", err, c.want)
+			}
+			f.unchanged()
+			if u.Status().Installing {
+				t.Fatal("a failed install must not stay busy")
+			}
+		})
+	}
+}
+
+func TestInstallIsBlockedWhenItCannotBeTrusted(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		mutate  func(*Options)
+		version string
+		drop    string
+		want    string
+	}{
+		{"development build", nil, "dev", "", BlockedDev},
+		{"no signing key compiled in", func(o *Options) { o.Keys = []ed25519.PublicKey{} }, currentVersion, "", BlockedNoKey},
+		{"no password", func(o *Options) { o.CanInstall = false }, currentVersion, "", BlockedNoRight},
+		{"unsupported system", func(o *Options) { o.GOARCH = "arm64" }, currentVersion, "", BlockedPlatform},
+		{"release has no signature", nil, currentVersion, sigName, BlockedNoSig},
+		{"release has no archive for this system", nil, currentVersion, "archive", BlockedNoAsset},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, "linux")
+			if c.drop == "archive" {
+				delete(f.assets, f.archiveName())
+			} else if c.drop != "" {
+				delete(f.assets, c.drop)
+			}
+			var mutate []func(*Options)
+			if c.mutate != nil {
+				mutate = append(mutate, c.mutate)
+			}
+			u := f.updater(mutate...)
+			Version = c.version
+			u.Check(context.Background())
+			Version = c.version
+			if c.version == "dev" {
+				// A dev build cannot compare versions, so it never reports an update at all.
+				if s := u.Status(); s.Available {
+					t.Fatalf("%+v", s)
+				}
+				return
+			}
+			if s := u.Status(); !s.Available || s.Blocked != c.want {
+				t.Fatalf("status %+v, want blocked %q", s, c.want)
+			}
+			if _, err := u.Install(context.Background(), "v1.1.0"); !errors.Is(err, ErrBlocked) {
+				t.Fatalf("got %v", err)
+			}
+			f.unchanged()
+		})
+	}
+}
+
+func TestInstallOnlyTakesTheVersionThatWasChecked(t *testing.T) {
+	f := newFixture(t, "linux")
+	u := f.updater()
+	if _, err := u.Install(context.Background(), "v1.1.0"); !errors.Is(err, ErrStale) {
+		t.Fatalf("before any check: %v", err)
+	}
+	u.Check(context.Background())
+	if _, err := u.Install(context.Background(), "v9.9.9"); !errors.Is(err, ErrStale) {
+		t.Fatalf("a version the page never saw: %v", err)
+	}
+	f.unchanged()
+}
+
+func TestRedirectsOutsideTheAllowListAreRefused(t *testing.T) {
+	f := newFixture(t, "linux")
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("evil")) }))
+	defer evil.Close()
+	f.latest = func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(release{Tag: f.tag, Assets: []Asset{
+			{Name: f.archiveName(), URL: f.server.URL + "/redirect"},
+			{Name: sumsName, URL: f.server.URL + "/dl/" + sumsName},
+			{Name: sigName, URL: f.server.URL + "/dl/" + sigName},
+		}})
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, evil.URL, http.StatusFound) })
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, evil.URL, http.StatusFound)
+			return
+		}
+		f.serve(w, r)
+	}))
+	defer front.Close()
+	f.server = front
+	u := f.updater(func(o *Options) {
+		o.API = front.URL
+		o.AllowURL = func(x *url.URL) bool { return x.Host == strings.TrimPrefix(front.URL, "http://") }
+	})
+	u.Check(context.Background())
+	if _, err := u.Install(context.Background(), "v1.1.0"); !errors.Is(err, ErrUntrustedURL) {
+		t.Fatalf("got %v", err)
+	}
+	f.unchanged()
+	// Only GitHub's own hosts pass the default rule.
+	for address, want := range map[string]bool{
+		"https://github.com/OwOTeam/OwO-VM/releases/download/v1/x": true,
+		"https://objects.githubusercontent.com/x":                  true,
+		"http://github.com/x":                                      false,
+		"https://github.com.evil.example/x":                        false,
+		"https://evil.example/github.com":                          false,
+	} {
+		parsed, _ := url.Parse(address)
+		if githubHosts(parsed) != want {
+			t.Errorf("%s: want %v", address, want)
+		}
+	}
+}
+
+func TestReadOnlyProgramLeavesAVerifiedDownloadToApply(t *testing.T) {
+	f := newFixture(t, "linux")
+	u := f.updater(func(o *Options) { o.CanReplace = func(string) bool { return false } })
+	u.Check(context.Background())
+	replaced, err := u.Install(context.Background(), "v1.1.0")
+	if err != nil || replaced {
+		t.Fatalf("replaced %v err %v", replaced, err)
+	}
+	f.unchanged()
+	s := u.Status()
+	if s.Staged != "v1.1.0" || !strings.Contains(s.ApplyCommand, "apply-update -data "+f.data) {
+		t.Fatalf("%+v", s)
+	}
+	// Apply checks everything again, so a tampered staging directory is refused.
+	stage := StagedDir(f.data)
+	archive := filepath.Join(stage, f.archiveName())
+	original, _ := os.ReadFile(archive)
+	os.WriteFile(archive, append(original, 'x'), 0o600)
+	if _, err := Apply(stage, f.exe, []ed25519.PublicKey{f.pub}, "linux", u.o.Verify); !errors.Is(err, ErrHashMismatch) {
+		t.Fatalf("tampered archive: %v", err)
+	}
+	os.WriteFile(archive, original, 0o600)
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	if _, err := Apply(stage, f.exe, []ed25519.PublicKey{other}, "linux", u.o.Verify); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("unknown key: %v", err)
+	}
+	f.unchanged()
+	tag, err := Apply(stage, f.exe, []ed25519.PublicKey{f.pub}, "linux", u.o.Verify)
+	if err != nil || tag != "v1.1.0" {
+		t.Fatalf("%s %v", tag, err)
+	}
+	if got, _ := os.ReadFile(f.exe); !bytes.Equal(got, f.content) {
+		t.Fatalf("program is %q", got)
+	}
+	if _, err := Apply(stage, f.exe, []ed25519.PublicKey{f.pub}, "linux", u.o.Verify); !errors.Is(err, ErrNothingStaged) {
+		t.Fatalf("applying twice: %v", err)
+	}
+}
+
+func TestRollbackNeedsAPreviousProgram(t *testing.T) {
+	if err := Rollback(filepath.Join(t.TempDir(), "owovm")); !errors.Is(err, ErrNoPrevious) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestManualChecksAreRateLimited(t *testing.T) {
+	f := newFixture(t, "linux")
+	hits := 0
+	f.latest = func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		json.NewEncoder(w).Encode(release{Tag: f.tag})
+	}
+	u := f.updater()
+	for range 5 {
+		u.CheckNow(context.Background())
+	}
+	if hits != 1 {
+		t.Fatalf("%d requests for 5 clicks", hits)
+	}
+}

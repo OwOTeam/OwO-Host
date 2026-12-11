@@ -6,6 +6,8 @@ const paths = {
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   chevron: "M9 6l6 6-6 6",
   copy: "M9 9h10v11H9zM5 15V4h10",
+  journal: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h4",
+  update: "M12 4v11M7 10l5 5 5-5M5 20h14",
   devices: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
 } as const;
 

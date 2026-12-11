@@ -15,8 +15,11 @@ import (
 	"owovm/internal/host"
 	"owovm/internal/httpapi"
 	"owovm/internal/inventory"
+	"owovm/internal/journal"
 	"owovm/internal/monitor"
+	"owovm/internal/notes"
 	"owovm/internal/power"
+	"owovm/internal/update"
 	"owovm/internal/vmstats"
 	"owovm/internal/vmware"
 	"owovm/web"
@@ -48,6 +51,7 @@ func run() error {
 	dataDir := flag.String("data", defaultDataDir(), "directory for the password and certificate")
 	certFile := flag.String("tls-cert", "", "TLS certificate file")
 	keyFile := flag.String("tls-key", "", "TLS key file")
+	checkUpdates := flag.Bool("update-check", true, "ask GitHub for new releases every few hours")
 	vmrun := flag.String("vmrun", defaultVMRun(), "vmrun executable")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
@@ -115,14 +119,31 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	m := inventory.New(*source, reader)
+	record := journal.Open(*dataDir)
+	memo, err := notes.Open(*dataDir)
+	if err != nil {
+		return fmt.Errorf("read notes: %w", err)
+	}
 	mux := http.NewServeMux()
 	// Power operations exist only behind a password.
 	var operations *power.Service
 	if client != nil && gate != nil {
 		operations = power.New(client, protected)
-		httpapi.RegisterPower(mux, m, operations)
+		httpapi.RegisterPower(mux, m, operations, record)
 	}
-	httpapi.Register(mux, m, operations)
+	httpapi.Register(mux, m, operations, memo, gate != nil)
+	httpapi.RegisterOperations(mux, record)
+	restart := make(chan struct{}, 1)
+	updater := update.New(update.Options{DataDir: *dataDir, Exe: programFile, Enabled: *checkUpdates, CanInstall: gate != nil})
+	httpapi.RegisterUpdate(mux, updater, gate != nil, record, func() {
+		select {
+		case restart <- struct{}{}:
+		default:
+		}
+	})
+	if gate != nil {
+		httpapi.RegisterNotes(mux, m, memo)
+	}
 	httpapi.RegisterNetwork(mux, m, client)
 	cpuSampler := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m))
 	httpapi.RegisterVMStats(mux, cpuSampler)
@@ -130,7 +151,7 @@ func run() error {
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/devices"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/devices", "/operations", "/update"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -138,10 +159,11 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	srv := http.Server{Handler: httpapi.Secure(mux, gate, hosts), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: httpapi.Secure(mux, gate, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
+	go updater.Run(ctx)
 	go cpuSampler.Run(ctx)
 	done := make(chan error, 1)
 	go func() {
@@ -159,14 +181,32 @@ func run() error {
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdown)
+	case <-restart:
+		// Free the port first, then start the program that was just installed.
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdown)
+		slog.Info("restarting after update")
+		return relaunch(programFile)
 	}
 }
 
 func main() {
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "passwd" {
+	command := ""
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	switch command {
+	case "passwd":
 		err = setPassword(os.Args[2:])
-	} else {
+	case "version":
+		fmt.Println("owovm", update.Version)
+	case "apply-update":
+		err = applyUpdate(os.Args[2:])
+	case "rollback":
+		err = rollbackUpdate(os.Args[2:])
+	default:
 		err = run()
 	}
 	if err != nil {

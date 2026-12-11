@@ -8,7 +8,10 @@ import (
 	"net/http/httptest"
 	"owovm/internal/auth"
 	"owovm/internal/inventory"
+	"owovm/internal/journal"
+	"owovm/internal/notes"
 	"owovm/internal/power"
+	"owovm/internal/update"
 	"strings"
 	"testing"
 )
@@ -37,10 +40,15 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	monitor := inventory.New("mock", machine)
 	monitor.Refresh(context.Background())
 	operations := power.New(machine, []string{"prod"})
+	record := journal.Open("")
+	memo, _ := notes.Open("")
 	mux := http.NewServeMux()
-	Register(mux, monitor, operations)
-	RegisterPower(mux, monitor, operations)
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}))
+	Register(mux, monitor, operations, memo, true)
+	RegisterPower(mux, monitor, operations, record)
+	RegisterOperations(mux, record)
+	RegisterNotes(mux, monitor, memo)
+	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, record, func() { t.Error("a refused install must not restart the panel") })
+	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
@@ -74,6 +82,10 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 
 	expect(401, "loginRequired", "GET", "/api/v1/inventory", "")
 	expect(401, "loginRequired", "POST", powerPath, shutdown)
+	expect(401, "loginRequired", "GET", "/api/v1/operations", "")
+	expect(401, "loginRequired", "PUT", "/api/v1/vms/1/note", `{"text":"x"}`)
+	expect(401, "loginRequired", "GET", "/api/v1/update", "")
+	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
 	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
 	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
 	expect(200, `"protected":true`, "GET", "/api/v1/inventory", "")
@@ -86,6 +98,34 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 		t.Fatal("a refused request reached the machine", machine.applied)
 	}
 	expect(200, "ok", "POST", powerPath, shutdown)
+
+	// Notes: writable once signed in, limited in length, and refused across sites.
+	expect(200, "ok", "PUT", "/api/v1/vms/1/note", `{"text":" production "}`)
+	expect(200, `"note":"production"`, "GET", "/api/v1/inventory", "")
+	expect(400, "tooLong", "PUT", "/api/v1/vms/1/note", `{"text":"`+strings.Repeat("x", 201)+`"}`)
+	expect(404, "notFound", "PUT", "/api/v1/vms/9/note", `{"text":"x"}`)
+	expect(403, "", "PUT", "/api/v1/vms/1/note", `{"text":"x"}`, "Sec-Fetch-Site", "cross-site")
+
+	// Updates: status is readable, installing a version nobody checked is refused and recorded.
+	expect(200, `"schemaVersion":1`, "GET", "/api/v1/update", "")
+	expect(200, `"available":false`, "POST", "/api/v1/update/check", "")
+	expect(409, "stale", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
+	expect(400, "invalid", "POST", "/api/v1/update/install", `{}`)
+	expect(403, "", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`, "Sec-Fetch-Site", "cross-site")
+
+	// The journal saw the failed login, the refused shutdown and the real one, and nothing secret.
+	_, log := call("GET", "/api/v1/operations", "")
+	for _, want := range []string{`"kind":"update"`, `"result":"stale"`, `"result":"wrongPassword"`, `"kind":"login"`, `"result":"confirmRequired"`, `"action":"shutdown"`, `"vm":"prod"`} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("journal lacks %s: %s", want, log)
+		}
+	}
+	if strings.Contains(log, "long enough password") || strings.Contains(log, "guess") {
+		t.Fatal("the journal must not hold passwords: " + log)
+	}
+	if _, one := call("GET", "/api/v1/operations?vm=1", ""); strings.Contains(one, `"kind":"login"`) {
+		t.Fatal("a per-VM view must not list logins: " + one)
+	}
 	expect(200, "", "POST", "/api/v1/logout", "")
 	expect(401, "loginRequired", "GET", "/api/v1/inventory", "")
 	if len(machine.applied) != 1 || machine.applied[0] != "shutdown" {

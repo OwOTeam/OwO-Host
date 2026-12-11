@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { clock } from "./format";
 import { Icon } from "./Icon";
-import { t } from "./i18n";
+import { fmt, t } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
@@ -10,7 +10,7 @@ import {
   QuickAction,
   RiskActions,
   usePower,
-  type Transition,
+  useTransition,
 } from "./VMPower";
 
 type Status =
@@ -37,9 +37,11 @@ interface Machine {
   memoryMiB: number | null;
   partial: boolean;
   protected: boolean;
+  note: string;
 }
 interface Snapshot {
   canOperate: boolean;
+  canNote: boolean;
   status: Status;
   source: Source;
   updatedAt: string | null;
@@ -57,6 +59,9 @@ const stateClass: Record<string, string> = {
   paused: "hold",
   suspended: "hold",
 };
+export type { Machine, Snapshot };
+export const stateLabels = states;
+export const stateTone = stateClass;
 export function useInventory() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
@@ -110,15 +115,8 @@ function Row({
   operable: boolean;
   stale: boolean;
 }) {
-  const [transition, setTransition] = useState<Transition | null>(null);
-  const power = usePower(vm, setTransition);
-  // Show "shutting down…" until the next poll reports a new state, or the wait runs out.
-  useEffect(() => {
-    if (!transition) return;
-    const timer = window.setTimeout(() => setTransition(null), transition.ttl);
-    return () => clearTimeout(timer);
-  }, [transition]);
-  const moving = transition && transition.from === vm.power ? transition : null;
+  const { moving, start } = useTransition(vm.power);
+  const power = usePower(vm, start);
   return (
     <Fragment>
       <tr className={"row" + (open ? " open" : "")}>
@@ -139,7 +137,11 @@ function Row({
               {t.protected}
             </span>
           )}
+          <a className="detail-link" href={"/vms/" + encodeURIComponent(vm.id)}>
+            {t.details}
+          </a>
           <code>{vm.path}</code>
+          {vm.note && <p className="note-line">{vm.note}</p>}
           {vm.partial && <small className="warn">{t.partialRow}</small>}
         </th>
         <td data-label={t.power}>
@@ -172,10 +174,41 @@ function Row({
   );
 }
 
+type Filter = "all" | "running" | "off" | "hold";
+type Sort = "name" | "state" | "memory";
+const filters: { key: Filter; label: string; test: (power: string) => boolean }[] = [
+  { key: "all", label: t.filterAll, test: () => true },
+  { key: "running", label: t.running, test: (p) => p === "poweredOn" },
+  { key: "off", label: t.off, test: (p) => p === "poweredOff" },
+  { key: "hold", label: t.summaryHold, test: (p) => p === "paused" || p === "suspended" },
+];
+const order: Record<string, number> = { poweredOn: 0, paused: 1, suspended: 1, poweredOff: 2 };
+
+/** Every word of the query must appear in the name, path or note. */
+function arrange(rows: Machine[], query: string, filter: Filter, sort: Sort) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const test = filters.find((f) => f.key === filter)!.test;
+  const found = rows.filter((vm) => {
+    const text = (vm.name + " " + vm.path + " " + vm.note).toLowerCase();
+    return test(vm.power) && words.every((w) => text.includes(w));
+  });
+  return found.sort((a, b) =>
+    sort === "memory"
+      ? (b.memoryMiB ?? -1) - (a.memoryMiB ?? -1)
+      : sort === "state"
+        ? (order[a.power] ?? 3) - (order[b.power] ?? 3) || a.name.localeCompare(b.name)
+        : a.name.localeCompare(b.name),
+  );
+}
+
 export function Inventory() {
   const { snapshot, status } = useInventory();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>("name");
   const rows = snapshot?.vms ?? [];
+  const shown = arrange(rows, query, filter, sort);
   const valid = !!snapshot?.updatedAt;
   const stale = valid && status !== "connected" && status !== "partial";
   const operable = !!snapshot?.canOperate;
@@ -235,7 +268,46 @@ export function Inventory() {
             <time dateTime={snapshot?.updatedAt ?? undefined}>{stamp}</time>
           </small>
         </div>
-        {rows.length > 0 ? (
+        {rows.length > 0 && (
+          <div className="toolbar">
+            <label className="search">
+              <span className="label-text">{t.search}</span>
+              <input
+                type="search"
+                value={query}
+                placeholder={t.searchVmPlaceholder}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <div className="segments" role="group" aria-label={t.power}>
+              {filters.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  aria-pressed={filter === f.key}
+                  onClick={() => setFilter(f.key)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <label className="sort">
+              {t.sort}
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <option value="name">{t.sortName}</option>
+                <option value="state">{t.sortState}</option>
+                <option value="memory">{t.sortMemory}</option>
+              </select>
+            </label>
+            <small role="status">
+              {fmt(t.shown, { shown: shown.length, total: rows.length })}
+            </small>
+          </div>
+        )}
+        {rows.length > 0 && shown.length === 0 && (
+          <p className="empty">{t.noVmMatch}</p>
+        )}
+        {shown.length > 0 ? (
           <table>
             <thead>
               <tr>
@@ -259,7 +331,7 @@ export function Inventory() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((vm) => (
+              {shown.map((vm) => (
                 <Row
                   key={vm.id}
                   vm={vm}
@@ -271,7 +343,7 @@ export function Inventory() {
               ))}
             </tbody>
           </table>
-        ) : status === "loading" ? (
+        ) : rows.length > 0 ? null : status === "loading" ? (
           <div className="skeleton" aria-hidden="true">
             <span />
             <span />
