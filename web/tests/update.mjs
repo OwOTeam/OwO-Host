@@ -31,9 +31,10 @@ const newer = {
 try {
   const page = await browser.newPage();
   let status = idle;
+  let statusCode = 200;
   const posts = [];
   let install = { status: 200, json: { result: "installed" } };
-  await page.route("**/api/v1/update", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/v1/update", (route) => route.fulfill({ status: statusCode, json: statusCode === 200 ? status : { error: "loginRequired" } }));
   await page.route("**/api/v1/update/check", (route) => {
     posts.push("check");
     return route.fulfill({ json: status });
@@ -113,16 +114,25 @@ try {
   await page.getByText("sudo systemctl restart owovm").waitFor();
   await accessible("staged");
 
-  // An in-place update waits for the panel to come back with the new version, then reloads.
-  status = newer;
-  await page.goto(base + "/update");
-  install = { status: 200, json: { result: "installed" } };
-  await page.getByRole("button", { name: "下载并更新" }).click();
-  await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("已更新，面板正在重启").waitFor();
-  status = { ...idle, current: "v1.1.0" };
-  await page.waitForEvent("load", { timeout: 8000 });
-  await page.getByText("已是最新版本").waitFor();
+  // After an in-place update the new program has no sessions, so it answers 401 until you sign in
+  // again. That means it is back: the page must reload instead of waiting for a version it can
+  // no longer read.
+  for (const comesBackAs of ["401", "version"]) {
+    status = newer;
+    statusCode = 200;
+    await page.goto(base + "/update");
+    install = { status: 200, json: { result: "installed" } };
+    await page.getByRole("button", { name: "下载并更新" }).click();
+    await dialog.getByRole("button", { name: "下载并更新" }).click();
+    await page.getByText("已更新，面板正在重启").waitFor();
+    const reloaded = page.waitForEvent("load", { timeout: 8000 });
+    if (comesBackAs === "401") statusCode = 401;
+    else status = { ...idle, current: "v1.1.0" };
+    await reloaded;
+    statusCode = 200;
+    status = { ...idle, current: "v1.1.0" };
+    await page.getByText("已是最新版本").waitFor();
+  }
 
   // Reasons why installing is not offered.
   for (const [blocked, text] of [

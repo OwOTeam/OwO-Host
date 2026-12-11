@@ -16,6 +16,8 @@ export interface UpdateStatus {
   installing: boolean;
 }
 
+const CHANGED = "owovm-update-changed";
+
 /** Update status from this panel; GitHub is asked by the server, never by the browser. */
 export function useUpdate() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
@@ -33,7 +35,13 @@ export function useUpdate() {
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 60000);
-    return () => clearInterval(timer);
+    // The update page and the header each keep their own copy; this keeps them in step.
+    const changed = () => void refresh();
+    window.addEventListener(CHANGED, changed);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(CHANGED, changed);
+    };
   }, [refresh]);
   return { status, refresh };
 }
@@ -80,6 +88,7 @@ export function Update() {
     setChecking(true);
     await refresh(true);
     setChecking(false);
+    window.dispatchEvent(new Event(CHANGED));
   }
 
   async function install(tag: string) {
@@ -108,12 +117,13 @@ export function Update() {
     }
   }
 
-  // The panel goes away for a moment while it restarts; reload once it reports the new version.
+  // The panel goes away for a moment while it restarts. Sessions live in memory, so the new
+  // program answers 401 until you sign in again: that also means it is back, so reload.
   function waitForRestart(tag: string) {
     const timer = window.setInterval(async () => {
       try {
         const response = await fetch("/api/v1/update", { signal: AbortSignal.timeout(2000) });
-        if (response.ok && (await response.json()).current === tag) {
+        if (response.status === 401 || (response.ok && (await response.json()).current === tag)) {
           clearInterval(timer);
           location.reload();
         }
