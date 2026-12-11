@@ -39,7 +39,7 @@ NFR-01 可移植性以双平台构建和独立运行验收区分；NFR-02 可靠
 
 ## 设备页
 
-`/devices` 分别列出 USB 和 PCI 设备。Windows 通过 SetupAPI 读取当前在场的设备；Linux 读取 sysfs，优先使用设备提供的名称，也会查询系统现有的 pci.ids 和 usb.ids。系统提供 PCIe 链路信息时，页面标为 PCIe。
+`/devices` 用顶部标签页在 USB 和 PCI 设备之间切换，标签上显示设备数，读取受限时加感叹号；支持左右方向键。Windows 通过 SetupAPI 读取当前在场的设备；Linux 读取 sysfs，优先使用设备提供的名称，也会查询系统现有的 pci.ids 和 usb.ids。系统提供 PCIe 链路信息时，页面标为 PCIe。
  
 两个总线各自每 5 秒采集一次。单次读取超过 4 秒就显示超时；同一总线上会等本次系统调用结束再继续。所有页面共享采集结果。快照接口为 `GET /api/v1/devices`，实时接口为 `GET /api/v1/devices/events`。
  

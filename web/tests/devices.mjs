@@ -14,8 +14,11 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/devices");
-  const usb = page.getByRole("region", { name: "USB 设备", exact: true });
-  const pci = page.getByRole("region", { name: "PCI / PCIe 设备" });
+  const usb = page.getByRole("tabpanel", { name: "USB 设备", exact: true });
+  const pci = page.getByRole("tabpanel", { name: "PCI / PCIe 设备" });
+  const tab = (name) => page.getByRole("tab", { name: new RegExp("^" + name) });
+  assert.equal(await tab("USB 设备").getAttribute("aria-selected"), "true");
+  await tab("PCI / PCIe 设备").click();
   await pci.locator("time").waitFor();
   const first = await pci.locator("time").getAttribute("datetime");
   await page.waitForFunction(
@@ -27,6 +30,9 @@ try {
   );
   const data = await (await page.request.get(base + "/api/v1/devices")).json();
   assert.equal(await pci.locator("li").count(), data.pci.rows.length);
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await tab("USB 设备").getAttribute("aria-selected"), "true");
+  assert.equal(await pci.count(), 0);
   if (data.usb.status === "unavailable")
     await usb.getByText("此环境未提供该总线").waitFor();
   else assert.equal(await usb.locator("li").count(), data.usb.rows.length);

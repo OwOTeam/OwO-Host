@@ -1,3 +1,50 @@
+.tabs {
+  display: flex;
+  gap: var(--s1);
+  margin-bottom: var(--s4);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.tabs button:hover:enabled {
+  background: var(--surface-2);
+}
+.tabs button[aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tabs .count {
+  min-width: 24px;
+  padding: 0 var(--s2);
+  border-radius: 100px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: 600 0.8rem var(--mono);
+  text-align: center;
+}
+.tabs button[aria-selected="true"] .count {
+  background: var(--accent-bg);
+  color: var(--primary);
+  border-color: transparent;
+}
+.tabs .count.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
 .device-group ul {
   list-style: none;
   padding: 0;
@@ -21,7 +68,7 @@
   font: 0.8rem var(--mono);
 }
 .device-status {
-  margin: var(--s2) 0;
+  margin: 0;
   color: var(--muted);
 }
 .device-status.warn {
