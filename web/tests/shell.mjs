@@ -1,4 +1,5 @@
-// Shell checks: no theme flash, breadcrumb, dark sidebar, device search. Needs a panel on :8780.
+// Shell checks: no theme flash, breadcrumb, glass chrome, layout at narrow widths, device search.
+// Needs a panel on :8780.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -7,9 +8,17 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 const brightness = (rgb) => {
-  const [r, g, b] = rgb.match(/\d+/g).map(Number);
+  const [r, g, b] = rgb.match(/[\d.]+/g).map(Number);
   return (r + g + b) / 3;
 };
+const alpha = (color) => Number(color.match(/[\d.]+/g)[3] ?? 1);
+const box = (page, selector) =>
+  page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
+const material = (page, selector) =>
+  page.locator(selector).evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { filter: style.backdropFilter, background: style.backgroundColor };
+  });
 try {
   // The saved theme must apply from index.html alone, before any script bundle runs.
   const early = await browser.newPage({ colorScheme: "light" });
@@ -30,8 +39,55 @@ try {
   const crumbs = page.getByRole("navigation", { name: "当前位置" });
   await crumbs.getByText("虚拟化").waitFor();
   assert.equal(await crumbs.locator("[aria-current=page]").innerText(), "虚拟机");
-  const side = await page.locator(".side").evaluate((el) => getComputedStyle(el).backgroundColor);
-  assert(brightness(side) < 80, "sidebar stays dark in the light theme: " + side);
+
+  // Navigation floats on glass; content stays solid.
+  for (const selector of [".top", ".side"]) {
+    const glass = await material(page, selector);
+    assert.match(glass.filter, /blur/, selector + " blurs what is behind it");
+    assert(alpha(glass.background) < 1, selector + " is translucent: " + glass.background);
+  }
+  const card = await page.locator("section.card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.equal(alpha(card), 1, "content cards stay solid");
+  await page.emulateMedia({ contrast: "more" });
+  const solid = await material(page, ".top");
+  assert.equal(solid.filter, "none", "more contrast turns the glass off");
+  assert.equal(alpha(solid.background), 1, "more contrast makes the top bar solid");
+  await page.emulateMedia({ contrast: "no-preference" });
+
+  // Phone: the navigation sits right under the top bar and leaves the page title visible.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const top = await box(page, ".top");
+  const nav = await box(page, ".side");
+  const title = await box(page, "main h1");
+  assert(nav.top >= top.bottom && nav.top - top.bottom <= 16, `navigation under the top bar: ${top.bottom} → ${nav.top}`);
+  assert(title.top >= nav.bottom, `title below the navigation: ${nav.bottom} → ${title.top}`);
+
+  // Icon rail: the page name appears beside the icon on keyboard focus.
+  await page.setViewportSize({ width: 800, height: 900 });
+  const link = page.getByRole("navigation", { name: "页面导航" }).getByRole("link", { name: "设备" });
+  const label = link.locator("span");
+  const opacity = (value) =>
+    label.evaluate(
+      (el, want) =>
+        new Promise((done) => {
+          const check = () => (getComputedStyle(el).opacity === want ? done() : requestAnimationFrame(check));
+          check();
+        }),
+      value,
+    );
+  await opacity("0");
+  await link.focus();
+  await opacity("1");
+
+  // Overview at 1100px: the four metric cards keep a readable width.
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto(base + "/");
+  await page.locator(".meters > div").nth(3).waitFor();
+  for (const meter of await page.locator(".meters > div").all()) {
+    const width = await meter.evaluate((el) => el.getBoundingClientRect().width);
+    assert(width >= 240, "metric card width " + width);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.goto(base + "/devices");
   await page.getByRole("tab", { name: /^PCI/ }).click();
@@ -43,7 +99,7 @@ try {
   assert.equal(await pci.locator("li").count(), 0);
   await page.getByLabel("搜索设备").fill("");
   assert.equal(await pci.locator("li").count(), total);
-  console.log("Theme before paint, breadcrumb, dark sidebar and device search passed");
+  console.log("Theme before paint, breadcrumb, glass chrome, narrow layouts and device search passed");
 } finally {
   await browser.close();
 }

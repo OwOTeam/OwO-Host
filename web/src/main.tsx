@@ -154,7 +154,7 @@ function App() {
         </a>
       )}
       <div className="app">
-        <header className="top">
+        <header className="top glass">
           <strong className="brand">
             <span className="logo" aria-hidden="true">
               <Icon name="logo" />
@@ -218,7 +218,7 @@ function App() {
         </header>
         <div className={"body" + (shown ? "" : " locked")}>
           {shown && (
-            <nav className="side" aria-label={t.navigation}>
+            <nav className="side glass" aria-label={t.navigation}>
               {groups.map((group) => (
                 <div className="nav-group" key={group}>
                   <p className="nav-title">{group}</p>

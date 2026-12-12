@@ -277,10 +277,8 @@ fieldset {
   justify-content: space-between;
   gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s6);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  box-shadow: var(--shadow);
+  border-radius: var(--large);
+  box-shadow: var(--glass-shadow);
 }
 .apply-bar .buttons {
   margin: 0;

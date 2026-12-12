@@ -2,12 +2,19 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f2f5fa, #0f1722);
+  /* A faint brand glow behind everything, so the glass layer reads apart from content. */
+  --canvas-tint: radial-gradient(
+    70rem 45rem at 85% -15%,
+    light-dark(rgb(22 75 182 / 0.12), rgb(120 160 255 / 0.1)),
+    transparent 70%
+  );
   --surface: light-dark(#fff, #162233);
   --surface-2: light-dark(#f6f8fc, #1c2b40);
   --text: light-dark(#14283f, #edf4ff);
   --muted: light-dark(#4b6176, #b0c0d0);
   --line: light-dark(#d3dce7, #33455c);
   --line-strong: light-dark(#7f95ab, #6b819a);
+  --hover: light-dark(rgb(20 40 63 / 0.06), rgb(255 255 255 / 0.08));
   --primary: light-dark(#164bb6, #a6c4ff);
   --on-primary: light-dark(#fff, #0b1c3a);
   --accent-bg: light-dark(#e8efff, #243954);
@@ -18,18 +25,15 @@
   --danger: light-dark(#a3231c, #ffaba5);
   --danger-bg: light-dark(#fdeceb, #46231f);
   --on-danger: light-dark(#fff, #3a0b08);
-  --head-bg: light-dark(#14283f, #0b1320);
-  --nav-bg: light-dark(#1a3350, #111c2c);
-  --nav-strong: #fff;
-  --nav-text: #d4dfeb;
-  --nav-muted: #9db0c4;
-  --nav-line: rgb(255 255 255 / 0.14);
-  --nav-hover: rgb(255 255 255 / 0.08);
-  --nav-active-bg: rgb(255 255 255 / 0.14);
-  --nav-accent: #8fb3ff;
-  --nav-danger: #ffb4ae;
-  --scrim: rgb(0 0 0 / 0.55);
-  --shadow: 0 1px 2px light-dark(rgb(15 30 55 / 0.06), rgb(0 0 0 / 0.3));
+  /* Materials: navigation and controls float on glass; content stays solid. */
+  --glass: light-dark(rgb(255 255 255 / 0.7), rgb(22 34 51 / 0.7));
+  --glass-thick: light-dark(rgb(255 255 255 / 0.88), rgb(22 34 51 / 0.9));
+  --glass-edge: light-dark(rgb(20 40 63 / 0.1), rgb(255 255 255 / 0.1));
+  --glass-filter: blur(20px) saturate(1.8);
+  --glass-shadow: 0 8px 32px light-dark(rgb(15 30 55 / 0.08), rgb(0 0 0 / 0.35));
+  --scrim: rgb(0 0 0 / 0.45);
+  --shadow: 0 1px 2px light-dark(rgb(15 30 55 / 0.05), rgb(0 0 0 / 0.3)),
+    0 2px 8px light-dark(rgb(15 30 55 / 0.04), rgb(0 0 0 / 0.2));
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -37,12 +41,31 @@
   --s6: 24px;
   --s8: 32px;
   --s12: 48px;
-  --r: 8px;
-  --small: 6px;
+  --small: 8px;
+  --r: 12px;
+  --large: 16px;
   --side: 208px;
-  --head: 52px;
-  --mono: ui-monospace, Consolas, monospace;
-  --body: system-ui, "Microsoft YaHei", sans-serif;
+  --head: 56px;
+  --fast: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", system-ui,
+    "Microsoft YaHei", sans-serif;
+}
+/* Solid chrome when the system asks for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass: var(--surface);
+    --glass-thick: var(--surface);
+    --glass-edge: var(--line-strong);
+    --glass-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass: var(--surface);
+    --glass-thick: var(--surface);
+  }
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -53,11 +76,16 @@
 * {
   box-sizing: border-box;
 }
+html {
+  /* Keep keyboard focus clear of the sticky top bar. */
+  scroll-padding-top: calc(var(--head) + var(--s4));
+}
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--canvas-tint) fixed var(--bg);
   color: var(--text);
-  font: 0.9rem/1.5 var(--body);
+  font: 0.875rem/1.57 var(--body);
+  -webkit-font-smoothing: antialiased;
 }
 :focus-visible {
   outline: 3px solid var(--primary);
@@ -72,8 +100,9 @@ dd {
   margin: 0;
 }
 h1 {
-  font-size: 1.4rem;
+  font-size: 1.375rem;
   font-weight: 650;
+  letter-spacing: -0.01em;
 }
 h2 {
   font-size: 1rem;
@@ -142,6 +171,12 @@ code {
 .app {
   min-height: 100vh;
 }
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-edge);
+}
 .top {
   position: sticky;
   top: 0;
@@ -150,32 +185,30 @@ code {
   align-items: center;
   gap: var(--s4);
   height: var(--head);
-  padding-inline: var(--s4);
-  background: var(--head-bg);
-  color: var(--nav-strong);
-  border-bottom: 1px solid var(--nav-line);
+  padding-inline: var(--s4) var(--s6);
+  border-width: 0 0 1px;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: var(--s3);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
 }
 .brand small {
   margin-left: var(--s1);
   padding-left: var(--s3);
-  border-left: 1px solid var(--nav-line);
-  color: var(--nav-text);
+  border-left: 1px solid var(--line);
   font-weight: 400;
 }
 .logo {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--small);
-  background: var(--nav-strong);
-  color: var(--head-bg);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .crumbs ol {
   display: flex;
@@ -183,15 +216,16 @@ code {
   margin: 0;
   padding: 0 0 0 var(--s4);
   list-style: none;
-  border-left: 1px solid var(--nav-line);
-  color: var(--nav-muted);
+  border-left: 1px solid var(--line);
+  color: var(--muted);
 }
 .crumbs li + li::before {
   content: "/";
   padding-inline: var(--s2);
 }
 .crumbs [aria-current] {
-  color: var(--nav-strong);
+  color: var(--text);
+  font-weight: 600;
 }
 .top .tools {
   margin-left: auto;
@@ -199,31 +233,12 @@ code {
   align-items: center;
   gap: var(--s3);
 }
-.top label,
 .top .user {
-  color: var(--nav-text);
-}
-.top select,
-.top button {
-  color: var(--nav-strong);
-  background: var(--nav-hover);
-  border-color: rgb(255 255 255 / 0.4);
-  min-height: 34px;
-}
-.top select option {
-  color: var(--text);
-  background: var(--surface);
-}
-.top button:hover:enabled {
-  background: var(--nav-active-bg);
-}
-.top :focus-visible,
-.side :focus-visible {
-  outline-color: var(--nav-strong);
+  color: var(--muted);
 }
 .body {
   display: grid;
-  grid-template-columns: var(--side) minmax(0, 1fr);
+  grid-template-columns: calc(var(--side) + var(--s3)) minmax(0, 1fr);
   min-height: calc(100vh - var(--head));
 }
 .body.locked {
@@ -231,14 +246,16 @@ code {
 }
 .side {
   position: sticky;
-  top: var(--head);
-  height: calc(100vh - var(--head));
+  top: calc(var(--head) + var(--s3));
+  height: calc(100vh - var(--head) - var(--s6));
+  margin: var(--s3) 0 0 var(--s3);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--s4);
   padding: var(--s3) var(--s2);
-  background: var(--nav-bg);
+  border-radius: var(--large);
+  box-shadow: var(--glass-shadow);
 }
 .nav-group {
   display: flex;
@@ -246,9 +263,9 @@ code {
   gap: 2px;
 }
 .nav-title {
-  padding: var(--s2) var(--s3);
-  color: var(--nav-muted);
-  font-size: 0.8rem;
+  padding: var(--s2) var(--s3) var(--s1);
+  color: var(--muted);
+  font-size: 0.75rem;
   font-weight: 600;
 }
 .side a {
@@ -258,17 +275,16 @@ code {
   min-height: 40px;
   padding: var(--s2) var(--s3);
   border-radius: var(--small);
-  color: var(--nav-text);
+  color: var(--text);
   text-decoration: none;
 }
 .side a:hover {
-  background: var(--nav-hover);
+  background: var(--hover);
 }
 .side a[aria-current="page"] {
-  background: var(--nav-active-bg);
-  color: var(--nav-strong);
+  background: var(--accent-bg);
+  color: var(--primary);
   font-weight: 650;
-  box-shadow: inset 3px 0 0 var(--nav-accent);
 }
 .icon {
   width: 18px;
@@ -282,6 +298,8 @@ code {
 }
 .stage {
   min-width: 0;
+  /* Pages lay out by the width they get, not by the window. */
+  container: stage / inline-size;
 }
 main {
   width: 100%;
@@ -367,6 +385,35 @@ button.danger:enabled {
   background: var(--danger);
   border-color: var(--danger);
 }
+button,
+.button,
+select,
+input,
+textarea,
+a {
+  /* Colors switch at once, so a theme change never fades through unreadable mixes. */
+  transition-property: box-shadow, transform, filter;
+  transition-duration: var(--fast);
+  transition-timing-function: var(--ease);
+}
+button:active:enabled,
+.button:active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .button,
+  select,
+  input,
+  textarea,
+  a {
+    transition: none;
+  }
+  button:active:enabled,
+  .button:active {
+    transform: none;
+  }
+}
 button.copy {
   min-height: 28px;
   margin-left: var(--s2);
@@ -388,7 +435,8 @@ button.copy {
     min-height: 44px;
   }
   .vm-toggle,
-  .side a {
+  .side a,
+  .update-chip {
     min-height: 44px;
   }
 }
@@ -688,9 +736,12 @@ td.actions .result.warn {
 }
 dialog.confirm {
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--large);
+  box-shadow: var(--glass-shadow);
   padding: var(--s6);
   max-width: min(440px, calc(100vw - 32px));
   overflow-wrap: anywhere;
@@ -766,7 +817,10 @@ dialog.confirm .buttons {
   overflow-wrap: anywhere;
 }
 .crumbs a {
-  color: var(--nav-text);
+  color: var(--muted);
+}
+.crumbs a:hover {
+  color: var(--primary);
 }
 .back {
   display: inline-block;
@@ -860,20 +914,26 @@ table.ops td:first-child {
 }
 
 .update-chip {
-  padding: 2px var(--s3);
-  border: 1px solid var(--nav-accent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: var(--s4);
+  border: 1px solid var(--primary);
   border-radius: 100px;
-  color: var(--nav-strong);
+  background: var(--accent-bg);
+  color: var(--primary);
   font-size: 0.85rem;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 .update-chip:hover {
-  background: var(--nav-hover);
+  filter: brightness(1.05);
 }
 .alert-chip.critical {
-  border-color: var(--nav-danger);
-  color: var(--nav-danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 .alert-list {
   list-style: none;
@@ -1137,13 +1197,11 @@ main.login {
   min-height: 1.5em;
 }
 
-/* Tablet: icon rail */
 @media (max-width: 1023px) {
   :root {
     --side: 56px;
   }
   .nav-title,
-  .side a span,
   .brand small {
     position: absolute;
     clip-path: inset(50%);
@@ -1151,16 +1209,50 @@ main.login {
     height: 1px;
     overflow: hidden;
   }
+  main {
+    padding-inline: var(--s4);
+  }
+}
+
+/* Tablet: icon rail. The name shows beside the icon on hover or keyboard focus. */
+@media (min-width: 650px) and (max-width: 1023px) {
   .side {
+    z-index: 4;
     align-items: center;
+    gap: var(--s3);
+    padding-inline: 0;
+    overflow: visible;
+  }
+  .nav-group + .nav-group {
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
   }
   .side a {
+    position: relative;
     justify-content: center;
     width: 40px;
     padding: var(--s2);
   }
-  main {
-    padding-inline: var(--s4);
+  .side a span {
+    position: absolute;
+    left: calc(100% + var(--s3));
+    top: 50%;
+    translate: 0 -50%;
+    padding: var(--s1) var(--s3);
+    white-space: nowrap;
+    color: var(--text);
+    font-weight: 600;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .side a:hover span,
+  .side a:focus-visible span {
+    opacity: 1;
   }
 }
 
@@ -1172,13 +1264,15 @@ main.login {
   .side {
     /* Relative, so the hidden group titles are clipped with the row instead of widening the page. */
     position: relative;
+    top: auto;
     height: auto;
+    margin: var(--s2) var(--s3) 0;
     flex-direction: row;
     align-items: center;
     gap: var(--s2);
-    padding: var(--s1) var(--s2);
+    padding: var(--s1);
     overflow-x: auto;
-    border-bottom: 1px solid var(--nav-line);
+    border-radius: var(--r);
   }
   .nav-group {
     flex-direction: row;
@@ -1187,15 +1281,6 @@ main.login {
     width: auto;
     padding: var(--s2) var(--s3);
     white-space: nowrap;
-  }
-  .side a[aria-current="page"] {
-    box-shadow: inset 0 -3px 0 var(--nav-accent);
-  }
-  .side a span {
-    position: static;
-    clip-path: none;
-    width: auto;
-    height: auto;
   }
   .top {
     flex-wrap: wrap;

@@ -311,7 +311,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
         </section>
       </fieldset>
 
-      <div className="apply-bar">
+      <div className="apply-bar glass">
         <span>{changes.length ? fmt(t.editPending, { n: changes.length }) : t.editNoChanges}</span>
         <div className="buttons">
           <button type="button" disabled={!changes.length || busy} onClick={() => setDraft(fresh(config))}>{t.editDiscard}</button>
