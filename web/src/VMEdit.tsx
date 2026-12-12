@@ -196,7 +196,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
             <h2 id="ed-disks">{t.editDisks}</h2>
             <button type="button" onClick={() => patch({ addDisks: [...draft.addDisks, 20] })}>{t.editAddDisk}</button>
           </div>
-          <ul className="devices">
+          <ul className="hw-devices">
             {config.disks.map((d) => {
               const gone = draft.removed.includes(d.slot);
               const size = draft.grow[d.slot];
@@ -247,7 +247,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
             <h2 id="ed-cds">{t.editCDs}</h2>
             <button type="button" onClick={() => patch({ addCDs: [...draft.addCDs, ""] })}>{t.editAddCD}</button>
           </div>
-          <ul className="devices">
+          <ul className="hw-devices">
             {config.cds.map((d) => {
               const gone = draft.removed.includes(d.slot);
               return (
@@ -275,7 +275,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
             <h2 id="ed-nics">{t.editNICs}</h2>
             <button type="button" onClick={() => patch({ addNICs: [...draft.addNICs, "nat"] })}>{t.editAddNIC}</button>
           </div>
-          <ul className="devices">
+          <ul className="hw-devices">
             {config.nics.map((n) => {
               const gone = draft.removed.includes(n.slot);
               return (

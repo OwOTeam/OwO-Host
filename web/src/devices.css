@@ -3,7 +3,6 @@
   flex-wrap: nowrap;
   gap: var(--s1);
   height: 44px;
-  margin-bottom: var(--s4);
   border-bottom: 1px solid var(--line);
   overflow: visible;
 }
@@ -48,13 +47,12 @@
   background: var(--warn-bg);
   color: var(--warn);
 }
-.search {
+.devices .search {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  margin-bottom: var(--s3);
 }
-.search input {
+.devices .search input {
   flex: 1;
   max-width: 28rem;
   min-width: 0;

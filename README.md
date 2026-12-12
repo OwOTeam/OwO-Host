@@ -465,7 +465,8 @@ npm --prefix web run build
 | `web/tests/overview.mjs` | 默认模式的面板（不加 `-source`）在 8780 |
 | `web/tests/browser.mjs`、`vm-network.mjs`、`vm-cpu.mjs`、`devices.mjs`、`shell.mjs` | cycle 模拟器和 `-source mock` 的面板在 8780 |
 | `web/tests/update.mjs` | 同上，建议加 `-update-check=false` |
-| `web/tests/power.mjs`、`ops.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
+| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
+| `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 
 ```sh
 go build -o bin/owovm ./cmd/owovm

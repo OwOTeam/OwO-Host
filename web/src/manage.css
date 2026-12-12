@@ -1,59 +1,16 @@
 /* Creating, editing and snapshotting machines, and the image library. Tokens only. */
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: var(--s1) var(--s4);
-  font-weight: 600;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--small);
-  text-decoration: none;
-}
-.button:hover {
-  background: var(--accent-bg);
-}
-.button.primary {
-  color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
-}
-.button.primary:hover {
-  filter: brightness(1.1);
-}
-@media (pointer: coarse) {
-  .button {
-    min-height: 44px;
-  }
-}
 .heading-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
 }
-.vm-delete {
-  margin-block: var(--s4);
-}
-.images-card,
-.vm-hw,
-.vm-snapshots,
-.wizard,
 .edit-set > .card {
   margin-bottom: var(--s4);
 }
 .pad {
   display: block;
   padding: var(--s2) var(--s6);
-}
-.result {
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-.result.warn {
-  color: var(--warn);
 }
 
 /* Forms */
@@ -77,8 +34,8 @@
 .field select {
   margin-left: 0;
 }
-.field input:not([type="radio"]),
-.field select {
+/* Machine forms keep inputs to a readable width; other forms size fields themselves. */
+:is(.wizard, .form-body, .edit-set) .field :is(input:not([type="radio"]), select) {
   max-width: 28rem;
 }
 .field.inline {
@@ -225,12 +182,12 @@ fieldset {
   padding: 0;
   border: 0;
 }
-.devices {
+.hw-devices {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.devices li {
+.hw-devices li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -238,14 +195,14 @@ fieldset {
   padding: var(--s3) var(--s6);
   border-top: 1px solid var(--line);
 }
-.devices li.gone .dev-name {
+.hw-devices li.gone .dev-name {
   text-decoration: line-through;
   color: var(--muted);
 }
-.devices li.empty {
+.hw-devices li.empty {
   color: var(--muted);
 }
-.devices .dev-name {
+.hw-devices .dev-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -253,19 +210,19 @@ fieldset {
   flex: 1 1 14rem;
   min-width: 0;
 }
-.devices .dev-name code {
+.hw-devices .dev-name code {
   display: inline;
   margin: 0;
 }
-.devices .dev-note {
+.hw-devices .dev-note {
   flex-basis: 100%;
 }
-.devices .badge {
+.hw-devices .badge {
   background: var(--accent-bg);
   color: var(--primary);
   padding-block: 0;
 }
-.devices input[type="number"] {
+.hw-devices input[type="number"] {
   width: 7rem;
 }
 .apply-bar {
@@ -338,7 +295,7 @@ table.images tbody th {
   .pad,
   .hw-list,
   .steps,
-  .devices li,
+  .hw-devices li,
   .snap-tree li,
   .apply-bar {
     padding-inline: var(--s3);

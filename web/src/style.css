@@ -301,11 +301,22 @@ code {
   /* Pages lay out by the width they get, not by the window. */
   container: stage / inline-size;
 }
+/* The page frame owns the inset and the space between page blocks; blocks carry no outer margins. */
 main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
   width: 100%;
   max-width: 1400px;
   margin: auto;
   padding: var(--s6) var(--s6) var(--s12);
+}
+/* Lines that belong to the page title sit closer to it. */
+main > :is(.heading, .meta, .vm-path) + :is(.meta, .vm-path, .connection) {
+  margin-top: calc(-1 * var(--s2));
+}
+main > .notice {
+  margin: 0;
 }
 main:focus {
   outline: none;
@@ -317,9 +328,6 @@ main:focus {
   justify-content: space-between;
   gap: var(--s3);
   flex-wrap: wrap;
-}
-main > .heading {
-  margin-bottom: var(--s4);
 }
 
 /* Controls */
@@ -414,6 +422,44 @@ button:active:enabled,
     transform: none;
   }
 }
+/* Link styled as a button. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: var(--s1) var(--s4);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--accent-bg);
+}
+.button.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.button.primary:hover {
+  filter: brightness(1.1);
+}
+@media (pointer: coarse) {
+  .button {
+    min-height: 44px;
+  }
+}
+/* Short outcome line under a form or action. */
+.result {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.result.warn {
+  color: var(--warn);
+}
 button.copy {
   min-height: 28px;
   margin-left: var(--s2);
@@ -444,10 +490,7 @@ button.copy {
 /* Cards and shared parts */
 .card,
 .panel,
-.summary,
-.meters > div,
-.vmSummary,
-.attention {
+.summary {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -455,7 +498,9 @@ button.copy {
 }
 .panel {
   padding: var(--s4) var(--s6);
-  margin-bottom: var(--s4);
+}
+.panel .heading {
+  margin-bottom: var(--s3);
 }
 .source,
 .pill,
@@ -550,7 +595,6 @@ button.copy {
 .summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0 0 var(--s4);
 }
 .summary div {
   padding: var(--s3) var(--s6);
@@ -679,8 +723,8 @@ td.actions .result.warn {
   border: 1px solid var(--line);
   border-radius: var(--small);
 }
-.vm-power,
-.vm-cpu {
+td.detail .vm-power,
+td.detail .vm-cpu {
   margin-bottom: var(--s3);
 }
 .vm-cpu .heading {
@@ -824,7 +868,7 @@ dialog.confirm .buttons {
 }
 .back {
   display: inline-block;
-  margin-bottom: var(--s3);
+  align-self: flex-start;
   color: var(--primary);
 }
 .identity {
@@ -836,20 +880,18 @@ dialog.confirm .buttons {
 .identity .badge.lock {
   margin-left: 0;
 }
-.vm-path {
-  margin-bottom: var(--s3);
+main > code.vm-path {
+  margin: 0;
 }
 .identity-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
-  margin-block: var(--s3);
 }
 .facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: var(--s3) 0 var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -868,7 +910,6 @@ dialog.confirm .buttons {
   overflow-wrap: anywhere;
 }
 .vm-note {
-  margin-bottom: var(--s4);
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -895,11 +936,6 @@ dialog.confirm .buttons {
   align-items: center;
   gap: var(--s3);
   margin-top: var(--s2);
-}
-.vm-detail-section,
-.vm-cpu,
-.vm-network {
-  margin-bottom: var(--s4);
 }
 table.ops th:first-child,
 table.ops td:first-child {
@@ -965,9 +1001,6 @@ table.ops td:first-child {
 }
 table.channels td:first-child {
   font-family: var(--body);
-}
-.release {
-  margin-bottom: var(--s4);
 }
 .release-body {
   padding: var(--s3) var(--s6) var(--s4);
@@ -1166,6 +1199,7 @@ code.command {
   box-shadow: var(--shadow);
 }
 main.login {
+  display: block;
   margin: 0;
 }
 .login .logo {

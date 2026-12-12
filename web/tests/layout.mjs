@@ -1,0 +1,113 @@
+// Page geometry on every route: the frame owns page padding and block spacing, nothing collides.
+// Starts its own mock vmrest and panel. Needs bin/owovm and bin/mock-vmrest.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const bin = (name) =>
+  fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
+  (process.platform === "win32" ? ".exe" : "");
+const password = randomBytes(12).toString("base64url");
+const salt = randomBytes(16);
+const encode = (b) => b.toString("base64").replace(/=+$/, "");
+const data = mkdtempSync(path.join(tmpdir(), "owovm-layout-"));
+writeFileSync(
+  path.join(data, "password"),
+  `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
+);
+const servers = [
+  spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8811"]),
+  spawn(bin("owovm"), [
+    ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -update-check=false".split(" "),
+    "-data", data, "-vm-dir", path.join(data, "vms"),
+  ]),
+];
+const base = "http://127.0.0.1:8812";
+const routes = ["/", "/devices", "/alerts", "/vms", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update"];
+const widths = [390, 768, 1100, 1440, 2000];
+
+/** Runs in the page: every rule the frame promises, as a list of broken ones. */
+function measure() {
+  const problems = [];
+  const main = document.querySelector("main");
+  const stage = document.querySelector(".stage");
+  const side = document.querySelector(".side");
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.classList.length ? "." + [...el.classList].join(".") : "");
+  const m = main.getBoundingClientRect();
+  const s = stage.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(main).paddingLeft);
+  if (pad < 12) problems.push(`main padding ${pad}px`);
+  if (side && getComputedStyle(side).flexDirection === "column") {
+    const gap = m.left + pad - side.getBoundingClientRect().right;
+    if (gap < 16) problems.push(`content ${Math.round(gap)}px from the sidebar`);
+  }
+  const left = m.left - s.left;
+  const right = s.right - m.right;
+  if (Math.abs(left - right) > 2) problems.push(`main not centred: ${Math.round(left)} / ${Math.round(right)}`);
+  // Page blocks: visible direct children of main, in order, must not touch or overlap.
+  // The login card stacks its own small parts, so it is left out.
+  const blocks = main.classList.contains("login") ? [] : [...main.children].filter((el) => {
+    const style = getComputedStyle(el);
+    return style.display !== "none" && style.position !== "absolute" && el.getBoundingClientRect().height > 0;
+  });
+  for (let i = 1; i < blocks.length; i++) {
+    const gap = blocks[i].getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom;
+    if (gap < 8) problems.push(`${name(blocks[i - 1])} → ${name(blocks[i])} gap ${Math.round(gap)}px`);
+  }
+  // Nothing spills out of a card or panel sideways.
+  for (const box of main.querySelectorAll(".card, .panel")) {
+    if (box.scrollWidth > box.clientWidth + 1) problems.push(`${name(box)} overflows by ${box.scrollWidth - box.clientWidth}px`);
+  }
+  // Fields in a two-column form fill their column.
+  for (const control of main.querySelectorAll(".mail-form .field :is(input, select, textarea)")) {
+    const field = control.closest(".field").getBoundingClientRect().width;
+    if (control.getBoundingClientRect().width < field - 1) problems.push(`${name(control)} narrower than its field`);
+  }
+  return problems;
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(base + "/api/v1/session")).ok) break;
+    } catch (error) {
+      if (i > 50) throw error;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const page = await browser.newPage();
+  const found = [];
+  const check = async (label) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const problem of await page.evaluate(measure)) found.push(`${label} @${width}: ${problem}`);
+    }
+  };
+
+  await page.goto(base + "/");
+  await page.locator("main.login").waitFor();
+  await check("login");
+  await page.getByLabel("管理员密码").fill(password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await page.locator("main#overview").waitFor();
+
+  for (const route of routes) {
+    await page.goto(base + route);
+    await page.locator("main h1").first().waitFor();
+    await page.waitForTimeout(400); // let the first poll fill the page
+    await check(route);
+  }
+  assert.deepEqual(found, [], "layout problems:\n" + found.join("\n"));
+  console.log(`Frame padding, centring, block spacing, card overflow and form fields passed on ${routes.length + 1} pages at ${widths.length} widths`);
+} finally {
+  await browser.close();
+  for (const server of servers) server.kill();
+  await new Promise((done) => setTimeout(done, 300));
+  rmSync(data, { recursive: true, force: true });
+}

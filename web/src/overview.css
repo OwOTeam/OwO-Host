@@ -1,17 +1,24 @@
 .overview .meta {
   color: var(--muted);
   overflow-wrap: anywhere;
-  margin: calc(-1 * var(--s2)) 0 var(--s4);
 }
 .meters,
 .charts {
   display: grid;
   gap: var(--s4);
 }
+/* Overview blocks share the card surface. */
+.meters > div,
+.vmSummary,
+.attention {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
 /* Columns follow the content width, so each card keeps about 240px. */
 .meters {
   grid-template-columns: minmax(0, 1fr);
-  margin-bottom: var(--s4);
 }
 @container stage (min-width: 36rem) {
   .meters {
@@ -48,7 +55,7 @@
 }
 .meters small,
 .volume,
-.panel label {
+.overview .panel label {
   overflow-wrap: anywhere;
 }
 .netmark {
@@ -63,7 +70,6 @@
   height: 2.1rem;
 }
 .attention {
-  margin-bottom: var(--s4);
   padding: var(--s3) var(--s6);
   border-color: var(--warn);
 }
@@ -74,10 +80,7 @@
   margin: var(--s1) 0 0;
   padding-left: var(--s4);
 }
-.panel .heading {
-  margin-bottom: var(--s3);
-}
-.panel .heading h2 {
+.overview .panel .heading h2 {
   padding-left: var(--s3);
   border-left: 4px solid var(--primary);
 }
@@ -141,7 +144,7 @@
 .overview select {
   max-width: 100%;
 }
-.panel label {
+.overview .panel label {
   min-width: 0;
 }
 @media (max-width: 649px) {
@@ -155,11 +158,11 @@
   .meters > div {
     padding: var(--s3);
   }
-  .panel label {
+  .overview .panel label {
     margin-left: 0;
     max-width: 100%;
   }
-  .panel select {
+  .overview .panel select {
     margin-left: 0;
   }
   .overview .heading small {
