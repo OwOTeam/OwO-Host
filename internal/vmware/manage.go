@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,14 +101,20 @@ func (c *Client) DeleteSnapshot(ctx context.Context, vmxPath, name string) strin
 	return code
 }
 
-// parseSnapshots reads `vmrun listSnapshots <vmx> showTree`: a count line, then one name per line,
-// indented under its parent. The indent width is not fixed, so depth is the number of open parents.
+// parseSnapshots reads `vmrun listSnapshots <vmx> showTree`: a "Total snapshots: N" line, then N names,
+// one per line, indented under their parent. The indent width is not fixed, so depth is the number of
+// open parents. vmrun on Linux prints library warnings before the count; they are not snapshots.
 func parseSnapshots(output string) []manage.Snapshot {
 	var list []manage.Snapshot
 	var indents []int
+	want := -1
 	for _, line := range strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n") {
 		name := strings.TrimSpace(line)
-		if name == "" || strings.HasPrefix(name, "Total snapshots:") {
+		if count, found := strings.CutPrefix(name, "Total snapshots:"); found {
+			want, _ = strconv.Atoi(strings.TrimSpace(count))
+			continue
+		}
+		if want < 0 || len(list) == want || name == "" {
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
