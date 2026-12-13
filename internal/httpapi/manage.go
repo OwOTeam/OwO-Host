@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"owovm/internal/host"
 	"owovm/internal/images"
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
@@ -223,7 +224,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			}
 			out = append(out, map[string]any{"name": img.Name, "sizeBytes": img.Size, "modified": img.Modified, "usedBy": machinesUsing})
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "images": out})
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "images": out, "disk": host.Usage(r.Context(), store.Dir())})
 	})
 
 	mux.HandleFunc("PUT /api/v1/images/{name}", func(w http.ResponseWriter, r *http.Request) {

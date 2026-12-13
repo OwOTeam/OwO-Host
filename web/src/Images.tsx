@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Confirm } from "./Confirm";
-import { bytes } from "./format";
+import { bytes, percent } from "./format";
+import { Icon } from "./Icon";
 import { t, fmt } from "./i18n";
 import { manageError, useImages, useManage, type ImageInfo } from "./manageApi";
 import { call } from "./manageApi";
@@ -31,10 +32,39 @@ function upload(file: File, onProgress: (done: number) => void): Promise<string>
   });
 }
 
+/** How many images there are, how many machines hold on to, and what they take of the volume. */
+function Stats({ images, disk }: { images: ImageInfo[]; disk: { total: number; free: number } | null }) {
+  const size = images.reduce((sum, i) => sum + i.sizeBytes, 0);
+  const share = disk?.total ? (100 * size) / disk.total : null;
+  return (
+    <dl className="summary image-stats">
+      <div>
+        <dt>{t.imgTotal}</dt>
+        <dd>{images.length}</dd>
+      </div>
+      <div>
+        <dt>{t.imgInUseCount}</dt>
+        <dd>{images.filter((i) => i.usedBy.length > 0).length}</dd>
+      </div>
+      <div>
+        <dt>{t.imgShare}</dt>
+        <dd>{share === null ? "—" : share > 0 && share < 0.1 ? "<0.1%" : percent(share)}</dd>
+        {share !== null && disk && (
+          <dd className="share">
+            <meter aria-label={t.imgShare} min={0} max={100} value={share} />
+            <small>{fmt(t.imgShareDetail, { size: bytes(size), total: bytes(disk.total), free: bytes(disk.free) })}</small>
+          </dd>
+        )}
+      </div>
+    </dl>
+  );
+}
+
 export function Images() {
   const caps = useManage();
   const [revision, setRevision] = useState(0);
-  const { images, failed } = useImages(revision);
+  const { images, disk, failed } = useImages(revision);
+  const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState<{ name: string; done: number; total: number } | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
@@ -72,26 +102,43 @@ export function Images() {
         {caps && <small>{fmt(t.imgFolder, { dir: caps.imagesDir })}</small>}
       </PageHeader>
       {caps === null && <Notice>{t.imgUnavailable}</Notice>}
+      {images && <Stats images={images} disk={disk} />}
       {caps && (
         <section className="card images-card" aria-labelledby="img-upload-title">
           <div className="listHead">
             <h2 id="img-upload-title">{t.imgUpload}</h2>
           </div>
           <div className="form-body">
-            <label className="field" htmlFor="img-file">
-              {t.imgPick}
-            </label>
-            <input
-              id="img-file"
-              ref={input}
-              type="file"
-              accept=".iso"
-              disabled={!!sending}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void send(file);
+            <label
+              className={"dropzone" + (over ? " over" : "") + (sending ? " busy" : "")}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(true);
               }}
-            />
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                const file = e.dataTransfer.files[0];
+                if (file && !sending) void send(file);
+              }}
+            >
+              <input
+                ref={input}
+                className="sr-only"
+                type="file"
+                accept=".iso"
+                aria-label={t.imgPick}
+                disabled={!!sending}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void send(file);
+                }}
+              />
+              <Icon name="up" />
+              <span className="button primary">{t.imgChoose}</span>
+              <span>{t.imgDrop}</span>
+            </label>
             <small>{fmt(t.imgHint, { size: bytes(caps.maxImageBytes) })}</small>
             {sending && (
               <div className="progress">

@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { bytes, clock, percent } from "./format";
 import { t } from "./i18n";
 import "./charts.css";
@@ -10,12 +10,15 @@ export function Trend({
   values,
   max = 100,
   network = false,
+  heading,
 }: {
   title: string;
   points: { at: string }[];
   values: (number | null | undefined)[];
   max?: number;
   network?: boolean;
+  /** Replaces the title when the caller shows the current value itself; title stays the accessible name. */
+  heading?: ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const last = points.at(-1);
@@ -63,11 +66,11 @@ export function Trend({
   return (
     <div className="trend">
       <div>
-        <strong>{title}</strong>
+        {heading ?? <strong>{title}</strong>}
         <small className="readout">
           {hover != null && hover < points.length
             ? clock(points[hover].at) + " · " + show(values[hover])
-            : t.current + " " + show(values.at(-1)) + " · " + t.peak + " " + show(peak)}
+            : (heading ? "" : t.current + " " + show(values.at(-1)) + " · ") + t.peak + " " + show(peak)}
         </small>
       </div>
       <svg

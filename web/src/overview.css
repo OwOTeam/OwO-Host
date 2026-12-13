@@ -8,8 +8,7 @@
   gap: var(--s4);
 }
 /* Overview blocks share the card surface. */
-.meters > div,
-.vmSummary,
+.meters > :is(div, li),
 .attention {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -30,14 +29,14 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-.meters > div {
+.meters > :is(div, li) {
   padding: var(--s4) var(--s4);
   display: flex;
   align-items: center;
   gap: var(--s4);
   min-width: 0;
 }
-.meters > div > div {
+.meters > :is(div, li) > div {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -53,19 +52,31 @@
   font: 600 var(--fs-xl)/1.33 var(--body);
   overflow-wrap: anywhere;
 }
+.meters > .high {
+  border-color: var(--alert);
+}
+.meters > .high strong {
+  color: var(--alert);
+}
+.meters > .full {
+  border-color: var(--danger);
+}
+.meters > .full strong {
+  color: var(--danger);
+}
 .meters small,
 .volume,
 .overview .panel label {
   overflow-wrap: anywhere;
 }
-.netmark {
+.mark {
   display: grid;
   place-items: center;
   border-radius: 100%;
   background: var(--accent-bg);
   color: var(--primary);
 }
-.netmark .icon {
+.mark .icon {
   width: 2.1rem;
   height: 2.1rem;
 }
@@ -96,46 +107,107 @@
   width: 100%;
   accent-color: var(--primary);
 }
-.vmSummary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3) var(--s6);
-  flex-wrap: wrap;
-  padding: var(--s4) var(--s6);
+.vmSummary .heading {
+  margin-bottom: var(--s3);
 }
-.vmSummary span {
+.vmSummary span:not(.mark) {
   color: var(--muted);
 }
 .vmSummary a {
   color: var(--primary);
   font-weight: 600;
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
+/* Three states side by side; the tile's colour follows its state. */
+.vmStates {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.chips li {
-  padding: 0 var(--s3);
-  border: 1px solid var(--line);
-  border-radius: 100px;
-  background: var(--surface-2);
+@container stage (min-width: 36rem) {
+  .meters.vmStates {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.vmStates h3 {
   color: var(--muted);
   font-size: var(--fs);
+  font-weight: 600;
 }
-.chips li.on {
+.vmStates li.on .mark {
   background: var(--good-bg);
   color: var(--good);
-  border-color: transparent;
 }
-.chips li.hold {
+.vmStates li.idle .mark {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.vmStates li.hold .mark {
   background: var(--warn-bg);
   color: var(--warn);
-  border-color: transparent;
+}
+.titled {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.addresses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2) var(--s3);
+  margin-bottom: var(--s3);
+}
+.addresses code {
+  display: inline-block;
+  margin: 0;
+  padding: var(--s1) var(--s2);
+  background: var(--surface-2);
+  border-radius: var(--small);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.addresses summary {
+  min-height: var(--label);
+  padding: var(--s1) 0;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.addresses ul {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Receive and send each get a bordered area of their own, with their own colour. */
+.flow {
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.flow h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs);
+  color: var(--primary);
+}
+.flow h3 strong {
+  flex-basis: 100%;
+  color: var(--text);
+  font: 600 var(--fs-xl)/1.33 var(--body);
+}
+.flow.tx h3 {
+  color: var(--good);
+}
+.flow.tx .series {
+  stroke: var(--good);
+}
+.flow.tx .area {
+  fill: var(--good);
 }
 .overview select {
   max-width: 100%;
@@ -151,7 +223,7 @@
   .meters {
     gap: var(--s2);
   }
-  .meters > div {
+  .meters > :is(div, li) {
     padding: var(--s3);
   }
   .overview .panel label {

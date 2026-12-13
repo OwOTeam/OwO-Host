@@ -4,7 +4,7 @@ import { Donut, levelOf, Trend } from "./charts";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { useInventory } from "./Inventory";
-import { Connection, PageHeader } from "./ui";
+import { Connection, Dot, PageHeader } from "./ui";
 import "./overview.css";
 
 interface Rate {
@@ -79,35 +79,69 @@ function useHost() {
   }, []);
   return { view, offline };
 }
+const states = [
+  { tone: "on", icon: "play", label: t.running, test: (p: string) => p === "poweredOn" },
+  { tone: "idle", icon: "power", label: t.off, test: (p: string) => p === "poweredOff" },
+  { tone: "hold", icon: "pause", label: t.summaryHold, test: (p: string) => p === "paused" || p === "suspended" },
+] as const;
+
+/** One card per power state, shaped like the host's meter cards so it is read at the same glance. */
 function VMwareSummary({ inventory }: { inventory: ReturnType<typeof useInventory> }) {
   const { snapshot, status } = inventory;
   const vms = snapshot?.updatedAt ? snapshot.vms : null;
-  const count = (test: (power: string) => boolean) =>
-    vms?.filter((vm) => test(vm.power)).length ?? 0;
   return (
     <section className="vmSummary" aria-labelledby="vmware-title">
-      <div>
-        <h2 id="vmware-title">VMware Workstation</h2>
-        <span>
-          {t[status]}
-          {vms && " · " + vms.length + " " + t.machines}
-        </span>
+      <div className="heading">
+        <div>
+          <h2 id="vmware-title">VMware Workstation</h2>
+          <span>
+            {t[status]}
+            {vms && " · " + vms.length + " " + t.machines}
+          </span>
+        </div>
+        <a href="/vms">{t.viewVMs} ›</a>
       </div>
       {vms && (
-        <ul className="chips">
-          <li className="on">
-            {t.running} {count((p) => p === "poweredOn")}
-          </li>
-          <li>
-            {t.off} {count((p) => p === "poweredOff")}
-          </li>
-          <li className="hold">
-            {t.summaryHold} {count((p) => p === "paused" || p === "suspended")}
-          </li>
+        <ul className="meters vmStates">
+          {states.map((state) => (
+            <li key={state.tone} className={state.tone}>
+              <span className="donut mark" aria-hidden="true">
+                <Icon name={state.icon} />
+              </span>
+              <div>
+                <h3>{state.label}</h3>
+                <strong>{vms.filter((vm) => state.test(vm.power)).length}</strong>
+              </div>
+            </li>
+          ))}
         </ul>
       )}
-      <a href="/vms">{t.viewVMs} ›</a>
     </section>
+  );
+}
+/** IPv4 is what people look for; the longer IPv6 list stays folded. */
+function Addresses({ list }: { list: string[] }) {
+  if (!list.length) return <p className="meta">{t.noAddress}</p>;
+  const v4 = list.filter((a) => !a.includes(":"));
+  const v6 = list.filter((a) => a.includes(":"));
+  return (
+    <div className="addresses">
+      {v4.map((a) => (
+        <code key={a}>{a}</code>
+      ))}
+      {v6.length > 0 && (
+        <details>
+          <summary>{fmt(t.addrV6, { n: v6.length })}</summary>
+          <ul>
+            {v6.map((a) => (
+              <li key={a}>
+                <code>{a}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }
 const faulty = new Set([
@@ -233,11 +267,11 @@ export function Overview() {
         ].map(([label, value, detail, ratio]) => {
           const level = typeof ratio === "number" ? levelOf(ratio) : "";
           return (
-            <div key={label as string}>
+            <div key={label as string} className={level}>
               {typeof ratio === "number" ? (
                 <Donut percent={ratio} />
               ) : (
-                <span className="donut netmark" aria-hidden="true">
+                <span className="donut mark" aria-hidden="true">
                   <Icon name="network" />
                 </span>
               )}
@@ -277,7 +311,15 @@ export function Overview() {
       </section>
       <section className="panel">
         <div className="heading">
-          <h2>{t.network}</h2>
+          <h2 className="titled">
+            {t.network}
+            {selected && (
+              <span className={"pill " + (selected.up ? "on" : "hold")}>
+                <Dot />
+                {selected.up ? t.linkUp : t.linkDown}
+              </span>
+            )}
+          </h2>
           {selected && (
             <label>
               {t.interface}
@@ -294,25 +336,29 @@ export function Overview() {
         </div>
         {selected ? (
           <>
-            <p className="meta">
-              {selected.up ? t.linkUp : t.linkDown} ·{" "}
-              {selected.addresses?.join(" · ") || t.noAddress}
-            </p>
+            <Addresses list={selected.addresses ?? []} />
             <div className="charts">
-              {(["rx", "tx"] as const).map((key) => (
-                <Trend
-                  key={key}
-                  network
-                  max={netMax}
-                  title={
-                    (key === "rx" ? t.receive : t.send) +
-                    " · " +
-                    (traffic ? bytes(traffic[key]) + "/s" : t.waitSample)
-                  }
-                  points={points}
-                  values={points.map((p) => rate(p)?.[key])}
-                />
-              ))}
+              {(["rx", "tx"] as const).map((key) => {
+                const label = key === "rx" ? t.receive : t.send;
+                return (
+                  <div key={key} className={"flow " + key}>
+                    <Trend
+                      network
+                      max={netMax}
+                      title={label}
+                      heading={
+                        <h3>
+                          <Icon name={key === "rx" ? "down" : "up"} />
+                          {label}
+                          <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
+                        </h3>
+                      }
+                      points={points}
+                      values={points.map((p) => rate(p)?.[key])}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </>
         ) : (

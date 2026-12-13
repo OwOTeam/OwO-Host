@@ -15,7 +15,7 @@
   stroke-linecap: round;
 }
 .donut.high .donut-value {
-  stroke: var(--warn);
+  stroke: var(--alert);
 }
 .donut.full .donut-value {
   stroke: var(--danger);
@@ -26,11 +26,14 @@
 }
 .level {
   margin-left: var(--s2);
+  display: inline-block;
+  min-height: var(--label);
   padding: 0 var(--s2);
   border-radius: 100px;
   font-size: var(--fs-s);
-  background: var(--warn-bg);
-  color: var(--warn);
+  line-height: var(--label);
+  background: var(--alert-bg);
+  color: var(--alert);
 }
 .level.full {
   background: var(--danger-bg);
@@ -43,7 +46,7 @@
   gap: var(--s2);
   flex-wrap: wrap;
 }
-.trend svg {
+.trend > svg {
   width: 100%;
   height: 96px;
   margin-top: var(--s3);
@@ -51,7 +54,7 @@
   background: var(--surface-2);
   border-radius: var(--small);
 }
-.trend path {
+.trend > svg path {
   vector-effect: non-scaling-stroke;
 }
 .gridline {

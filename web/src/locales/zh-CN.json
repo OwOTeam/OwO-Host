@@ -434,7 +434,7 @@
   "snapCreate": "创建快照",
   "snapEmpty": "还没有快照",
   "snapNeedSteady": "挂起或暂停时不能创建快照。",
-  "snapWorking": "正在处理，请稍候…",
+  "snapWorking": "完成前请不要重复操作；离开本页也会继续。",
   "snapRunningWait": "运行中的虚拟机要写入内存，可能需要十几分钟。可以离开本页，结果也会记入操作记录。",
   "snapTaken": "快照“{name}”已创建。",
   "snapReverted": "已恢复到“{name}”。",
@@ -499,5 +499,15 @@
   "opSettings": "修改设置",
   "opTestMail": "测试发信",
   "opSettingsInvalid": "被拒绝（设置无效）",
-  "mgHasSnapshots": "这台虚拟机有快照，磁盘不能扩容。先删除全部快照再试。"
+  "mgHasSnapshots": "这台虚拟机有快照，磁盘不能扩容。先删除全部快照再试。",
+  "snapCreating": "创建中……",
+  "snapReverting": "恢复中……",
+  "snapDeleting": "删除中……",
+  "addrV6": "IPv6 地址（{n}）",
+  "imgChoose": "选择 ISO 文件",
+  "imgDrop": "或把文件拖到这里",
+  "imgTotal": "镜像总数",
+  "imgInUseCount": "使用中",
+  "imgShare": "占所在磁盘",
+  "imgShareDetail": "镜像共 {size} · 磁盘 {total}，剩余 {free}"
 }

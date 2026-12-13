@@ -151,6 +151,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	expect(200, "ok", "PUT", "/api/v1/images/a.iso", "data")
 	expect(409, "exists", "PUT", "/api/v1/images/a.iso", "data")
 	expect(200, `"name":"a.iso"`, "GET", "/api/v1/images", "")
+	expect(200, `"disk":{"total":`, "GET", "/api/v1/images", "")
 	expect(200, "ok", "DELETE", "/api/v1/images/a.iso", "")
 	expect(404, "notFound", "DELETE", "/api/v1/images/a.iso", "")
 

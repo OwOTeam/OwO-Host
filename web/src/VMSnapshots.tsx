@@ -18,6 +18,17 @@ interface Task {
   error: string;
 }
 const finished = { snapshot: t.snapTaken, revert: t.snapReverted, deleteSnapshot: t.snapDeleted };
+const working = { snapshot: t.snapCreating, revert: t.snapReverting, deleteSnapshot: t.snapDeleting };
+
+/** The button of the operation under way, in place of the row's choices. */
+function Working({ action }: { action: Task["action"] }) {
+  return (
+    <button type="button" disabled aria-busy="true">
+      <span className="spinner" aria-hidden="true" />
+      {working[action]}
+    </button>
+  );
+}
 
 /** Snapshots of one VM, taken and restored with vmrun on the host. */
 export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
@@ -75,6 +86,11 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
     const confirm = vm.protected ? vm.name : "";
     await run(route + (p.kind === "revert" ? "/revert" : "/delete"), { name: p.name, confirm });
   }
+  // A snapshot being taken may not be listed yet.
+  const rows =
+    list && task?.running && task.action === "snapshot" && !list.some((s) => s.name === task.name)
+      ? [...list, { name: task.name, depth: 0 }]
+      : list;
   const nameBad = name.trim() === "" || name.trim().length > 60 || name.trim().startsWith("-");
 
   return (
@@ -99,22 +115,28 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
         <p className="notice pad" role="status">
           {manageError(error)}
         </p>
-      ) : !list ? (
+      ) : !rows ? (
         <p className="empty">{t.collecting}</p>
-      ) : list.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="empty">{t.snapEmpty}</p>
       ) : (
         <ul className="snap-tree">
-          {list.map((s) => (
+          {rows.map((s) => (
             <li key={s.name} style={{ "--depth": s.depth } as React.CSSProperties}>
               <span className="snap-name">{s.name}</span>
               <span className="buttons">
-                <button type="button" disabled={busy || stale || !steady} aria-label={t.snapRevert + " " + s.name} onClick={() => setPending({ kind: "revert", name: s.name })}>
-                  {t.snapRevert}
-                </button>
-                <button type="button" className="caution" disabled={busy || stale} aria-label={t.snapDelete + " " + s.name} onClick={() => setPending({ kind: "delete", name: s.name })}>
-                  {t.snapDelete}
-                </button>
+                {task?.running && task.name === s.name ? (
+                  <Working action={task.action} />
+                ) : (
+                  <>
+                    <button type="button" disabled={busy || stale || !steady} aria-label={t.snapRevert + " " + s.name} onClick={() => setPending({ kind: "revert", name: s.name })}>
+                      {t.snapRevert}
+                    </button>
+                    <button type="button" className="caution" disabled={busy || stale} aria-label={t.snapDelete + " " + s.name} onClick={() => setPending({ kind: "delete", name: s.name })}>
+                      {t.snapDelete}
+                    </button>
+                  </>
+                )}
               </span>
             </li>
           ))}

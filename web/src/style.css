@@ -22,6 +22,9 @@
   --good-bg: light-dark(#e4f5ee, #1d3d37);
   --warn: light-dark(#8a4a00, #f9c586);
   --warn-bg: light-dark(#fff3e0, #3d3020);
+  /* A reading that is getting high: brighter than --warn, which reads as brown on white. */
+  --alert: light-dark(#c2410c, #ffa35c);
+  --alert-bg: light-dark(#ffece0, #4a2a17);
   --danger: light-dark(#a3231c, #ffaba5);
   --danger-bg: light-dark(#fdeceb, #46231f);
   --on-danger: light-dark(#fff, #3a0b08);
@@ -41,6 +44,7 @@
   --s6: 24px;
   --s8: 32px;
   --s12: 48px;
+  --label: 24px;
   --small: 8px;
   --r: 12px;
   --large: 16px;
@@ -596,6 +600,7 @@ button.copy {
 .panel .heading {
   margin-bottom: var(--s3);
 }
+/* Every label shares one box, so neighbours line up. */
 .source,
 .pill,
 .bus,
@@ -603,10 +608,14 @@ button.copy {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
+  min-height: var(--label);
+  padding: 0 var(--s3);
+  border: 1px solid transparent;
+  border-radius: 100px;
   font-size: var(--fs-s);
   font-weight: 600;
-  padding: var(--s1) var(--s3);
-  border-radius: 100px;
+  line-height: 1.4;
+  vertical-align: middle;
 }
 .source {
   background: var(--accent-bg);
@@ -614,7 +623,6 @@ button.copy {
 }
 .badge.lock {
   margin-left: var(--s2);
-  padding-block: 0;
   background: var(--warn-bg);
   color: var(--warn);
 }
@@ -642,7 +650,7 @@ button.copy {
   font-family: var(--body);
   background: var(--surface-2);
   color: var(--muted);
-  border: 1px solid var(--line);
+  border-color: var(--line);
 }
 .pill.on {
   background: var(--good-bg);
@@ -734,7 +742,7 @@ td {
   padding: var(--s2) var(--s4);
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
-  vertical-align: top;
+  vertical-align: middle;
 }
 thead {
   background: var(--surface-2);
@@ -777,6 +785,10 @@ td.actions .result {
   font-family: var(--body);
   font-size: var(--fs-s);
   color: var(--muted);
+}
+/* An empty outcome line must not push the button off centre. */
+td.actions .result:empty {
+  margin: 0;
 }
 td.actions .result.warn {
   color: var(--warn);
@@ -933,11 +945,36 @@ dialog.confirm .buttons {
   border-top: 1px solid var(--line);
 }
 .toolbar .search {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
   flex: 1 1 14rem;
   margin: 0;
 }
 .toolbar .search input {
+  flex: 1;
+  min-width: 0;
   max-width: none;
+}
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--s2);
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--primary);
+  border-radius: 100%;
+  vertical-align: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
 }
 .segments {
   display: flex;

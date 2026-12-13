@@ -27,6 +27,7 @@ type fake struct {
 	failDisk  bool
 	failAfter string
 	block     chan struct{} // holds TakeSnapshot until closed
+	deleting  chan struct{} // set to pause DeleteSnapshot after it left the list
 }
 
 func (f *fake) Read(context.Context) ([]inventory.Machine, string) {
@@ -85,6 +86,11 @@ func (f *fake) RevertSnapshot(_ context.Context, _, name string) string {
 	return ""
 }
 func (f *fake) DeleteSnapshot(_ context.Context, _, name string) string {
+	if f.deleting != nil {
+		f.snaps = nil // vmrun forgets the snapshot before the merge is done
+		f.deleting <- struct{}{}
+		<-f.block
+	}
 	f.calls = append(f.calls, "delete "+name)
 	return ""
 }
@@ -386,6 +392,29 @@ func TestSnapshotRunsInTheBackgroundAndHoldsTheMachine(t *testing.T) {
 	close(gate)
 	if code := <-outcome; code != "" {
 		t.Fatal(code)
+	}
+}
+
+func TestASnapshotStaysListedUntilItsDeletionEnds(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	d.snaps = []Snapshot{{Name: "old"}}
+	d.deleting, d.block = make(chan struct{}), make(chan struct{})
+	outcome := make(chan string, 1)
+	if code := s.DeleteSnapshot(context.Background(), "a", "old", "", func(code string) { outcome <- code }); code != "" {
+		t.Fatal(code)
+	}
+	<-d.deleting
+	if list, code := s.Snapshots(context.Background(), "a"); code != "" || len(list) != 1 || list[0].Name != "old" {
+		t.Fatal("gone too early:", list, code)
+	}
+	close(d.block)
+	<-outcome
+	for task, _ := s.Task("a"); task.Running; task, _ = s.Task("a") {
+		time.Sleep(time.Millisecond)
+	}
+	if list, _ := s.Snapshots(context.Background(), "a"); len(list) != 0 {
+		t.Fatal(list)
 	}
 }
 

@@ -85,6 +85,18 @@ try {
   await page.getByRole("status").filter({ hasText: "名称不可用" }).waitFor();
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("ubuntu 24.04.iso", 4096));
   await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor();
+  // Totals follow the list; the share is measured against the volume that holds the folder.
+  const stat = (name) => page.locator(".image-stats > div", { hasText: name }).locator("dd").first();
+  assert.equal(await stat("镜像总数").innerText(), "2");
+  assert.equal(await stat("使用中").innerText(), "0");
+  assert.match(await stat("占所在磁盘").innerText(), /%$/);
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["dropped"], "dropped.iso"));
+    return data;
+  });
+  await page.locator(".dropzone").dispatchEvent("drop", { dataTransfer: transfer });
+  await page.getByRole("row").filter({ hasText: "dropped.iso" }).waitFor();
   await accessible("images");
   await page.getByRole("button", { name: "删除 ubuntu 24.04.iso" }).click();
   const dialog = page.getByRole("dialog");
@@ -159,12 +171,13 @@ try {
     applied = route.request().postDataJSON();
     return route.fulfill({ json: { result: "ok" } });
   });
+  let hold = false; // keeps an operation running so the row's progress can be seen
   await page.route("**/api/v1/vms/*/snapshots**", (route) => {
     const request = route.request();
     // The first read after a POST shows the operation running; the next one shows it ended.
     if (request.method() === "GET") {
       const answer = { schemaVersion: 1, snapshots, task: task && { ...task } };
-      if (task) task.running = false;
+      if (task && !hold) task.running = false;
       return route.fulfill({ json: answer });
     }
     const body = request.postDataJSON();
@@ -203,8 +216,16 @@ try {
   await page.getByRole("button", { name: "恢复 clean install" }).click();
   await dialog.getByRole("button", { name: "恢复", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "已恢复到“clean install”" }).waitFor();
+  hold = true;
   await page.getByRole("button", { name: "删除快照 after updates" }).click();
   await dialog.getByRole("button", { name: "删除快照", exact: true }).click();
+  // The row stays, its buttons replaced by the progress, until the host reports the end.
+  const going = page.locator(".snap-tree li", { hasText: "after updates" });
+  await going.getByRole("button", { name: "删除中……" }).waitFor();
+  assert.equal(await going.getByRole("button").count(), 1);
+  assert(await page.getByRole("button", { name: "恢复 clean install" }).isDisabled());
+  await accessible("deleting a snapshot");
+  hold = false;
   await page.getByRole("status").filter({ hasText: "快照“after updates”已删除" }).waitFor();
   assert.deepEqual(calls, [
     'snapshots {"name":"clean install"}', 'snapshots {"name":"before upgrade"}',

@@ -32,6 +32,10 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snapshot, string)
 	if !ok {
 		return nil, "notFound"
 	}
+	// vmrun drops a snapshot from its list long before the disks are merged, so keep showing it until then.
+	if task, _ := s.Task(id); task.Running && task.Action == "deleteSnapshot" {
+		return task.before, ""
+	}
 	return s.driver.Snapshots(ctx, m.Path)
 }
 
@@ -40,6 +44,7 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snapshot, string)
 type Task struct {
 	Action, Name, Code string // Action: snapshot, revert or deleteSnapshot; Code is "" on success
 	Running            bool
+	before             []Snapshot // the tree when the operation started
 }
 
 // Task returns the latest operation since the panel started.
@@ -88,11 +93,12 @@ func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, d
 	if !ok {
 		return "busy"
 	}
-	if code := s.ready(ctx, m.ID, m.Path, name, r); code != "" {
+	list, code := s.ready(ctx, m.ID, m.Path, name, r)
+	if code != "" {
 		release()
 		return code
 	}
-	task := Task{Action: r.action, Name: name, Running: true}
+	task := Task{Action: r.action, Name: name, Running: true, before: list}
 	s.mu.Lock()
 	s.tasks[id] = task
 	s.mu.Unlock()
@@ -108,24 +114,25 @@ func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, d
 	return ""
 }
 
-func (s *Service) ready(ctx context.Context, id, vmxPath, name string, r rule) string {
+// ready checks the request and returns the tree it was checked against.
+func (s *Service) ready(ctx context.Context, id, vmxPath, name string, r rule) ([]Snapshot, string) {
 	if r.stable {
 		if state, code := s.driver.PowerState(ctx, id); code != "" {
-			return code
+			return nil, code
 		} else if state != "poweredOn" && state != "poweredOff" {
-			return "stateConflict"
+			return nil, "stateConflict"
 		}
 	}
 	list, code := s.driver.Snapshots(ctx, vmxPath)
 	if code != "" {
-		return code
+		return nil, code
 	}
 	found := slices.ContainsFunc(list, func(e Snapshot) bool { return e.Name == name })
 	switch {
 	case r.absent && found:
-		return "exists"
+		return nil, "exists"
 	case !r.absent && !found:
-		return "notFound"
+		return nil, "notFound"
 	}
-	return ""
+	return list, ""
 }

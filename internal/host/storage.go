@@ -23,6 +23,15 @@ type Storage struct {
 	Partial bool      `json:"partial"`
 }
 
+// Usage is the capacity of the volume that holds path, or nil when the system cannot tell.
+func Usage(ctx context.Context, path string) *Capacity {
+	usage, err := disk.UsageWithContext(ctx, path)
+	if err != nil {
+		return nil
+	}
+	return &Capacity{usage.Total, usage.Used, usage.Free, usage.UsedPercent}
+}
+
 func ReadStorage(ctx context.Context) Storage {
 	parts, err := disk.PartitionsWithContext(ctx, false)
 	s := Storage{At: time.Now().UTC(), Partial: err != nil, Volumes: []Volume{}}
@@ -31,9 +40,7 @@ func ReadStorage(ctx context.Context) Storage {
 			continue
 		}
 		v := Volume{Path: part.Mountpoint, Type: part.Fstype}
-		if usage, e := disk.UsageWithContext(ctx, part.Mountpoint); e == nil {
-			v.Capacity = &Capacity{usage.Total, usage.Used, usage.Free, usage.UsedPercent}
-		} else {
+		if v.Capacity = Usage(ctx, part.Mountpoint); v.Capacity == nil {
 			s.Partial = true
 		}
 		s.Volumes = append(s.Volumes, v)

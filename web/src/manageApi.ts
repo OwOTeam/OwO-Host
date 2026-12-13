@@ -78,18 +78,21 @@ export function useManage(enabled = true) {
 
 export function useImages(refresh = 0) {
   const [images, setImages] = useState<ImageInfo[] | null>(null);
+  const [disk, setDisk] = useState<{ total: number; free: number } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     void (async () => {
-      const result = await call<{ images: ImageInfo[] }>("GET", "/api/v1/images");
+      const result = await call<{ images: ImageInfo[]; disk: { total: number; free: number } | null }>("GET", "/api/v1/images");
       if (!active) return;
       setFailed(!result.ok);
-      if (result.ok) setImages(result.data.images);
+      if (!result.ok) return;
+      setImages(result.data.images);
+      setDisk(result.data.disk);
     })();
     return () => {
       active = false;
     };
   }, [refresh]);
-  return { images, failed };
+  return { images, disk, failed };
 }

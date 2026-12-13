@@ -220,7 +220,6 @@ fieldset {
 .hw-devices .badge {
   background: var(--accent-bg);
   color: var(--primary);
-  padding-block: 0;
 }
 .hw-devices input[type="number"] {
   width: 7rem;
@@ -278,6 +277,50 @@ fieldset {
   margin: 0;
 }
 
+dl.image-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.image-stats dd.share {
+  font: var(--fs)/1.5 var(--body);
+}
+.image-stats meter {
+  display: block;
+  width: 100%;
+  accent-color: var(--primary);
+}
+/* The file input stays focusable inside the label; the zone shows its focus and accepts drops. */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s6) var(--s4);
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface-2);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.dropzone .icon {
+  width: 28px;
+  height: 28px;
+  color: var(--primary);
+}
+.dropzone:hover,
+.dropzone.over {
+  background: var(--accent-bg);
+  border-color: var(--primary);
+}
+.dropzone:focus-within {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+.dropzone.busy {
+  cursor: default;
+  opacity: 0.6;
+}
+
 /* Image library: table on wide screens, stacked rows on the phone layout of style.css */
 table.images th:nth-child(2),
 table.images th:nth-child(3) {
@@ -318,4 +361,16 @@ table.images tbody th {
 }
 main small {
   overflow-wrap: anywhere;
+}
+@media (max-width: 649px) {
+  dl.image-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dl.image-stats > div {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  dl.image-stats > div:last-child {
+    border-bottom: 0;
+  }
 }
