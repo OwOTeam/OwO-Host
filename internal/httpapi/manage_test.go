@@ -38,6 +38,10 @@ func (v *fakeVMware) Snapshots(context.Context, string) ([]manage.Snapshot, stri
 }
 func (v *fakeVMware) Clone(context.Context, string, string, bool, string, string) string { return "" }
 func (v *fakeVMware) Unregister(context.Context, string) string                          { return "" }
+func (v *fakeVMware) Upgrade(context.Context, string) string                             { return "" }
+func (v *fakeVMware) InstallTools(context.Context, string) string                        { return "" }
+func (v *fakeVMware) Defragment(context.Context, string) string                          { return "" }
+func (v *fakeVMware) Shrink(context.Context, string) string                              { return "" }
 func (v *fakeVMware) TakeSnapshot(_ context.Context, _, name string) string {
 	v.calls = append(v.calls, "snapshot "+name)
 	return ""

@@ -86,6 +86,22 @@ func (f *fake) Clone(_ context.Context, src, dst string, linked bool, snapshot, 
 	os.MkdirAll(filepath.Dir(dst), 0o750)
 	return writeFile(dst, "displayName = \""+name+"\"\n")
 }
+func (f *fake) Upgrade(_ context.Context, path string) string {
+	f.calls = append(f.calls, "upgrade "+filepath.Base(path))
+	return ""
+}
+func (f *fake) InstallTools(_ context.Context, path string) string {
+	f.calls = append(f.calls, "tools "+filepath.Base(path))
+	return ""
+}
+func (f *fake) Defragment(_ context.Context, disk string) string {
+	f.calls = append(f.calls, "defragment "+filepath.Base(disk))
+	return ""
+}
+func (f *fake) Shrink(_ context.Context, disk string) string {
+	f.calls = append(f.calls, "shrink "+filepath.Base(disk))
+	return ""
+}
 func (f *fake) Unregister(_ context.Context, path string) string {
 	f.calls = append(f.calls, "unregister "+filepath.Base(path))
 	for id, p := range f.registry {

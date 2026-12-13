@@ -34,6 +34,10 @@ type Driver interface {
 	Clone(ctx context.Context, src, dst string, linked bool, snapshot, name string) (code string)
 	// Unregister takes a machine out of the library and keeps its files.
 	Unregister(ctx context.Context, vmxPath string) (code string)
+	Upgrade(ctx context.Context, vmxPath string) (code string)
+	InstallTools(ctx context.Context, vmxPath string) (code string)
+	Defragment(ctx context.Context, disk string) (code string)
+	Shrink(ctx context.Context, disk string) (code string)
 }
 
 // Guard is the power service: it knows protected machines and serializes operations per machine.

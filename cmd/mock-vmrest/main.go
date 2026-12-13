@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"owovm/internal/vmware"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -133,6 +134,62 @@ func handler(scenario string) http.Handler {
 		mu.Unlock()
 		w.Header().Set("Content-Type", vmware.Media)
 		json.NewEncoder(w).Encode(map[string]string{"power_state": power})
+	})
+	// Virtual networks: VMnet8 is NAT with one port forward that PUT and DELETE change.
+	type forward struct {
+		Port     int    `json:"port"`
+		Protocol string `json:"protocol"`
+		Desc     string `json:"desc"`
+		Guest    struct {
+			IP   string `json:"ip"`
+			Port int    `json:"port"`
+		} `json:"guest"`
+	}
+	forwards := map[string]forward{}
+	ssh := forward{Port: 2222, Protocol: "tcp", Desc: "ssh"}
+	ssh.Guest.IP, ssh.Guest.Port = "192.168.80.10", 22
+	forwards["tcp/2222"] = ssh
+	mux.HandleFunc("GET /api/vmnet", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", vmware.Media)
+		json.NewEncoder(w).Encode(map[string]any{"num": 3, "vmnets": []map[string]string{
+			{"name": "vmnet0", "type": "bridged", "dhcp": "false", "subnet": "", "mask": ""},
+			{"name": "vmnet1", "type": "hostOnly", "dhcp": "true", "subnet": "192.168.56.0", "mask": "255.255.255.0"},
+			{"name": "vmnet8", "type": "nat", "dhcp": "true", "subnet": "192.168.80.0", "mask": "255.255.255.0"},
+		}})
+	})
+	mux.HandleFunc("GET /api/vmnet/{vmnet}/portforward", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		list := []forward{}
+		for _, f := range forwards {
+			list = append(list, f)
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", vmware.Media)
+		json.NewEncoder(w).Encode(map[string]any{"num": len(list), "port_forwardings": list})
+	})
+	mux.HandleFunc("PUT /api/vmnet/{vmnet}/portforward/{protocol}/{port}", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			GuestIP   string `json:"guestIp"`
+			GuestPort int    `json:"guestPort"`
+			Desc      string `json:"desc"`
+		}
+		port, err := strconv.Atoi(r.PathValue("port"))
+		if json.NewDecoder(r.Body).Decode(&body) != nil || err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		f := forward{Port: port, Protocol: r.PathValue("protocol"), Desc: body.Desc}
+		f.Guest.IP, f.Guest.Port = body.GuestIP, body.GuestPort
+		mu.Lock()
+		forwards[f.Protocol+"/"+r.PathValue("port")] = f
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("DELETE /api/vmnet/{vmnet}/portforward/{protocol}/{port}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		delete(forwards, r.PathValue("protocol")+"/"+r.PathValue("port"))
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
 }

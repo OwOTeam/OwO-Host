@@ -158,6 +158,7 @@ func run() error {
 			return fmt.Errorf("image folder: %w", err)
 		}
 		httpapi.RegisterManage(mux, m, manage.New(client, operations, m, library, *vmDir), library, record)
+		httpapi.RegisterNetworks(mux, client, record)
 	}
 	httpapi.Register(mux, m, operations, memo, gate != nil)
 	httpapi.RegisterOperations(mux, record)
@@ -209,7 +210,7 @@ func run() error {
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

@@ -165,3 +165,74 @@ func (s *Service) Unregister(ctx context.Context, id, confirm string) string {
 	s.machines.Refresh(ctx)
 	return ""
 }
+
+// maintenance says what each upkeep task needs: the power state, and whether it changes the
+// machine for good, which asks a protected machine's name.
+var maintenance = map[string]struct {
+	state     string
+	permanent bool
+}{
+	"upgrade":      {"poweredOff", true},
+	"installTools": {"poweredOn", false},
+	"defragment":   {"poweredOff", false},
+	"shrink":       {"poweredOff", true},
+}
+
+// Maintain runs one upkeep task: upgrade the virtual hardware (the .vmx is kept as .owovm.bak first),
+// mount the VMware Tools installer, or defragment or shrink every disk.
+func (s *Service) Maintain(ctx context.Context, id, action, confirm string) string {
+	rule, known := maintenance[action]
+	if !known {
+		return "invalidSpec"
+	}
+	m, ok := s.find(id)
+	if !ok {
+		return "notFound"
+	}
+	if rule.permanent && s.guard.ProtectedMachine(m) && confirm != m.Name {
+		return "confirmRequired"
+	}
+	release, ok := s.guard.Hold(id)
+	if !ok {
+		return "busy"
+	}
+	defer release()
+	if state, code := s.driver.PowerState(ctx, id); code != "" {
+		return code
+	} else if state != rule.state {
+		return "stateConflict"
+	}
+	switch action {
+	case "upgrade":
+		raw, err := os.ReadFile(m.Path)
+		if err != nil || os.WriteFile(m.Path+".owovm.bak", raw, vmxMode) != nil {
+			return "saveFailed"
+		}
+		return s.driver.Upgrade(ctx, m.Path)
+	case "installTools":
+		return s.driver.InstallTools(ctx, m.Path)
+	}
+	if action == "shrink" {
+		list, code := s.driver.Snapshots(ctx, m.Path)
+		if code != "" {
+			return code
+		}
+		if len(list) > 0 {
+			return "hasSnapshots"
+		}
+	}
+	f, err := readVMX(m.Path)
+	if err != nil {
+		return "unavailable"
+	}
+	for _, d := range f.Hardware().Disks {
+		tidy := s.driver.Defragment
+		if action == "shrink" {
+			tidy = s.driver.Shrink
+		}
+		if code := tidy(ctx, diskPath(m.Path, d.File)); code != "" {
+			return code
+		}
+	}
+	return ""
+}

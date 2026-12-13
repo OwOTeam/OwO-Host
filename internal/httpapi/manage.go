@@ -153,6 +153,14 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		reply(w, http.StatusOK, answer)
 	})
+	mux.HandleFunc("POST /api/v1/vms/{id}/maintenance", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Action, Confirm string }
+		if !decode(w, r, &body) {
+			return
+		}
+		m := named(r.PathValue("id"))
+		finish(w, r, "vm", m, body.Action, "", svc.Maintain(work(r), r.PathValue("id"), body.Action, body.Confirm), map[string]string{"result": "ok"})
+	})
 	mux.HandleFunc("POST /api/v1/vms/register", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Path string }
 		if !decode(w, r, &body) {

@@ -176,3 +176,35 @@ func TestAdvancedOptionsAndAdapters(t *testing.T) {
 		t.Fatalf("the new disk goes on NVMe:\n%s", data)
 	}
 }
+
+func TestMaintenance(t *testing.T) {
+	s, d, root, _ := setup(t, "Lab")
+	vmxPath := machineOnDisk(t, s, d, root)
+	ctx := context.Background()
+	if code := s.Maintain(ctx, "a", "format", ""); code != "invalidSpec" {
+		t.Fatal(code)
+	}
+	if code := s.Maintain(ctx, "a", "upgrade", ""); code != "confirmRequired" {
+		t.Fatal("a permanent change to a protected machine needs its name", code)
+	}
+	if code := s.Maintain(ctx, "a", "installTools", ""); code != "stateConflict" {
+		t.Fatal("tools are installed into a running guest", code)
+	}
+	d.snaps = []Snapshot{{Name: "s"}}
+	if code := s.Maintain(ctx, "a", "shrink", "Lab"); code != "hasSnapshots" {
+		t.Fatal(code)
+	}
+	d.snaps = nil
+	for _, action := range []string{"defragment", "shrink", "upgrade"} {
+		if code := s.Maintain(ctx, "a", action, "Lab"); code != "" {
+			t.Fatal(action, code)
+		}
+	}
+	if _, err := os.Stat(vmxPath + ".owovm.bak"); err != nil {
+		t.Fatal("upgrading keeps the previous .vmx")
+	}
+	got := strings.Join(d.calls, "|")
+	if got != "defragment Lab.vmdk|shrink Lab.vmdk|upgrade Lab.vmx" {
+		t.Fatal(got)
+	}
+}
