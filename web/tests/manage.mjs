@@ -411,6 +411,11 @@ try {
   await nat.getByRole("button", { name: "添加转发" }).click();
   await nat.getByText("请检查端口").waitFor();
   await nat.getByLabel("客户机 IP").fill("192.168.80.20");
+  // On Linux vmrest may not change root's network files; the page says why.
+  await page.route("**/api/v1/networks/vmnet8/forwards/tcp/8080", (route) => route.fulfill({ status: 502, json: { error: "forbidden" } }));
+  await nat.getByRole("button", { name: "添加转发" }).click();
+  await nat.getByText("vmrest 没有权限改端口转发").waitFor();
+  await page.unroute("**/api/v1/networks/vmnet8/forwards/tcp/8080");
   await nat.getByLabel("说明").fill("web");
   await nat.getByRole("button", { name: "添加转发" }).click();
   await nat.getByText("已添加 tcp/8080 的转发。").waitFor();

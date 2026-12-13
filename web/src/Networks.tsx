@@ -22,7 +22,7 @@ interface VMnet {
 }
 
 const types: Record<string, string> = { bridged: t.netTypeBridged, nat: t.netTypeNat, hostOnly: t.netTypeHostOnly };
-const errors: Record<string, string> = { invalidSpec: t.netInvalid };
+const errors: Record<string, string> = { invalidSpec: t.netInvalid, forbidden: t.netForbidden };
 const message = (code: string) => errors[code] ?? manageError(code);
 
 /** Workstation's virtual networks, and the port forwards of NAT networks. */

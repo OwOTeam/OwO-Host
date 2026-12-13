@@ -812,5 +812,6 @@
   "opShrink": "压缩磁盘",
   "opSetForward": "设置端口转发",
   "opDeleteForward": "删除端口转发",
-  "opNetwork": "虚拟网络"
+  "opNetwork": "虚拟网络",
+  "netForbidden": "vmrest 没有权限改端口转发。Linux 上虚拟网络配置属于 root：请用虚拟网络编辑器，或以 root 编辑 /etc/vmware/vmnet8/nat/nat.conf。"
 }
