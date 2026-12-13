@@ -66,4 +66,9 @@ Workstation 26.0.0.25388281，vmrest 1.3.1 build 25388281。vmrun 列出两台�
 | authorized_keys | 在测试账户上添加、删除公钥，`ssh -i` 登录结果随之变化；`.owovm.bak` 是改动前的内容 |
 | 暂停与继续 | 测试虚拟机运行中暂停、继续；受保护的虚拟机暂停要输入名称，继续不需要 |
 | 客户机系统 | Workstation 26 上用新的 guestOS（如 `debian13-64`、`windows2022srvNext-64`）新建，Workstation 界面显示对应系统名 |
-
+| 名称 | 已有虚拟机的显示名与文件名不同时，面板显示显示名；按文件名配置的受保护虚拟机仍需输入名称 |
+| 克隆 | 测试虚拟机完整克隆和从快照链接克隆各一次，新虚拟机能开机；Linux 无桌面时 `vmrun clone` 可用 |
+| 移出与登记 | 移出测试虚拟机后，vmrest 清单和 Workstation 界面里都不再有它（记录是否要重启 vmrest）；文件仍在；再登记回来能开机 |
+| 高级选项 | 改 USB、嵌套虚拟化、安全启动、固定 MAC、自定义 VMnet 后，Workstation 设置界面显示一致，虚拟机能开机；“下次开机进入固件设置”在 BIOS 和 UEFI 下各试一次 |
+| 虚拟网络 | Windows 与 Linux 上 `/api/vmnet` 和 NAT 端口转发的增删生效（从另一台机器连宿主机端口） |
+| 维护 | 测试虚拟机上升级硬件兼容性（确认旧 `.vmx` 备份）、安装 VMware Tools、整理和压缩磁盘 |

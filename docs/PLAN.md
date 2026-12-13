@@ -108,8 +108,8 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M24 终端，Windows 已验收|FR-033|两平台 PTY、WebSocket、终端页；威胁模型各条有测试。Linux PTY 只做了交叉编译，待 Debian 验收|
 |M25 连接，已完成|FR-034|本机 shell 检测、SSH 与主机指纹（进程内 SSH 服务器测试）|
 |M26 SSH 密钥，已完成|FR-035|authorized_keys 管理、生成密钥|
-|M27 真机探查，Windows 只读部分已完成|—|Win11 的 guestOS 与 vTPM 已查清；移出清单方式、Linux 上的 vmnet 接口和 `vmrun clone` 待 Debian|
-|M28 克隆与改名|FR-036|暂停与继续已完成；克隆、改名、登记、移出未开始。改名要同时按新旧名称判断受保护|
-|M29 硬件与系统|FR-037、038|系统表与 ISO 识别已完成；声明式硬件选项表未开始|
-|M30 网络与维护|FR-039|VMnet 页面、维护操作|
+|M27 真机探查，Windows 只读部分已完成|—|Win11 的 guestOS 与 vTPM、`inventory.vmls` 格式已查清；vmrest 是否立即读到移出、Linux 上的 vmnet 接口和 `vmrun clone` 待真机|
+|M28 克隆与改名，已完成（替身）|FR-036|暂停与继续、克隆、改名（按显示名和文件名双重保护）、登记、移出|
+|M29 硬件与系统，已完成|FR-037、038|声明式选项表、网卡与总线、系统表、ISO 识别|
+|M30 网络与维护，已完成（模拟器）|FR-039|VMnet 页面与端口转发、维护操作|
 |M31 验收与发布|全部|门禁重评、真机清单、更新记录|

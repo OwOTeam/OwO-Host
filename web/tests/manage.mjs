@@ -275,6 +275,25 @@ try {
   assert.equal(calls.at(-1), 'clone {"name":"Windows Studio-copy","linked":true,"snapshot":"clean install"}');
   await accessible("clone");
 
+  // Maintenance: tools need a running guest; upgrading is permanent and asks first.
+  await page.route("**/api/v1/vms/*/maintenance", (route) => {
+    calls.push("maintain " + route.request().postData());
+    return route.fulfill({ json: { result: "ok" } });
+  });
+  const maint = page.locator("section", { has: page.getByRole("heading", { name: "维护" }) });
+  assert(await maint.getByRole("button", { name: "安装 VMware Tools" }).isDisabled(), "tools go into a running guest");
+  await maint.getByRole("button", { name: "整理磁盘碎片" }).click();
+  await maint.getByText("整理磁盘碎片 · 完成。").waitFor();
+  await maint.getByRole("button", { name: "升级硬件兼容性" }).click();
+  await dialog.getByText("升级后不能降回").waitFor();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  assert.equal(calls.at(-1), 'maintain {"action":"defragment","confirm":""}');
+  await maint.getByRole("button", { name: "升级硬件兼容性" }).click();
+  await dialog.getByRole("button", { name: "升级硬件兼容性" }).click();
+  await maint.getByText("升级硬件兼容性 · 完成。").waitFor();
+  assert.equal(calls.at(-1), 'maintain {"action":"upgrade","confirm":""}');
+  await accessible("maintenance");
+
   // Taking a machine out of the list keeps its files and needs its name typed.
   await page.route("**/api/v1/vms/vm-02/unregister", (route) => {
     calls.push("unregister " + route.request().postData());
@@ -393,12 +412,34 @@ try {
   assert(await page.getByLabel("vCPU 数量").isDisabled());
   assert(await page.getByLabel("显示名称").isDisabled(), "a protected machine keeps its name");
 
+  // Virtual networks from vmrest; port forwards of the NAT network are added and removed for real.
+  await page.goto(base + "/networks");
+  await page.getByRole("heading", { level: 1, name: "虚拟网络" }).waitFor();
+  await page.getByRole("rowheader", { name: "vmnet8" }).waitFor();
+  const nat = page.locator("section", { has: page.getByRole("heading", { name: "端口转发 · vmnet8" }) });
+  await nat.getByText("192.168.80.10:22").waitFor();
+  await nat.getByLabel("宿主机端口").fill("8080");
+  await nat.getByLabel("客户机 IP").fill("not-an-ip");
+  await nat.getByLabel("客户机端口").fill("80");
+  await nat.getByRole("button", { name: "添加转发" }).click();
+  await nat.getByText("请检查端口").waitFor();
+  await nat.getByLabel("客户机 IP").fill("192.168.80.20");
+  await nat.getByLabel("说明").fill("web");
+  await nat.getByRole("button", { name: "添加转发" }).click();
+  await nat.getByText("已添加 tcp/8080 的转发。").waitFor();
+  await nat.getByText("192.168.80.20:80").waitFor();
+  await accessible("networks");
+  await nat.getByRole("button", { name: "删除 tcp/8080" }).click();
+  await dialog.getByRole("button", { name: "删除", exact: true }).click();
+  await nat.getByText("已删除。").waitFor();
+  assert.equal(await nat.getByText("192.168.80.20:80").count(), 0);
+
   // The real image calls are in the journal, refusals included; the faked VMware calls are not.
   const log = await page.evaluate(() => fetch("/api/v1/operations").then((r) => r.text()));
-  for (const want of ['"kind":"image"', '"action":"upload"', '"action":"delete"', '"result":"exists"', '"result":"invalidName"'])
+  for (const want of ['"kind":"network"', '"action":"setForward"', '"kind":"image"', '"action":"upload"', '"action":"delete"', '"result":"exists"', '"result":"invalidName"'])
     assert(log.includes(want), "journal lacks " + want);
   assert(!readdirSync(path.join(data, "images")).some((f) => f.endsWith(".part")), "no partial upload is left");
-  console.log("Images, wizard, editor with rename, snapshots, clone, unregister, register and delete checks passed");
+  console.log("Images, wizard, editor with rename, snapshots, clone, unregister, register, maintenance, networks and delete checks passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

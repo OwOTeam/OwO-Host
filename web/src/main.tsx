@@ -13,6 +13,7 @@ import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
 import { NewVM } from "./NewVM";
+import { Networks } from "./Networks";
 import { Overview } from "./Overview";
 import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
@@ -67,6 +68,16 @@ const pages = [
     skip: t.skipImages,
     target: "#images",
     Page: Images,
+    manage: true,
+  },
+  {
+    group: t.navVirtual,
+    icon: "network",
+    path: "/networks",
+    title: t.networks,
+    skip: t.skipNetworks,
+    target: "#networks",
+    Page: Networks,
     manage: true,
   },
   {

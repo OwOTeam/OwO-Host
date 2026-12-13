@@ -45,6 +45,12 @@ function actionLabel(e: Entry) {
     clone: t.opClone,
     register: t.opRegister,
     unregister: t.opUnregister,
+    upgrade: t.opUpgrade,
+    installTools: t.opInstallTools,
+    defragment: t.opDefragment,
+    shrink: t.opShrink,
+    setForward: t.opSetForward,
+    deleteForward: t.opDeleteForward,
     delete: e.kind === "image" ? t.opImageDelete : t.opVMDelete,
   };
   const label = manage[e.action ?? ""] ?? labels[e.action as keyof typeof labels] ?? e.action;
@@ -151,7 +157,7 @@ export function OperationTable({
             </td>
             {showTarget && (
               <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.vm}
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.vm}
               </td>
             )}
             <td data-label={t.opAction}>
