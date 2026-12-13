@@ -22,11 +22,19 @@ def run(*args, env=None, capture=False):
 def notices(env):
     dirs = run("go", "list", "-deps", "-f", "{{with .Module}}{{.Dir}}{{end}}",
                "./cmd/owovm", "./cmd/owovmctl", "./cmd/mock-vmrest", env=env, capture=True)
-    sources = {Path(p) / "LICENSE" for p in dirs.splitlines() if p and Path(p) != ROOT}
+    # Modules name the file LICENSE, LICENSE.txt or LICENSE.md.
+    sources = {next(f for f in (Path(p) / n for n in ("LICENSE", "LICENSE.txt", "LICENSE.md")) if f.exists())
+               for p in dirs.splitlines() if p and Path(p) != ROOT}
     sources.add(Path(run("go", "env", "GOROOT", env=env, capture=True).strip()) / "LICENSE")
-    for package in ("react", "react-dom", "scheduler"):
+    for package in ("react", "react-dom", "scheduler", "@xterm/xterm", "@xterm/addon-fit"):
         sources.add(ROOT / "web/node_modules" / package / "LICENSE")
-    return "\n\n".join(f"{p.parent.name}\n{p.read_text(encoding='utf-8')}" for p in sorted(sources))
+    return "\n\n".join(f"{label(p)}\n{p.read_text(encoding='utf-8')}" for p in sorted(sources))
+
+
+def label(license_file):
+    """The package a LICENSE belongs to; scoped npm packages keep their scope, as @xterm/xterm."""
+    folder = license_file.parent
+    return f"{folder.parent.name}/{folder.name}" if folder.parent.name.startswith("@") else folder.name
 
 
 def package(target, version, stage):

@@ -81,7 +81,9 @@ def verify(archive, browser_command):
         mock = folder / ("mock-vmrest" + suffix)
         http = port()
         base = "http://127.0.0.1:" + http
-        with serve(app, work, "-port", http) as proc:
+        # A fresh data directory, so a panel already installed on this machine (with its password) does not interfere.
+        data = str(root / "data")
+        with serve(app, work, "-port", http, "-data", data) as proc:
             host = wait_json(base, "/api/v1/host", lambda s: s["history"] and s["history"][-1]["cpu"] is not None and s["storage"], proc)
             assert host["host"]["os"] == platform.system().lower() and host["host"]["arch"] == "amd64"
             assert host["history"][-1]["memory"]["total"] > 0
@@ -98,7 +100,7 @@ def verify(archive, browser_command):
 
         vmport = port()
         with serve(mock, work, "-scenario", "cycle", "-port", vmport), serve(
-            app, work, "-source", "mock", "-port", http, "-endpoint", "http://127.0.0.1:" + vmport
+            app, work, "-source", "mock", "-port", http, "-data", data, "-endpoint", "http://127.0.0.1:" + vmport
         ) as proc:
             route = "/api/v1/inventory"
             snap = wait_json(base, route, lambda s: s["status"] == "connected", proc)
