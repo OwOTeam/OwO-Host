@@ -13,7 +13,11 @@ export interface Config {
   firmware: string;
   disks: { slot: string; file: string; sizeBytes: number }[];
   cds: { slot: string; image: string }[];
-  nics: { slot: string; type: string }[];
+  nics: { slot: string; type: string; model: string; vmnet: string; mac: string }[];
+  options: Record<string, string>;
+  optionTable: { id: string; values: string[]; default: string; needEfi?: boolean }[];
+  buses: string[];
+  nicModels: string[];
 }
 interface Change {
   op: string;
@@ -59,10 +63,34 @@ interface Draft {
   addCDs: string[];
   addNICs: string[];
   name: string;
+  options: Record<string, string>; // option id -> value
+  nicModel: Record<string, string>;
+  nicVMnet: Record<string, string>;
+  nicMAC: Record<string, string>;
+  addDiskBus: string[];
 }
+const macPattern = /^00:50:56:[0-3][0-9a-f]:[0-9a-f]{2}:[0-9a-f]{2}$/i;
+const vmnetPattern = /^vmnet\d{1,3}$/i;
+/** Text for an option's value; numbers carry their unit. */
+function optionValue(id: string, value: string) {
+  if (value === "on") return t.optOn;
+  if (value === "off") return t.optOff;
+  if (value === "default") return t.optDefault;
+  if (id === "firmware") return value === "efi" ? t.fwEfi : t.fwBios;
+  if (id === "graphicsMemory") return value + " MiB";
+  if (id === "bootDelay") return fmt(t.optSeconds, { n: value });
+  if (id === "usb") return "USB " + value;
+  return value;
+}
+const optionLabel = (id: string) => (t as Record<string, string>)["opt_" + id] ?? id;
 const badName = /[\\/:*?"<>|\u0000-\u001f]/;
 const fresh = (c: Config, name: string): Draft => ({
   name,
+  options: {},
+  nicModel: {},
+  nicVMnet: {},
+  nicMAC: {},
+  addDiskBus: [],
   cpu: c.cpu,
   memoryMiB: c.memoryMiB,
   removed: [],
@@ -76,6 +104,11 @@ const fresh = (c: Config, name: string): Draft => ({
 
 function changesOf(c: Config, d: Draft, name: string): Change[] {
   const out: Change[] = d.name.trim() !== name ? [{ op: "rename", name: d.name.trim() }] : [];
+  // Firmware comes first in the table, so secure boot is set after it.
+  for (const o of c.optionTable) {
+    const value = d.options[o.id];
+    if (value !== undefined && value !== c.options[o.id]) out.push({ op: "option", slot: o.id, type: value });
+  }
   out.push(...d.removed.map((slot) => ({ op: "remove", slot })));
   if (d.cpu !== c.cpu) out.push({ op: "cpu", value: d.cpu });
   if (d.memoryMiB !== c.memoryMiB) out.push({ op: "memory", value: d.memoryMiB });
@@ -84,8 +117,16 @@ function changesOf(c: Config, d: Draft, name: string): Change[] {
   for (const [slot, image] of Object.entries(d.cd))
     if (!d.removed.includes(slot) && image !== "keep") out.push({ op: "setCD", slot, image });
   for (const [slot, type] of Object.entries(d.nic))
-    if (!d.removed.includes(slot) && type !== c.nics.find((n) => n.slot === slot)?.type) out.push({ op: "setNIC", slot, type });
-  d.addDisks.forEach((sizeGiB) => out.push({ op: "addDisk", sizeGiB }));
+    if (!d.removed.includes(slot) && type !== "custom" && type !== c.nics.find((n) => n.slot === slot)?.type) out.push({ op: "setNIC", slot, type });
+  for (const n of c.nics) {
+    if (d.removed.includes(n.slot)) continue;
+    const type = d.nic[n.slot] ?? n.type;
+    const vmnet = d.nicVMnet[n.slot] ?? n.vmnet;
+    if (type === "custom" && (vmnet !== n.vmnet || n.type !== "custom")) out.push({ op: "nicVMnet", slot: n.slot, name: vmnet });
+    if (d.nicModel[n.slot] !== undefined && d.nicModel[n.slot] !== n.model) out.push({ op: "nicModel", slot: n.slot, type: d.nicModel[n.slot] });
+    if (d.nicMAC[n.slot] !== undefined && d.nicMAC[n.slot].trim() !== n.mac) out.push({ op: "nicMAC", slot: n.slot, name: d.nicMAC[n.slot].trim() });
+  }
+  d.addDisks.forEach((sizeGiB, i) => out.push({ op: "addDisk", sizeGiB, type: d.addDiskBus[i] ?? "scsi" }));
   d.addCDs.forEach((image) => out.push({ op: "addCD", image }));
   d.addNICs.forEach((type) => out.push({ op: "addNIC", type }));
   return out;
@@ -95,12 +136,20 @@ function describe(c: Change, config: Config, name: string) {
   switch (c.op) {
     case "rename":
       return fmt(t.editDoRename, { from: name, to: c.name ?? "" });
+    case "option":
+      return fmt(t.editDoOption, { name: optionLabel(c.slot ?? ""), value: optionValue(c.slot ?? "", c.type ?? "") });
+    case "nicModel":
+      return fmt(t.editDoNICModel, { slot: c.slot ?? "", model: c.type ?? "" });
+    case "nicVMnet":
+      return fmt(t.editDoNICVMnet, { slot: c.slot ?? "", vmnet: c.name ?? "" });
+    case "nicMAC":
+      return fmt(t.editDoNICMAC, { slot: c.slot ?? "", mac: c.name || t.editMACAuto });
     case "cpu":
       return fmt(t.editDoCpu, { from: config.cpu, to: c.value ?? 0 });
     case "memory":
       return fmt(t.editDoMemory, { from: config.memoryMiB, to: c.value ?? 0 });
     case "addDisk":
-      return fmt(t.editDoAddDisk, { size: c.sizeGiB ?? 0 });
+      return fmt(t.editDoAddDisk, { size: c.sizeGiB ?? 0 }) + " · " + (c.type ?? "scsi").toUpperCase();
     case "growDisk":
       return fmt(t.editDoGrow, { slot: c.slot ?? "", size: c.sizeGiB ?? 0 });
     case "remove":
@@ -159,7 +208,14 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
     return size !== undefined && !draft.removed.includes(d.slot) && (!(size > gib(d.sizeBytes)) || size > caps.maxDiskGiB);
   });
   const addBad = draft.addDisks.some((s) => !Number.isInteger(s) || s < 1 || s > caps.maxDiskGiB);
-  const invalid = cpuBad || memBad || growBad || addBad || nameBad;
+  const nicBad = config.nics.some(
+    (n) =>
+      !draft.removed.includes(n.slot) &&
+      (((draft.nic[n.slot] ?? n.type) === "custom" && !vmnetPattern.test(draft.nicVMnet[n.slot] ?? n.vmnet)) ||
+        (draft.nicMAC[n.slot] !== undefined && draft.nicMAC[n.slot].trim() !== "" && !macPattern.test(draft.nicMAC[n.slot].trim()))),
+  );
+  const firmware = draft.options.firmware ?? config.options.firmware;
+  const invalid = cpuBad || memBad || growBad || addBad || nameBad || nicBad;
 
   async function apply() {
     setAsking(false);
@@ -264,7 +320,13 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
                   <input id={"new-disk-" + i} type="number" min={1} max={caps.maxDiskGiB} value={Number.isNaN(size) ? "" : size} aria-invalid={!Number.isInteger(size) || size < 1 || size > caps.maxDiskGiB || undefined} onChange={(e) => patch({ addDisks: draft.addDisks.map((s, j) => (j === i ? e.target.valueAsNumber : s)) })} />
                   <small>GiB</small>
                 </div>
-                <button type="button" onClick={() => patch({ addDisks: draft.addDisks.filter((_, j) => j !== i) })}>{t.editDrop}</button>
+                <div className="field inline">
+                  <label htmlFor={"new-disk-bus-" + i}>{t.editBus}</label>
+                  <select id={"new-disk-bus-" + i} value={draft.addDiskBus[i] ?? "scsi"} onChange={(e) => { const bus = [...draft.addDiskBus]; bus[i] = e.target.value; patch({ addDiskBus: bus }); }}>
+                    {config.buses.map((b) => (<option key={b} value={b}>{b.toUpperCase()}</option>))}
+                  </select>
+                </div>
+                <button type="button" onClick={() => patch({ addDisks: draft.addDisks.filter((_, j) => j !== i), addDiskBus: draft.addDiskBus.filter((_, j) => j !== i) })}>{t.editDrop}</button>
               </li>
             ))}
             {config.disks.length + draft.addDisks.length === 0 && <li className="empty">{t.editNoDisks}</li>}
@@ -317,8 +379,30 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
                       <label htmlFor={"nic-" + n.slot}>{t.wizNetwork}</label>
                       <select id={"nic-" + n.slot} value={draft.nic[n.slot] ?? n.type} onChange={(e) => patch({ nic: { ...draft.nic, [n.slot]: e.target.value } })}>
                         {Object.entries(networkLabels).map(([key, label]) => (<option key={key} value={key}>{label}</option>))}
-                        {!networkLabels[n.type] && <option value={n.type}>{n.type}</option>}
+                        <option value="custom">{t.netCustom}</option>
+                        {!networkLabels[n.type] && n.type !== "custom" && <option value={n.type}>{n.type}</option>}
                       </select>
+                    </div>
+                  )}
+                  {!gone && (draft.nic[n.slot] ?? n.type) === "custom" && (
+                    <div className="field inline">
+                      <label htmlFor={"vmnet-" + n.slot}>{t.editVMnet}</label>
+                      <input id={"vmnet-" + n.slot} className="short" spellCheck={false} placeholder="VMnet2" value={draft.nicVMnet[n.slot] ?? n.vmnet} aria-invalid={!vmnetPattern.test(draft.nicVMnet[n.slot] ?? n.vmnet) || undefined} onChange={(e) => patch({ nicVMnet: { ...draft.nicVMnet, [n.slot]: e.target.value } })} />
+                    </div>
+                  )}
+                  {!gone && (
+                    <div className="field inline">
+                      <label htmlFor={"model-" + n.slot}>{t.editNICModel}</label>
+                      <select id={"model-" + n.slot} value={draft.nicModel[n.slot] ?? n.model} onChange={(e) => patch({ nicModel: { ...draft.nicModel, [n.slot]: e.target.value } })}>
+                        {!config.nicModels.includes(n.model) && <option value={n.model}>{n.model || t.optDefault}</option>}
+                        {config.nicModels.map((m) => (<option key={m} value={m}>{m}</option>))}
+                      </select>
+                    </div>
+                  )}
+                  {!gone && (
+                    <div className="field inline">
+                      <label htmlFor={"mac-" + n.slot}>{t.editMAC}</label>
+                      <input id={"mac-" + n.slot} className="mac-input" spellCheck={false} placeholder={t.editMACAuto} value={draft.nicMAC[n.slot] ?? n.mac} aria-invalid={((v) => v !== "" && !macPattern.test(v))((draft.nicMAC[n.slot] ?? n.mac).trim()) || undefined} aria-describedby="mac-hint" onChange={(e) => patch({ nicMAC: { ...draft.nicMAC, [n.slot]: e.target.value } })} />
                     </div>
                   )}
                   <button type="button" className={gone ? "" : "caution"} onClick={() => toggle(n.slot)}>{gone ? t.editUndo : t.editRemove}</button>
@@ -339,6 +423,28 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
             ))}
             {config.nics.length + draft.addNICs.length === 0 && <li className="empty">{t.editNoNICs}</li>}
           </ul>
+          {config.nics.length > 0 && <small id="mac-hint" className="hw-hint">{t.editMACHint}</small>}
+        </section>
+
+        <section className="card" aria-labelledby="ed-advanced">
+          <div className="listHead">
+            <h2 id="ed-advanced">{t.editAdvanced}</h2>
+          </div>
+          <div className="form-body two">
+            {config.optionTable.map((o) => {
+              const off = !!o.needEfi && firmware !== "efi";
+              return (
+                <div className="field" key={o.id}>
+                  <label htmlFor={"opt-" + o.id}>{optionLabel(o.id)}</label>
+                  <select id={"opt-" + o.id} value={off ? o.default : (draft.options[o.id] ?? config.options[o.id])} disabled={off} aria-describedby={"opt-" + o.id + "-hint"} onChange={(e) => patch({ options: { ...draft.options, [o.id]: e.target.value } })}>
+                    {!o.values.includes(config.options[o.id]) && <option value={config.options[o.id]}>{config.options[o.id]}</option>}
+                    {o.values.map((v) => (<option key={v} value={v}>{optionValue(o.id, v)}</option>))}
+                  </select>
+                  <small id={"opt-" + o.id + "-hint"}>{off ? t.optNeedEfi : ((t as Record<string, string>)["optHint_" + o.id] ?? "")}</small>
+                </div>
+              );
+            })}
+          </div>
         </section>
       </fieldset>
 

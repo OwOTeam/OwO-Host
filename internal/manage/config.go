@@ -27,9 +27,11 @@ type Config struct {
 	Disks          []DiskView
 	CDs            []vmx.CD
 	NICs           []vmx.NIC
+	Options        map[string]string // vmx.Options by id
 }
 
-// Change is one edit. Op: rename (Name), cpu, memory (Value), addDisk (SizeGiB), growDisk (Slot, SizeGiB), remove (Slot),
+// Change is one edit. Op: rename (Name), option (Slot: option id, Type: value), cpu, memory (Value),
+// addDisk (SizeGiB, Type: bus), nicModel (Slot, Type), nicVMnet (Slot, Name), nicMAC (Slot, Name), growDisk (Slot, SizeGiB), remove (Slot),
 // addCD (Image), setCD (Slot, Image), addNIC (Type), setNIC (Slot, Type).
 type Change struct {
 	Op, Slot, Type, Image, Name string
@@ -66,7 +68,7 @@ func (s *Service) Config(id string) (Config, string) {
 		return Config{}, "unavailable"
 	}
 	h := f.Hardware()
-	c := Config{CPU: h.CPU, MemoryMiB: h.MemoryMiB, Firmware: h.Firmware, CDs: h.CDs, NICs: h.NICs}
+	c := Config{CPU: h.CPU, MemoryMiB: h.MemoryMiB, Firmware: h.Firmware, CDs: h.CDs, NICs: h.NICs, Options: f.OptionValues()}
 	for _, d := range h.Disks {
 		c.Disks = append(c.Disks, DiskView{d.Slot, d.File, diskBytes(diskPath(m.Path, d.File))})
 	}
@@ -184,6 +186,20 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 			return "exists"
 		}
 		err = f.Set("displayName", c.Name)
+	case "option":
+		err = f.SetOption(c.Slot, c.Type)
+	case "nicModel", "nicVMnet", "nicMAC":
+		if !slices.ContainsFunc(h.NICs, func(n vmx.NIC) bool { return n.Slot == c.Slot }) {
+			return "invalidSpec"
+		}
+		switch c.Op {
+		case "nicModel":
+			err = f.SetNICModel(c.Slot, c.Type)
+		case "nicVMnet":
+			err = f.SetNICVMnet(c.Slot, c.Name)
+		default:
+			err = f.SetNICMAC(c.Slot, c.Name)
+		}
 	case "cpu":
 		if c.Value < 1 || c.Value > MaxCPU {
 			return "invalidSpec"
@@ -208,7 +224,14 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 			}
 		}
 		taken[file] = true
-		if _, err = f.AddDisk(file); err == nil {
+		bus := c.Type
+		if bus == "" {
+			bus = "scsi"
+		}
+		if !slices.Contains(vmx.Buses, bus) {
+			return "invalidSpec"
+		}
+		if _, err = f.AddDiskOn(file, bus); err == nil {
 			*create = append(*create, diskJob{filepath.Join(filepath.Dir(vmxPath), file), c.SizeGiB})
 		}
 	case "growDisk":

@@ -391,3 +391,12 @@ main small {
 .clone-kind {
   grid-column: 1 / -1;
 }
+.mac-input {
+  font-family: var(--mono);
+  max-width: 13rem;
+}
+.hw-hint {
+  display: block;
+  padding: 0 var(--s6) var(--s3);
+  color: var(--muted);
+}

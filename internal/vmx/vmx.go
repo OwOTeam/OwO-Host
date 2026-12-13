@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,13 @@ func (f *File) Set(key, value string) error {
 	return nil
 }
 
+// Delete drops one key, so VMware falls back to its default.
+func (f *File) Delete(key string) {
+	if i := f.index(key); i >= 0 {
+		f.lines = append(f.lines[:i], f.lines[i+1:]...)
+	}
+}
+
 // RemovePrefix drops every key that starts with prefix, such as "scsi0:1.".
 func (f *File) RemovePrefix(prefix string) {
 	kept := f.lines[:0]
@@ -95,7 +103,10 @@ type Hardware struct {
 }
 type Disk struct{ Slot, File string }
 type CD struct{ Slot, Image string }
-type NIC struct{ Slot, Type string }
+
+// NIC is a network adapter: Type is the connection (nat, bridged, hostonly or custom), Model the
+// emulated card, VMnet the network of a custom connection, MAC a fixed address or "" when generated.
+type NIC struct{ Slot, Type, Model, VMnet, MAC string }
 
 var (
 	deviceSlot = regexp.MustCompile(`(?i)^((?:scsi|sata|ide|nvme)(\d+):(\d+))\.`)
@@ -146,7 +157,13 @@ func (f *File) Hardware() Hardware {
 			if kind == "" {
 				kind = "bridged"
 			}
-			h.NICs = append(h.NICs, NIC{slot, kind})
+			model, _ := f.Get(slot + ".virtualDev")
+			vnet, _ := f.Get(slot + ".vnet")
+			mac := ""
+			if t, _ := f.Get(slot + ".addressType"); strings.EqualFold(t, "static") {
+				mac, _ = f.Get(slot + ".address")
+			}
+			h.NICs = append(h.NICs, NIC{slot, kind, model, vnet, mac})
 		}
 	}
 	return h
@@ -224,11 +241,33 @@ func (f *File) freeSlot(controller string, units int, reserved int) (string, boo
 var ErrNoSlot = errors.New("no free slot")
 
 // AddDisk attaches file (relative to the .vmx or absolute) on the first free SCSI unit; unit 7 belongs to the controller.
-func (f *File) AddDisk(file string) (string, error) {
-	if err := f.controller("scsi0", "lsilogic"); err != nil {
+func (f *File) AddDisk(file string) (string, error) { return f.AddDiskOn(file, "scsi") }
+
+// Buses are where a new disk can go: SCSI (LSI Logic unless the machine has another), SATA or NVMe.
+var Buses = []string{"scsi", "sata", "nvme"}
+
+// AddDiskOn attaches file on the first free unit of bus.
+func (f *File) AddDiskOn(file, bus string) (string, error) {
+	controller, units, reserved := "scsi0", 16, 7
+	var err error
+	switch bus {
+	case "scsi":
+		err = f.controller("scsi0", "lsilogic")
+	case "sata":
+		controller, units, reserved = "sata0", 30, -1
+		err = f.controller("sata0", "ahci")
+	case "nvme":
+		controller, units, reserved = "nvme0", 15, -1
+		if !f.truthy("nvme0.present") {
+			err = f.Set("nvme0.present", "TRUE")
+		}
+	default:
+		return "", fmt.Errorf("unknown bus %q", bus)
+	}
+	if err != nil {
 		return "", err
 	}
-	slot, ok := f.freeSlot("scsi0", 16, 7)
+	slot, ok := f.freeSlot(controller, units, reserved)
 	if !ok {
 		return "", ErrNoSlot
 	}
@@ -271,6 +310,49 @@ func (f *File) SetCD(slot, image string) error {
 
 var networks = map[string]bool{"nat": true, "bridged": true, "hostonly": true}
 
+// NICModels are the network cards VMware emulates for current guests.
+var NICModels = []string{"e1000e", "vmxnet3", "e1000"}
+
+var (
+	vmnetName = regexp.MustCompile(`^(?i)vmnet\d{1,3}$`)
+	// VMware's range for static addresses: 00:50:56:00:00:00 to 00:50:56:3F:FF:FF.
+	staticMAC = regexp.MustCompile(`^(?i)00:50:56:[0-3][0-9a-f]:[0-9a-f]{2}:[0-9a-f]{2}$`)
+)
+
+// SetNICModel changes the emulated card.
+func (f *File) SetNICModel(slot, model string) error {
+	if !slices.Contains(NICModels, model) {
+		return fmt.Errorf("unknown model %q", model)
+	}
+	return f.Set(slot+".virtualDev", model)
+}
+
+// SetNICVMnet connects the adapter to a numbered virtual network, such as VMnet2.
+func (f *File) SetNICVMnet(slot, vmnet string) error {
+	if !vmnetName.MatchString(vmnet) {
+		return fmt.Errorf("invalid virtual network %q", vmnet)
+	}
+	if err := f.Set(slot+".connectionType", "custom"); err != nil {
+		return err
+	}
+	return f.Set(slot+".vnet", "VMnet"+vmnet[5:])
+}
+
+// SetNICMAC fixes the address, or lets VMware generate one again when mac is "".
+func (f *File) SetNICMAC(slot, mac string) error {
+	if mac == "" {
+		f.Delete(slot + ".address")
+		return f.Set(slot+".addressType", "generated")
+	}
+	if !staticMAC.MatchString(mac) {
+		return fmt.Errorf("address %q is outside VMware's static range", mac)
+	}
+	if err := f.Set(slot+".addressType", "static"); err != nil {
+		return err
+	}
+	return f.Set(slot+".address", strings.ToLower(mac))
+}
+
 func ValidNetwork(kind string) bool { return networks[kind] }
 
 func (f *File) AddNIC(kind string) (string, error) {
@@ -291,6 +373,7 @@ func (f *File) setNIC(slot, kind string, create bool) error {
 		return fmt.Errorf("unknown network type %q", kind)
 	}
 	values := [][2]string{{".connectionType", kind}}
+	f.Delete(slot + ".vnet")
 	if create {
 		values = append([][2]string{{".present", "TRUE"}, {".virtualDev", "e1000e"}, {".addressType", "generated"}, {".startConnected", "TRUE"}}, values...)
 	}

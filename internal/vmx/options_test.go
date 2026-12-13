@@ -1,0 +1,79 @@
+package vmx
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestOptionsRoundTrip(t *testing.T) {
+	f := Parse(`displayName = "Lab"` + "\n" + `firmware = "efi"` + "\n" + `usb.present = "TRUE"` + "\n")
+	got := f.OptionValues()
+	if got["usb"] != "2.0" || got["firmware"] != "efi" || got["sound"] != "off" || got["graphicsMemory"] != "default" {
+		t.Fatalf("%v", got)
+	}
+	for id, value := range map[string]string{"usb": "3.1", "sound": "on", "nestedVirtualization": "on", "graphicsMemory": "1024", "bootDelay": "5", "secureBoot": "on"} {
+		if err := f.SetOption(id, value); err != nil {
+			t.Fatal(id, err)
+		}
+		if f.OptionValues()[id] != value {
+			t.Fatalf("%s: wrote %s, read %s", id, value, f.OptionValues()[id])
+		}
+	}
+	text := f.String()
+	for _, want := range []string{`usb_xhci.present = "TRUE"`, `vhv.enable = "TRUE"`, `svga.graphicsMemoryKB = "1048576"`, `bios.bootDelay = "5000"`, `uefi.secureBoot.enabled = "TRUE"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in\n%s", want, text)
+		}
+	}
+	// Back to the default removes the key, and BIOS turns secure boot off with it.
+	f.SetOption("graphicsMemory", "default")
+	f.SetOption("firmware", "bios")
+	if strings.Contains(f.String(), "graphicsMemoryKB") || strings.Contains(f.String(), "secureBoot") {
+		t.Fatalf("%s", f.String())
+	}
+	if err := f.SetOption("secureBoot", "on"); !errors.Is(err, ErrOption) {
+		t.Fatal("secure boot needs UEFI", err)
+	}
+	for _, bad := range [][2]string{{"usb", "4.0"}, {"vhv.enable", "on"}, {"displayName", "x"}} {
+		if err := f.SetOption(bad[0], bad[1]); !errors.Is(err, ErrOption) {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}
+
+func TestNICsAndBuses(t *testing.T) {
+	f := Parse(`ethernet0.present = "TRUE"` + "\n" + `ethernet0.connectionType = "nat"` + "\n")
+	if err := f.SetNICModel("ethernet0", "vmxnet3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetNICVMnet("ethernet0", "vmnet2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetNICMAC("ethernet0", "00:50:56:3A:01:02"); err != nil {
+		t.Fatal(err)
+	}
+	nic := f.Hardware().NICs[0]
+	if nic != (NIC{"ethernet0", "custom", "vmxnet3", "VMnet2", "00:50:56:3a:01:02"}) {
+		t.Fatalf("%+v", nic)
+	}
+	for _, bad := range []error{f.SetNICModel("ethernet0", "pcnet"), f.SetNICVMnet("ethernet0", "../x"), f.SetNICMAC("ethernet0", "00:50:56:40:00:00"), f.SetNICMAC("ethernet0", "00:0c:29:00:00:01")} {
+		if bad == nil {
+			t.Error("an invalid value was accepted")
+		}
+	}
+	f.SetNICMAC("ethernet0", "")
+	f.SetNIC("ethernet0", "bridged")
+	if nic := f.Hardware().NICs[0]; nic.MAC != "" || nic.VMnet != "" || nic.Type != "bridged" {
+		t.Fatalf("%+v", nic)
+	}
+	for _, bus := range Buses {
+		slot, err := f.AddDiskOn("x-"+bus+".vmdk", bus)
+		if err != nil || !strings.HasPrefix(slot, map[string]string{"scsi": "scsi0:", "sata": "sata0:", "nvme": "nvme0:"}[bus]) {
+			t.Fatal(bus, slot, err)
+		}
+	}
+	if len(f.Hardware().Disks) != 3 {
+		t.Fatalf("%+v", f.Hardware().Disks)
+	}
+}

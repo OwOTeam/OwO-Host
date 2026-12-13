@@ -145,3 +145,34 @@ func TestRegisterAndUnregister(t *testing.T) {
 		t.Fatal("unregistering keeps the files")
 	}
 }
+
+func TestAdvancedOptionsAndAdapters(t *testing.T) {
+	s, d, root, _ := setup(t)
+	vmxPath := machineOnDisk(t, s, d, root)
+	ctx := context.Background()
+	if code := s.Apply(ctx, "a", "", []Change{{Op: "option", Slot: "displayName", Type: "x"}}); code != "invalidSpec" {
+		t.Fatal("only listed options may be set", code)
+	}
+	if code := s.Apply(ctx, "a", "", []Change{{Op: "nicMAC", Slot: "ethernet0", Name: "00:0c:29:00:00:01"}}); code != "invalidSpec" {
+		t.Fatal(code)
+	}
+	code := s.Apply(ctx, "a", "", []Change{
+		{Op: "option", Slot: "firmware", Type: "efi"},
+		{Op: "option", Slot: "secureBoot", Type: "on"},
+		{Op: "option", Slot: "nestedVirtualization", Type: "on"},
+		{Op: "nicModel", Slot: "ethernet0", Type: "vmxnet3"},
+		{Op: "nicVMnet", Slot: "ethernet0", Name: "VMnet3"},
+		{Op: "addDisk", SizeGiB: 5, Type: "nvme"},
+	})
+	if code != "" {
+		t.Fatal(code)
+	}
+	c, _ := s.Config("a")
+	if c.Options["secureBoot"] != "on" || c.Options["nestedVirtualization"] != "on" || c.NICs[0].VMnet != "VMnet3" || c.NICs[0].Model != "vmxnet3" {
+		t.Fatalf("%+v", c)
+	}
+	data, _ := os.ReadFile(vmxPath)
+	if !strings.Contains(string(data), "nvme0:0.fileName") {
+		t.Fatalf("the new disk goes on NVMe:\n%s", data)
+	}
+}

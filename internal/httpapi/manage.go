@@ -14,6 +14,7 @@ import (
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
 	"owovm/internal/manage"
+	"owovm/internal/vmx"
 )
 
 // MaxImageBytes caps one uploaded installer ISO.
@@ -185,9 +186,10 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		nics := []map[string]string{}
 		for _, n := range c.NICs {
-			nics = append(nics, map[string]string{"slot": n.Slot, "type": n.Type})
+			nics = append(nics, map[string]string{"slot": n.Slot, "type": n.Type, "model": n.Model, "vmnet": n.VMnet, "mac": n.MAC})
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "cpu": c.CPU, "memoryMiB": c.MemoryMiB, "firmware": c.Firmware, "disks": disks, "cds": cds, "nics": nics})
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "cpu": c.CPU, "memoryMiB": c.MemoryMiB, "firmware": c.Firmware, "disks": disks, "cds": cds, "nics": nics,
+			"options": c.Options, "optionTable": vmx.Options, "buses": vmx.Buses, "nicModels": vmx.NICModels})
 	})
 
 	mux.HandleFunc("POST /api/v1/vms/{id}/config", func(w http.ResponseWriter, r *http.Request) {
