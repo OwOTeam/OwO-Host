@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -285,6 +286,21 @@ func TestApplyEditsHardwareAtomically(t *testing.T) {
 	d.state = "poweredOn"
 	if code := s.Apply(ctx, "a", "", changes[:1]); code != "stateConflict" {
 		t.Fatal("a running machine must not be edited:", code)
+	}
+}
+
+func TestApplyKeepsFilePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits")
+	}
+	s, d, root, _ := setup(t)
+	vmxPath := machineOnDisk(t, s, d, root)
+	os.Chmod(vmxPath, 0o755)
+	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "" {
+		t.Fatal(code)
+	}
+	if info, err := os.Stat(vmxPath); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatal(info.Mode(), err)
 	}
 }
 

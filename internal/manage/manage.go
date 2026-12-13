@@ -64,6 +64,7 @@ const (
 	MaxMemoryMiB = 512 * 1024
 	MaxDiskGiB   = 2048
 	maxChanges   = 32
+	vmxMode      = 0o750 // like VMware's own files, executable for the owner
 )
 
 func (s *Service) find(id string) (inventory.Machine, bool) {
@@ -144,7 +145,7 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 		return "", "invalidSpec"
 	}
 	file := filepath.Join(dir, n.Name+".vmx")
-	if err := os.WriteFile(file, []byte(f.String()), 0o640); err != nil {
+	if err := os.WriteFile(file, []byte(f.String()), vmxMode); err != nil {
 		slog.Error("create machine", "error", err)
 		return "", "saveFailed"
 	}

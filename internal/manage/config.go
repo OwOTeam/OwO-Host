@@ -247,18 +247,28 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 	return ""
 }
 
-// writeVMX keeps the previous file as .owovm.bak, then replaces it in one rename.
+// writeVMX keeps the previous file as .owovm.bak, then replaces it in one rename. The new file keeps
+// the old permissions: VMware on Linux marks .vmx files executable.
 func writeVMX(path, text string) error {
+	mode := os.FileMode(vmxMode)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
 	if old, err := os.ReadFile(path); err == nil {
 		if err := os.WriteFile(path+".owovm.bak", old, 0o640); err != nil {
 			return err
 		}
 	}
 	tmp := path + ".owovm.tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o640); err != nil {
+	if err := os.WriteFile(tmp, []byte(text), mode); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	// WriteFile applies the umask, and keeps the mode of a leftover temporary file.
+	err := os.Chmod(tmp, mode)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
 		os.Remove(tmp)
 		return err
 	}
