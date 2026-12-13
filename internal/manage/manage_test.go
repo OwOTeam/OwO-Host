@@ -2,6 +2,7 @@ package manage
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -73,6 +74,34 @@ func (f *fake) GrowDisk(_ context.Context, file string, _ int) string {
 	return ""
 }
 func (f *fake) Snapshots(context.Context, string) ([]Snapshot, string) { return f.snaps, "" }
+func (f *fake) Clone(_ context.Context, src, dst string, linked bool, snapshot, name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("clone %s linked=%t snapshot=%s name=%s", filepath.Base(dst), linked, snapshot, name))
+	if f.failAfter == "clone" {
+		os.MkdirAll(filepath.Dir(dst), 0o750)
+		os.WriteFile(dst, []byte("half"), 0o600) // a half-made copy
+		return "upstreamError"
+	}
+	os.MkdirAll(filepath.Dir(dst), 0o750)
+	return writeFile(dst, "displayName = \""+name+"\"\n")
+}
+func (f *fake) Unregister(_ context.Context, path string) string {
+	f.calls = append(f.calls, "unregister "+filepath.Base(path))
+	for id, p := range f.registry {
+		if p == path {
+			delete(f.registry, id)
+		}
+	}
+	return ""
+}
+
+func writeFile(path, text string) string {
+	if os.WriteFile(path, []byte(text), 0o600) != nil {
+		return "saveFailed"
+	}
+	return ""
+}
 func (f *fake) TakeSnapshot(_ context.Context, _, name string) string {
 	if f.block != nil {
 		<-f.block

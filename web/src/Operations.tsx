@@ -42,6 +42,9 @@ function actionLabel(e: Entry) {
     revert: t.opRevert,
     deleteSnapshot: t.opDeleteSnapshot,
     upload: t.opUpload,
+    clone: t.opClone,
+    register: t.opRegister,
+    unregister: t.opUnregister,
     delete: e.kind === "image" ? t.opImageDelete : t.opVMDelete,
   };
   const label = manage[e.action ?? ""] ?? labels[e.action as keyof typeof labels] ?? e.action;

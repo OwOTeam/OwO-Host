@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"owovm/internal/vmx"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -32,6 +34,7 @@ type Client struct {
 	failures             sync.Map     // route -> last logged cause
 	VMRun                string       // vmrun executable: restarts and snapshots
 	VDiskManager         string       // vmware-vdiskmanager executable: creates and grows disks
+	Library              string       // Workstation's inventory.vmls, which lists registered machines
 }
 
 func New(base, user, password string) (*Client, error) {
@@ -136,7 +139,10 @@ func (c *Client) machine(ctx context.Context, item entry) inventory.Machine {
 	if name == "." || name == "" {
 		name = item.ID
 	}
-	m := inventory.Machine{ID: item.ID, Path: item.Path, Name: name, Power: "unknown"}
+	m := inventory.Machine{ID: item.ID, Path: item.Path, Name: name, File: name, Power: "unknown"}
+	if shown := displayName(item.Path); shown != "" {
+		m.Name = shown
+	}
 	route := "/api/vms/" + url.PathEscape(item.ID)
 	var info struct {
 		CPU    struct{ Processors *int }
@@ -196,4 +202,17 @@ func (c *Client) Read(ctx context.Context) ([]inventory.Machine, string) {
 		}
 	}
 	return rows, "connected"
+}
+
+// displayName reads the name Workstation shows from the .vmx, or "" when the file cannot be read here.
+func displayName(vmxPath string) string {
+	if !strings.EqualFold(path.Ext(strings.ReplaceAll(vmxPath, "\\", "/")), ".vmx") {
+		return ""
+	}
+	raw, err := os.ReadFile(vmxPath)
+	if err != nil || len(raw) > 1<<20 {
+		return ""
+	}
+	name, _ := vmx.Parse(string(raw)).Get("displayName")
+	return strings.TrimSpace(name)
 }

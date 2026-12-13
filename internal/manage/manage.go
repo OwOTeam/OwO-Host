@@ -30,11 +30,16 @@ type Driver interface {
 	TakeSnapshot(ctx context.Context, vmxPath, name string) (code string)
 	RevertSnapshot(ctx context.Context, vmxPath, name string) (code string)
 	DeleteSnapshot(ctx context.Context, vmxPath, name string) (code string)
+	// Clone copies src to dst; linked clones share disks up to snapshot. name is the copy's display name.
+	Clone(ctx context.Context, src, dst string, linked bool, snapshot, name string) (code string)
+	// Unregister takes a machine out of the library and keeps its files.
+	Unregister(ctx context.Context, vmxPath string) (code string)
 }
 
 // Guard is the power service: it knows protected machines and serializes operations per machine.
 type Guard interface {
 	Protected(name string) bool
+	ProtectedMachine(m inventory.Machine) bool
 	Hold(id string) (release func(), ok bool)
 }
 
@@ -45,12 +50,13 @@ type Service struct {
 	images   *images.Store
 	vmDir    string // where new machines go; empty disables creation
 
-	mu    sync.Mutex
-	tasks map[string]Task // latest snapshot operation per machine id
+	mu     sync.Mutex
+	tasks  map[string]Task // latest snapshot operation per machine id
+	clones map[string]Task // latest clone per source machine id
 }
 
 func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.Store, vmDir string) *Service {
-	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, tasks: map[string]Task{}}
+	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, tasks: map[string]Task{}, clones: map[string]Task{}}
 }
 
 func (s *Service) VMDir() string { return s.vmDir }
@@ -161,7 +167,7 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 	if !ok {
 		return "notFound"
 	}
-	if s.guard.Protected(m.Name) {
+	if s.guard.ProtectedMachine(m) {
 		return "protected"
 	}
 	if confirm != m.Name {

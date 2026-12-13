@@ -15,6 +15,7 @@ import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
 import { VMNote } from "./VMNote";
 import { useManage } from "./manageApi";
+import { VMClone } from "./VMClone";
 import { VMDelete } from "./VMDelete";
 import { VMHardware } from "./VMHardware";
 import { VMSnapshots } from "./VMSnapshots";
@@ -98,6 +99,7 @@ function Detail({
       <VMNetwork key={vm.id + vm.power} id={vm.id} />
       {manageable && <VMHardware vm={vm} />}
       {manageable && <VMSnapshots vm={vm} stale={stale} />}
+      {manageable && <VMClone vm={vm} stale={stale} canCreate={!!caps?.canCreate} />}
       <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
       <section className="card" aria-labelledby="vm-ops-title">
         <div className="listHead">

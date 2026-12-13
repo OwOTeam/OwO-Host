@@ -29,11 +29,11 @@ type Config struct {
 	NICs           []vmx.NIC
 }
 
-// Change is one edit. Op: cpu, memory (Value), addDisk (SizeGiB), growDisk (Slot, SizeGiB), remove (Slot),
+// Change is one edit. Op: rename (Name), cpu, memory (Value), addDisk (SizeGiB), growDisk (Slot, SizeGiB), remove (Slot),
 // addCD (Image), setCD (Slot, Image), addNIC (Type), setNIC (Slot, Type).
 type Change struct {
-	Op, Slot, Type, Image string
-	Value, SizeGiB        int
+	Op, Slot, Type, Image, Name string
+	Value, SizeGiB              int
 }
 
 func diskPath(vmxPath, file string) string {
@@ -87,7 +87,12 @@ func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Chang
 	if len(changes) == 0 || len(changes) > maxChanges {
 		return "invalidSpec"
 	}
-	if s.guard.Protected(m.Name) && confirm != m.Name {
+	renames := slices.ContainsFunc(changes, func(c Change) bool { return c.Op == "rename" })
+	// Protection goes by name: a protected machine keeps its name, and no other may take one.
+	if renames && s.guard.ProtectedMachine(m) {
+		return "protected"
+	}
+	if s.guard.ProtectedMachine(m) && confirm != m.Name {
 		return "confirmRequired"
 	}
 	release, ok := s.guard.Hold(id)
@@ -171,6 +176,14 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 	}
 	var err error
 	switch c.Op {
+	case "rename":
+		if !ValidName(c.Name) {
+			return "invalidSpec"
+		}
+		if s.guard.Protected(c.Name) || s.taken(c.Name) {
+			return "exists"
+		}
+		err = f.Set("displayName", c.Name)
 	case "cpu":
 		if c.Value < 1 || c.Value > MaxCPU {
 			return "invalidSpec"

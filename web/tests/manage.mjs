@@ -207,7 +207,7 @@ try {
   await page.getByText("sata0:0 · debian.iso").waitFor();
   await page.getByText("scsi0:0 · 40 GiB").waitFor();
   await page.getByRole("heading", { name: "快照" }).waitFor();
-  await page.getByText("after updates").waitFor();
+  await page.locator(".snap-name", { hasText: "after updates" }).waitFor();
   await accessible("detail");
 
   await page.getByLabel("快照名称").fill("clean install");
@@ -216,7 +216,7 @@ try {
   await page.getByLabel("快照名称").fill("before upgrade");
   await page.getByRole("button", { name: "创建快照" }).click();
   await page.getByRole("status").filter({ hasText: "快照“before upgrade”已创建" }).waitFor();
-  await page.getByText("before upgrade", { exact: true }).waitFor();
+  await page.locator(".snap-name", { hasText: "before upgrade" }).waitFor();
   await page.getByRole("button", { name: "恢复 clean install" }).click();
   await dialog.getByText("此后的更改会丢失").waitFor();
   await dialog.getByRole("button", { name: "取消" }).click();
@@ -239,6 +239,62 @@ try {
     'revert {"name":"clean install","confirm":""}', 'delete {"name":"after updates","confirm":""}',
   ]);
 
+  // Cloning: a linked clone needs a snapshot; the copy runs in the background and the card follows it.
+  let cloneTask = null;
+  let clonePolls = 0;
+  await page.route("**/api/v1/vms/*/clone", (route) => {
+    if (route.request().method() === "GET") {
+      const answer = { schemaVersion: 1, task: cloneTask && { ...cloneTask } };
+      if (cloneTask && ++clonePolls > 1) cloneTask.running = false;
+      return route.fulfill({ json: answer });
+    }
+    calls.push("clone " + route.request().postData());
+    cloneTask = { name: route.request().postDataJSON().name, running: true, error: "" };
+    clonePolls = 0;
+    return route.fulfill({ status: 202, json: { result: "started" } });
+  });
+  const cloneCard = page.locator("section", { has: page.getByRole("heading", { name: "克隆" }) });
+  assert.equal(await cloneCard.getByLabel("新虚拟机名称").inputValue(), "Windows Studio-copy");
+  await cloneCard.getByLabel(/链接克隆/).check();
+  await cloneCard.getByRole("button", { name: "开始克隆" }).click();
+  await cloneCard.getByText("链接克隆需要选一个快照。").waitFor();
+  await cloneCard.getByLabel("从快照").selectOption("clean install");
+  await cloneCard.getByRole("button", { name: "开始克隆" }).click();
+  await cloneCard.getByText(/正在克隆 Windows Studio-copy/).waitFor();
+  await cloneCard.getByText("已克隆为 Windows Studio-copy。").waitFor({ timeout: 10000 });
+  assert.equal(calls.at(-1), 'clone {"name":"Windows Studio-copy","linked":true,"snapshot":"clean install"}');
+  await accessible("clone");
+
+  // Taking a machine out of the list keeps its files and needs its name typed.
+  await page.route("**/api/v1/vms/vm-02/unregister", (route) => {
+    calls.push("unregister " + route.request().postData());
+    return route.fulfill({ json: { result: "ok" } });
+  });
+  await page.getByRole("button", { name: "从清单移出" }).click();
+  const takeOut = dialog.getByRole("button", { name: "从清单移出", exact: true });
+  assert(await takeOut.isDisabled());
+  await dialog.getByText("虚拟机的文件不会被删除").waitFor();
+  await dialog.getByRole("textbox").fill("Windows Studio");
+  await takeOut.click();
+  await page.waitForURL("**/vms");
+  assert.equal(calls.at(-1), 'unregister {"confirm":"Windows Studio"}');
+
+  // A .vmx already in the VM folder can be registered; the server says why one elsewhere cannot.
+  let registerAnswer = { status: 400, json: { error: "outsideVMDir" } };
+  await page.route("**/api/v1/vms/register", (route) => {
+    calls.push("register " + route.request().postData());
+    return route.fulfill(registerAnswer);
+  });
+  await page.getByRole("button", { name: "登记已有虚拟机" }).click();
+  await dialog.getByLabel(".vmx 文件路径").fill("C:\\elsewhere\\x.vmx");
+  await dialog.getByRole("button", { name: "登记" }).click();
+  await dialog.getByText("只能登记虚拟机目录里的 .vmx 文件。").waitFor();
+  registerAnswer = { status: 200, json: { id: "vm-02" } };
+  await dialog.getByLabel(".vmx 文件路径").fill(path.join(vmDir, "Studio", "Studio.vmx"));
+  await dialog.getByRole("button", { name: "登记" }).click();
+  await page.waitForURL("**/vms/vm-02");
+  await page.getByRole("heading", { name: "快照" }).waitFor();
+
   // Deleting needs the typed name and stays off for a running or protected machine.
   await page.getByRole("button", { name: "删除虚拟机" }).click();
   const remove = dialog.getByRole("button", { name: "删除虚拟机", exact: true });
@@ -253,6 +309,8 @@ try {
   await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
   assert(await page.getByRole("button", { name: "删除虚拟机" }).isDisabled());
   await page.getByText("受保护的虚拟机不能在这里删除").first().waitFor();
+  assert(await page.getByRole("button", { name: "从清单移出" }).isDisabled());
+  await page.getByText("先关机才能克隆。").waitFor();
   // A protected machine needs its name to revert.
   await page.getByRole("button", { name: "恢复 clean install" }).click();
   assert(await dialog.getByRole("button", { name: "恢复", exact: true }).isDisabled());
@@ -265,6 +323,9 @@ try {
   await page.goto(base + "/vms/vm-02/edit");
   await page.getByRole("heading", { name: "编辑配置 · Windows Studio" }).waitFor();
   await page.getByText("还没有更改").waitFor();
+  await page.getByLabel("显示名称").fill("Bad/Name");
+  await page.getByRole("alert").filter({ hasText: "名称不能为空" }).waitFor();
+  await page.getByLabel("显示名称").fill("Studio 2");
   await page.getByLabel("vCPU 数量").fill("4");
   await page.getByLabel("内存（MiB）").fill("8192");
   await page.getByLabel("扩容到").fill("30");
@@ -277,17 +338,18 @@ try {
   await page.locator("#new-nic-0").selectOption("hostonly");
   await page.locator("#cd-sata0\\:0").selectOption("");
   await page.locator("li", { hasText: "ethernet0" }).getByRole("button", { name: "移除" }).click();
-  await page.getByText("有 7 项待应用的更改").waitFor();
+  await page.getByText("有 8 项待应用的更改").waitFor();
   await accessible("editor");
   await page.getByRole("button", { name: "应用更改" }).click();
   await dialog.getByText("硬盘 scsi0:0 扩容到 80 GiB").waitFor();
   await dialog.getByText("移除 ethernet0").waitFor();
+  await dialog.getByText("名称：Windows Studio → Studio 2").waitFor();
   await dialog.getByRole("button", { name: "应用更改" }).click();
   await page.getByRole("status").filter({ hasText: "配置已更新" }).waitFor();
   assert.deepEqual(applied, {
     confirm: "",
     changes: [
-      { op: "remove", slot: "ethernet0" }, { op: "cpu", value: 4 }, { op: "memory", value: 8192 },
+      { op: "rename", name: "Studio 2" }, { op: "remove", slot: "ethernet0" }, { op: "cpu", value: 4 }, { op: "memory", value: 8192 },
       { op: "growDisk", slot: "scsi0:0", sizeGiB: 80 }, { op: "setCD", slot: "sata0:0", image: "" },
       { op: "addDisk", sizeGiB: 10 }, { op: "addNIC", type: "hostonly" },
     ],
@@ -300,13 +362,14 @@ try {
   await page.getByText("关机后才能修改配置").waitFor();
   assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());
   assert(await page.getByLabel("vCPU 数量").isDisabled());
+  assert(await page.getByLabel("显示名称").isDisabled(), "a protected machine keeps its name");
 
   // The real image calls are in the journal, refusals included; the faked VMware calls are not.
   const log = await page.evaluate(() => fetch("/api/v1/operations").then((r) => r.text()));
   for (const want of ['"kind":"image"', '"action":"upload"', '"action":"delete"', '"result":"exists"', '"result":"invalidName"'])
     assert(log.includes(want), "journal lacks " + want);
   assert(!readdirSync(path.join(data, "images")).some((f) => f.endsWith(".part")), "no partial upload is left");
-  console.log("Images, wizard, editor, snapshots and delete checks passed");
+  console.log("Images, wizard, editor with rename, snapshots, clone, unregister, register and delete checks passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

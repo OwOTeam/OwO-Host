@@ -28,7 +28,7 @@ func (c *Client) vmrun(ctx context.Context, args ...string) (string, string) {
 		return "", "unsupported"
 	}
 	limit := toolTimeout
-	if strings.Contains(strings.ToLower(args[0]), "snapshot") && args[0] != "listSnapshots" {
+	if (strings.Contains(strings.ToLower(args[0]), "snapshot") && args[0] != "listSnapshots") || args[0] == "clone" {
 		limit = snapshotTimeout
 	}
 	return runTool(ctx, limit, c.VMRun, append([]string{"-T", "ws"}, args...))
@@ -133,4 +133,27 @@ func parseSnapshots(output string) []manage.Snapshot {
 		indents = append(indents, indent)
 	}
 	return list
+}
+
+// Clone copies a machine with vmrun; the copy keeps the source's hardware and gets name as its display name.
+func (c *Client) Clone(ctx context.Context, src, dst string, linked bool, snapshot, name string) string {
+	kind := "full"
+	if linked {
+		kind = "linked"
+	}
+	args := []string{"clone", src, dst, kind}
+	if snapshot != "" {
+		args = append(args, "-snapshot="+snapshot)
+	}
+	_, code := c.vmrun(ctx, append(args, "-cloneName="+name)...)
+	return code
+}
+
+// Unregister takes a machine out of Workstation's library file and keeps its files; vmrest has
+// no such operation, only one that deletes them.
+func (c *Client) Unregister(_ context.Context, vmxPath string) string {
+	if c.Library == "" {
+		return "unsupported"
+	}
+	return unregister(c.Library, vmxPath)
 }

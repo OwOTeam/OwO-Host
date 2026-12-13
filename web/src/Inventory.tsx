@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { clock, mebibytes } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
-import { useManage } from "./manageApi";
+import { call, manageError, useManage } from "./manageApi";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
@@ -243,6 +243,7 @@ export function Inventory() {
               {t.source} · {t[snapshot.source]}
             </span>
           )}
+          {manageable && <RegisterButton />}
           {manageable && (
             <a className="button primary" href="/vms/new">
               {t.newVM}
@@ -366,5 +367,60 @@ export function Inventory() {
         )}
       </section>
     </main>
+  );
+}
+
+/** Adds a .vmx that is already in the VM folder, for example one copied from another host. */
+function RegisterButton() {
+  const caps = useManage();
+  const [open, setOpen] = useState(false);
+  const [path, setPath] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open]);
+  if (!caps?.canCreate) return null;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const result = await call<{ id: string }>("POST", "/api/v1/vms/register", { path: path.trim() });
+    setBusy(false);
+    if (!result.ok) return setError(manageError(result.error));
+    location.assign("/vms/" + encodeURIComponent(result.data.id));
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        {t.registerVM}
+      </button>
+      {open && (
+        <dialog ref={dialog} className="confirm" aria-labelledby={id} onClose={() => setOpen(false)}>
+          <form onSubmit={submit}>
+            <h3 id={id}>{t.registerTitle}</h3>
+            <p>{fmt(t.registerBody, { dir: caps.vmDir })}</p>
+            <label>
+              {t.registerPath}
+              <input required spellCheck={false} value={path} onChange={(e) => setPath(e.target.value)} placeholder={caps.vmDir} />
+            </label>
+            <p role="alert" className="warn">
+              {error}
+            </p>
+            <div className="buttons">
+              <button type="button" onClick={() => setOpen(false)}>
+                {t.cancel}
+              </button>
+              <button className="primary" disabled={busy}>
+                {t.registerConfirm}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </>
   );
 }

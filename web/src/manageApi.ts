@@ -66,6 +66,9 @@ export const manageMessages: Record<string, string> = {
   unsupported: t.mgUnsupported,
   saveFailed: t.mgSaveFailed,
   unavailable: t.mgUnavailable,
+  noVMDir: t.mgNoVMDir,
+  outsideVMDir: t.mgOutsideVMDir,
+  unsupportedPath: t.mgUnsupportedPath,
   loginRequired: t.sessionExpired,
   apiError: t.apiError,
 };

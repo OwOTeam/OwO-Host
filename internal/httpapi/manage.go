@@ -33,6 +33,9 @@ var manageStatus = map[string]int{
 	"inUse":           http.StatusConflict,
 	"hasSnapshots":    http.StatusConflict,
 	"noSlot":          http.StatusConflict,
+	"noVMDir":         http.StatusConflict,
+	"outsideVMDir":    http.StatusBadRequest,
+	"unsupportedPath": http.StatusNotImplemented,
 	"tooLarge":        http.StatusRequestEntityTooLarge,
 	"unsupported":     http.StatusNotImplemented,
 	"saveFailed":      http.StatusInternalServerError,
@@ -41,6 +44,7 @@ var manageStatus = map[string]int{
 
 type changeBody struct {
 	Op      string `json:"op"`
+	Name    string `json:"name"`
 	Slot    string `json:"slot"`
 	Type    string `json:"type"`
 	Image   string `json:"image"`
@@ -121,6 +125,50 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		finish(w, r, "vm", m, "delete", "", svc.Delete(work(r), r.PathValue("id"), body.Confirm), map[string]string{"result": "ok"})
 	})
 
+	// Cloning copies disks and can take long: it answers 202 and the page asks for the outcome.
+	mux.HandleFunc("POST /api/v1/vms/{id}/clone", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Name, Snapshot string
+			Linked         bool
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		m, client := named(r.PathValue("id")), clientAddress(r)
+		code := svc.Clone(work(r), r.PathValue("id"), manage.CloneSpec{Name: body.Name, Linked: body.Linked, Snapshot: body.Snapshot}, func(code string) {
+			note(client, "vm", m, "clone", body.Name, code)
+		})
+		if code != "" {
+			finish(w, r, "vm", m, "clone", body.Name, code, nil)
+			return
+		}
+		reply(w, http.StatusAccepted, map[string]string{"result": "started"})
+	})
+	mux.HandleFunc("GET /api/v1/vms/{id}/clone", func(w http.ResponseWriter, r *http.Request) {
+		task, started := svc.CloneTask(r.PathValue("id"))
+		answer := map[string]any{"schemaVersion": 1, "task": nil}
+		if started {
+			answer["task"] = map[string]any{"name": task.Name, "running": task.Running, "error": task.Code}
+		}
+		reply(w, http.StatusOK, answer)
+	})
+	mux.HandleFunc("POST /api/v1/vms/register", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Path string }
+		if !decode(w, r, &body) {
+			return
+		}
+		id, code := svc.RegisterExisting(work(r), body.Path)
+		finish(w, r, "vm", inventory.Machine{ID: id, Name: body.Path}, "register", "", code, map[string]string{"id": id})
+	})
+	mux.HandleFunc("POST /api/v1/vms/{id}/unregister", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Confirm string }
+		if !decode(w, r, &body) {
+			return
+		}
+		m := named(r.PathValue("id"))
+		finish(w, r, "vm", m, "unregister", "", svc.Unregister(work(r), r.PathValue("id"), body.Confirm), map[string]string{"result": "ok"})
+	})
+
 	mux.HandleFunc("GET /api/v1/vms/{id}/config", func(w http.ResponseWriter, r *http.Request) {
 		c, code := svc.Config(r.PathValue("id"))
 		if code != "" {
@@ -153,7 +201,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		changes := make([]manage.Change, len(body.Changes))
 		ops := make([]string, len(body.Changes))
 		for i, c := range body.Changes {
-			changes[i] = manage.Change{Op: c.Op, Slot: c.Slot, Type: c.Type, Image: c.Image, Value: c.Value, SizeGiB: c.SizeGiB}
+			changes[i] = manage.Change{Op: c.Op, Name: c.Name, Slot: c.Slot, Type: c.Type, Image: c.Image, Value: c.Value, SizeGiB: c.SizeGiB}
 			ops[i] = c.Op
 		}
 		m := named(r.PathValue("id"))

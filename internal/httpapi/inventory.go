@@ -28,7 +28,7 @@ func Register(mux *http.ServeMux, m *inventory.Monitor, operations *power.Servic
 		s := m.Snapshot()
 		rows := make([]row, 0, len(s.Machines))
 		for _, v := range s.Machines {
-			protected := operations != nil && operations.Protected(v.Name)
+			protected := operations != nil && operations.ProtectedMachine(v)
 			rows = append(rows, row{v.ID, v.Name, v.Path, v.Power, v.CPU, v.Memory, v.Partial, memo.Get(v.ID), protected})
 		}
 		var updated *time.Time

@@ -7,10 +7,13 @@ import (
 	"time"
 )
 
+// Machine is one registered virtual machine. Name is what Workstation shows (its displayName);
+// File is the .vmx file name without extension, the name the panel used before machines could be
+// renamed. Protection matches either, so renaming never drops it.
 type Machine struct {
-	ID, Name, Path, Power string
-	CPU, Memory           *int
-	Partial               bool
+	ID, Name, File, Path, Power string
+	CPU, Memory                 *int
+	Partial                     bool
 }
 type Reader interface {
 	Read(context.Context) ([]Machine, string)

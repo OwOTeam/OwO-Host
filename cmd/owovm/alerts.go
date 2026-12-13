@@ -34,7 +34,7 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 			PowerDone:       map[string]time.Time{},
 		}
 		for _, m := range snap.Machines {
-			in.Machines = append(in.Machines, alert.Machine{ID: m.ID, Name: m.Name, Power: m.Power, Protected: slices.Contains(protected, m.Name)})
+			in.Machines = append(in.Machines, alert.Machine{ID: m.ID, Name: m.Name, Power: m.Power, Protected: slices.Contains(protected, m.Name) || slices.Contains(protected, m.File)})
 		}
 		if view, _ := hosts.View(); view.Storage != nil {
 			for _, v := range view.Storage.Volumes {

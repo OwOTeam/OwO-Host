@@ -86,7 +86,7 @@ func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, d
 	if !ok {
 		return "notFound"
 	}
-	if !r.absent && s.guard.Protected(m.Name) && confirm != m.Name {
+	if !r.absent && s.guard.ProtectedMachine(m) && confirm != m.Name {
 		return "confirmRequired"
 	}
 	release, ok := s.guard.Hold(id)

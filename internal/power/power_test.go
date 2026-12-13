@@ -68,3 +68,16 @@ func TestOneOperationPerMachine(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+// A machine renamed in Workstation keeps the protection given to its file name.
+func TestProtectionFollowsTheFileNameToo(t *testing.T) {
+	driver := &fake{state: "poweredOn"}
+	s := New(driver, []string{"owo-vm-production"})
+	m := inventory.Machine{ID: "1", Name: "Production", File: "owo-vm-production"}
+	if code := s.Do(context.Background(), m, "shutdown", ""); code != "confirmRequired" {
+		t.Fatal(code)
+	}
+	if code := s.Do(context.Background(), m, "shutdown", "Production"); code != "" {
+		t.Fatal("the name shown is the one typed", code)
+	}
+}

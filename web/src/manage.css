@@ -385,3 +385,9 @@ main small {
   align-items: center;
   gap: var(--s2) var(--s3);
 }
+.clone-fields {
+  display: contents;
+}
+.clone-kind {
+  grid-column: 1 / -1;
+}

@@ -42,6 +42,11 @@ func New(driver Driver, protected []string) *Service {
 
 func (s *Service) Protected(name string) bool { return slices.Contains(s.protected, name) }
 
+// ProtectedMachine checks both the name Workstation shows and the file name.
+func (s *Service) ProtectedMachine(m inventory.Machine) bool {
+	return s.Protected(m.Name) || (m.File != "" && s.Protected(m.File))
+}
+
 // Hold reserves a machine for one operation. ok is false while another operation, of any kind, holds it.
 func (s *Service) Hold(id string) (release func(), ok bool) {
 	if _, running := s.busy.LoadOrStore(id, true); running {
@@ -57,7 +62,7 @@ func (s *Service) Do(ctx context.Context, m inventory.Machine, action, confirm s
 		return "invalidAction"
 	}
 	// Starting or resuming interrupts nothing; everything else does.
-	if action != "on" && action != "unpause" && s.Protected(m.Name) && confirm != m.Name {
+	if action != "on" && action != "unpause" && s.ProtectedMachine(m) && confirm != m.Name {
 		return "confirmRequired"
 	}
 	release, ok := s.Hold(m.ID)

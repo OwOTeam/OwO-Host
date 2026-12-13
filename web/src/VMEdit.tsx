@@ -17,6 +17,7 @@ export interface Config {
 }
 interface Change {
   op: string;
+  name?: string;
   slot?: string;
   type?: string;
   image?: string;
@@ -57,8 +58,11 @@ interface Draft {
   addDisks: number[];
   addCDs: string[];
   addNICs: string[];
+  name: string;
 }
-const fresh = (c: Config): Draft => ({
+const badName = /[\\/:*?"<>|\u0000-\u001f]/;
+const fresh = (c: Config, name: string): Draft => ({
+  name,
   cpu: c.cpu,
   memoryMiB: c.memoryMiB,
   removed: [],
@@ -70,8 +74,9 @@ const fresh = (c: Config): Draft => ({
   addNICs: [],
 });
 
-function changesOf(c: Config, d: Draft): Change[] {
-  const out: Change[] = d.removed.map((slot) => ({ op: "remove", slot }));
+function changesOf(c: Config, d: Draft, name: string): Change[] {
+  const out: Change[] = d.name.trim() !== name ? [{ op: "rename", name: d.name.trim() }] : [];
+  out.push(...d.removed.map((slot) => ({ op: "remove", slot })));
   if (d.cpu !== c.cpu) out.push({ op: "cpu", value: d.cpu });
   if (d.memoryMiB !== c.memoryMiB) out.push({ op: "memory", value: d.memoryMiB });
   for (const [slot, size] of Object.entries(d.grow))
@@ -86,8 +91,10 @@ function changesOf(c: Config, d: Draft): Change[] {
   return out;
 }
 
-function describe(c: Change, config: Config) {
+function describe(c: Change, config: Config, name: string) {
   switch (c.op) {
+    case "rename":
+      return fmt(t.editDoRename, { from: name, to: c.name ?? "" });
     case "cpu":
       return fmt(t.editDoCpu, { from: config.cpu, to: c.value ?? 0 });
     case "memory":
@@ -130,16 +137,18 @@ function ImageSelect({ id, label, value, current, images, onChange }: { id: stri
 }
 
 function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; caps: Capabilities; reload: () => void }) {
-  const [draft, setDraft] = useState(() => fresh(config));
+  const [draft, setDraft] = useState(() => fresh(config, vm.name));
   // A fresh read of the hardware replaces whatever was staged.
-  useEffect(() => setDraft(fresh(config)), [config]);
+  useEffect(() => setDraft(fresh(config, vm.name)), [config, vm.name]);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: "", failed: false });
   const { images } = useImages();
   const library = images ?? [];
   const locked = vm.power !== "poweredOff";
-  const changes = changesOf(config, draft);
+  const changes = changesOf(config, draft, vm.name);
+  const name = draft.name.trim();
+  const nameBad = !name || name.length > 60 || badName.test(name) || name.endsWith(".");
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
   const toggle = (slot: string) =>
     patch({ removed: draft.removed.includes(slot) ? draft.removed.filter((s) => s !== slot) : [...draft.removed, slot] });
@@ -150,7 +159,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
     return size !== undefined && !draft.removed.includes(d.slot) && (!(size > gib(d.sizeBytes)) || size > caps.maxDiskGiB);
   });
   const addBad = draft.addDisks.some((s) => !Number.isInteger(s) || s < 1 || s > caps.maxDiskGiB);
-  const invalid = cpuBad || memBad || growBad || addBad;
+  const invalid = cpuBad || memBad || growBad || addBad || nameBad;
 
   async function apply() {
     setAsking(false);
@@ -173,6 +182,28 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
     >
       {locked && <Notice role="status">{fmt(t.editLocked, { state: stateLabels[vm.power] ?? vm.power })}</Notice>}
       <fieldset className="edit-set" disabled={locked || busy}>
+        <section className="card" aria-labelledby="ed-name">
+          <div className="listHead">
+            <h2 id="ed-name">{t.editName}</h2>
+          </div>
+          <div className="form-body">
+            <div className="field">
+              <label htmlFor="ed-name-v">{t.editNameLabel}</label>
+              <input
+                id="ed-name-v"
+                maxLength={60}
+                value={draft.name}
+                disabled={vm.protected}
+                aria-invalid={nameBad || undefined}
+                aria-describedby="ed-name-hint"
+                onChange={(e) => patch({ name: e.target.value })}
+              />
+              <small id="ed-name-hint">{vm.protected ? t.editNameProtected : t.editNameHint}</small>
+              {nameBad && <p className="field-error" role="alert">{t.wizNameInvalid}</p>}
+            </div>
+          </div>
+        </section>
+
         <section className="card" aria-labelledby="ed-cpu">
           <div className="listHead">
             <h2 id="ed-cpu">{t.editProcessor}</h2>
@@ -314,7 +345,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
       <div className="apply-bar glass">
         <span>{changes.length ? fmt(t.editPending, { n: changes.length }) : t.editNoChanges}</span>
         <div className="buttons">
-          <button type="button" disabled={!changes.length || busy} onClick={() => setDraft(fresh(config))}>{t.editDiscard}</button>
+          <button type="button" disabled={!changes.length || busy} onClick={() => setDraft(fresh(config, vm.name))}>{t.editDiscard}</button>
           <button type="submit" className="primary" disabled={locked || busy || !changes.length || invalid}>{t.editApply}</button>
         </div>
         <div role="status" className={message.failed ? "result warn" : "result"}>{message.text}</div>
@@ -323,7 +354,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
         <Confirm title={t.editApply + " · " + vm.name} name={vm.protected ? vm.name : undefined} label={t.editApply} onYes={() => void apply()} onNo={() => setAsking(false)}>
           {vm.protected && <p className="notice">{t.protectedWarn}</p>}
           <ul className="change-list">
-            {changes.map((c, i) => (<li key={i}>{describe(c, config)}</li>))}
+            {changes.map((c, i) => (<li key={i}>{describe(c, config, vm.name)}</li>))}
           </ul>
           {changes.some((c) => c.op === "remove") && <p>{t.editRemoveWarn}</p>}
         </Confirm>
