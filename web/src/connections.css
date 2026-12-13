@@ -28,3 +28,25 @@ td.conn-actions {
 td.conn-actions button + button {
   margin-left: var(--s2);
 }
+/* The shared record tables give the first column a time's width; names and comments need more.
+   Only the header cells set widths, so the stacked rows on phones are not affected. */
+#connections table th:first-child {
+  width: 22%;
+}
+#connections .conn-authorized th:first-child {
+  width: 44%;
+}
+#connections .conn-authorized th:nth-child(2) {
+  width: 9rem;
+}
+#connections .conn-authorized th:last-child {
+  width: 7rem;
+}
+@media (max-width: 1099px) {
+  #connections .conn-authorized th:first-child {
+    width: 34%;
+  }
+  #connections .conn-authorized th:nth-child(2) {
+    width: 8rem;
+  }
+}

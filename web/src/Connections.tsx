@@ -320,7 +320,7 @@ function AuthorizedKeys({ keys, send, reload }: { keys: Keys; send: Send; reload
       {authorized.entries.length === 0 ? (
         <p className="card-body conn-empty">{t.keysAuthorizedEmpty}</p>
       ) : (
-        <table className="ops">
+        <table className="ops conn-authorized">
           <thead>
             <tr>
               <th scope="col">{t.keysComment}</th>
