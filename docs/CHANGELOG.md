@@ -25,6 +25,14 @@
 - 虚拟机名称改为 Workstation 显示的名称（`.vmx` 里的 `displayName`），读不到时仍用文件名；受保护的判断同时看两者。
 - 最低 Go 版本改为 1.26（`golang.org/x/crypto` 的安全修复需要）。
 
+### 已知限制
+
+- Linux 上 vmrest 不能修改端口转发（虚拟网络配置属于 root），页面会说明原因。
+- Workstation 没有 Linux 的 VMware Tools 安装映像，Linux 客户机请安装 open-vm-tools。
+- 宿主机开着 Hyper-V 时多数不支持嵌套虚拟化，开启后虚拟机会启动失败。
+- “升级硬件兼容性”和 Debian 上的磁盘整理尚未在真机验证。
+
+
 ## v0.3.1 — 2026-12-13
 
 ### 变更
