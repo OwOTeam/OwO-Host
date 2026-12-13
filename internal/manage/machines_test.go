@@ -77,6 +77,10 @@ func TestClone(t *testing.T) {
 	if _, ok := d.registry["idCopy.vmx"]; !ok {
 		t.Fatal("the copy is registered", d.registry)
 	}
+	copied, _ := os.ReadFile(filepath.Join(root, "vms", "Copy", "Copy.vmx"))
+	if strings.Contains(string(copied), "00:50:56:3a:00:42") || !strings.Contains(string(copied), `ethernet0.addressType = "generated"`) {
+		t.Fatalf("a copy must not share the source's fixed MAC address:\n%s", copied)
+	}
 }
 
 func TestRenameKeepsProtection(t *testing.T) {

@@ -84,7 +84,8 @@ func (f *fake) Clone(_ context.Context, src, dst string, linked bool, snapshot, 
 		return "upstreamError"
 	}
 	os.MkdirAll(filepath.Dir(dst), 0o750)
-	return writeFile(dst, "displayName = \""+name+"\"\n")
+	// vmrun copies the source's settings, fixed MAC addresses included.
+	return writeFile(dst, "displayName = \""+name+"\"\nethernet0.present = \"TRUE\"\nethernet0.addressType = \"static\"\nethernet0.address = \"00:50:56:3a:00:42\"\n")
 }
 func (f *fake) Upgrade(_ context.Context, path string) string {
 	f.calls = append(f.calls, "upgrade "+filepath.Base(path))

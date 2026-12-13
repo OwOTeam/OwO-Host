@@ -85,6 +85,9 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 		target := filepath.Join(dir, spec.Name+".vmx")
 		task.Code = s.driver.Clone(work, m.Path, target, spec.Linked, spec.Snapshot, spec.Name)
 		if task.Code == "" {
+			task.Code = freshAddresses(target)
+		}
+		if task.Code == "" {
 			_, task.Code = s.driver.Register(work, spec.Name, target)
 		}
 		if task.Code != "" {
@@ -233,6 +236,28 @@ func (s *Service) Maintain(ctx context.Context, id, action, confirm string) stri
 		if code := tidy(ctx, diskPath(m.Path, d.File)); code != "" {
 			return code
 		}
+	}
+	return ""
+}
+
+// freshAddresses lets VMware generate new MAC addresses for a copy. vmrun keeps fixed ones, and two
+// machines with the same address on one network break each other's connection.
+func freshAddresses(vmxPath string) string {
+	f, err := readVMX(vmxPath)
+	if err != nil {
+		return "unavailable"
+	}
+	changed := false
+	for _, n := range f.Hardware().NICs {
+		if n.MAC != "" {
+			if f.SetNICMAC(n.Slot, "") != nil {
+				return "saveFailed"
+			}
+			changed = true
+		}
+	}
+	if changed && writeVMX(vmxPath, f.String()) != nil {
+		return "saveFailed"
 	}
 	return ""
 }

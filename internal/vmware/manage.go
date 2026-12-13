@@ -39,7 +39,11 @@ func runTool(ctx context.Context, limit time.Duration, program string, args []st
 	defer cancel()
 	output, err := exec.CommandContext(ctx, program, args...).CombinedOutput()
 	if err != nil {
-		slog.Warn("vmware tool failed", "tool", program, "command", args[0], "cause", fmt.Sprintf("%v %s", err, strings.TrimSpace(string(output))))
+		command := args[0]
+		if command == "-T" && len(args) > 2 {
+			command = args[2] // vmrun -T ws <command>
+		}
+		slog.Warn("vmware tool failed", "tool", program, "command", command, "cause", fmt.Sprintf("%v %s", err, strings.TrimSpace(string(output))))
 		return "", "upstreamError"
 	}
 	return string(output), ""

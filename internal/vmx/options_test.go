@@ -77,3 +77,15 @@ func TestNICsAndBuses(t *testing.T) {
 		t.Fatalf("%+v", f.Hardware().Disks)
 	}
 }
+
+// Turning USB 3.1 back to 2.0 drops the devices VMware attached under the 3.1 controller.
+func TestUSBDropsDevicesOfARemovedController(t *testing.T) {
+	f := Parse("usb.present = \"TRUE\"\nusb_xhci.present = \"TRUE\"\nusb_xhci:4.present = \"TRUE\"\nusb_xhci:4.deviceType = \"hid\"\nusb:1.present = \"TRUE\"\n")
+	if err := f.SetOption("usb", "2.0"); err != nil {
+		t.Fatal(err)
+	}
+	text := f.String()
+	if strings.Contains(text, "usb_xhci:4") || !strings.Contains(text, "usb:1.present") {
+		t.Fatalf("%s", text)
+	}
+}

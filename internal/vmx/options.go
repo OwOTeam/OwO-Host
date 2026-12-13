@@ -4,10 +4,12 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Option is one setting the panel can change, described as data: each allowed value lists the
-// .vmx keys it sets. A key set to "" is removed, so VMware uses its default.
+// .vmx keys it sets. A key set to "" is removed, so VMware uses its default; a key ending in ":"
+// removes every key that starts with it, such as the devices of a USB controller.
 type Option struct {
 	ID      string            `json:"id"`
 	Values  []string          `json:"values"`
@@ -49,8 +51,9 @@ var Options = []Option{
 	{
 		ID: "usb", Values: []string{"off", "2.0", "3.1"}, Default: "off",
 		keys: map[string][]pair{
-			"off": {{"usb.present", "FALSE"}, {"ehci.present", "FALSE"}, {"usb_xhci.present", "FALSE"}},
-			"2.0": {{"usb.present", "TRUE"}, {"ehci.present", "TRUE"}, {"usb_xhci.present", "FALSE"}},
+			// Devices VMware attached under a controller that goes away are dropped with it ("usb_xhci:").
+			"off": {{"usb.present", "FALSE"}, {"ehci.present", "FALSE"}, {"usb_xhci.present", "FALSE"}, {"usb:", ""}, {"ehci:", ""}, {"usb_xhci:", ""}},
+			"2.0": {{"usb.present", "TRUE"}, {"ehci.present", "TRUE"}, {"usb_xhci.present", "FALSE"}, {"usb_xhci:", ""}},
 			"3.1": {{"usb.present", "TRUE"}, {"ehci.present", "TRUE"}, {"usb_xhci.present", "TRUE"}},
 		},
 		read: func(f *File) string {
@@ -135,6 +138,10 @@ func (f *File) SetOption(id, value string) error {
 		return ErrOption
 	}
 	for _, s := range settings {
+		if s.value == "" && strings.HasSuffix(s.key, ":") {
+			f.RemovePrefix(s.key)
+			continue
+		}
 		if s.value == "" {
 			f.Delete(s.key)
 			continue
