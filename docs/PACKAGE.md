@@ -1,6 +1,6 @@
 # OwO! VM 便携包
 
-解压后在本目录打开终端。Windows 运行 `.\owovm.exe`，Linux 运行 `./owovm`，然后打开 http://127.0.0.1:8780 。宿主机监控可独立运行。网页已内嵌，无需安装 Go、Node.js 或 VMware。Ctrl+C 退出。
+解压后在本目录打开终端。Windows 运行 `.\owovm.exe`，Linux 运行 `./owovm`，然后打开 http://127.0.0.1:8780 （这台机器上设过面板密码时改用局域网地址，见下文）。宿主机监控可独立运行。网页已内嵌，无需安装 Go、Node.js 或 VMware。Ctrl+C 退出。
 
 ## 安装为后台服务
 
@@ -34,7 +34,7 @@ Windows 不需要管理员权限，面板在你登录后自动运行；Linux 在
 
 ## 登录、局域网访问和电源操作
 
-先运行 `owovm passwd` 设置面板密码。其余用法见项目 README：`-listen` 开放局域网（需要密码，自动使用 HTTPS），`-protect "虚拟机名"` 让关机、重启、挂起要输入名称。
+先运行 `owovm passwd` 设置面板密码。设过密码后，面板默认监听本机的局域网地址并使用 HTTPS（启动日志里写明地址）；只想本机访问就加 `-listen 127.0.0.1`。监听地址和 vmrest 账号也可以在“设置”页里改。其余用法见项目 README：`-listen` 指定地址（局域网地址需要密码），`-protect "虚拟机名"` 让关机、重启、挂起要输入名称。
 
 Linux 包的 `deploy/` 目录带有 systemd 服务和安装脚本，用法：`sudo deploy/install.sh ./owovm 虚拟机用户 虚拟机目录...`。
 
