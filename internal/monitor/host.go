@@ -61,7 +61,12 @@ func every(ctx context.Context, period time.Duration, sample func()) {
 	}
 }
 func (m *Monitor) Run(ctx context.Context) {
-	go every(ctx, 15*time.Second, func() { storage := host.ReadStorage(ctx); m.update(func(s *Snapshot) { s.Storage = &storage }) })
+	var disks host.DiskSampler
+	go every(ctx, 5*time.Second, func() {
+		storage := host.ReadStorage(ctx)
+		disks.Fill(ctx, &storage)
+		m.update(func(s *Snapshot) { s.Storage = &storage })
+	})
 	var sampler host.Sampler
 	every(ctx, 2*time.Second, func() {
 		p, links := sampler.Read(ctx)

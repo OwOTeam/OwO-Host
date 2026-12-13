@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
+import { PlaceSelect, usePlaces } from "./places";
 import { call, manageError, useImages, useManage, type Capabilities, type Guest } from "./manageApi";
 import { Notice, PageHeader } from "./ui";
 import "./manage.css";
@@ -24,6 +25,7 @@ interface Plan {
   cpu: number;
   memoryMiB: number;
   diskGiB: number;
+  location: string;
   network: string;
   image: string;
 }
@@ -60,11 +62,15 @@ function Wizard({ caps }: { caps: Capabilities }) {
     diskGiB: 40,
     network: "nat",
     image: "",
+    location: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const { images } = useImages();
+  const { places } = usePlaces();
+  const place = places?.find((p) => (plan.location ? p.volume === plan.location : p.default));
+  const folder = place?.dir ?? caps.vmDir;
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   useEffect(() => {
@@ -141,7 +147,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
               "name",
               t.wizName,
               <input id="name" value={plan.name} maxLength={60} autoComplete="off" onChange={(e) => set("name", e.target.value)} {...describe("name", true)} />,
-              fmt(t.wizLocation, { path: caps.vmDir + (caps.vmDir.includes("\\") ? "\\" : "/") + (plan.name || "…") }),
+              fmt(t.wizLocation, { path: folder + (folder.includes("\\") ? "\\" : "/") + (plan.name || "…") }),
             )}
             {field(
               "guest",
@@ -181,6 +187,8 @@ function Wizard({ caps }: { caps: Capabilities }) {
               t.wizMemoryHint,
             )}
             {field("disk", t.wizDisk, <input id="disk" {...num("diskGiB")} min={1} max={caps.maxDiskGiB} {...describe("disk")} />, t.wizDiskHint)}
+            {places && <PlaceSelect places={places} value={plan.location} onChange={(v) => set("location", v)} />}
+            {place && plan.diskGiB * 2 ** 30 > place.free && <Notice>{fmt(t.placeTooSmall, { free: bytes(place.free) })}</Notice>}
             {field(
               "network",
               t.wizNetwork,
@@ -238,6 +246,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
               [t.cpu, String(plan.cpu)],
               [t.memory, plan.memoryMiB + " MiB"],
               [t.wizDisk, plan.diskGiB + " GiB"],
+              [t.placeDisk, place ? place.volume + " · " + place.dir : "—"],
               [t.wizNetwork, networkLabels[plan.network]],
               [t.wizImage, chosenImage ? chosenImage.name : t.wizNoImage],
             ].map(([label, value]) => (

@@ -5,6 +5,7 @@ import { EmailSettings } from "./EmailSettings";
 import { fmt, t } from "./i18n";
 import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
+import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
 
 interface SettingsInfo {
@@ -31,6 +32,7 @@ export function Settings() {
       {info && <PasswordCard info={info} />}
       {info?.passwordSet && <ListenCard />}
       {info?.passwordSet && <VMRestAccountCard />}
+      {info?.passwordSet && <PlacesCard />}
       {info?.passwordSet && (
         <section className="card" aria-labelledby="terminal-title">
           <div className="listHead">

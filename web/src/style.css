@@ -1658,3 +1658,37 @@ main.login {
   min-width: 0;
 }
 
+.volume-io {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.place-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-list li {
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.place-list form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.place-list label {
+  flex: 0 0 12rem;
+  color: var(--text);
+}
+.place-list input {
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-family: var(--mono);
+}
+.place-list li > small {
+  display: block;
+  margin-top: var(--s1);
+  color: var(--muted);
+}
+

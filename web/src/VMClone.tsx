@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
+import { PlaceSelect, usePlaces } from "./places";
 import "./manage.css";
 
 interface Task {
@@ -16,6 +17,11 @@ export function VMClone({ vm, stale, canCreate }: { vm: Machine; stale: boolean;
   const [name, setName] = useState(vm.name + "-copy");
   const [linked, setLinked] = useState(false);
   const [snapshot, setSnapshot] = useState("");
+  const [location, setLocation] = useState("");
+  const { places } = usePlaces();
+  // A copy stays on the source's disk unless another is chosen.
+  const own = places?.filter((p) => vm.path.toLowerCase().startsWith(p.volume.toLowerCase())).sort((a, b) => b.volume.length - a.volume.length)[0];
+  const chosen = location || (own?.writable ? own.volume : "");
   const [snapshots, setSnapshots] = useState<string[]>([]);
   const [task, setTask] = useState<Task | null>(null);
   const [message, setMessage] = useState({ text: "", failed: false });
@@ -44,7 +50,7 @@ export function VMClone({ vm, stale, canCreate }: { vm: Machine; stale: boolean;
     event.preventDefault();
     if (linked && !snapshot) return setMessage({ text: t.cloneNeedsSnapshot, failed: true });
     setMessage({ text: "", failed: false });
-    const result = await call("POST", route + "/clone", { name: name.trim(), linked, snapshot });
+    const result = await call("POST", route + "/clone", { name: name.trim(), linked, snapshot, location: chosen });
     if (!result.ok) return setMessage({ text: manageError(result.error), failed: true });
     await poll();
   }
@@ -77,6 +83,7 @@ export function VMClone({ vm, stale, canCreate }: { vm: Machine; stale: boolean;
               ))}
             </select>
           </div>
+          {places && <PlaceSelect places={places} value={chosen} onChange={setLocation} />}
           <fieldset className="choices clone-kind">
             <legend>{t.cloneKind}</legend>
             <label className="choice">

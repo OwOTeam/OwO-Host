@@ -402,10 +402,10 @@ function RegisterButton() {
         <dialog ref={dialog} className="confirm" aria-labelledby={id} onClose={() => setOpen(false)}>
           <form onSubmit={submit}>
             <h3 id={id}>{t.registerTitle}</h3>
-            <p>{fmt(t.registerBody, { dir: caps.vmDir })}</p>
+            <p>{t.registerBody}</p>
             <label>
               {t.registerPath}
-              <input required spellCheck={false} value={path} onChange={(e) => setPath(e.target.value)} placeholder={caps.vmDir} />
+              <input required spellCheck={false} value={path} onChange={(e) => setPath(e.target.value)} />
             </label>
             <p role="alert" className="warn">
               {error}

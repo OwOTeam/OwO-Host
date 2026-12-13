@@ -197,3 +197,48 @@ func TestMaintenance(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// twoDisks is Places with a second disk, as the panel has one folder per disk.
+type twoDisks struct{ first, second string }
+
+func (d twoDisks) Dir(volume string) (string, string) {
+	switch volume {
+	case "", "one":
+		return d.first, ""
+	case "two":
+		return d.second, ""
+	}
+	return "", "noSuchDisk"
+}
+func (d twoDisks) Contains(path string) bool { return oneFolder(d.second).Contains(path) }
+
+func TestCreateAndCloneOnAChosenDisk(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	other := filepath.Join(root, "disk2")
+	s.UsePlaces(twoDisks{filepath.Join(root, "vms"), other})
+	ctx := context.Background()
+
+	bad := newMachine("")
+	bad.Name, bad.Location = "Elsewhere", "nine"
+	if _, code := s.Create(ctx, bad); code != "noSuchDisk" {
+		t.Fatal(code)
+	}
+	n := newMachine("")
+	n.Name, n.Location = "OnTwo", "two"
+	if _, code := s.Create(ctx, n); code != "" {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(filepath.Join(other, "OnTwo", "OnTwo.vmx")); err != nil {
+		t.Fatal("the machine goes to the chosen disk", err)
+	}
+	if code := s.Clone(ctx, "a", CloneSpec{Name: "CopyTwo", Location: "two"}, func(string) {}); code != "" {
+		t.Fatal(code)
+	}
+	if task := waitClone(t, s, "a"); task.Code != "" {
+		t.Fatal(task)
+	}
+	if _, err := os.Stat(filepath.Join(other, "CopyTwo", "CopyTwo.vmx")); err != nil {
+		t.Fatal("the copy goes to the chosen disk", err)
+	}
+}

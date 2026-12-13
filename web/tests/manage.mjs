@@ -74,7 +74,7 @@ try {
   // --- Image library (real) ---
   await page.getByRole("heading", { name: "系统镜像" }).waitFor();
   await page.getByText("镜像库是空的").waitFor();
-  assert((await page.getByRole("navigation", { name: "页面导航" }).getByRole("link", { name: "系统镜像" }).count()) === 1);
+  await page.getByRole("navigation", { name: "页面导航" }).getByRole("link", { name: "系统镜像" }).waitFor();
   const iso = (name, size = 2048) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.alloc(size, 1) });
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("debian.iso"));
   await page.getByRole("status").filter({ hasText: "debian.iso 已上传" }).waitFor();
@@ -147,6 +147,13 @@ try {
   await page.getByLabel("内存（MiB）").fill("8192");
   await page.getByLabel("磁盘容量（GiB）").fill("80");
   await page.getByLabel("网络").selectOption("bridged");
+  // The disk of -vm-dir is chosen to begin with, and the folder it means is shown.
+  const places = (await page.evaluate(async () => (await (await fetch("/api/v1/places")).json()).places)).filter((p) => p.writable);
+  const main = places.find((p) => p.default);
+  assert.equal(main.dir, vmDir);
+  assert.equal(await page.getByLabel("存放硬盘").inputValue(), main.volume);
+  await page.getByText("存放到 " + vmDir).waitFor();
+  await page.getByLabel("存放硬盘").selectOption(main.volume);
   await accessible("wizard 2");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("radio", { name: /debian\.iso/ }).check();
@@ -159,7 +166,7 @@ try {
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("button", { name: "创建虚拟机" }).click();
   await page.waitForURL("**/vms/vm-02");
-  assert.deepEqual(created, { name: "Build Box", guest: "debian12-64", firmware: "bios", cpu: 4, memoryMiB: 8192, diskGiB: 80, network: "bridged", image: "debian.iso" });
+  assert.deepEqual(created, { name: "Build Box", guest: "debian12-64", firmware: "bios", cpu: 4, memoryMiB: 8192, diskGiB: 80, network: "bridged", image: "debian.iso", location: main.volume });
   await page.unroute("**/api/v1/vms");
 
   // --- Detail page: hardware, snapshots, delete (VMware tools faked) ---
@@ -272,7 +279,10 @@ try {
   await cloneCard.getByRole("button", { name: "开始克隆" }).click();
   await cloneCard.getByText(/正在克隆 Windows Studio-copy/).waitFor();
   await cloneCard.getByText("已克隆为 Windows Studio-copy。").waitFor({ timeout: 10000 });
-  assert.equal(calls.at(-1), 'clone {"name":"Windows Studio-copy","linked":true,"snapshot":"clean install"}');
+  const { location, ...cloned } = JSON.parse(calls.at(-1).slice("clone ".length));
+  assert.deepEqual(cloned, { name: "Windows Studio-copy", linked: true, snapshot: "clean install" });
+  assert(location === "" || places.some((p) => p.volume === location), "the copy goes to a listed disk: " + location);
+  await page.evaluate(() => scrollTo(0, 0)); // the sticky header must not cover buttons while axe measures
   await accessible("clone");
 
   // Maintenance: tools need a running guest; upgrading is permanent and asks first.
@@ -425,6 +435,30 @@ try {
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
   await nat.getByText("已删除。").waitFor();
   assert.equal(await nat.getByText("192.168.80.20:80").count(), 0);
+
+  // Settings: each disk has a folder; a folder off the disk is refused, a good one is kept.
+  await page.goto(base + "/settings");
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "虚拟机存放位置" }) });
+  const row = card.locator("li", { has: page.locator("strong", { hasText: main.volume }) }).first();
+  const field = row.getByRole("textbox");
+  assert.equal(await field.inputValue(), vmDir);
+  const elevate = async () => {
+    const ask = page.getByRole("dialog", { name: "再次输入管理员密码" });
+    await ask.getByLabel("管理员密码").fill(password);
+    await ask.getByRole("button", { name: "确认" }).click();
+  };
+  await field.fill("not/absolute");
+  await row.getByRole("button", { name: "保存 " + main.volume + " 的文件夹" }).click();
+  await elevate();
+  await card.getByText("文件夹必须是这块盘上的完整路径。").waitFor();
+  const mine = path.join(data, "my-machines");
+  await field.fill(mine);
+  await row.getByRole("button", { name: "保存 " + main.volume + " 的文件夹" }).click();
+  await card.getByText("已保存 " + main.volume + " 的文件夹。").waitFor();
+  await row.getByText("手动指定").waitFor();
+  await accessible("places");
+  await row.getByRole("button", { name: "恢复 " + main.volume + " 的默认文件夹" }).click();
+  await row.getByText("来自启动参数 -vm-dir").waitFor();
 
   // The real image calls are in the journal, refusals included; the faked VMware calls are not.
   const log = await page.evaluate(() => fetch("/api/v1/operations").then((r) => r.text()));

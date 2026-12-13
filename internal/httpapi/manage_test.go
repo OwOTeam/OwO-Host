@@ -148,7 +148,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	expect(404, "notFound", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"nope"}`)
 	expect(202, "started", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"child"}`)
 	ended("2")
-	expect(501, "unsupported", "POST", "/api/v1/vms", `{"name":"New","guest":"ubuntu-64","firmware":"bios","network":"nat","cpu":1,"memoryMiB":1024,"diskGiB":8}`)
+	expect(409, "noVMDir", "POST", "/api/v1/vms", `{"name":"New","guest":"ubuntu-64","firmware":"bios","network":"nat","cpu":1,"memoryMiB":1024,"diskGiB":8}`)
 
 	// Images: only plain .iso names, no overwriting, and a refused name never touches the disk.
 	expect(400, "invalidName", "PUT", "/api/v1/images/a.exe", "data")

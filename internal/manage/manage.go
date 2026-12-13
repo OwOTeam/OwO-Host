@@ -38,6 +38,13 @@ type Driver interface {
 	Shrink(ctx context.Context, disk string) (code string)
 }
 
+// Places says which folder new machines go to. volume names a disk, "" the default one; a code says
+// why there is no folder. Contains reports whether a path lies inside one of the folders.
+type Places interface {
+	Dir(volume string) (dir, code string)
+	Contains(path string) bool
+}
+
 // Guard is the power service: it knows protected machines and serializes operations per machine.
 type Guard interface {
 	Protected(name string) bool
@@ -50,7 +57,8 @@ type Service struct {
 	guard    Guard
 	machines *inventory.Monitor
 	images   *images.Store
-	vmDir    string // where new machines go; empty disables creation
+	vmDir    string // the -vm-dir option, or ""
+	places   Places
 
 	mu     sync.Mutex
 	tasks  map[string]Task // latest snapshot operation per machine id
@@ -58,10 +66,37 @@ type Service struct {
 }
 
 func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.Store, vmDir string) *Service {
-	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, tasks: map[string]Task{}, clones: map[string]Task{}}
+	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, places: oneFolder(vmDir), tasks: map[string]Task{}, clones: map[string]Task{}}
 }
 
 func (s *Service) VMDir() string { return s.vmDir }
+
+// CanCreate reports whether there is a folder for a new machine.
+func (s *Service) CanCreate() bool {
+	_, code := s.places.Dir("")
+	return code == ""
+}
+
+// UsePlaces lets new machines go to any of these folders instead of -vm-dir only.
+func (s *Service) UsePlaces(p Places) { s.places = p }
+
+// oneFolder is Places with -vm-dir only.
+type oneFolder string
+
+func (f oneFolder) Dir(volume string) (string, string) {
+	switch {
+	case f == "":
+		return "", "noVMDir"
+	case volume != "":
+		return "", "noSuchDisk"
+	}
+	return string(f), ""
+}
+
+func (f oneFolder) Contains(path string) bool {
+	rel, err := filepath.Rel(string(f), path)
+	return f != "" && err == nil && rel != "." && !strings.HasPrefix(rel, "..")
+}
 
 const (
 	MaxCPU       = 64
@@ -95,6 +130,7 @@ func ValidName(name string) bool {
 
 type NewMachine struct {
 	Name, Guest, Firmware, Network, Image string
+	Location                              string // the disk to create it on, "" for the default
 	CPU, MemoryMiB, DiskGiB               int
 }
 
@@ -108,9 +144,6 @@ func memoryOK(mib int) bool { return mib >= MinMemoryMiB && mib <= MaxMemoryMiB 
 
 // Create makes the folder, disk and .vmx, then registers the machine. A failure removes what it made.
 func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
-	if s.vmDir == "" {
-		return "", "unsupported"
-	}
 	if !n.valid() {
 		return "", "invalidSpec"
 	}
@@ -122,8 +155,12 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 		}
 		image = path
 	}
-	dir := filepath.Join(s.vmDir, n.Name)
-	if err := os.MkdirAll(s.vmDir, 0o750); err != nil {
+	folder, code := s.places.Dir(n.Location)
+	if code != "" {
+		return "", code
+	}
+	dir := filepath.Join(folder, n.Name)
+	if err := os.MkdirAll(folder, 0o750); err != nil {
 		slog.Error("create machine", "error", err)
 		return "", "saveFailed"
 	}

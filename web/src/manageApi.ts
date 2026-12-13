@@ -67,6 +67,8 @@ export const manageMessages: Record<string, string> = {
   saveFailed: t.mgSaveFailed,
   unavailable: t.mgUnavailable,
   noVMDir: t.mgNoVMDir,
+  noSuchDisk: t.placeNone,
+  readOnlyDisk: t.placeNotWritable,
   outsideVMDir: t.mgOutsideVMDir,
   loginRequired: t.sessionExpired,
   apiError: t.apiError,

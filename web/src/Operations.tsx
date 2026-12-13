@@ -35,8 +35,8 @@ function actionLabel(e: Entry) {
   }
   if (e.kind === "update") return t.opUpdate;
   if (e.kind === "settings") {
-    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : t.opSettings;
-    return e.action === "listen" && e.detail ? label + " · " + e.detail : label;
+    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : e.action === "places" ? t.opPlaces : t.opSettings;
+    return (e.action === "listen" || e.action === "places") && e.detail ? label + " · " + e.detail : label;
   }
   const manage: Record<string, string> = {
     create: t.opCreate,

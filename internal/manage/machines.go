@@ -14,6 +14,7 @@ import (
 // one; a full clone copies everything and may start from a snapshot too.
 type CloneSpec struct {
 	Name     string
+	Location string // the disk for the copy, "" for the default
 	Linked   bool
 	Snapshot string
 }
@@ -36,9 +37,6 @@ func (s *Service) taken(name string) bool {
 // Clone copies a stopped machine into the virtual machine folder and registers the copy. Copying
 // disks takes long, so it runs in the background like snapshots; done gets the outcome.
 func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done func(code string)) string {
-	if s.vmDir == "" {
-		return "noVMDir"
-	}
 	if !ValidName(spec.Name) || (spec.Snapshot != "" && !ValidSnapshotName(spec.Snapshot)) || (spec.Linked && spec.Snapshot == "") {
 		return "invalidSpec"
 	}
@@ -49,7 +47,11 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 	if !ok {
 		return "notFound"
 	}
-	dir := filepath.Join(s.vmDir, spec.Name)
+	folder, code := s.places.Dir(spec.Location)
+	if code != "" {
+		return code
+	}
+	dir := filepath.Join(folder, spec.Name)
 	if _, err := os.Lstat(dir); err == nil {
 		return "exists"
 	}
@@ -104,15 +106,11 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 	return ""
 }
 
-// RegisterExisting adds a .vmx inside the virtual machine folder to Workstation's library, for
+// RegisterExisting adds a .vmx inside a virtual machine folder to Workstation's library, for
 // example one copied in from another host.
 func (s *Service) RegisterExisting(ctx context.Context, path string) (string, string) {
-	if s.vmDir == "" {
-		return "", "noVMDir"
-	}
 	clean := filepath.Clean(path)
-	rel, err := filepath.Rel(s.vmDir, clean)
-	if !filepath.IsAbs(path) || err != nil || rel == "." || strings.HasPrefix(rel, "..") || !strings.EqualFold(filepath.Ext(clean), ".vmx") {
+	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(clean), ".vmx") || !s.places.Contains(clean) {
 		return "", "outsideVMDir"
 	}
 	if info, err := os.Stat(clean); err != nil || !info.Mode().IsRegular() {

@@ -194,8 +194,8 @@ func TestCreateRefusesBadInputAndCleansUp(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "vms", "Lab")); !os.IsNotExist(err) {
 		t.Fatal("a failed creation left its folder behind")
 	}
-	s.vmDir = ""
-	if _, code := s.Create(context.Background(), newMachine("")); code != "unsupported" {
+	s.UsePlaces(oneFolder(""))
+	if _, code := s.Create(context.Background(), newMachine("")); code != "noVMDir" {
 		t.Fatal(code)
 	}
 }

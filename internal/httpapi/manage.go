@@ -35,6 +35,8 @@ var manageStatus = map[string]int{
 	"hasSnapshots":    http.StatusConflict,
 	"noSlot":          http.StatusConflict,
 	"noVMDir":         http.StatusConflict,
+	"noSuchDisk":      http.StatusBadRequest,
+	"readOnlyDisk":    http.StatusConflict,
 	"outsideVMDir":    http.StatusBadRequest,
 	"tooLarge":        http.StatusRequestEntityTooLarge,
 	"unsupported":     http.StatusNotImplemented,
@@ -98,7 +100,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 
 	mux.HandleFunc("GET /api/v1/manage", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{
-			"schemaVersion": 1, "canCreate": svc.VMDir() != "", "vmDir": svc.VMDir(), "imagesDir": store.Dir(),
+			"schemaVersion": 1, "canCreate": svc.CanCreate(), "vmDir": svc.VMDir(), "imagesDir": store.Dir(),
 			"guests": manage.Guests, "guestTable": manage.GuestTable, "maxCpu": manage.MaxCPU, "minMemoryMiB": manage.MinMemoryMiB,
 			"maxMemoryMiB": manage.MaxMemoryMiB, "maxDiskGiB": manage.MaxDiskGiB, "maxImageBytes": int64(MaxImageBytes),
 		})
@@ -107,6 +109,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 	mux.HandleFunc("POST /api/v1/vms", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Name, Guest, Firmware, Network, Image string
+			Location                              string
 			CPU, MemoryMiB, DiskGiB               int
 		}
 		if !decode(w, r, &body) {
@@ -128,14 +131,14 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 	// Cloning copies disks and can take long: it answers 202 and the page asks for the outcome.
 	mux.HandleFunc("POST /api/v1/vms/{id}/clone", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Name, Snapshot string
-			Linked         bool
+			Name, Snapshot, Location string
+			Linked                   bool
 		}
 		if !decode(w, r, &body) {
 			return
 		}
 		m, client := named(r.PathValue("id")), clientAddress(r)
-		code := svc.Clone(work(r), r.PathValue("id"), manage.CloneSpec{Name: body.Name, Linked: body.Linked, Snapshot: body.Snapshot}, func(code string) {
+		code := svc.Clone(work(r), r.PathValue("id"), manage.CloneSpec{Name: body.Name, Linked: body.Linked, Snapshot: body.Snapshot, Location: body.Location}, func(code string) {
 			note(client, "vm", m, "clone", body.Name, code)
 		})
 		if code != "" {

@@ -24,6 +24,7 @@ import (
 	"owovm/internal/monitor"
 	"owovm/internal/netcfg"
 	"owovm/internal/notes"
+	"owovm/internal/places"
 	"owovm/internal/power"
 	"owovm/internal/shell"
 	"owovm/internal/sshkeys"
@@ -52,6 +53,25 @@ func defaultVMRun() string {
 		return `C:\Program Files (x86)\VMware\VMware Workstation\vmrun.exe`
 	}
 	return "vmrun"
+}
+
+// mountedDisks and machineFiles feed the choice of where new machines go.
+func mountedDisks(ctx context.Context) []places.Disk {
+	var disks []places.Disk
+	for _, v := range host.ReadStorage(ctx).Volumes {
+		if v.Capacity != nil {
+			disks = append(disks, places.Disk{Path: v.Path, Total: v.Capacity.Total, Free: v.Capacity.Free})
+		}
+	}
+	return disks
+}
+
+func machineFiles(m *inventory.Monitor) []string {
+	var files []string
+	for _, v := range m.Snapshot().Machines {
+		files = append(files, v.Path)
+	}
+	return files
 }
 
 func defaultVMRest() string {
@@ -180,7 +200,15 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("image folder: %w", err)
 		}
-		httpapi.RegisterManage(mux, m, manage.New(client, operations, m, library, *vmDir), library, record)
+		folders := &places.Places{
+			VMDir: *vmDir, File: filepath.Join(*dataDir, "places.json"),
+			Disks:    func() []places.Disk { return mountedDisks(ctx) },
+			Machines: func() []string { return machineFiles(m) },
+		}
+		machines := manage.New(client, operations, m, library, *vmDir)
+		machines.UsePlaces(folders)
+		httpapi.RegisterManage(mux, m, machines, library, record)
+		httpapi.RegisterPlaces(mux, gate, folders, record)
 		httpapi.RegisterNetworks(mux, client, record)
 	}
 	httpapi.Register(mux, m, operations, memo, gate != nil)

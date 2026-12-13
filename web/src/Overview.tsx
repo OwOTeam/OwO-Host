@@ -25,7 +25,9 @@ interface Link {
 }
 interface Volume {
   path: string;
+  device?: string;
   type: string;
+  io: { read: number; write: number } | null;
   capacity: {
     total: number;
     used: number;
@@ -374,7 +376,10 @@ export function Overview() {
         {storage?.volumes.map((v) => (
           <div className="volume" key={v.path}>
             <div>
-              <strong>{v.path}</strong> <small>{v.type}</small>
+              <strong>{v.path}</strong> <small>{v.device && v.device !== v.path.replace(/\\$/, "") ? v.device + " · " + v.type : v.type}</small>
+              <small className="volume-io">
+                {v.io ? fmt(t.volumeIO, { read: bytes(v.io.read), write: bytes(v.io.write) }) : t.volumeIONone}
+              </small>
             </div>
             {v.capacity ? (
               <>
