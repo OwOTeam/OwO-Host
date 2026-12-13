@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -43,10 +44,13 @@ type Service struct {
 	machines *inventory.Monitor
 	images   *images.Store
 	vmDir    string // where new machines go; empty disables creation
+
+	mu    sync.Mutex
+	tasks map[string]Task // latest snapshot operation per machine id
 }
 
 func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.Store, vmDir string) *Service {
-	return &Service{driver, guard, machines, store, vmDir}
+	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, tasks: map[string]Task{}}
 }
 
 func (s *Service) VMDir() string { return s.vmDir }

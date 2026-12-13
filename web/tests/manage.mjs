@@ -153,6 +153,7 @@ try {
   let applied = null;
   const snapshots = [{ name: "clean install", depth: 0 }, { name: "after updates", depth: 1 }];
   const calls = [];
+  let task = null;
   await page.route("**/api/v1/vms/*/config", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: config });
     applied = route.request().postDataJSON();
@@ -160,12 +161,20 @@ try {
   });
   await page.route("**/api/v1/vms/*/snapshots**", (route) => {
     const request = route.request();
-    if (request.method() === "GET") return route.fulfill({ json: { schemaVersion: 1, snapshots } });
+    // The first read after a POST shows the operation running; the next one shows it ended.
+    if (request.method() === "GET") {
+      const answer = { schemaVersion: 1, snapshots, task: task && { ...task } };
+      if (task) task.running = false;
+      return route.fulfill({ json: answer });
+    }
     const body = request.postDataJSON();
     calls.push(request.url().split("/").pop() + " " + JSON.stringify(body));
     if (request.url().endsWith("/snapshots") && body.name === "clean install") return route.fulfill({ status: 409, json: { error: "exists" } });
-    if (request.url().endsWith("/snapshots")) snapshots.push({ name: body.name, depth: 0 });
-    return route.fulfill({ json: { result: "ok" } });
+    const last = request.url().split("/").pop();
+    const action = last === "revert" ? "revert" : last === "delete" ? "deleteSnapshot" : "snapshot";
+    if (action === "snapshot") snapshots.push({ name: body.name, depth: 0 });
+    task = { action, name: body.name, running: true, error: "" };
+    return route.fulfill({ status: 202, json: { result: "started" } });
   });
   await page.route("**/api/v1/vms/vm-02", (route) => {
     if (route.request().method() !== "DELETE") return route.continue();

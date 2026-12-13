@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"owovm/internal/auth"
 	"owovm/internal/images"
@@ -123,12 +124,25 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 
 	// Reverting a protected machine needs its name; other snapshot calls pass through.
 	expect(400, "confirmRequired", "POST", "/api/v1/vms/1/snapshots/revert", `{"name":"base"}`)
-	expect(200, "ok", "POST", "/api/v1/vms/1/snapshots/revert", `{"name":"base","confirm":"prod"}`)
+	// Accepted at once; the outcome shows up in the list's task and in the journal.
+	ended := func(id string) {
+		t.Helper()
+		for range 500 {
+			if _, data := call("GET", "/api/v1/vms/"+id+"/snapshots", ""); strings.Contains(data, `"running":false`) {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatal("the snapshot task never ended")
+	}
+	expect(202, "started", "POST", "/api/v1/vms/1/snapshots/revert", `{"name":"base","confirm":"prod"}`)
+	ended("1")
 	expect(409, "exists", "POST", "/api/v1/vms/2/snapshots", `{"name":"base"}`)
 	expect(200, `"depth":1`, "GET", "/api/v1/vms/2/snapshots", "")
 	expect(400, "invalidName", "POST", "/api/v1/vms/2/snapshots", `{"name":"-x"}`)
 	expect(404, "notFound", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"nope"}`)
-	expect(200, "ok", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"child"}`)
+	expect(202, "started", "POST", "/api/v1/vms/2/snapshots/delete", `{"name":"child"}`)
+	ended("2")
 	expect(501, "unsupported", "POST", "/api/v1/vms", `{"name":"New","guest":"ubuntu-64","firmware":"bios","network":"nat","cpu":1,"memoryMiB":1024,"diskGiB":8}`)
 
 	// Images: only plain .iso names, no overwriting, and a refused name never touches the disk.

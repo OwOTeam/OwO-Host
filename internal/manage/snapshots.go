@@ -35,27 +35,48 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snapshot, string)
 	return s.driver.Snapshots(ctx, m.Path)
 }
 
+// Task is a machine's latest snapshot operation. They run in the background, because writing the memory
+// of a running machine can take far longer than a browser waits for an answer.
+type Task struct {
+	Action, Name, Code string // Action: snapshot, revert or deleteSnapshot; Code is "" on success
+	Running            bool
+}
+
+// Task returns the latest operation since the panel started.
+func (s *Service) Task(id string) (Task, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.tasks[id]
+	return t, ok
+}
+
+// Take, Revert and DeleteSnapshot check the request and return why it is refused. On "" the operation
+// has started, holds the machine until it ends, and then passes its outcome to done.
+
 // Take works while the machine runs or is off; a suspended or paused one cannot be captured.
-func (s *Service) Take(ctx context.Context, id, name string) string {
+func (s *Service) Take(ctx context.Context, id, name string, done func(code string)) string {
 	if !ValidSnapshotName(name) {
 		return "invalidName"
 	}
-	return s.run(ctx, id, name, "", rule{stable: true, absent: true}, s.driver.TakeSnapshot)
+	return s.start(ctx, id, name, "", rule{action: "snapshot", stable: true, absent: true}, s.driver.TakeSnapshot, done)
 }
 
 // Revert discards everything since the snapshot, so protected machines need their name typed.
-func (s *Service) Revert(ctx context.Context, id, name, confirm string) string {
-	return s.run(ctx, id, name, confirm, rule{stable: true}, s.driver.RevertSnapshot)
+func (s *Service) Revert(ctx context.Context, id, name, confirm string, done func(code string)) string {
+	return s.start(ctx, id, name, confirm, rule{action: "revert", stable: true}, s.driver.RevertSnapshot, done)
 }
 
-func (s *Service) DeleteSnapshot(ctx context.Context, id, name, confirm string) string {
-	return s.run(ctx, id, name, confirm, rule{}, s.driver.DeleteSnapshot)
+func (s *Service) DeleteSnapshot(ctx context.Context, id, name, confirm string, done func(code string)) string {
+	return s.start(ctx, id, name, confirm, rule{action: "deleteSnapshot"}, s.driver.DeleteSnapshot, done)
 }
 
-// rule says what a snapshot operation needs: a running or stopped machine, and a name that is new (absent) or exists.
-type rule struct{ stable, absent bool }
+// rule says what an operation needs: a running or stopped machine, and a name that is new (absent) or exists.
+type rule struct {
+	action         string
+	stable, absent bool
+}
 
-func (s *Service) run(ctx context.Context, id, name, confirm string, r rule, do func(ctx context.Context, vmxPath, name string) string) string {
+func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, do func(ctx context.Context, vmxPath, name string) string, done func(string)) string {
 	m, ok := s.find(id)
 	if !ok {
 		return "notFound"
@@ -67,7 +88,27 @@ func (s *Service) run(ctx context.Context, id, name, confirm string, r rule, do 
 	if !ok {
 		return "busy"
 	}
-	defer release()
+	if code := s.ready(ctx, m.ID, m.Path, name, r); code != "" {
+		release()
+		return code
+	}
+	task := Task{Action: r.action, Name: name, Running: true}
+	s.mu.Lock()
+	s.tasks[id] = task
+	s.mu.Unlock()
+	go func() {
+		task.Code = do(context.WithoutCancel(ctx), m.Path, name)
+		task.Running = false
+		done(task.Code)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.tasks[id] = task
+		release()
+	}()
+	return ""
+}
+
+func (s *Service) ready(ctx context.Context, id, vmxPath, name string, r rule) string {
 	if r.stable {
 		if state, code := s.driver.PowerState(ctx, id); code != "" {
 			return code
@@ -75,7 +116,7 @@ func (s *Service) run(ctx context.Context, id, name, confirm string, r rule, do 
 			return "stateConflict"
 		}
 	}
-	list, code := s.driver.Snapshots(ctx, m.Path)
+	list, code := s.driver.Snapshots(ctx, vmxPath)
 	if code != "" {
 		return code
 	}
@@ -86,5 +127,5 @@ func (s *Service) run(ctx context.Context, id, name, confirm string, r rule, do 
 	case !r.absent && !found:
 		return "notFound"
 	}
-	return do(ctx, m.Path, name)
+	return ""
 }

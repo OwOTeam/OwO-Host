@@ -64,15 +64,18 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		reply(w, status, map[string]string{"error": code})
 	}
-	// finish records the outcome and answers. A closed tab must not abort an operation halfway,
-	// so handlers pass context.WithoutCancel(r.Context()) to the service.
-	finish := func(w http.ResponseWriter, r *http.Request, kind string, m inventory.Machine, action, detail, code string, ok any) {
+	note := func(client, kind string, m inventory.Machine, action, detail, code string) {
 		result := code
 		if result == "" {
 			result = "ok"
 		}
-		slog.Info(kind, "client", clientAddress(r), "vm", m.Name, "action", action, "result", result)
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: kind, VMID: m.ID, VM: m.Name, Action: action, Detail: detail, Result: result})
+		slog.Info(kind, "client", client, "vm", m.Name, "action", action, "result", result)
+		record.Add(journal.Entry{Client: client, Kind: kind, VMID: m.ID, VM: m.Name, Action: action, Detail: detail, Result: result})
+	}
+	// finish records the outcome and answers. A closed tab must not abort an operation halfway,
+	// so handlers pass context.WithoutCancel(r.Context()) to the service.
+	finish := func(w http.ResponseWriter, r *http.Request, kind string, m inventory.Machine, action, detail, code string, ok any) {
+		note(clientAddress(r), kind, m, action, detail, code)
 		if code == "" {
 			reply(w, http.StatusOK, ok)
 			return
@@ -158,29 +161,49 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 	})
 
 	mux.HandleFunc("GET /api/v1/vms/{id}/snapshots", func(w http.ResponseWriter, r *http.Request) {
-		list, code := svc.Snapshots(r.Context(), r.PathValue("id"))
-		if code != "" {
+		id := r.PathValue("id")
+		task, started := svc.Task(id)
+		list, code := svc.Snapshots(r.Context(), id)
+		// While an operation runs VMware may not answer; the page still needs to see the operation.
+		if code != "" && !task.Running {
 			fail(w, code)
 			return
 		}
-		out := []map[string]any{}
-		for _, s := range list {
-			out = append(out, map[string]any{"name": s.Name, "depth": s.Depth})
+		answer := map[string]any{"schemaVersion": 1, "snapshots": nil, "task": nil}
+		if code == "" {
+			out := []map[string]any{}
+			for _, s := range list {
+				out = append(out, map[string]any{"name": s.Name, "depth": s.Depth})
+			}
+			answer["snapshots"] = out
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "snapshots": out})
+		if started {
+			answer["task"] = map[string]any{"action": task.Action, "name": task.Name, "running": task.Running, "error": task.Code}
+		}
+		reply(w, http.StatusOK, answer)
 	})
 
-	snapshotRoute := func(pattern, action string, run func(ctx context.Context, id, name, confirm string) string) {
+	// Snapshot operations answer 202 once started; the journal gets the outcome when they end.
+	snapshotRoute := func(pattern, action string, start func(ctx context.Context, id, name, confirm string, done func(string)) string) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			var body struct{ Name, Confirm string }
 			if !decode(w, r, &body) {
 				return
 			}
-			m := named(r.PathValue("id"))
-			finish(w, r, "vm", m, action, body.Name, run(work(r), r.PathValue("id"), body.Name, body.Confirm), map[string]string{"result": "ok"})
+			m, client := named(r.PathValue("id")), clientAddress(r)
+			code := start(work(r), r.PathValue("id"), body.Name, body.Confirm, func(code string) {
+				note(client, "vm", m, action, body.Name, code)
+			})
+			if code != "" {
+				finish(w, r, "vm", m, action, body.Name, code, nil)
+				return
+			}
+			reply(w, http.StatusAccepted, map[string]string{"result": "started"})
 		})
 	}
-	snapshotRoute("POST /api/v1/vms/{id}/snapshots", "snapshot", func(ctx context.Context, id, name, _ string) string { return svc.Take(ctx, id, name) })
+	snapshotRoute("POST /api/v1/vms/{id}/snapshots", "snapshot", func(ctx context.Context, id, name, _ string, done func(string)) string {
+		return svc.Take(ctx, id, name, done)
+	})
 	snapshotRoute("POST /api/v1/vms/{id}/snapshots/revert", "revert", svc.Revert)
 	snapshotRoute("POST /api/v1/vms/{id}/snapshots/delete", "deleteSnapshot", svc.DeleteSnapshot)
 

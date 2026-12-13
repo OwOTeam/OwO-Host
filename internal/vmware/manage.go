@@ -15,19 +15,27 @@ import (
 	"owovm/internal/manage"
 )
 
-// Snapshots of a running machine write its memory, which can take minutes.
-const toolTimeout = 10 * time.Minute
+const (
+	toolTimeout = 10 * time.Minute
+	// Snapshots of a running machine write its memory: 8 GiB has taken 12 minutes on a spinning disk.
+	// Killing vmrun early reports a failure for a snapshot VMware then finishes anyway.
+	snapshotTimeout = time.Hour
+)
 
 // vmrun runs one vmrun command. A missing executable is "unsupported", a failed command "upstreamError".
 func (c *Client) vmrun(ctx context.Context, args ...string) (string, string) {
 	if c.VMRun == "" {
 		return "", "unsupported"
 	}
-	return runTool(ctx, c.VMRun, append([]string{"-T", "ws"}, args...))
+	limit := toolTimeout
+	if strings.Contains(strings.ToLower(args[0]), "snapshot") && args[0] != "listSnapshots" {
+		limit = snapshotTimeout
+	}
+	return runTool(ctx, limit, c.VMRun, append([]string{"-T", "ws"}, args...))
 }
 
-func runTool(ctx context.Context, program string, args []string) (string, string) {
-	ctx, cancel := context.WithTimeout(ctx, toolTimeout)
+func runTool(ctx context.Context, limit time.Duration, program string, args []string) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, program, args...).CombinedOutput()
 	if err != nil {
@@ -65,7 +73,7 @@ func (c *Client) diskTool(ctx context.Context, args ...string) string {
 	if c.VDiskManager == "" {
 		return "unsupported"
 	}
-	_, code := runTool(ctx, c.VDiskManager, args)
+	_, code := runTool(ctx, toolTimeout, c.VDiskManager, args)
 	return code
 }
 

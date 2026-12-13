@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"owovm/internal/images"
 	"owovm/internal/inventory"
@@ -24,6 +25,7 @@ type fake struct {
 	calls     []string
 	failDisk  bool
 	failAfter string
+	block     chan struct{} // holds TakeSnapshot until closed
 }
 
 func (f *fake) Read(context.Context) ([]inventory.Machine, string) {
@@ -70,6 +72,9 @@ func (f *fake) GrowDisk(_ context.Context, file string, _ int) string {
 }
 func (f *fake) Snapshots(context.Context, string) ([]Snapshot, string) { return f.snaps, "" }
 func (f *fake) TakeSnapshot(_ context.Context, _, name string) string {
+	if f.block != nil {
+		<-f.block
+	}
 	f.snaps = append(f.snaps, Snapshot{Name: name})
 	f.calls = append(f.calls, "take "+name)
 	return ""
@@ -307,19 +312,19 @@ func TestProtectedMachinesNeedTheirNameForEditsAndSnapshots(t *testing.T) {
 		t.Fatal(code)
 	}
 	// Taking a snapshot changes nothing; reverting and deleting do.
-	if code := s.Take(ctx, "a", "before"); code != "" {
+	if code := take(ctx, s, "before"); code != "" {
 		t.Fatal(code)
 	}
-	if code := s.Revert(ctx, "a", "before", ""); code != "confirmRequired" {
+	if code := revert(ctx, s, "before", ""); code != "confirmRequired" {
 		t.Fatal(code)
 	}
-	if code := s.DeleteSnapshot(ctx, "a", "before", ""); code != "confirmRequired" {
+	if code := drop(ctx, s, "before", ""); code != "confirmRequired" {
 		t.Fatal(code)
 	}
-	if code := s.Revert(ctx, "a", "before", "Lab"); code != "" {
+	if code := revert(ctx, s, "before", "Lab"); code != "" {
 		t.Fatal(code)
 	}
-	if code := s.Revert(ctx, "a", "never", "Lab"); code != "notFound" {
+	if code := revert(ctx, s, "never", "Lab"); code != "notFound" {
 		t.Fatal(code)
 	}
 }
@@ -329,22 +334,42 @@ func TestSnapshotRules(t *testing.T) {
 	machineOnDisk(t, s, d, root)
 	ctx := context.Background()
 	for _, name := range []string{"", " x", "-x", strings.Repeat("n", 61), "a\nb"} {
-		if code := s.Take(ctx, "a", name); code != "invalidName" {
+		if code := take(ctx, s, name); code != "invalidName" {
 			t.Errorf("%q: %s", name, code)
 		}
 	}
-	if code := s.Take(ctx, "a", "one"); code != "" {
+	if code := take(ctx, s, "one"); code != "" {
 		t.Fatal(code)
 	}
-	if code := s.Take(ctx, "a", "one"); code != "exists" {
+	if code := take(ctx, s, "one"); code != "exists" {
 		t.Fatal(code)
 	}
 	d.state = "suspended"
-	if code := s.Take(ctx, "a", "two"); code != "stateConflict" {
+	if code := take(ctx, s, "two"); code != "stateConflict" {
 		t.Fatal(code)
 	}
-	if code := s.DeleteSnapshot(ctx, "a", "one", ""); code != "" {
+	if code := drop(ctx, s, "one", ""); code != "" {
 		t.Fatal("deleting works in any state:", code)
+	}
+}
+
+func TestSnapshotRunsInTheBackgroundAndHoldsTheMachine(t *testing.T) {
+	s, d, root, _ := setup(t)
+	machineOnDisk(t, s, d, root)
+	gate, outcome := make(chan struct{}), make(chan string, 1)
+	d.block = gate
+	if code := s.Take(context.Background(), "a", "slow", func(code string) { outcome <- code }); code != "" {
+		t.Fatal(code)
+	}
+	if task, ok := s.Task("a"); !ok || !task.Running || task.Action != "snapshot" || task.Name != "slow" {
+		t.Fatalf("%+v", task)
+	}
+	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "busy" {
+		t.Fatal("the machine must stay held:", code)
+	}
+	close(gate)
+	if code := <-outcome; code != "" {
+		t.Fatal(code)
 	}
 }
 
@@ -356,7 +381,7 @@ func TestOneOperationPerMachine(t *testing.T) {
 		t.Fatal("hold")
 	}
 	defer release()
-	if code := s.Take(context.Background(), "a", "x"); code != "busy" {
+	if code := take(context.Background(), s, "x"); code != "busy" {
 		t.Fatal(code)
 	}
 }
@@ -380,4 +405,26 @@ func TestRemoveImageRefusesMountedImage(t *testing.T) {
 	if err := s.RemoveImage("u.iso"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// wait runs one snapshot call on machine "a" and returns how the background task it started ended.
+func wait(s *Service, call func(done func(string)) string) string {
+	out := make(chan string, 1)
+	if code := call(func(code string) { out <- code }); code != "" {
+		return code
+	}
+	code := <-out
+	for task, _ := s.Task("a"); task.Running; task, _ = s.Task("a") {
+		time.Sleep(time.Millisecond)
+	}
+	return code
+}
+func take(ctx context.Context, s *Service, name string) string {
+	return wait(s, func(done func(string)) string { return s.Take(ctx, "a", name, done) })
+}
+func revert(ctx context.Context, s *Service, name, confirm string) string {
+	return wait(s, func(done func(string)) string { return s.Revert(ctx, "a", name, confirm, done) })
+}
+func drop(ctx context.Context, s *Service, name, confirm string) string {
+	return wait(s, func(done func(string)) string { return s.DeleteSnapshot(ctx, "a", name, confirm, done) })
 }

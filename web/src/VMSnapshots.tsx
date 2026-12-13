@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
@@ -10,6 +10,14 @@ interface Entry {
   depth: number;
 }
 type Pending = { kind: "revert" | "delete"; name: string };
+/** The latest operation on the host. It keeps running when the page is closed. */
+interface Task {
+  action: "snapshot" | "revert" | "deleteSnapshot";
+  name: string;
+  running: boolean;
+  error: string;
+}
+const finished = { snapshot: t.snapTaken, revert: t.snapReverted, deleteSnapshot: t.snapDeleted };
 
 /** Snapshots of one VM, taken and restored with vmrun on the host. */
 export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
@@ -17,35 +25,55 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
   const [list, setList] = useState<Entry[] | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState({ text: "", failed: false });
+  const [posting, setPosting] = useState(false);
+  const [refused, setRefused] = useState("");
+  const [task, setTask] = useState<Task | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  // Only report the outcome of an operation this page started or saw running, not one from days ago.
+  const watched = useRef(false);
   const load = useCallback(async () => {
-    const result = await call<{ snapshots: Entry[] }>("GET", route);
+    const result = await call<{ snapshots: Entry[] | null; task: Task | null }>("GET", route);
     setError(result.error);
-    if (result.ok) setList(result.data.snapshots);
+    if (!result.ok) return;
+    if (result.data.snapshots) setList(result.data.snapshots);
+    if (result.data.task?.running) watched.current = true;
+    setTask(result.data.task);
   }, [route]);
   useEffect(() => void load(), [load]);
+  const running = !!task?.running;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(load, 3000);
+    return () => clearInterval(timer);
+  }, [running, load]);
 
   const steady = vm.power === "poweredOn" || vm.power === "poweredOff";
-  async function run(action: string, url: string, body: object, done: string) {
-    setBusy(action);
-    setMessage({ text: action === "snapshot" && vm.power === "poweredOn" ? t.snapRunningWait : t.snapWorking, failed: false });
+  const busy = posting || running;
+  let message = { text: refused, failed: !!refused };
+  if (!refused && task && watched.current) {
+    if (task.running) message = { text: task.action === "snapshot" && vm.power === "poweredOn" ? t.snapRunningWait : t.snapWorking, failed: false };
+    else if (task.error) message = { text: task.name + " · " + manageError(task.error), failed: true };
+    else message = { text: fmt(finished[task.action], { name: task.name }), failed: false };
+  }
+  async function run(url: string, body: object) {
+    setPosting(true);
+    setRefused("");
+    setTask(null);
     const result = await call("POST", url, body);
-    setBusy("");
-    setMessage(result.ok ? { text: done, failed: false } : { text: manageError(result.error), failed: true });
+    if (result.ok) watched.current = true;
+    else setRefused(manageError(result.error));
     await load();
+    setPosting(false);
     return result.ok;
   }
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (await run("snapshot", route, { name: name.trim() }, fmt(t.snapTaken, { name: name.trim() }))) setName("");
+    if (await run(route, { name: name.trim() })) setName("");
   }
   async function confirmed(p: Pending) {
     setPending(null);
     const confirm = vm.protected ? vm.name : "";
-    if (p.kind === "revert") await run("revert", route + "/revert", { name: p.name, confirm }, fmt(t.snapReverted, { name: p.name }));
-    else await run("delete", route + "/delete", { name: p.name, confirm }, fmt(t.snapDeleted, { name: p.name }));
+    await run(route + (p.kind === "revert" ? "/revert" : "/delete"), { name: p.name, confirm });
   }
   const nameBad = name.trim() === "" || name.trim().length > 60 || name.trim().startsWith("-");
 
@@ -59,7 +87,7 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
           <label htmlFor="snap-name">{t.snapName}</label>
           <input id="snap-name" value={name} maxLength={60} autoComplete="off" onChange={(e) => setName(e.target.value)} />
         </div>
-        <button type="submit" className="primary" disabled={!!busy || stale || !steady || nameBad}>
+        <button type="submit" className="primary" disabled={busy || stale || !steady || nameBad}>
           {t.snapCreate}
         </button>
         {!steady && <small>{t.snapNeedSteady}</small>}
@@ -81,10 +109,10 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
             <li key={s.name} style={{ "--depth": s.depth } as React.CSSProperties}>
               <span className="snap-name">{s.name}</span>
               <span className="buttons">
-                <button type="button" disabled={!!busy || stale || !steady} aria-label={t.snapRevert + " " + s.name} onClick={() => setPending({ kind: "revert", name: s.name })}>
+                <button type="button" disabled={busy || stale || !steady} aria-label={t.snapRevert + " " + s.name} onClick={() => setPending({ kind: "revert", name: s.name })}>
                   {t.snapRevert}
                 </button>
-                <button type="button" className="caution" disabled={!!busy || stale} aria-label={t.snapDelete + " " + s.name} onClick={() => setPending({ kind: "delete", name: s.name })}>
+                <button type="button" className="caution" disabled={busy || stale} aria-label={t.snapDelete + " " + s.name} onClick={() => setPending({ kind: "delete", name: s.name })}>
                   {t.snapDelete}
                 </button>
               </span>

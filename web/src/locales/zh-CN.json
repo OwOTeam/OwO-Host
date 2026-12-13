@@ -435,7 +435,7 @@
   "snapEmpty": "还没有快照",
   "snapNeedSteady": "挂起或暂停时不能创建快照。",
   "snapWorking": "正在处理，请稍候…",
-  "snapRunningWait": "运行中的虚拟机要写入内存，可能需要几分钟，请不要关闭页面。",
+  "snapRunningWait": "运行中的虚拟机要写入内存，可能需要十几分钟。可以离开本页，结果也会记入操作记录。",
   "snapTaken": "快照“{name}”已创建。",
   "snapReverted": "已恢复到“{name}”。",
   "snapDeleted": "快照“{name}”已删除。",
