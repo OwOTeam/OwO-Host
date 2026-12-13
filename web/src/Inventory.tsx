@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { clock } from "./format";
+import { clock, mebibytes } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { useManage } from "./manageApi";
@@ -130,17 +130,16 @@ function Row({
             onClick={onToggle}
           >
             <Icon name="chevron" />
-            <span>{vm.name}</span>
           </button>
+          <a className="vm-name" href={"/vms/" + encodeURIComponent(vm.id)}>
+            {vm.name}
+          </a>
           {vm.protected && (
             <span className="badge lock">
               <Icon name="lock" />
               {t.protected}
             </span>
           )}
-          <a className="detail-link" href={"/vms/" + encodeURIComponent(vm.id)}>
-            {t.details}
-          </a>
           <code>{vm.path}</code>
           {vm.note && <p className="note-line">{vm.note}</p>}
           {vm.partial && <small className="warn">{t.partialRow}</small>}
@@ -151,9 +150,9 @@ function Row({
             {moving ? moving.label : (states[vm.power] ?? vm.power)}
           </span>
         </td>
-        <td data-label={t.cpu}>{vm.cpu ?? "—"}</td>
-        <td data-label={t.memory}>
-          {vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}
+        <td className="num" data-label={t.cpu}>{vm.cpu ?? "—"}</td>
+        <td className="num" data-label={t.memory}>
+          {mebibytes(vm.memoryMiB)}
         </td>
         {operable && (
           <td className="actions">
@@ -327,10 +326,10 @@ export function Inventory() {
                 <th scope="col" className="col-power">
                   {t.power}
                 </th>
-                <th scope="col" className="col-cpu">
+                <th scope="col" className="col-cpu num">
                   {t.cpu}
                 </th>
-                <th scope="col" className="col-memory">
+                <th scope="col" className="col-memory num">
                   {t.memory}
                 </th>
                 {operable && (

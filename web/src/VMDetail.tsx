@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { clock } from "./format";
+import { clock, mebibytes } from "./format";
 import { Icon } from "./Icon";
 import { t } from "./i18n";
 import {
@@ -78,7 +78,7 @@ function Detail({
           </div>
           <div>
             <dt>{t.memory}</dt>
-            <dd>{vm.memoryMiB == null ? "—" : vm.memoryMiB + " MiB"}</dd>
+            <dd>{mebibytes(vm.memoryMiB)}</dd>
           </div>
           <div>
             <dt>{t.source}</dt>

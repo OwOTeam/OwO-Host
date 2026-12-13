@@ -125,6 +125,7 @@ try {
   await confirm.click();
   await becomes("Atlas Linux", "已关机");
 
+  await page.locator(".user-menu summary").click();
   await page.getByRole("button", { name: "退出" }).click();
   await page.getByLabel("管理员密码").waitFor();
   console.log(

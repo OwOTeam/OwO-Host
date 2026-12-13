@@ -80,7 +80,7 @@ try {
 
   // Search, filter and sort.
   const rows = page.locator("tbody tr.row");
-  const names = async () => (await rows.locator("th .vm-toggle").allInnerTexts()).map((s) => s.trim());
+  const names = async () => (await rows.locator("th .vm-name").allInnerTexts()).map((s) => s.trim());
   assert.equal(await rows.count(), 3);
   await page.getByLabel("搜索虚拟机").fill("WINDOWS");
   assert.deepEqual(await names(), ["Windows Studio"]);
@@ -143,7 +143,7 @@ try {
   await page.getByText("生产环境，勿随意关机").waitFor();
   await page.getByLabel("搜索虚拟机").fill("勿随意");
   assert.deepEqual(await names(), ["Atlas Linux"]);
-  await page.getByRole("link", { name: "详情" }).click();
+  await page.getByRole("link", { name: "Atlas Linux" }).click();
   await page.getByRole("heading", { level: 1, name: "Atlas Linux" }).waitFor();
 
   await page.goto(base + "/vms/no-such-vm");

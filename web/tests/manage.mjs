@@ -212,7 +212,7 @@ try {
   assert.equal(calls.at(-1), 'delete-vm {"confirm":"Windows Studio"}');
 
   await page.goto(base + "/vms");
-  await page.getByRole("link", { name: "详情" }).first().click();
+  await page.getByRole("link", { name: "Atlas Linux" }).click();
   await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
   assert(await page.getByRole("button", { name: "删除虚拟机" }).isDisabled());
   await page.getByText("受保护的虚拟机不能在这里删除").first().waitFor();
@@ -258,7 +258,7 @@ try {
 
   // A running machine cannot be edited.
   await page.goto(base + "/vms");
-  await page.getByRole("link", { name: "详情" }).first().click();
+  await page.getByRole("link", { name: "Atlas Linux" }).click();
   await page.getByRole("link", { name: "编辑配置" }).click();
   await page.getByText("关机后才能修改配置").waitFor();
   assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());

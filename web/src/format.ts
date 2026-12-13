@@ -17,6 +17,9 @@ export function bytes(n: number) {
   return n.toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " " + units[i];
 }
 
+/** Memory sizes come in MiB; show them in the largest whole unit (8192 → 8 GiB). */
+export const mebibytes = (n: number | null | undefined) => (n == null ? "—" : bytes(n * 1024 * 1024));
+
 export function percent(n: number | null | undefined) {
   return n == null ? "—" : n.toFixed(1) + "%";
 }

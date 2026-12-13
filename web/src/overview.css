@@ -44,13 +44,13 @@
 }
 .meters h2 {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--fs);
   font-weight: 600;
 }
 .meters strong {
   display: block;
   color: var(--text);
-  font: 600 clamp(1.2rem, 1.6vw, 1.6rem) / 1.4 var(--mono);
+  font: 600 var(--fs-xl)/1.33 var(--body);
   overflow-wrap: anywhere;
 }
 .meters small,
@@ -80,10 +80,6 @@
   margin: var(--s1) 0 0;
   padding-left: var(--s4);
 }
-.overview .panel .heading h2 {
-  padding-left: var(--s3);
-  border-left: 4px solid var(--primary);
-}
 .charts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -94,7 +90,7 @@
   gap: var(--s3);
   border-top: 1px solid var(--line);
   padding-block: var(--s3);
-  font-size: 0.875rem;
+  font-size: var(--fs);
 }
 .volume meter {
   width: 100%;
@@ -129,7 +125,7 @@
   border-radius: 100px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--fs);
 }
 .chips li.on {
   background: var(--good-bg);

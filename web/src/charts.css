@@ -22,13 +22,13 @@
 }
 .donut text {
   fill: var(--text);
-  font: 600 17px var(--mono);
+  font: 600 17px var(--body);
 }
 .level {
   margin-left: var(--s2);
   padding: 0 var(--s2);
   border-radius: 100px;
-  font-size: 0.75rem;
+  font-size: var(--fs-s);
   background: var(--warn-bg);
   color: var(--warn);
 }
@@ -61,9 +61,6 @@
 .cursor {
   stroke: var(--line-strong);
   stroke-width: 1;
-}
-.readout {
-  font-family: var(--mono);
 }
 .series {
   stroke: var(--primary);

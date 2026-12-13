@@ -186,6 +186,7 @@ export function Overview() {
           </ul>
         </section>
       )}
+      <VMwareSummary inventory={inventory} />
       <div className="meters">
         {[
           [
@@ -356,7 +357,6 @@ export function Overview() {
         ))}
         {storage && !storage.volumes.length && <p>{t.noVolumes}</p>}
       </section>
-      <VMwareSummary inventory={inventory} />
     </main>
   );
 }

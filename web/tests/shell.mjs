@@ -35,10 +35,32 @@ try {
   );
 
   const page = await browser.newPage({ colorScheme: "light" });
+  // Breadcrumbs only on sub-pages; the sidebar already marks top-level pages.
   await page.goto(base + "/vms");
+  await page.locator("main h1").waitFor();
   const crumbs = page.getByRole("navigation", { name: "当前位置" });
+  assert.equal(await crumbs.count(), 0, "no breadcrumb on a top-level page");
+  await page.getByRole("link", { name: "Atlas Linux" }).click();
   await crumbs.getByText("虚拟化").waitFor();
-  assert.equal(await crumbs.locator("[aria-current=page]").innerText(), "虚拟机");
+  assert.equal(await crumbs.locator("[aria-current=page]").innerText(), "虚拟机详情");
+
+  // The user menu holds appearance; Escape closes it and returns focus to its button.
+  const menu = page.locator(".user-menu");
+  await menu.locator("summary").click();
+  await page.getByLabel("外观").focus();
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.evaluate((m) => m.open), false);
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY");
+
+  // The sidebar collapses to the icon rail and stays that way after a reload.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "收起侧栏" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "展开侧栏" }).waitFor();
+  assert((await box(page, ".side")).width <= 60, "collapsed sidebar is a rail");
+  await page.getByRole("button", { name: "展开侧栏" }).click();
+  assert((await box(page, ".side")).width >= 200, "expanded sidebar is full width");
+  await page.goto(base + "/vms");
 
   // Navigation floats on glass; content stays solid.
   for (const selector of [".top", ".side"]) {

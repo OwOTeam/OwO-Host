@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Devices } from "./Devices";
 import { Icon } from "./Icon";
@@ -87,12 +87,90 @@ const themes = ["system", "light", "dark"] as const;
 type Theme = (typeof themes)[number];
 
 function savedTheme(): Theme {
+  const value = stored("owo-theme");
+  return themes.find((name) => name === value) ?? "system";
+}
+
+function stored(key: string) {
   try {
-    const value = localStorage.getItem("owo-theme");
-    return themes.find((name) => name === value) ?? "system";
+    return localStorage.getItem(key);
   } catch {
-    return "system";
+    return null;
   }
+}
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* Storage is optional. */
+  }
+}
+
+/** Tablet widths always use the icon rail; wider screens use it when the user collapses the sidebar. */
+const railWidths = "(min-width: 650px) and (max-width: 1023px)";
+function useMatch(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const list = matchMedia(query);
+    const update = () => setMatches(list.matches);
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
+/** Appearance and sign-out, kept out of the top bar until asked for. Escape or a click elsewhere closes it. */
+function UserMenu({
+  theme,
+  onTheme,
+  user,
+  onLogout,
+}: {
+  theme: Theme;
+  onTheme: (theme: Theme) => void;
+  user: string | null;
+  onLogout: () => void;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      const menu = ref.current;
+      if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, []);
+  function close() {
+    const menu = ref.current;
+    if (!menu?.open) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  }
+  return (
+    <details className="user-menu" ref={ref} onKeyDown={(e) => e.key === "Escape" && close()}>
+      <summary>
+        <Icon name="user" />
+        <span>{user ?? t.theme}</span>
+      </summary>
+      <div className="menu">
+        <label>
+          {t.theme}
+          <select value={theme} onChange={(e) => onTheme(e.target.value as Theme)}>
+            {themes.map((v) => (
+              <option key={v} value={v}>
+                {t[v]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {user && (
+          <button type="button" onClick={onLogout}>
+            {t.logout}
+          </button>
+        )}
+      </div>
+    </details>
+  );
 }
 
 function App() {
@@ -132,12 +210,11 @@ function App() {
   const [theme, setTheme] = useState(savedTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("owo-theme", theme);
-    } catch {
-      /* Storage is optional. */
-    }
+    store("owo-theme", theme);
   }, [theme]);
+  const [collapsed, setCollapsed] = useState(() => stored("owo-side") === "collapsed");
+  useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
+  const rail = useMatch(railWidths) || collapsed;
   useEffect(() => {
     if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! VM";
   }, [current, detailId, editId, creating]);
@@ -162,20 +239,14 @@ function App() {
             <span>{t.brand}</span>
             <small>{t.hostPanel}</small>
           </strong>
-          {shown && (
+          {shown && sub && (
             <nav className="crumbs" aria-label={t.breadcrumb}>
               <ol>
                 <li>{current.group}</li>
-                {sub ? (
-                  <>
-                    <li>
-                      <a href={current.path}>{current.title}</a>
-                    </li>
-                    <li aria-current="page">{subTitle}</li>
-                  </>
-                ) : (
-                  <li aria-current="page">{current.title}</li>
-                )}
+                <li>
+                  <a href={current.path}>{current.title}</a>
+                </li>
+                <li aria-current="page">{subTitle}</li>
               </ol>
             </nav>
           )}
@@ -193,32 +264,17 @@ function App() {
                 {fmt(t.updateAvailableChip, { tag: updates.latest.tag })}
               </a>
             )}
-            <label className="theme">
-              <span className="label-text">{t.theme}</span>
-              <select
-                value={theme}
-                onChange={(e) => setTheme(e.target.value as Theme)}
-              >
-                {themes.map((v) => (
-                  <option key={v} value={v}>
-                    {t[v]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {session?.authenticated && (
-              <>
-                <span className="user">{t.admin}</span>
-                <button type="button" onClick={() => void logout()}>
-                  {t.logout}
-                </button>
-              </>
-            )}
+            <UserMenu
+              theme={theme}
+              onTheme={setTheme}
+              user={session?.authenticated ? t.admin : null}
+              onLogout={() => void logout()}
+            />
           </div>
         </header>
-        <div className={"body" + (shown ? "" : " locked")}>
+        <div className={"body" + (shown ? "" : " locked") + (rail ? " rail" : "")}>
           {shown && (
-            <nav className="side glass" aria-label={t.navigation}>
+            <nav className="side glass" id="side-nav" aria-label={t.navigation}>
               {groups.map((group) => (
                 <div className="nav-group" key={group}>
                   <p className="nav-title">{group}</p>
@@ -236,6 +292,16 @@ function App() {
                     ))}
                 </div>
               ))}
+              <button
+                type="button"
+                className="side-toggle"
+                aria-controls="side-nav"
+                aria-expanded={!collapsed}
+                onClick={() => setCollapsed(!collapsed)}
+              >
+                <Icon name="sidebar" />
+                <span>{collapsed ? t.expandSidebar : t.collapseSidebar}</span>
+              </button>
             </nav>
           )}
           <div className="stage">

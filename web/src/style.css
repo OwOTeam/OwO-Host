@@ -44,6 +44,12 @@
   --small: 8px;
   --r: 12px;
   --large: 16px;
+  /* Five type sizes: auxiliary, body, card title, page title, statistic. */
+  --fs-s: 0.75rem;
+  --fs: 0.875rem;
+  --fs-m: 1rem;
+  --fs-l: 1.25rem;
+  --fs-xl: 1.5rem;
   --side: 208px;
   --head: 56px;
   --fast: 150ms;
@@ -84,7 +90,8 @@ body {
   margin: 0;
   background: var(--canvas-tint) fixed var(--bg);
   color: var(--text);
-  font: 0.875rem/1.57 var(--body);
+  font: var(--fs)/1.57 var(--body);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible {
@@ -100,27 +107,29 @@ dd {
   margin: 0;
 }
 h1 {
-  font-size: 1.375rem;
+  font-size: var(--fs-l);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 h2 {
-  font-size: 1rem;
+  font-size: var(--fs-m);
 }
 small,
 dt,
 code {
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--fs);
 }
-time,
-code,
-td {
+/* Monospace only for paths, addresses, IDs and commands; numbers use tabular figures. */
+code {
   font-family: var(--mono);
+}
+.num {
+  text-align: right;
 }
 code {
   display: block;
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   margin-top: var(--s1);
   overflow-wrap: anywhere;
 }
@@ -192,7 +201,7 @@ code {
   display: flex;
   align-items: center;
   gap: var(--s3);
-  font-size: 1.05rem;
+  font-size: var(--fs-m);
   letter-spacing: -0.01em;
 }
 .brand small {
@@ -233,8 +242,53 @@ code {
   align-items: center;
   gap: var(--s3);
 }
-.top .user {
-  color: var(--muted);
+/* User menu: appearance and sign-out. A solid popover, so glass never sits on glass. */
+.user-menu {
+  position: relative;
+}
+.user-menu summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 0 var(--s3);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+}
+.user-menu summary::-webkit-details-marker {
+  display: none;
+}
+.user-menu summary:hover {
+  background: var(--accent-bg);
+}
+.user-menu[open] summary {
+  border-color: var(--primary);
+}
+.user-menu .menu {
+  position: absolute;
+  top: calc(100% + var(--s2));
+  right: 0;
+  z-index: 6;
+  display: grid;
+  gap: var(--s3);
+  min-width: 14rem;
+  padding: var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--glass-shadow);
+}
+.user-menu label {
+  display: grid;
+  gap: var(--s1);
+}
+.user-menu select {
+  width: 100%;
+  margin-left: 0;
 }
 .body {
   display: grid;
@@ -265,7 +319,7 @@ code {
 .nav-title {
   padding: var(--s2) var(--s3) var(--s1);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 .side a {
@@ -285,6 +339,29 @@ code {
   background: var(--accent-bg);
   color: var(--primary);
   font-weight: 650;
+}
+/* Collapse control at the foot of the sidebar; tablet widths are always collapsed, so it hides there. */
+.side-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: auto;
+  min-height: 40px;
+  padding: var(--s2) var(--s3);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: start;
+  background: none;
+  border: 0;
+}
+.side-toggle:hover:enabled {
+  color: var(--text);
+  background: var(--hover);
+}
+@media (max-width: 1023px) {
+  .side-toggle {
+    display: none;
+  }
 }
 .icon {
   width: 18px;
@@ -307,7 +384,7 @@ main {
   flex-direction: column;
   gap: var(--s4);
   width: 100%;
-  max-width: 1400px;
+  max-width: 1600px;
   margin: auto;
   padding: var(--s6) var(--s6) var(--s12);
 }
@@ -333,7 +410,7 @@ main:focus {
 /* Controls */
 label {
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--fs);
 }
 select,
 input {
@@ -454,17 +531,32 @@ button:active:enabled,
 }
 /* Short outcome line under a form or action. */
 .result {
-  font-size: 0.875rem;
+  font-size: var(--fs);
   color: var(--muted);
 }
 .result.warn {
   color: var(--warn);
 }
+/* Small buttons look compact but keep a 40px hit area (NFR-07). */
+button.copy,
+.vm-toggle {
+  position: relative;
+}
+button.copy::after,
+.vm-toggle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 40px);
+  height: max(100%, 40px);
+  translate: -50% -50%;
+}
 button.copy {
   min-height: 28px;
   margin-left: var(--s2);
   padding: 0 var(--s2);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   font-weight: 400;
 }
 .buttons {
@@ -482,6 +574,8 @@ button.copy {
   }
   .vm-toggle,
   .side a,
+  .side-toggle,
+  .user-menu summary,
   .update-chip {
     min-height: 44px;
   }
@@ -509,7 +603,7 @@ button.copy {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
-  font-size: 0.825rem;
+  font-size: var(--fs-s);
   font-weight: 600;
   padding: var(--s1) var(--s3);
   border-radius: 100px;
@@ -532,7 +626,7 @@ button.copy {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  font-size: 0.9rem;
+  font-size: var(--fs);
 }
 .connection.idle {
   color: var(--muted);
@@ -604,8 +698,8 @@ button.copy {
   border: 0;
 }
 dd {
-  font: 600 1.5rem/1.4 var(--mono);
-  color: var(--primary);
+  font: 600 var(--fs-xl)/1.33 var(--body);
+  color: var(--text);
 }
 .summary .on dd {
   color: var(--good);
@@ -619,8 +713,15 @@ dd {
 section.card {
   overflow: hidden;
 }
+/* One card header for every card: title on the left, actions or time on the right. */
 .listHead {
-  padding: var(--s3) var(--s6);
+  min-height: 56px;
+  padding: var(--s2) var(--s6);
+}
+.listHead h2,
+.panel .heading h2 {
+  font-size: var(--fs-m);
+  font-weight: 600;
 }
 table {
   width: 100%;
@@ -638,7 +739,7 @@ td {
 thead {
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--fs);
 }
 th.col-name {
   padding-left: var(--s6);
@@ -674,7 +775,7 @@ td.detail {
 td.actions .result {
   margin-top: var(--s1);
   font-family: var(--body);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   color: var(--muted);
 }
 td.actions .result.warn {
@@ -684,18 +785,33 @@ td.actions .result.warn {
   display: block;
   font-family: var(--body);
 }
+/* Row expander: a compact icon button; the VM name next to it links to the detail page. */
 .vm-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--primary);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  margin-right: var(--s1);
+  padding: 0;
+  color: var(--muted);
   background: none;
   border: 0;
-  padding: 0;
-  min-height: 32px;
-  text-align: start;
+  vertical-align: middle;
+}
+.vm-name {
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
   overflow-wrap: anywhere;
-  max-width: 100%;
+  vertical-align: middle;
+}
+.vm-name:hover {
+  text-decoration: underline;
+}
+/* Path, note and warnings line up with the name, not with the expander. */
+.vm-toggle ~ :is(code, .note-line, small.warn) {
+  display: block;
+  margin-left: calc(28px + var(--s1));
 }
 .vm-toggle .icon {
   width: 14px;
@@ -711,13 +827,13 @@ td.actions .result.warn {
   }
 }
 .vm-toggle:hover:enabled {
-  background: none;
-  text-decoration: underline;
+  color: var(--primary);
+  background: var(--hover);
 }
 .vm-power,
 .vm-network,
 .vm-cpu {
-  font: 1rem/1.5 var(--body);
+  font: var(--fs-m)/1.5 var(--body);
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -845,19 +961,10 @@ dialog.confirm .buttons {
   font-weight: 600;
   position: relative;
 }
-.detail-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  margin-left: var(--s1);
-  padding-inline: var(--s2);
-  font-size: 0.85rem;
-  color: var(--primary);
-}
 .note-line {
   margin-top: var(--s1);
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--fs);
   overflow-wrap: anywhere;
 }
 .crumbs a {
@@ -905,7 +1012,7 @@ main > code.vm-path {
   border: 0;
 }
 .facts dd.text {
-  font: 600 1.1rem/1.6 var(--body);
+  font: 600 var(--fs-m)/1.6 var(--body);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -942,12 +1049,6 @@ table.ops td:first-child {
   padding-left: var(--s6);
   width: 11rem;
 }
-table.ops td {
-  font-family: var(--body);
-}
-table.ops td:first-child {
-  font-family: var(--mono);
-}
 
 .update-chip {
   display: inline-flex;
@@ -958,7 +1059,7 @@ table.ops td:first-child {
   border-radius: 100px;
   background: var(--accent-bg);
   color: var(--primary);
-  font-size: 0.85rem;
+  font-size: var(--fs);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -999,16 +1100,13 @@ table.ops td:first-child {
 .alerts-result {
   padding: 0 var(--s6) var(--s3);
 }
-table.channels td:first-child {
-  font-family: var(--body);
-}
 .release-body {
   padding: var(--s3) var(--s6) var(--s4);
   border-top: 1px solid var(--line);
 }
 .release-body h3 {
   margin: var(--s2) 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-m);
 }
 .markdown {
   margin: 0 0 var(--s3);
@@ -1037,12 +1135,12 @@ table.channels td:first-child {
 .markdown h5,
 .markdown h6 {
   margin: var(--s3) 0 var(--s1);
-  font-size: 0.95rem;
+  font-size: var(--fs-m);
 }
 .markdown h4 {
   padding-bottom: var(--s1);
   border-bottom: 1px solid var(--line);
-  font-size: 1rem;
+  font-size: var(--fs-m);
 }
 .markdown ul,
 .markdown ol {
@@ -1080,7 +1178,7 @@ table.channels td:first-child {
 .markdown pre code {
   padding: 0;
   background: none;
-  font-size: 0.85rem;
+  font-size: var(--fs);
   white-space: pre;
 }
 .markdown blockquote {
@@ -1248,26 +1346,37 @@ main.login {
   }
 }
 
-/* Tablet: icon rail. The name shows beside the icon on hover or keyboard focus. */
-@media (min-width: 650px) and (max-width: 1023px) {
-  .side {
+/* Icon rail: always at tablet widths, and on wider screens when the sidebar is collapsed.
+   The name shows beside the icon on hover or keyboard focus. */
+@media (min-width: 650px) {
+  .rail {
+    --side: 56px;
+  }
+  .rail .nav-title {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rail .side {
     z-index: 4;
     align-items: center;
     gap: var(--s3);
     padding-inline: 0;
     overflow: visible;
   }
-  .nav-group + .nav-group {
+  .rail .nav-group + .nav-group {
     padding-top: var(--s3);
     border-top: 1px solid var(--line);
   }
-  .side a {
+  .rail :is(.side a, .side-toggle) {
     position: relative;
     justify-content: center;
     width: 40px;
     padding: var(--s2);
   }
-  .side a span {
+  .rail :is(.side a, .side-toggle) span {
     position: absolute;
     left: calc(100% + var(--s3));
     top: 50%;
@@ -1284,8 +1393,7 @@ main.login {
     pointer-events: none;
     transition: opacity var(--fast) var(--ease);
   }
-  .side a:hover span,
-  .side a:focus-visible span {
+  .rail :is(.side a, .side-toggle):is(:hover, :focus-visible) span {
     opacity: 1;
   }
 }
@@ -1329,18 +1437,8 @@ main.login {
     gap: var(--s2);
   }
   .crumbs,
-  .top .user {
+  .user-menu summary span {
     display: none;
-  }
-  .top .label-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .top select {
-    margin-left: 0;
   }
   main {
     padding: var(--s4) var(--s3) var(--s8);
@@ -1362,7 +1460,7 @@ main.login {
     padding: var(--s3);
   }
   dd {
-    font-size: 1.3rem;
+    font-size: var(--fs-l);
   }
   thead {
     position: absolute;
@@ -1398,7 +1496,7 @@ main.login {
   td[data-label] {
     display: inline-block;
     margin-right: var(--s3);
-    font-size: 0.85rem;
+    font-size: var(--fs);
   }
   td[data-label]::before {
     content: attr(data-label) " ";

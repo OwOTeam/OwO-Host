@@ -11,6 +11,8 @@ const paths = {
   update: "M12 4v11M7 10l5 5 5-5M5 20h14",
   bell: "M6 17h12l-1.5-2V10a4.5 4.5 0 0 0-9 0v5zM10 20a2 2 0 0 0 4 0",
   devices: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0",
+  sidebar: "M4 5h16v14H4zM9 5v14",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof paths }) {

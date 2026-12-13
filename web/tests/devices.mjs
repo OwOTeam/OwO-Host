@@ -102,7 +102,10 @@ try {
   await usb.getByText(/没有权限读取设备清单.*显示上次读取的清单/).waitFor();
   assert.equal(await usb.locator("li").count(), 1);
   for (const theme of ["light", "dark"]) {
+    // Appearance lives in the user menu.
+    if (!(await page.locator(".user-menu").evaluate((menu) => menu.open))) await page.locator(".user-menu summary").click();
     await page.getByLabel("外观").selectOption(theme);
+    await page.keyboard.press("Escape");
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       assert(

@@ -49,7 +49,10 @@ try {
   assert.equal(await panel.locator(".donut.full").count(), 1);
 
   for (const theme of ["light", "dark"]) {
+    // Appearance lives in the user menu.
+    if (!(await page.locator(".user-menu").evaluate((menu) => menu.open))) await page.locator(".user-menu summary").click();
     await page.getByLabel("外观").selectOption(theme);
+    await page.keyboard.press("Escape");
     for (const width of [320, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       assert(

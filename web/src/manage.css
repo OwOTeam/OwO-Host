@@ -52,7 +52,7 @@
 }
 .field-error {
   color: var(--danger);
-  font-size: 0.875rem;
+  font-size: var(--fs);
 }
 input[aria-invalid="true"] {
   border-color: var(--danger);
@@ -72,7 +72,7 @@ fieldset {
   padding: 0;
   margin-bottom: var(--s2);
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--fs);
 }
 .choice {
   display: flex;
@@ -128,7 +128,7 @@ fieldset {
   height: 24px;
   border: 1px solid var(--line-strong);
   border-radius: 100%;
-  font: 600 0.8rem var(--mono);
+  font: 600 var(--fs-s) var(--body);
 }
 .steps li.done .step-no {
   color: var(--good);
@@ -163,7 +163,7 @@ fieldset {
 }
 .review dd,
 .hw-list dd {
-  font: 1rem/1.5 var(--body);
+  font: var(--fs-m)/1.5 var(--body);
   color: var(--text);
   overflow-wrap: anywhere;
 }
