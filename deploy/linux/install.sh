@@ -13,6 +13,11 @@ for dir in "$@"; do [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1
 # Keep the running version for rollback.
 [[ ! -x /usr/local/bin/owovm ]] || cp -p /usr/local/bin/owovm /usr/local/bin/owovm.previous
 install -m 755 "$binary" /usr/local/bin/owovm
+# owovmctl ships beside the panel; putting it on the PATH lets `sudo owovmctl ...` work.
+ctl=$(dirname "$binary")/owovmctl
+if [[ -x $ctl && ! $ctl -ef /usr/local/bin/owovmctl ]]; then
+  install -m 755 "$ctl" /usr/local/bin/owovmctl
+fi
 install -D -m 755 "$here/stop-guests.sh" /usr/local/lib/owovm/stop-guests.sh
 for unit in owovm-vmrest owovm owovm-guests; do
   sed -e "s|@USER@|$user|g" -e "s|@VM_DIRS@|$*|g" "$here/$unit.service" >"/etc/systemd/system/$unit.service"

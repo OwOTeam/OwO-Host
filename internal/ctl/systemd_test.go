@@ -179,8 +179,9 @@ func TestSystemdInstallRefusesWhatCannotWork(t *testing.T) {
 func TestSystemdUninstallNeverStopsTheShutdownHook(t *testing.T) {
 	s, rec := newSystemd(t, 0)
 	writeUnit(t, s)
-	os.WriteFile(s.path("/usr/local/bin/owovm"), nil, 0o755)
 	os.MkdirAll(s.path("/usr/local/bin"), 0o755)
+	os.WriteFile(s.path("/usr/local/bin/owovm"), nil, 0o755)
+	os.WriteFile(s.path("/usr/local/bin/owovmctl"), nil, 0o755)
 	os.MkdirAll(s.path("/var/lib/owovm"), 0o700)
 	os.WriteFile(s.path("/var/lib/owovm/password"), []byte("hash"), 0o600)
 	if err := s.Uninstall(false); err != nil {
@@ -196,6 +197,9 @@ func TestSystemdUninstallNeverStopsTheShutdownHook(t *testing.T) {
 	}
 	if _, err := os.Stat(s.path("/var/lib/owovm/password")); err != nil {
 		t.Error("data is kept unless purge is asked for")
+	}
+	if _, err := os.Stat(s.path("/usr/local/bin/owovmctl")); err == nil {
+		t.Error("the tool install put on the PATH must go too")
 	}
 	if err := s.Uninstall(true); err != nil {
 		t.Fatal(err)
@@ -366,7 +370,7 @@ func TestUpdateUnitsKeepTheirSafeguards(t *testing.T) {
 		}
 	}
 	script, _ := deploy.Linux.ReadFile("linux/install.sh")
-	for _, want := range []string{"owovm-update.path", "owovm-update.service", "systemctl enable --now owovm-update.path"} {
+	for _, want := range []string{"owovm-update.path", "owovm-update.service", "systemctl enable --now owovm-update.path", "/usr/local/bin/owovmctl"} {
 		if !strings.Contains(string(script), want) {
 			t.Errorf("install.sh lacks %s", want)
 		}

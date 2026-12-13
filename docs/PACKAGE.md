@@ -15,7 +15,7 @@
 | `owovmctl passwd` | 设置管理员密码 |
 | `owovmctl doctor` | 体检并给出修复建议 |
 
-Windows 不需要管理员权限，面板在你登录后自动运行；Linux 用 `sudo owovmctl install -vm-user <用户> -vm-dir <目录>`。详见项目 README。
+Windows 不需要管理员权限，面板在你登录后自动运行；Linux 在解压目录里运行 `sudo ./owovmctl install -vm-user <用户> -vm-dir <目录>`，之后 `owovmctl` 装在 `/usr/local/bin`，直接敲命令即可。网页里的更新只换面板，`owovmctl` 要从新的发布包里复制过去。详见项目 README。
 
 ## 用模拟器查看虚拟机
 

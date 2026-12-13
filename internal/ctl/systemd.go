@@ -160,7 +160,7 @@ func (s *systemd) Uninstall(purge bool) error {
 	s.ctl("disable", "owovm-guests")
 	s.ctl("disable", "--now", "owovm-update.path")
 	for _, p := range []string{"/etc/systemd/system/owovm-update.path", "/etc/systemd/system/owovm-update.service", "/etc/systemd/system/owovm.service", "/etc/systemd/system/owovm-vmrest.service",
-		"/etc/systemd/system/owovm-guests.service", "/usr/local/bin/owovm", "/usr/local/bin/owovm.previous", "/usr/local/lib/owovm"} {
+		"/etc/systemd/system/owovm-guests.service", "/usr/local/bin/owovm", "/usr/local/bin/owovm.previous", "/usr/local/bin/owovmctl", "/usr/local/lib/owovm"} {
 		if err := os.RemoveAll(s.path(p)); err != nil {
 			return err
 		}
