@@ -23,7 +23,7 @@ writeFileSync(
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8811"]),
   spawn(bin("owovm"), [
-    ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -update-check=false".split(" "),
+    ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -listen 127.0.0.1 -update-check=false".split(" "),
     "-data", data, "-vm-dir", path.join(data, "vms"),
   ]),
 ];

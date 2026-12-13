@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"owovm/internal/alert"
 	"owovm/internal/connections"
@@ -21,11 +22,14 @@ import (
 	"owovm/internal/journal"
 	"owovm/internal/manage"
 	"owovm/internal/monitor"
+	"owovm/internal/netcfg"
 	"owovm/internal/notes"
 	"owovm/internal/power"
+	"owovm/internal/shell"
 	"owovm/internal/sshkeys"
 	"owovm/internal/terminal"
 	"owovm/internal/update"
+	"owovm/internal/vmrestaccount"
 	"owovm/internal/vmstats"
 	"owovm/internal/vmware"
 	"owovm/web"
@@ -50,6 +54,13 @@ func defaultVMRun() string {
 	return "vmrun"
 }
 
+func defaultVMRest() string {
+	if runtime.GOOS == "windows" {
+		return `C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe`
+	}
+	return "vmrest"
+}
+
 func defaultVDiskManager() string {
 	if runtime.GOOS == "windows" {
 		return `C:\Program Files (x86)\VMware\VMware Workstation\vmware-vdiskmanager.exe`
@@ -60,13 +71,14 @@ func defaultVDiskManager() string {
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
-	listen := flag.String("listen", "127.0.0.1", "IP address to listen on; other than loopback needs a password")
+	listen := flag.String("listen", netcfg.Auto, "IP address to listen on, or auto: the LAN address once a password is set, else the loopback")
 	port := flag.Uint("port", 8780, "port")
 	dataDir := flag.String("data", defaultDataDir(), "directory for the password and certificate")
 	certFile := flag.String("tls-cert", "", "TLS certificate file")
 	keyFile := flag.String("tls-key", "", "TLS key file")
 	checkUpdates := flag.Bool("update-check", true, "ask GitHub for new releases every few hours")
 	vmrun := flag.String("vmrun", defaultVMRun(), "vmrun executable")
+	vmrestProgram := flag.String("vmrest", defaultVMRest(), "vmrest executable, to set up its account from the settings page")
 	vdisk := flag.String("vdiskmanager", defaultVDiskManager(), "vmware-vdiskmanager executable")
 	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
 	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
@@ -76,17 +88,27 @@ func run() error {
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
 	flag.Parse()
 
-	address := net.ParseIP(*listen)
-	if address == nil || address.IsUnspecified() {
-		return errors.New("listen needs one specific IP address")
+	listenOption := *listen
+	if a := net.ParseIP(listenOption); listenOption != netcfg.Auto && (a == nil || a.IsUnspecified()) {
+		return errors.New("listen needs one specific IP address, or auto")
 	}
 	if (*certFile == "") != (*keyFile == "") {
 		return errors.New("tls-cert and tls-key go together")
 	}
+	ownCert := *certFile != ""
 	gate, err := loadGate(*dataDir)
 	if err != nil {
 		return err
 	}
+	// The settings page may have picked another address; one that cannot be used falls back.
+	choices := netcfg.Open(*dataDir)
+	address := net.ParseIP(choices.Effective(listenOption, gate != nil, time.Now(), func(ip string) bool {
+		probe, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(int(*port))))
+		if err == nil {
+			probe.Close()
+		}
+		return err == nil
+	}))
 	hosts := []string{"localhost", "127.0.0.1", "::1", address.String()}
 	for _, name := range names {
 		hosts = append(hosts, strings.ToLower(name))
@@ -104,6 +126,8 @@ func run() error {
 
 	var reader inventory.Reader
 	var client *vmware.Client
+	account := vmrestaccount.Open(*dataDir)
+	envUser, envPassword := os.Getenv("OWOVM_VMREST_USER"), os.Getenv("OWOVM_VMREST_PASSWORD")
 	switch *source {
 	case "none":
 		if *endpoint != "" {
@@ -115,8 +139,8 @@ func run() error {
 		}
 		user, password := "", ""
 		if *source == "vmware" {
-			user = os.Getenv("OWOVM_VMREST_USER")
-			password = os.Getenv("OWOVM_VMREST_PASSWORD")
+			// An account given on the settings page applies until the environment's changes.
+			user, password = account.Effective(envUser, envPassword)
 		}
 		c, e := vmware.New(*endpoint, user, password)
 		if e != nil {
@@ -162,13 +186,14 @@ func run() error {
 	httpapi.Register(mux, m, operations, memo, gate != nil)
 	httpapi.RegisterOperations(mux, record)
 	restart := make(chan struct{}, 1)
-	updater := update.New(update.Options{DataDir: *dataDir, Exe: programFile, Enabled: *checkUpdates, CanInstall: gate != nil})
-	httpapi.RegisterUpdate(mux, updater, gate != nil, record, func() {
+	restartPanel := func() {
 		select {
 		case restart <- struct{}{}:
 		default:
 		}
-	})
+	}
+	updater := update.New(update.Options{DataDir: *dataDir, Exe: programFile, Enabled: *checkUpdates, CanInstall: gate != nil})
+	httpapi.RegisterUpdate(mux, updater, gate != nil, record, restartPanel)
 	if gate != nil {
 		httpapi.RegisterNotes(mux, m, memo)
 	}
@@ -205,6 +230,21 @@ func run() error {
 		slog.Warn("the terminal needs a password: owovm passwd")
 	}
 	httpapi.RegisterSettings(mux, gate, terminals != nil, func(encoded string) error { return savePassword(*dataDir, encoded) }, record)
+	var system *httpapi.System
+	if gate != nil {
+		system = &httpapi.System{
+			Gate: gate, Record: record, Choices: choices, Listen: listenOption, Address: address.String(), Port: int(*port), TLS: ownCert,
+			Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
+			ProgramEnv: shell.Env(),
+		}
+		if *source == "vmware" {
+			system.VMRest = client
+			if program, err := exec.LookPath(*vmrestProgram); err == nil {
+				system.Program = program
+			}
+		}
+		httpapi.RegisterSystem(mux, system)
+	}
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
@@ -222,6 +262,9 @@ func run() error {
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
 	go updater.Run(ctx)
+	if system != nil {
+		system.ScheduleRevert()
+	}
 	go alerts.Run(ctx)
 	go cpuSampler.Run(ctx)
 	if terminals != nil {

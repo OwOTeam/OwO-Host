@@ -6,6 +6,7 @@ import { Devices } from "./Devices";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
+import { ListenTrial } from "./Listen";
 import { Alerts, useAlerts } from "./Alerts";
 import { Operations } from "./Operations";
 import { Settings } from "./Settings";
@@ -378,6 +379,7 @@ function App() {
             </nav>
           )}
           <div className="stage">
+            {shown && session?.authenticated && <ListenTrial />}
             {locked ? (
               <div className="auth">
                 <Login onDone={() => void checkSession()} />

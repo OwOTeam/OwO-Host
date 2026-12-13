@@ -1629,3 +1629,32 @@ main.login {
     padding: var(--s1) 0;
   }
 }
+
+/* A new listen address on trial: seen on every page until it is kept or taken back. */
+.trial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin: var(--s4) var(--s6) 0;
+  padding: var(--s3) var(--s4);
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: var(--r);
+}
+.trial p {
+  margin: 0;
+}
+.listen-form {
+  margin-top: var(--s3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.listen-form select {
+  flex: 0 1 22rem;
+  min-width: 0;
+}
+

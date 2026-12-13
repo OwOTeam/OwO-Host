@@ -65,7 +65,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 ### 访问与登录
 
-默认仍只监听 127.0.0.1。用 `-listen` 指定局域网地址时，必须已设置密码并启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
+`-listen` 默认 `auto`：没设密码时监听 127.0.0.1，设了密码后监听默认路由的局域网地址（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。用 `-listen` 指定局域网地址时，必须已设置密码并启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
 
 只有一个管理员。`owovm passwd` 设置密码，用标准库 PBKDF2-SHA256 加盐保存在仅服务用户可读的文件里。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly、Secure、SameSite=Strict。写请求用标准库跨站保护，并核对 Host。
 
@@ -341,6 +341,18 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |`POST /api/v1/vms/{id}/config`|新增更改 `rename`（`name`）、`option`（`slot` 为选项、`type` 为值）、`nicModel`、`nicVMnet`、`nicMAC`；`addDisk` 可带 `type` 总线。`GET` 多返回 `options`、`optionTable`、`buses`、`nicModels`|
 |`POST /api/v1/vms/{id}/maintenance`|`{"action":"upgrade"|"installTools"|"defragment"|"shrink","confirm"}`|
 |`GET /api/v1/networks`、`PUT`、`DELETE /api/v1/networks/{vmnet}/forwards/{tcp|udp}/{port}`|虚拟网络与端口转发；`PUT` 请求体 `{"guestIp","guestPort","desc"}`|
+
+### 监听地址与 vmrest 账号
+
+两项都在“设置”页，只在设了密码后提供，修改前要再输一次管理员密码。
+
+监听地址：只能选本机或网卡上的私有地址（RFC 1918、IPv6 ULA），公网地址和“全部地址”只能在命令行指定。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owovmctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成。
+
+vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废。创建后重启 vmrest 才生效：Linux 上只结束 `owovm-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owovmctl` 管理时结束它；其他情况提示手动重启。
+
+取舍：网页设置的密码只能放在面板数据目录里，不像 `/etc/owovm/env` 那样只有 root 能读；开启网页终端时从终端里也能读到。运行面板的用户本来就能直接控制这些虚拟机。面板自己的第一个管理员密码仍然只能在宿主机上设置。
+
+接口：`GET`、`POST /api/v1/settings/listen`，`POST …/listen/confirm`、`…/listen/revert`；`GET`、`POST /api/v1/settings/vmrest`（`{"action":"create"|"use","username","password","overwrite"}`，密码从不返回）。
 
 ### 虚拟机名称与保护
 

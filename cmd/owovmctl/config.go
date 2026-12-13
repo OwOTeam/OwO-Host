@@ -11,6 +11,7 @@ import (
 	"owovm/internal/alert"
 	"owovm/internal/ctl"
 	"owovm/internal/manual"
+	"owovm/internal/netcfg"
 )
 
 var configKeys = manual.SettingKeys()
@@ -168,6 +169,12 @@ func (a *app) config(args []string) error {
 	}
 	if err := a.svc.Save(c); err != nil {
 		return err
+	}
+	if len(args) >= 2 && args[0] == "set" && args[1] == "listen" {
+		// The command line wins over an address picked on the settings page.
+		if err := netcfg.Open(a.svc.Paths().Data).Forget(); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(a.out, "已保存。")
 	if st, _ := a.svc.State(); st.Running {

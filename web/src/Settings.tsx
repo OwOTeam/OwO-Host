@@ -3,7 +3,9 @@ import { AlertChannels } from "./AlertChannels";
 import { useAlerts } from "./Alerts";
 import { EmailSettings } from "./EmailSettings";
 import { fmt, t } from "./i18n";
+import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
+import { VMRestAccountCard } from "./VMRestAccount";
 
 interface SettingsInfo {
   passwordSet: boolean;
@@ -27,6 +29,8 @@ export function Settings() {
       <PageHeader title={t.settings} />
       {failed && !info && <Notice role="status">{t.apiError}</Notice>}
       {info && <PasswordCard info={info} />}
+      {info?.passwordSet && <ListenCard />}
+      {info?.passwordSet && <VMRestAccountCard />}
       {info?.passwordSet && (
         <section className="card" aria-labelledby="terminal-title">
           <div className="listHead">

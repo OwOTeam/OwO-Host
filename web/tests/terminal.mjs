@@ -20,7 +20,7 @@ const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owovm-term-"));
 const home = mkdtempSync(path.join(tmpdir(), "owovm-home-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owovm"), ["-port", "8794", "-update-check=false", "-terminal", "-data", data], {
+const panel = spawn(bin("owovm"), ["-port", "8794", "-listen", "127.0.0.1", "-update-check=false", "-terminal", "-data", data], {
   env: { ...process.env, HOME: home, USERPROFILE: home, OWOVM_VMREST_PASSWORD: "must-not-leak" },
 });
 const base = "http://127.0.0.1:8794";

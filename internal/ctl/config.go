@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"owovm/internal/alert"
+	"owovm/internal/netcfg"
 )
 
 // Config is everything the service needs to start the panel.
@@ -33,10 +35,11 @@ type Config struct {
 	ManageVMRest  bool     `json:"manageVmrest"`
 	VMRestPath    string   `json:"vmrestPath,omitempty"`
 	Extra         []string `json:"extra,omitempty"` // arguments this tool does not know, kept as they are
+	DataDir       string   `json:"-"`               // where the panel keeps its data; filled by Load
 }
 
 func DefaultConfig() Config {
-	return Config{Source: "none", Listen: "127.0.0.1", Port: 8780, UpdateCheck: true}
+	return Config{Source: "none", Listen: netcfg.Auto, Port: 8780, UpdateCheck: true}
 }
 
 // Validate checks values that would make the panel refuse to start or start somewhere unexpected.
@@ -54,8 +57,8 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("source must be none, mock or vmware, not %q", c.Source)
 	}
-	if ip := net.ParseIP(c.Listen); ip == nil || ip.IsUnspecified() {
-		return errors.New("listen must be one specific IP address")
+	if ip := net.ParseIP(c.Listen); c.Listen != netcfg.Auto && (ip == nil || ip.IsUnspecified()) {
+		return errors.New("listen must be one specific IP address, or auto")
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return errors.New("port must be between 1 and 65535")
@@ -76,9 +79,20 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// Address is where the panel listens: -listen, "auto" resolved, or the settings page's choice.
+func (c Config) Address() string {
+	if c.DataDir != "" {
+		return netcfg.Open(c.DataDir).Effective(c.Listen, netcfg.HasPassword(c.DataDir), time.Now(), nil)
+	}
+	if c.Listen == netcfg.Auto {
+		return netcfg.Default(false)
+	}
+	return c.Listen
+}
+
 // Loopback reports whether only this machine can reach the panel.
 func (c Config) Loopback() bool {
-	ip := net.ParseIP(c.Listen)
+	ip := net.ParseIP(c.Address())
 	return ip != nil && ip.IsLoopback()
 }
 
@@ -88,7 +102,7 @@ func (c Config) URL() string {
 	if !c.Loopback() {
 		scheme = "https"
 	}
-	return scheme + "://" + net.JoinHostPort(c.Listen, strconv.Itoa(c.Port))
+	return scheme + "://" + net.JoinHostPort(c.Address(), strconv.Itoa(c.Port))
 }
 
 // Args builds the options for owovm. core adds the ones a systemd unit already passes itself.

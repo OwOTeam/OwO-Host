@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"golang.org/x/term"
@@ -106,7 +107,8 @@ func savePassword(dir, encoded string) error {
 // selfSigned creates a certificate once and reuses it afterwards.
 func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error) {
 	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if _, err := os.Stat(certFile); err == nil {
+	// Reused while it names every host; a new listen address needs a new certificate.
+	if covers(certFile, keyFile, hosts) {
 		return certFile, keyFile, nil
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -147,4 +149,21 @@ func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error
 		return "", "", err
 	}
 	return certFile, keyFile, nil
+}
+
+// covers reports whether the certificate is there, with its key, and names every host.
+func covers(certFile, keyFile string, hosts []string) bool {
+	if _, err := os.Stat(keyFile); err != nil {
+		return false
+	}
+	data, err := os.ReadFile(certFile)
+	if err != nil {
+		return false
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return false
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	return err == nil && !slices.ContainsFunc(hosts, func(h string) bool { return cert.VerifyHostname(h) != nil })
 }

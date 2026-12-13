@@ -191,7 +191,7 @@ func (a *app) install(args []string) error {
 	binary := flags.String("binary", filepath.Join(exeDir(), "owovm"+exeSuffix()), "要安装的 owovm 程序")
 	source := flags.String("source", "", "none、mock 或 vmware")
 	endpoint := flags.String("endpoint", "", "vmrest 地址")
-	listen := flags.String("listen", "", "监听的 IP，局域网访问需要先设置密码")
+	listen := flags.String("listen", "", "监听的 IP 或 auto（默认：设了密码后用局域网地址），局域网访问需要密码")
 	port := flags.Int("port", 0, "端口")
 	manage := flags.Bool("manage-vmrest", false, "Windows：由本工具一并启动 vmrest")
 	vmUser := flags.String("vm-user", os.Getenv("SUDO_USER"), "Linux：虚拟机所属用户")

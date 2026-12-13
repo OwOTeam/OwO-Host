@@ -224,6 +224,7 @@ func (w *winTask) Load() (Config, error) {
 		return Config{}, fmt.Errorf("读不到 %s，还没有安装：%w", w.Paths().Config, err)
 	}
 	c := DefaultConfig()
+	c.DataDir = w.Paths().Data
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return c, fmt.Errorf("配置文件已损坏：%w", err)
 	}
@@ -347,6 +348,10 @@ func (w *winTask) RunPanel(ctx context.Context) error {
 	}
 	if len(c.AlertWebhooks) > 0 {
 		env = append(env, "OWOVM_ALERT_WEBHOOKS="+strings.Join(c.AlertWebhooks, " "))
+	}
+	if c.ManageVMRest {
+		// The settings page may restart vmrest only when this supervisor brings it back.
+		env = append(env, "OWOVM_VMREST_MANAGED=1")
 	}
 	specs := []ChildSpec{{Name: "owovm", Exe: w.Paths().Binary, Args: c.Args(w.Paths().Data, true), Env: env, Dir: w.root}}
 	if c.ManageVMRest {

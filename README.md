@@ -4,7 +4,7 @@
 
 - 运行在 Windows 或 Linux x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
 - 没有 VMware 也能用：宿主机监控独立工作。
-- 默认只监听本机。设置密码后可以开放给局域网，此时强制使用 HTTPS。**不要暴露到公网。**
+- 没设密码时只监听本机；设了密码后默认监听本机的局域网地址，强制使用 HTTPS。**不要暴露到公网。**
 - 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
 
 当前状态：功能齐全，Windows 上已在真实 Workstation 上验证；Debian 宿主机上的整机重启、systemd 安装和局域网访问还没有验收，见[开发计划](docs/PLAN.md)。
@@ -92,6 +92,8 @@ go run ./cmd/owovm -source mock
    ```sh
    vmrest -C
    ```
+
+也可以跳过这一步和第 3 步：先启动面板并设密码，再到“设置”页创建或填写 vmrest 账号（8 到 12 位，含大小写字母、数字和符号）。
 
 2. 启动 vmrest，默认监听 `127.0.0.1:8697`。
 3. 把账号放进环境变量，再启动面板：
@@ -196,6 +198,8 @@ go run ./cmd/owovm passwd
 发布包里是 `.\owovm.exe passwd` 或 `./owovm passwd`。密码至少 10 个字符，用 PBKDF2-SHA256 加盐保存在数据目录里。设置后所有接口都要登录，会话 12 小时有效，重启面板后需要重新登录，连续输错会被限速约 1 分钟。只有一个管理员账号。
 
 ### 让局域网里的电脑访问
+
+`-listen` 默认是 `auto`：设过密码后监听默认路由所在的局域网地址，否则只监听本机。也可以指定地址，或在面板的“设置”页里改：可选的只有本机和网卡上的局域网地址，改完 90 秒内要用新地址登录并点“保留”，否则自动换回。`-listen` 的值一变，网页里的选择就作废。
 
 用 `-listen` 指定本机的一个局域网地址：
 
@@ -467,6 +471,7 @@ npm --prefix web run build
 | `web/tests/update.mjs`、`cli.mjs` | 同上，建议加 `-update-check=false` |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
+| `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 
 ```sh

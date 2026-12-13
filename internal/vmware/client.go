@@ -29,11 +29,13 @@ const Media = "application/vnd.vmware.vmw.rest-v1+json"
 const codeNoGuestIP = 118
 
 type Client struct {
-	base, user, password string
-	http, writer         *http.Client // writer waits longer for power changes
-	failures             sync.Map     // route -> last logged cause
-	VMRun                string       // vmrun executable: restarts and snapshots
-	VDiskManager         string       // vmware-vdiskmanager executable: creates and grows disks
+	base           string
+	account        sync.RWMutex // user and password can change from the settings page
+	user, password string
+	http, writer   *http.Client // writer waits longer for power changes
+	failures       sync.Map     // route -> last logged cause
+	VMRun          string       // vmrun executable: restarts and snapshots
+	VDiskManager   string       // vmware-vdiskmanager executable: creates and grows disks
 }
 
 func New(base, user, password string) (*Client, error) {
@@ -86,8 +88,11 @@ func (c *Client) fetch(ctx context.Context, client *http.Client, method, route s
 	if body != nil {
 		req.Header.Set("Content-Type", Media)
 	}
-	if c.user != "" {
-		req.SetBasicAuth(c.user, c.password)
+	c.account.RLock()
+	user, password := c.user, c.password
+	c.account.RUnlock()
+	if user != "" {
+		req.SetBasicAuth(user, password)
 	}
 	res, e := client.Do(req)
 	if e != nil {
@@ -214,4 +219,28 @@ func displayName(vmxPath string) string {
 	}
 	name, _ := vmx.Parse(string(raw)).Get("displayName")
 	return strings.TrimSpace(name)
+}
+
+// SetCredentials changes the account used from the next request on. New already refused plain HTTP
+// with an account to anything but this machine, and so does this.
+func (c *Client) SetCredentials(user, password string) error {
+	if !c.Local() {
+		return errors.New("remote credentials require HTTPS")
+	}
+	c.account.Lock()
+	defer c.account.Unlock()
+	c.user, c.password = user, password
+	return nil
+}
+
+// Local reports whether vmrest runs on this machine.
+func (c *Client) Local() bool {
+	u, err := url.Parse(c.base)
+	return err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
+}
+
+// Ping asks vmrest for the list and returns why it did not answer, "" when it did.
+func (c *Client) Ping(ctx context.Context) string {
+	var list []entry
+	return c.get(ctx, "/api/vms", &list)
 }

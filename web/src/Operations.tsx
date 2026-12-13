@@ -34,7 +34,10 @@ function actionLabel(e: Entry) {
     return e.detail ? label + " · " + e.detail : label;
   }
   if (e.kind === "update") return t.opUpdate;
-  if (e.kind === "settings") return e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : t.opSettings;
+  if (e.kind === "settings") {
+    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : t.opSettings;
+    return e.action === "listen" && e.detail ? label + " · " + e.detail : label;
+  }
   const manage: Record<string, string> = {
     create: t.opCreate,
     config: t.opConfig,
@@ -68,6 +71,11 @@ const results: Record<string, string> = {
   tooShort: t.opTooShort,
   samePassword: t.opSamePassword,
   saveFailed: t.opSaveFailed,
+  trying: t.opTrying,
+  notConfirmed: t.opNotConfirmed,
+  reverted: t.opReverted,
+  unauthorized: t.opAuthFailed,
+  offline: t.opUnreachable,
   exited: t.termEndExited,
   idle: t.termEndIdle,
   signedOut: t.termEndSignedOut,

@@ -20,6 +20,7 @@ type PTY struct {
 	in      *os.File // what we write: the program's input
 	out     *os.File // what we read: the console's rendering, as VT sequences
 	once    sync.Once
+	hangup  sync.Once
 }
 
 // Start runs c on a new pseudo console. The program and everything it starts are in a job object
@@ -111,9 +112,10 @@ func (p *PTY) spawn(c Command) error {
 	windows.CloseHandle(process.Thread)
 	p.process = process.Process
 	go func() {
-		// The pipe stays open after the program exits; close the console so Read ends.
+		// The pipe stays open after the program exits; closing the console ends it once Read has
+		// taken what the program still printed. Close releases the rest.
 		windows.WaitForSingleObject(p.process, windows.INFINITE)
-		p.Close()
+		p.closeConsole()
 	}()
 	return nil
 }
@@ -159,11 +161,18 @@ func (p *PTY) Close() error {
 			windows.TerminateProcess(p.process, 1)
 			windows.CloseHandle(p.process)
 		}
+		// The output goes first, so closing the console cannot wait for someone to read it.
 		p.in.Close()
+		p.out.Close()
+		p.closeConsole()
+	})
+	return nil
+}
+
+func (p *PTY) closeConsole() {
+	p.hangup.Do(func() {
 		if p.console != 0 {
 			windows.ClosePseudoConsole(p.console)
 		}
-		p.out.Close()
 	})
-	return nil
 }

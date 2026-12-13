@@ -43,8 +43,8 @@ if [[ ! -f /etc/owovm/env ]]; then
 OWOVM_VMREST_USER=
 OWOVM_VMREST_PASSWORD=
 OWOVM_ENDPOINT=unix:///tmp/vmware-$user/vmrest.sock
-# The LAN address browsers will use
-OWOVM_LISTEN=127.0.0.1
+# The address browsers use. auto: this host's LAN address once a password is set, else loopback only
+OWOVM_LISTEN=auto
 # Example: -protect "Production VM" -host vmhost.lan
 OWOVM_ARGS=
 ENV
@@ -56,17 +56,18 @@ systemctl enable --now owovm-update.path
 # Starting this only arms the shutdown hook; it touches no virtual machine.
 systemctl start owovm-guests
 
-if grep -q '^OWOVM_VMREST_PASSWORD=.' /etc/owovm/env && [[ -f /var/lib/owovm/password ]]; then
+# The vmrest account can be set up on the settings page, so only the panel password is required.
+if [[ -f /var/lib/owovm/password ]]; then
   systemctl restart owovm-vmrest owovm
   systemctl --no-pager --lines=0 status owovm-vmrest owovm
 else
   cat <<NEXT
 Installed, not started yet. Next:
-  1. sudo -u $user -H vmrest -C
-  2. sudo -u $user /usr/local/bin/owovm passwd -data /var/lib/owovm
-  3. sudo nano /etc/owovm/env
-  4. sudo systemctl start owovm-vmrest owovm
-  5. Register each VM once (the panel lists only registered VMs): POST /api/vms/registration
+  1. sudo -u $user /usr/local/bin/owovm passwd -data /var/lib/owovm
+  2. sudo systemctl start owovm-vmrest owovm
+  3. Sign in to the panel and set up the vmrest account on the settings page
+     (the address is in: sudo owovmctl url).
+  4. Register each VM once (the panel lists only registered VMs): POST /api/vms/registration
      with {"name": "...", "path": "...vmx"} to the vmrest socket, as $user.
 NEXT
 fi

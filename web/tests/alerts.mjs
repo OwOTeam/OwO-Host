@@ -92,7 +92,7 @@ const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "cycle", "-port", "8797"]),
   spawn(
     bin("owovm"),
-    [..."-source mock -endpoint http://127.0.0.1:8797 -port 8793 -update-check=false".split(" "), "-data", data, "-protect", "Atlas Linux"],
+    [..."-source mock -endpoint http://127.0.0.1:8797 -port 8793 -listen 127.0.0.1 -update-check=false".split(" "), "-data", data, "-protect", "Atlas Linux"],
     { env: { ...process.env, OWOVM_ALERT_WEBHOOKS: "text=" + hook } },
   ),
 ];

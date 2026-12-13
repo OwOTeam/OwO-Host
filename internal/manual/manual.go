@@ -78,7 +78,7 @@ var Sections = []Section{
 var Settings = []Setting{
 	{"source", "数据来源：none、mock 或 vmware", "vmware"},
 	{"endpoint", "vmrest 地址，Linux 上可用 unix:/// 套接字", "http://127.0.0.1:8697"},
-	{"listen", "监听的 IP；局域网地址需要先设置密码，并改用 HTTPS", "192.168.1.10"},
+	{"listen", "监听的 IP，或 auto：设了密码后用局域网地址，否则仅本机；局域网地址改用 HTTPS", "auto"},
 	{"port", "端口", "8780"},
 	{"update-check", "是否每 6 小时检测新版本", "true"},
 	{"vmrun", "vmrun 程序路径", "/usr/bin/vmrun"},

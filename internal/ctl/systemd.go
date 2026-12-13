@@ -217,7 +217,7 @@ func (s *systemd) Load() (Config, error) {
 	}
 	env := ParseEnv(string(raw))
 	c := DefaultConfig()
-	c.Source = "vmware"
+	c.Source, c.DataDir = "vmware", s.Paths().Data
 	c.Endpoint = env.Get("OWOVM_ENDPOINT")
 	if l := env.Get("OWOVM_LISTEN"); l != "" {
 		c.Listen = l

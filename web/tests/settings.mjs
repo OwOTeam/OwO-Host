@@ -1,0 +1,147 @@
+// Listen address and vmrest account on the settings page. Starts its own panel and mock vmrest, with
+// a temporary home so no real account is touched, and supervises the panel like owovmctl does: it
+// exits with 75 to be started again. Needs bin/owovm, bin/mock-vmrest and a LAN address.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { networkInterfaces, tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const require = createRequire(import.meta.url);
+const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
+const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+const lan = Object.values(networkInterfaces())
+  .flat()
+  .find((a) => a.family === "IPv4" && !a.internal && isPrivate(a.address))?.address;
+if (!lan) {
+  console.log("Settings: skipped, this machine has no LAN address");
+  process.exit(0);
+}
+
+const password = randomBytes(12).toString("base64url");
+const salt = randomBytes(16);
+const encode = (b) => b.toString("base64").replace(/=+$/, "");
+const data = mkdtempSync(path.join(tmpdir(), "owovm-settings-"));
+const home = mkdtempSync(path.join(tmpdir(), "owovm-settings-home-"));
+writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
+
+const mock = spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8821"]);
+let panel;
+let stopping = false;
+const start = () => {
+  panel = spawn(bin("owovm"), ["-source", "vmware", "-endpoint", "http://127.0.0.1:8821", "-port", "8822", "-listen", "127.0.0.1", "-update-check=false", "-data", data], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, OWOVM_SUPERVISED: "1" },
+  });
+  panel.on("exit", (code) => code === 75 && !stopping && start());
+};
+start();
+const local = "http://127.0.0.1:8822";
+const moved = `https://${lan}:8822`;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const up = async (page, url) => {
+  for (let i = 0; ; i++) {
+    try {
+      await page.goto(url);
+      return;
+    } catch (error) {
+      if (i > 60) throw error;
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
+};
+try {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  const signIn = async () => {
+    await page.getByLabel("管理员密码").fill(password);
+    await page.getByRole("button", { name: "登录" }).click();
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+  };
+  const elevate = async () => {
+    const dialog = page.getByRole("dialog", { name: "再次输入管理员密码" });
+    await dialog.getByLabel("管理员密码").fill(password);
+    await dialog.getByRole("button", { name: "确认" }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  const accessible = async (label) => {
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [320, 1024]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label + " overflow " + width);
+      }
+      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      const result = await page.evaluate(() =>
+        window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }),
+      );
+      assert.deepEqual(result.violations.map((v) => label + " " + v.id + " " + v.nodes.map((n) => n.target)), []);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await up(page, local + "/settings");
+  await signIn();
+
+  // vmrest account: the rules are checked while typing, saving asks for the password again.
+  const vmrest = page.locator("section", { has: page.getByRole("heading", { name: "vmrest 账号" }) });
+  await vmrest.getByText("8 到 12 位").waitFor();
+  await vmrest.getByLabel("用户名").fill("panel");
+  await vmrest.getByLabel("密码", { exact: true }).fill("short");
+  assert(await vmrest.getByRole("button", { name: "创建账号" }).isDisabled());
+  await vmrest.getByLabel("使用已有账号").check();
+  await vmrest.getByLabel("密码", { exact: true }).fill("Probe-pw1x");
+  await vmrest.getByRole("button", { name: "保存" }).click();
+  await elevate();
+  await vmrest.getByRole("status").getByText("已连接 vmrest").waitFor();
+  assert.equal(await vmrest.getByLabel("密码", { exact: true }).inputValue(), "", "the password is not kept in the page");
+  await accessible("settings");
+
+  // Move to the LAN address: confirmed only after asking, and the panel restarts there.
+  const listen = page.locator("section", { has: page.getByRole("heading", { name: "监听地址" }) });
+  await listen.getByLabel("地址").selectOption(lan);
+  await listen.getByRole("button", { name: "更改地址" }).click();
+  await page.getByRole("dialog").getByText("自动换回现在的地址").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "更改地址" }).click();
+  await listen.getByRole("link", { name: moved }).waitFor();
+
+  await up(page, moved + "/settings");
+  await signIn();
+  const trial = page.locator(".trial");
+  await trial.getByText(new RegExp("正在试用地址 " + lan.replace(/\./g, "\\."))).waitFor();
+  await accessible("trial");
+  await trial.getByRole("button", { name: "保留" }).click();
+  await trial.waitFor({ state: "detached" });
+  await page.reload();
+  await listen.waitFor();
+  assert.equal(await trial.count(), 0, "a kept address is not on trial again");
+  await vmrest.getByText("已连接 vmrest").first().waitFor();
+
+  // Back to this machine only, then take it back from the trial: the LAN address stays.
+  await listen.getByLabel("地址").selectOption("127.0.0.1");
+  await listen.getByRole("button", { name: "更改地址" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "更改地址" }).click();
+  await elevate();
+  await listen.getByRole("link", { name: local }).waitFor();
+  await up(page, local + "/settings");
+  await signIn();
+  await trial.getByRole("button", { name: "换回原地址" }).click();
+  await up(page, moved + "/settings");
+  await signIn();
+  assert.equal(await trial.count(), 0);
+
+  const journal = await page.evaluate(async () => (await fetch("/api/v1/operations?limit=200")).text());
+  assert(journal.includes('"action":"listen"') && journal.includes('"action":"vmrest"'), journal);
+  assert(!journal.includes("Probe-pw1x"), "no password in the journal");
+  console.log("Settings: vmrest account, listen address trial, keep, revert and axe passed");
+} finally {
+  stopping = true;
+  await browser.close();
+  panel.kill();
+  mock.kill();
+  rmSync(data, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
+}
