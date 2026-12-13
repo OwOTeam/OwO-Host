@@ -37,6 +37,11 @@ func TestRules(t *testing.T) {
 		{"protected without name", "prod", "poweredOn", "shutdown", "", "confirmRequired", 0},
 		{"protected wrong name", "prod", "poweredOn", "off", "lab", "confirmRequired", 0},
 		{"protected confirmed", "prod", "poweredOn", "shutdown", "prod", "", 1},
+		{"pause", "lab", "poweredOn", "pause", "", "", 1},
+		{"pause when off", "lab", "poweredOff", "pause", "", "stateConflict", 0},
+		{"protected pause without name", "prod", "poweredOn", "pause", "", "confirmRequired", 0},
+		{"protected resume needs no name", "prod", "paused", "unpause", "", "", 1},
+		{"already running", "lab", "poweredOn", "unpause", "", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			driver := &fake{state: tc.state}

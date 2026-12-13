@@ -76,14 +76,31 @@ func setPassword(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(*dir, 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(*dir, passwordFile), []byte(encoded+"\n"), 0o600); err != nil {
+	if err := savePassword(*dir, encoded); err != nil {
 		return err
 	}
 	fmt.Println("Password saved. Restart owovm to apply it.")
 	return nil
+}
+
+// savePassword replaces the password file in one step, so a crash never leaves half a hash.
+func savePassword(dir, encoded string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(dir, passwordFile+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name()) // CreateTemp makes it 0600
+	if _, err := temp.WriteString(encoded + "\n"); err != nil {
+		temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), filepath.Join(dir, passwordFile))
 }
 
 // selfSigned creates a certificate once and reuses it afterwards.

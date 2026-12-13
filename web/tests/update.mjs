@@ -55,11 +55,17 @@ try {
   let status = idle;
   let statusCode = 200;
   const posts = [];
-  let install = { status: 200, json: { result: "installed" } };
+  let install = { status: 200, json: { result: "installed", restartIn: 3 } };
+  let check = { result: "checked" };
+  const restarts = [];
+  await page.route("**/api/v1/update/restart", (route) => {
+    restarts.push("restart");
+    return route.fulfill({ json: { result: "restarting" } });
+  });
   await page.route("**/api/v1/update", (route) => route.fulfill({ status: statusCode, json: statusCode === 200 ? status : { error: "loginRequired" } }));
   await page.route("**/api/v1/update/check", (route) => {
     posts.push("check");
-    return route.fulfill({ json: status });
+    return route.fulfill({ json: { ...status, check } });
   });
   await page.route("**/api/v1/update/install", (route) => {
     posts.push(route.request().postData());
@@ -164,16 +170,19 @@ try {
   install = { status: 200, json: { result: "applying" } };
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("已交给系统服务安装").waitFor();
+  const restartDialog = page.getByRole("alertdialog");
+  await restartDialog.getByText("系统服务正在安装").waitFor();
   status = { ...newer, autoApply: true, result: { tag: "v1.1.0", ok: false, error: "badSignature", at: new Date().toISOString() } };
   await page.getByText("系统服务没能安装：签名不符，已拒绝安装，没有改动任何文件。").waitFor({ timeout: 8000 });
   assert.equal(await page.getByRole("button", { name: "下载并更新" }).isEnabled(), true, "after a refusal you can try again");
   status = newer;
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("已交给系统服务安装").waitFor();
-  const back = page.waitForEvent("load", { timeout: 8000 });
+  await restartDialog.getByText("系统服务正在安装").waitFor();
   statusCode = 401;
+  await restartDialog.getByText("已更新到 v1.1.0。请重新登录。").waitFor({ timeout: 8000 });
+  const back = page.waitForEvent("load", { timeout: 8000 });
+  await restartDialog.getByRole("button", { name: "去登录" }).click();
   await back;
   statusCode = 200;
   status = { ...idle, current: "v1.1.0" };
@@ -181,21 +190,36 @@ try {
   // After an in-place update the new program has no sessions, so it answers 401 until you sign in
   // again. That means it is back: the page must reload instead of waiting for a version it can
   // no longer read.
+  // Before the panel goes away it says so, counts down and can go ahead sooner; Escape does not
+  // hide the warning. Once back, it says you must sign in again and then goes there by itself.
   for (const comesBackAs of ["401", "version"]) {
     status = newer;
     statusCode = 200;
     await page.goto(base + "/update");
-    install = { status: 200, json: { result: "installed" } };
+    install = { status: 200, json: { result: "installed", restartIn: 3 } };
+    restarts.length = 0;
     await page.getByRole("button", { name: "下载并更新" }).click();
     await dialog.getByRole("button", { name: "下载并更新" }).click();
-    await page.getByText("已更新，面板正在重启").waitFor();
+    await restartDialog.getByText(/面板将在 \d 秒后重启。重启后需要重新登录/).waitFor();
+    await page.keyboard.press("Escape");
+    assert(await restartDialog.isVisible(), "Escape must not hide the restart warning");
+    if (comesBackAs === "401") {
+      await restartDialog.getByRole("button", { name: "立即重启" }).click();
+      await restartDialog.getByText("面板正在重启").waitFor();
+      assert.deepEqual(restarts, ["restart"]);
+      statusCode = 401;
+    } else {
+      await restartDialog.getByText("面板正在重启").waitFor({ timeout: 6000 });
+      assert.deepEqual(restarts, [], "the countdown restarts on the server; the page sends nothing");
+      status = { ...idle, current: "v1.1.0" };
+    }
+    await restartDialog.getByText("已更新到 v1.1.0。请重新登录。").waitFor({ timeout: 8000 });
     const reloaded = page.waitForEvent("load", { timeout: 8000 });
-    if (comesBackAs === "401") statusCode = 401;
-    else status = { ...idle, current: "v1.1.0" };
     await reloaded;
     statusCode = 200;
     status = { ...idle, current: "v1.1.0" };
-    await page.getByText("已是最新版本").waitFor();
+    await page.goto(base + "/update");
+    await page.getByText("已是最新版本").first().waitFor();
   }
 
   // Reasons why installing is not offered.
@@ -215,17 +239,51 @@ try {
   status = { ...idle, error: "rateLimited" };
   await page.goto(base + "/update");
   await page.getByText("GitHub 暂时限制了请求").waitFor();
+  // The button shows that it is working, then what it did, and keeps focus throughout.
   status = { ...idle, current: "v1.0.0" };
-  await page.getByRole("button", { name: "立即检查" }).click();
+  const checkButton = page.getByRole("button", { name: "立即检查" });
+  await checkButton.focus();
+  await checkButton.press("Enter");
+  await page.getByRole("button", { name: "正在检查……" }).waitFor();
+  await page.getByText(/检查完成（\d\d:\d\d:\d\d）/).waitFor();
   await page.getByText("已是最新版本").waitFor();
   assert(posts.includes("check"));
+  assert.equal(await page.evaluate(() => document.activeElement?.closest(".update-check") !== null), true, "focus stays on the button");
+  // Clicking again within 15 seconds says how long to wait and counts down.
+  check = { result: "throttled", retryIn: 4 };
+  await checkButton.click();
+  await page.getByText("刚检查过。为避免频繁请求 GitHub，4 秒后可以再查。").waitFor();
+  const waiting = page.getByRole("button", { name: /秒后可再查/ });
+  await waiting.waitFor();
+  assert.equal(await waiting.getAttribute("aria-disabled"), "true");
+  const before = posts.length;
+  // Playwright waits for an aria-disabled button to become usable; force the click to test the guard.
+  await waiting.click({ force: true });
+  await page.waitForTimeout(300);
+  assert.equal(posts.length, before, "a waiting button sends nothing");
+  await page.getByRole("button", { name: "立即检查" }).waitFor({ timeout: 6000 });
+  // A failed check says why next to the button.
+  check = { result: "offline" };
+  await page.getByRole("button", { name: "立即检查" }).click();
+  await page.getByText("检查失败：无法连接 GitHub").waitFor();
+  check = { result: "checked" };
+  await accessible("checked");
   status = { ...idle, enabled: false, checkedAt: null };
   await page.goto(base + "/update");
   await page.getByText("更新检测已关闭").first().waitFor();
   assert(await page.getByRole("button", { name: "立即检查" }).isDisabled());
   await accessible("disabled");
 
-  console.log("Update chip, notes as text, confirmation, refusals, staged command, restart wait, blocked reasons and axe passed");
+  // The sign-in page says once why you are signing in again.
+  await page.evaluate(() => sessionStorage.setItem("owovm-updated", "v1.1.0"));
+  await page.route("**/api/v1/session", (route) => route.fulfill({ json: { authRequired: true, authenticated: false } }));
+  await page.goto(base + "/");
+  await page.getByText("已更新到 v1.1.0，请重新登录。").waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "登录" }).waitFor();
+  assert.equal(await page.getByText("已更新到 v1.1.0，请重新登录。").count(), 0, "shown once");
+
+  console.log("Update chip, notes as text, confirmation, refusals, staged command, check feedback, restart warning, blocked reasons and axe passed");
 } finally {
   await browser.close();
 }

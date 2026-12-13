@@ -1,0 +1,91 @@
+/* 命令行手册 */
+.cli-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.cli-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+}
+.cli-tools input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.cli-tools [role="status"] {
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
+.cli-contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+.cli-contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.cli-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cli-command {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.cli-command p {
+  margin: 0;
+}
+.cli-usage,
+.cli-examples li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+}
+.cli-usage code,
+.cli-examples code {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: var(--small);
+}
+.cli-usage code {
+  font-size: var(--fs);
+}
+.cli-usage button.copy,
+.cli-examples button.copy {
+  margin: var(--s1) 0 0;
+}
+.cli-badge {
+  margin-left: var(--s2);
+  vertical-align: 1px;
+}
+.cli-details {
+  color: var(--muted);
+}
+.cli-examples h3 {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.cli-examples ul {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cli-settings code {
+  margin: 0;
+}

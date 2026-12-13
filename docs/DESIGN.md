@@ -272,6 +272,75 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 - Workstation 图形界面里打开着某台虚拟机时，从面板改它的配置可能被界面覆盖；无桌面的 Linux 宿主机没有这个问题。
 - 面板用户需要对虚拟机目录和镜像目录有读写权限。
 
+## v0.5：设置、终端与扩展管理
+
+状态：FR-030 至 FR-035 已实现，Go 与浏览器测试通过（Windows 开发机）；FR-036 只做了暂停与继续，FR-038 已实现；克隆、改名、登记与移出（FR-036 其余部分）、FR-037、FR-039 未开始。Linux 上的终端和 SSH 只有交叉编译和单元测试，真机验收见[清单](WORKSTATION-VALIDATION.md#v05-终端密钥与扩展管理)。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|030|设置页：改管理员密码；通知渠道和邮件设置从告警页移入|auth、httpapi、Settings|接口测试（限速、撤销会话、原子写入）、浏览器测试|
+|031|更新页：“立即检查”显示进行中和结果，限频时说明还要等几秒；装好后先提示并倒计时，再重启、要求重新登录|update、httpapi、Update|Go 测试、`update.mjs`|
+|032|命令行手册：`owovmctl` 与 `owovm` 的全部命令、示例、平台与权限；`help` 和页面读同一份命令表|ctl、httpapi、CLIGuide|命令表覆盖测试、浏览器测试|
+|033|宿主机终端：Linux PTY、Windows ConPTY，网页按 ANSI 显示颜色，可改尺寸、最多 4 个标签|pty、terminal、httpapi、Terminal|两平台 PTY 测试、浏览器测试|
+|034|连接：本机其他 shell 或自定义程序；SSH 到任意主机，首次连接核对主机指纹|sshconn、terminal|进程内 SSH 服务器测试|
+|035|SSH 密钥：查看、添加、删除本机 `authorized_keys`；生成密钥对，私钥加密保存供连接使用|sshkeys、httpapi|解析与写回测试、浏览器测试|
+|036|克隆（完整、链接）、改显示名、登记已有 `.vmx`、移出清单、暂停与继续|manage、vmware、power|替身测试、测试虚拟机实测|
+|037|更多硬件与高级选项：USB、声卡、显示、嵌套虚拟化、IOMMU、安全启动、启动选项、磁盘控制器与类型、网卡型号、自定义 VMnet、静态 MAC、共享文件夹|vmx、manage、VMEdit|白名单测试、浏览器测试|
+|038|客户机系统表扩充到 Windows 11 与 Server 2022/2025 等；上传的 ISO 自动识别系统并预选|manage、images、NewVM|构造 ISO 测试|
+|039|虚拟网络（VMnet、NAT 端口转发、MAC 查 IP）与维护（升级兼容性、安装 Tools、整理和压缩磁盘）|vmware、manage、Networks|模拟器测试、测试虚拟机实测|
+
+### 威胁模型变化
+
+终端让面板从“能关机”变成“能在局域网执行任意命令”。所以：
+
+|规则|做法|
+|---|---|
+|默认关闭|设置了密码且用 `-terminal` 启动（`owovmctl config set terminal on`）才注册终端、连接和密钥接口；否则接口不存在，导航不显示|
+|再次输入密码|打开终端、存 SSH 连接、改 `authorized_keys`、生成或下载私钥前要再输一次管理员密码，5 分钟内有效；输错计入登录限速|
+|会话回收|退出登录、改密码或会话过期时关闭该会话的全部终端；每个会话最多 4 个终端，30 分钟无输入断开|
+|记录|打开、关闭、连到哪、时长、结果写入操作记录；不记录终端内容、密码和私钥|
+|跨站|WebSocket 升级是 GET 请求，标准库跨站保护不管它，所以服务端单独核对 Origin|
+|权限|终端以面板的运行用户执行。Linux 服务带 `NoNewPrivileges`，终端里用不了 `sudo`，这是有意的|
+|进程|`KillMode=process` 下面板退出不会结束子进程，所以每个终端是独立进程组，结束时先发 SIGHUP，再强制结束|
+
+发布前照旧跑 `govulncheck` 和 `npm audit`，另加上表每一条的测试。
+
+### 依赖取舍
+
+|用途|选择|理由|
+|---|---|---|
+|WebSocket|`github.com/coder/websocket`|无其他依赖；只在终端适配器内使用|
+|SSH|`golang.org/x/crypto/ssh`|Go 官方扩展库；只在 sshconn、sshkeys 内使用|
+|PTY|已有的 `golang.org/x/sys`|两平台都只需几个系统调用，不再加库|
+|终端渲染|`@xterm/xterm`、`@xterm/addon-fit`|完整的 ANSI、光标和全屏程序支持，自己写不划算|
+
+### 更新后的重启
+
+装好后面板不再立即重启，而是 10 秒后重启，页面在这段时间显示提示和倒计时，可点“立即重启”（`POST /api/v1/update/restart`）。会话只在内存里，重启后需要重新登录；页面在检测到新版本后说明这一点，再进入登录页。由系统服务安装时，重启时间由服务决定，页面提示相同。
+
+“立即检查”在 15 秒内重复点击时返回 `throttled` 和剩余秒数，页面据此倒计时。
+
+### 接口
+
+都需要登录；写请求受跨站保护。终端、连接和密钥的接口只在开启终端时存在，写操作和打开终端要先 `POST /api/v1/elevate`。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/settings`|是否设了密码、是否开启终端、密码最短长度|
+|`POST /api/v1/settings/password`|`{"current","new"}`；当前密码错误计入登录限速|
+|`POST /api/v1/elevate`|`{"password"}`，之后 5 分钟内敏感操作不再询问|
+|`GET /api/v1/cli`|命令行手册|
+|`GET /api/v1/terminal/targets`|本机检测到的 shell 和已保存的连接|
+|`POST /api/v1/terminal/sessions`|`{"target","cols","rows","password?","trust?"}`，返回 `id`；首次连接的主机返回 409 `unknownHost` 和指纹，确认后带 `trust` 重发|
+|`GET /api/v1/terminal/sessions/{id}/io`|WebSocket；二进制帧是终端数据，文本帧 `{"type":"resize","cols","rows"}`；关闭原因为 `exited`、`idle`、`signedOut`、`closed`|
+|`POST`、`PUT`、`DELETE /api/v1/connections[/{id}]`|已保存的连接|
+|`GET`、`POST /api/v1/keys`、`DELETE /api/v1/keys/{id}`|密钥对；生成时可要求加入 authorized_keys 和下载一次私钥|
+|`POST /api/v1/keys/authorized`、`…/authorized/remove`|`{"version","line"}`、`{"version","fingerprint"}`；`version` 不符说明文件被别处改过，返回 409|
+
+### 客户机系统与镜像识别
+
+向导的系统表在 `internal/manage/guests.go`，取值已在 Workstation 17.6 的程序里核对。选系统时带出它常用的固件。镜像库读取 ISO 9660 卷标（第 16 扇区起的主卷描述符），再结合文件名猜系统；微软的 Windows 镜像卷标（如 `CCCOMA_X64FRE…`）不区分版本，只能看出是 Windows。Windows 11 要求 TPM 2.0，而 Workstation 的命令行工具不能添加虚拟 TPM，所以向导只提示到 Workstation 界面里添加。
+
 ## 部署与管理工具 owovmctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。
@@ -384,8 +453,8 @@ NFR-07 可访问性：正文对比度不低于 4.5:1，状态不只靠颜色；�
 
 |位置|内容|
 |---|---|
-|列表行|状态点、受保护徽章、一个常用按钮：已关机或挂起为“开机”，运行中为“正常关机”，已暂停为“强制关机”|
-|详情“高风险操作”|运行中的重启、挂起、强制关机，红色边框，与常用按钮分开|
+|列表行|状态点、受保护徽章、一个常用按钮：已关机或挂起为“开机”，运行中为“正常关机”，已暂停为“继续运行”|
+|详情“高风险操作”|运行中的重启、暂停、挂起、强制关机，已暂停时的强制关机，红色边框，与常用按钮分开|
 |确认框|受保护的虚拟机先显示后果，再要求输入名称|
 
 提交成功后状态点显示“正在开机 / 关机 / 重启 / 挂起 / 断电”，到下一轮采集变化或超时（重启 15 秒，其余 60 秒）后恢复。清单过期时按钮禁用并说明原因；无权操作时不显示操作列。客户机 IP 需要逐台查询，不放进列表。

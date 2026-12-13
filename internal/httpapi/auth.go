@@ -38,8 +38,16 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal
 }
 
 func signedIn(r *http.Request, gate *auth.Gate) bool {
+	return gate.Valid(sessionToken(r))
+}
+
+// sessionToken is the browser's session cookie, or "" without one.
+func sessionToken(r *http.Request) string {
 	cookie, err := r.Cookie(sessionCookie)
-	return err == nil && gate.Valid(cookie.Value)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
 }
 
 func clientAddress(r *http.Request) string {

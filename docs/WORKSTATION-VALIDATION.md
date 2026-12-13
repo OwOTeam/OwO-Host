@@ -54,3 +54,16 @@ Workstation 26.0.0.25388281，vmrest 1.3.1 build 25388281。vmrun 列出两台�
 | 镜像 | 上传一个大于 1 GiB 的 ISO，进度条前进、文件完整（核对哈希）；中断上传后目录里没有残片；被挂载的镜像不能删除 |
 | 回退 | 改配置后用 `.vmx.owovm.bak` 还原，虚拟机仍可启动 |
 
+## v0.5 终端、密钥与扩展管理
+
+2026-12-13 在 Windows 开发机（Workstation 17.6.3）上只读核对：`vmrun` 1.17.0 提供 `clone`、`pause`、`unpause`、`upgradevm`、`installTools` 和共享文件夹命令；`vmcli` 没有添加虚拟 TPM 或加密的命令，所以面板不能无界面创建可安装的 Windows 11；向导里的 guestOS 取值都在 `vmware-vmx.exe` 中找到。没有创建或改动任何虚拟机。
+
+| 项目 | 操作与通过条件 |
+|---|---|
+| Linux 终端 | Debian 宿主机上用 `-terminal` 启动：打开 bash，`ls --color`、`top`、`vim` 显示正常；关闭标签后 `ps -o pgid` 查不到该终端的进程组；面板重启后不留下 shell |
+| systemd 限制 | 终端里 `sudo -v` 失败（`NoNewPrivileges`）；`env` 里没有 `OWOVM_` 开头的变量 |
+| SSH | 从面板连到测试虚拟机：首次连接核对指纹；在测试虚拟机上换主机密钥后再连被拒绝；用面板生成的密钥登录 |
+| authorized_keys | 在测试账户上添加、删除公钥，`ssh -i` 登录结果随之变化；`.owovm.bak` 是改动前的内容 |
+| 暂停与继续 | 测试虚拟机运行中暂停、继续；受保护的虚拟机暂停要输入名称，继续不需要 |
+| 客户机系统 | Workstation 26 上用新的 guestOS（如 `debian13-64`、`windows2022srvNext-64`）新建，Workstation 界面显示对应系统名 |
+

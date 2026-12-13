@@ -182,6 +182,13 @@ export function Images() {
                 <tr key={image.name}>
                   <th scope="row" data-label={t.imgName}>
                     {image.name}
+                    {(image.guest || image.family === "windows") && (
+                      <small className="img-guess">
+                        {image.guest
+                          ? fmt(t.imgDetected, { name: caps?.guestTable.find((g) => g.id === image.guest)?.name ?? image.guest })
+                          : t.imgDetectedWindows}
+                      </small>
+                    )}
                   </th>
                   <td data-label={t.imgSize}>{bytes(image.sizeBytes)}</td>
                   <td data-label={t.imgModified}>{stamp.format(new Date(image.modified))}</td>

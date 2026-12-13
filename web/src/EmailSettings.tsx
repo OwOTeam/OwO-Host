@@ -150,7 +150,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
       <div className="listHead">
         <h2 id="mail-title">{t.mailTitle}</h2>
       </div>
-      <div className="mail-body">
+      <div className="card-body">
         {loadFailed && !saved && <Notice role="status">{t.mailLoadFailed}</Notice>}
         {saved && !editable && (
           <>
@@ -163,8 +163,8 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
           </>
         )}
         {saved && editable && (
-          <form onSubmit={submit} className="mail-form" autoComplete="off">
-            <p className="mail-intro">{t.mailIntro}</p>
+          <form onSubmit={submit} className="form-grid" autoComplete="off">
+            <p className="form-intro">{t.mailIntro}</p>
             <label className="check">
               <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
               {t.mailEnable}

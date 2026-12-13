@@ -10,9 +10,10 @@ import (
 
 	"owovm/internal/alert"
 	"owovm/internal/ctl"
+	"owovm/internal/manual"
 )
 
-var configKeys = []string{"source", "endpoint", "listen", "port", "update-check", "vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "manage-vmrest", "vmrest-path"}
+var configKeys = manual.SettingKeys()
 
 func (a *app) showConfig() error {
 	c, err := a.svc.Load()
@@ -25,8 +26,8 @@ func (a *app) showConfig() error {
 	}
 	fmt.Fprintf(a.out, "source          %s\nendpoint        %s\nlisten          %s\nport            %d\nupdate-check    %t\nvmrun           %s\nvmrest-user     %s\nvmrest-password %s\n",
 		c.Source, c.Endpoint, c.Listen, c.Port, c.UpdateCheck, c.VMRun, c.VMRestUser, password)
-	fmt.Fprintf(a.out, "manage-vmrest   %t\nvmrest-path     %s\nvm-dir          %s\nimages          %s\nprotect         %s\nhost            %s\n",
-		c.ManageVMRest, c.VMRestPath, c.VMDir, c.ImagesDir, strings.Join(c.Protect, "、"), strings.Join(c.Hosts, "、"))
+	fmt.Fprintf(a.out, "manage-vmrest   %t\nvmrest-path     %s\nvm-dir          %s\nimages          %s\nterminal        %t\nprotect         %s\nhost            %s\n",
+		c.ManageVMRest, c.VMRestPath, c.VMDir, c.ImagesDir, c.Terminal, strings.Join(c.Protect, "、"), strings.Join(c.Hosts, "、"))
 	fmt.Fprintln(a.out, "地址           ", c.URL())
 	a.listAlerts(c)
 	return nil
@@ -49,9 +50,15 @@ func (a *app) listAlerts(c ctl.Config) {
 
 func setKey(c *ctl.Config, key, value string) error {
 	parseBool := func() (bool, error) {
+		switch value {
+		case "on":
+			return true, nil
+		case "off":
+			return false, nil
+		}
 		b, err := strconv.ParseBool(value)
 		if err != nil {
-			return false, fmt.Errorf("%s 只能是 true 或 false", key)
+			return false, fmt.Errorf("%s 只能是 on 或 off", key)
 		}
 		return b, nil
 	}
@@ -92,6 +99,12 @@ func setKey(c *ctl.Config, key, value string) error {
 		c.ManageVMRest = b
 	case "vmrest-path":
 		c.VMRestPath = value
+	case "terminal":
+		b, err := parseBool()
+		if err != nil {
+			return err
+		}
+		c.Terminal = b
 	default:
 		return fmt.Errorf("不认识的配置项 %q，可用：%s", key, strings.Join(configKeys, " "))
 	}

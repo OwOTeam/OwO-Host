@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon } from "./Icon";
-import { t } from "./i18n";
+import { fmt, t } from "./i18n";
+import { UPDATED_KEY } from "./Update";
 
 const errors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
@@ -13,6 +14,16 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
+  // Shown once after an update, which ends every session.
+  const [updated] = useState(() => {
+    try {
+      const tag = sessionStorage.getItem(UPDATED_KEY);
+      sessionStorage.removeItem(UPDATED_KEY);
+      return tag;
+    } catch {
+      return null;
+    }
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -42,6 +53,7 @@ export function Login({ onDone }: { onDone: () => void }) {
       <p className="login-sub">
         {t.brand} · {t.hostPanel}
       </p>
+      {updated && <p className="notice">{fmt(t.updLoginAfter, { tag: updated })}</p>}
       <form onSubmit={submit}>
         <label htmlFor="password">{t.password}</label>
         <div className="password">

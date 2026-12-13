@@ -57,6 +57,8 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	RegisterAlerts(mux, manager, true)
 	emails, _ := alert.OpenEmailStore("")
 	RegisterEmail(mux, manager, emails, true, record)
+	saved := ""
+	RegisterSettings(mux, gate, false, func(encoded string) error { saved = encoded; return nil }, record)
 	relay := localRelay(t)
 	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, record, func() { t.Error("a refused install must not restart the panel") })
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
@@ -102,12 +104,19 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/email/test", `{}`)
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/test", "")
 	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
+	expect(401, "loginRequired", "POST", "/api/v1/settings/password", `{"current":"long enough password","new":"another long password"}`)
 	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
 	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
 	expect(200, `"protected":true`, "GET", "/api/v1/inventory", "")
 	expect(421, "", "GET", "/api/v1/inventory", "", "Host", "attacker.example")
 	expect(403, "", "POST", powerPath, shutdown, "Sec-Fetch-Site", "cross-site")
 	expect(403, "", "POST", powerPath, shutdown, "Origin", "https://attacker.example")
+	changePassword := `{"current":"long enough password","new":"another long password"}`
+	expect(403, "", "POST", "/api/v1/settings/password", changePassword, "Sec-Fetch-Site", "cross-site")
+	expect(400, "tooShort", "POST", "/api/v1/settings/password", `{"current":"long enough password","new":"short"}`)
+	if saved != "" {
+		t.Fatal("a refused change must not be saved")
+	}
 	expect(400, "confirmRequired", "POST", powerPath, `{"action":"shutdown"}`)
 	expect(404, "notFound", "POST", "/api/v1/vms/2/power", shutdown)
 	if len(machine.applied) != 0 {

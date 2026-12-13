@@ -374,3 +374,14 @@ main small {
     border-bottom: 0;
   }
 }
+.img-guess {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.wizard-guess {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}

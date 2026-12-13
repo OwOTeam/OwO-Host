@@ -95,7 +95,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 	mux.HandleFunc("GET /api/v1/manage", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{
 			"schemaVersion": 1, "canCreate": svc.VMDir() != "", "vmDir": svc.VMDir(), "imagesDir": store.Dir(),
-			"guests": manage.Guests, "maxCpu": manage.MaxCPU, "minMemoryMiB": manage.MinMemoryMiB,
+			"guests": manage.Guests, "guestTable": manage.GuestTable, "maxCpu": manage.MaxCPU, "minMemoryMiB": manage.MinMemoryMiB,
 			"maxMemoryMiB": manage.MaxMemoryMiB, "maxDiskGiB": manage.MaxDiskGiB, "maxImageBytes": int64(MaxImageBytes),
 		})
 	})
@@ -222,7 +222,13 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			if machinesUsing == nil {
 				machinesUsing = []string{}
 			}
-			out = append(out, map[string]any{"name": img.Name, "sizeBytes": img.Size, "modified": img.Modified, "usedBy": machinesUsing})
+			label := ""
+			if path, err := store.Path(img.Name); err == nil {
+				label = images.Label(path)
+			}
+			guest, family := manage.GuessGuest(img.Name, label)
+			out = append(out, map[string]any{"name": img.Name, "sizeBytes": img.Size, "modified": img.Modified, "usedBy": machinesUsing,
+				"label": label, "guest": guest, "family": family})
 		}
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "images": out, "disk": host.Usage(r.Context(), store.Dir())})
 	})

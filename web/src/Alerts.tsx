@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { EmailSettings } from "./EmailSettings";
-import { clock } from "./format";
 import { fmt, t } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 
@@ -76,31 +74,7 @@ function delivery(r: HistoryEntry) {
 }
 
 export function Alerts() {
-  const { view, failed, refresh } = useAlerts();
-  const [testing, setTesting] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
-
-  async function sendTest() {
-    setTesting(true);
-    setMessage({ text: t.alertsTesting, failed: false });
-    try {
-      const response = await fetch("/api/v1/alerts/test", { method: "POST" });
-      if (!response.ok) {
-        setMessage({ text: response.status === 405 || response.status === 404 ? t.alertsTestUnavailable : t.apiError, failed: true });
-      } else {
-        const result = await response.json();
-        const bad = (result.results as { ok: boolean }[]).some((r) => !r.ok);
-        setMessage({ text: bad ? t.alertsTestPartial : t.alertsTestDone, failed: bad });
-      }
-      await refresh();
-    } catch {
-      setMessage({ text: t.apiError, failed: true });
-    } finally {
-      setTesting(false);
-    }
-  }
-
-  const channels = view?.channels ?? [];
+  const { view, failed } = useAlerts();
   return (
     <main id="alerts" tabIndex={-1}>
       <PageHeader title={t.alerts}>
@@ -136,57 +110,10 @@ export function Alerts() {
         )}
       </section>
 
-      <section className="card" aria-labelledby="channels-title">
-        <div className="listHead">
-          <h2 id="channels-title">{t.alertsChannels}</h2>
-          <button type="button" disabled={testing || channels.length === 0} onClick={() => void sendTest()}>
-            {testing ? t.alertsTesting : t.alertsTest}
-          </button>
-        </div>
-        {channels.length === 0 ? (
-          <div className="release-body">
-            <p>{t.alertsNoChannel}</p>
-            <p>{t.alertsHowTo}</p>
-            <code className="command">owovmctl config alert add wecom=https://…</code>
-            <small>{t.alertsFormats}</small>
-          </div>
-        ) : (
-          <table className="ops channels">
-            <thead>
-              <tr>
-                <th scope="col">{t.alertsChannel}</th>
-                <th scope="col">{t.alertsLastSend}</th>
-                <th scope="col">{t.alertsResult}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {channels.map((c) => (
-                <tr key={c.label}>
-                  <td data-label={t.alertsChannel}>{c.label}</td>
-                  <td data-label={t.alertsLastSend}>
-                    {c.lastAt ? <time dateTime={c.lastAt}>{clock(c.lastAt)}</time> : t.alertsNever}
-                  </td>
-                  <td data-label={t.alertsResult}>
-                    {c.lastAt ? (
-                      <span className={"pill " + (c.ok ? "on" : "hold")}>
-                        <Dot />
-                        {c.ok ? t.alertsSent : t.alertsFailedShort + (c.error ? " · " + c.error : "")}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div role="status" className={message.failed ? "result warn alerts-result" : "result alerts-result"}>
-          {message.text}
-        </div>
-      </section>
+      <p>
+        <a href="/settings">{t.alertsGoSettings}</a>
+      </p>
 
-      <EmailSettings onChange={() => void refresh()} />
 
       <section className="card" aria-labelledby="history-title">
         <div className="listHead">

@@ -26,6 +26,26 @@
   --alert: light-dark(#c2410c, #ffa35c);
   --alert-bg: light-dark(#ffece0, #4a2a17);
   --danger: light-dark(#a3231c, #ffaba5);
+  /* Terminal: background, text and the 16 ANSI colours, readable on either theme. */
+  --term-bg: light-dark(#fbfcfe, #0b1320);
+  --term-fg: light-dark(#14283f, #dbe6f5);
+  --term-selection: light-dark(rgb(22 75 182 / 0.22), rgb(166 196 255 / 0.3));
+  --ansi-0: light-dark(#1f2d3d, #3a4a5e);
+  --ansi-1: light-dark(#b42318, #ff7b72);
+  --ansi-2: light-dark(#18794e, #7ee2a8);
+  --ansi-3: light-dark(#8a5a00, #f2cc60);
+  --ansi-4: light-dark(#164bb6, #79a8ff);
+  --ansi-5: light-dark(#8e2fb3, #d2a8ff);
+  --ansi-6: light-dark(#0b6e83, #76e3ea);
+  --ansi-7: light-dark(#5b6b7c, #c9d4e2);
+  --ansi-8: light-dark(#4b6176, #6e7f94);
+  --ansi-9: light-dark(#d1242f, #ffa198);
+  --ansi-10: light-dark(#1a7f37, #a6f0c2);
+  --ansi-11: light-dark(#9a6700, #f8e3a1);
+  --ansi-12: light-dark(#0969da, #a6c4ff);
+  --ansi-13: light-dark(#a142c7, #e2c5ff);
+  --ansi-14: light-dark(#1b7c83, #b3f0f4);
+  --ansi-15: light-dark(#14283f, #ffffff);
   --danger-bg: light-dark(#fdeceb, #46231f);
   --on-danger: light-dark(#fff, #3a0b08);
   /* Materials: navigation and controls float on glass; content stays solid. */
@@ -443,7 +463,8 @@ button {
 button:hover:enabled {
   background: var(--accent-bg);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   color: var(--muted);
   border-color: var(--line);
   cursor: default;
@@ -1261,37 +1282,62 @@ code.command {
 .facts.versions {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* "立即检查" and what it just did, side by side; the line wraps under the button when narrow. */
+.update-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.update-check .result {
+  margin: 0;
+}
+.update-check .result:empty {
+  display: none;
+}
+/* The time that just changed is marked for a moment. */
+.facts.versions div.fresh {
+  background: var(--accent-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .facts.versions div {
+    transition: background-color 600ms var(--ease);
+  }
+}
+.restart-dialog p {
+  min-height: 3lh;
+}
 
-.mail-body {
+.card-body {
   padding: var(--s3) var(--s6) var(--s4);
   border-top: 1px solid var(--line);
 }
-.mail-intro {
+.form-intro {
   grid-column: 1 / -1;
   color: var(--muted);
 }
-.mail-form {
+.form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s3) var(--s6);
 }
-.mail-form .field {
+.form-grid .field {
   display: grid;
   align-content: start;
   gap: var(--s1);
   min-width: 0;
 }
-.mail-form .wide,
-.mail-form .check:first-of-type {
+.form-grid .wide,
+.form-grid .check:first-of-type {
   grid-column: 1 / -1;
 }
-.mail-form .field input,
-.mail-form .field select,
-.mail-form .field textarea {
+.form-grid .field input,
+.form-grid .field select,
+.form-grid .field textarea {
   width: 100%;
   min-width: 0;
 }
-.mail-form .field textarea {
+.form-grid .field textarea {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -1300,20 +1346,20 @@ code.command {
   padding: var(--s2) var(--s3);
   resize: vertical;
 }
-.mail-form .check {
+.form-grid .check {
   display: flex;
   align-items: center;
   gap: var(--s2);
   color: var(--text);
 }
-.mail-form .check input {
+.form-grid .check input {
   width: auto;
   min-height: 0;
 }
-.mail-form .buttons {
+.form-grid .buttons {
   margin: 0;
 }
-.mail-form .result {
+.form-grid .result {
   min-height: 1.5em;
   overflow-wrap: anywhere;
 }
@@ -1566,10 +1612,10 @@ main.login {
   .alerts-result {
     padding-inline: var(--s3);
   }
-  .mail-body {
+  .card-body {
     padding-inline: var(--s3);
   }
-  .mail-form {
+  .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   table.ops tr {

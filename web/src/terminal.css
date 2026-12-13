@@ -1,0 +1,130 @@
+/* 终端 */
+.term-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s6);
+}
+.term-bar select {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.term-bar .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text);
+}
+.term-bar .check input {
+  min-height: 0;
+}
+.term-bar .result {
+  flex-basis: 100%;
+  margin: 0;
+}
+.term-bar .result:empty {
+  display: none;
+}
+.term-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.term-stage .empty {
+  margin: 0;
+}
+.term-tabs {
+  display: flex;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3) 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.term-tab {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--s2);
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--small) var(--small) 0 0;
+}
+.term-tab[aria-selected="true"] {
+  font-weight: 600;
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.term-tab .dot {
+  color: var(--muted);
+}
+.term-tab .dot.live {
+  color: var(--good);
+}
+.term-panel {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s2);
+  background: var(--term-bg);
+}
+.term-panel[hidden] {
+  display: none;
+}
+/* The screen fills what the window leaves below the bars, and never less than a usable size. */
+.term-screen {
+  height: max(320px, calc(100dvh - var(--head) - 300px));
+  min-width: 0;
+}
+.term-screen .xterm {
+  height: 100%;
+  padding: var(--s1);
+}
+/* xterm paints its frame black by default; use the theme's terminal background. */
+.term-screen .xterm,
+.term-screen .xterm .xterm-viewport {
+  background-color: var(--term-bg);
+}
+.term-keys {
+  display: none;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-top: var(--s2);
+}
+.term-keys button {
+  min-width: 44px;
+  font-family: var(--mono);
+}
+.term-keys button[aria-pressed="true"] {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+@media (pointer: coarse), (max-width: 649px) {
+  .term-keys {
+    display: flex;
+  }
+}
+.term-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0;
+  padding: var(--s2) var(--s6);
+  font-size: var(--fs-s);
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.term-fingerprint {
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: var(--small);
+}

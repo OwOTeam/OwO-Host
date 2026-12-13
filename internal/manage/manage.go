@@ -55,9 +55,6 @@ func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.
 
 func (s *Service) VMDir() string { return s.vmDir }
 
-// Guests are the operating systems the creation wizard offers.
-var Guests = []string{"windows9-64", "windows2019srv-64", "ubuntu-64", "debian12-64", "rhel9-64", "other6xlinux-64", "other-64"}
-
 const (
 	MaxCPU       = 64
 	MinMemoryMiB = 256

@@ -14,11 +14,27 @@ export interface Entry {
   detail?: string;
   result: string;
 }
+const terminalActions: Record<string, string> = {
+  open: t.opTermOpen,
+  close: t.opTermClose,
+  saveConnection: t.opSaveConnection,
+  deleteConnection: t.opDeleteConnection,
+  generate: t.opKeyGenerate,
+  delete: t.opKeyDelete,
+  authorize: t.opKeyAuthorize,
+  unauthorize: t.opKeyUnauthorize,
+  download: t.opKeyDownload,
+};
 /** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
 function actionLabel(e: Entry) {
-  if (e.kind === "login") return t.opLogin;
+  if (e.kind === "login") return e.action === "elevate" ? t.opElevate : t.opLogin;
+  if (e.kind === "terminal" || e.kind === "keys") {
+    const label = terminalActions[e.action ?? ""] ?? e.action ?? "";
+    // A closed terminal's detail is how long it ran.
+    return e.detail ? label + " · " + e.detail : label;
+  }
   if (e.kind === "update") return t.opUpdate;
-  if (e.kind === "settings") return e.action === "test" ? t.opTestMail : t.opSettings;
+  if (e.kind === "settings") return e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : t.opSettings;
   const manage: Record<string, string> = {
     create: t.opCreate,
     config: t.opConfig,
@@ -41,6 +57,20 @@ const results: Record<string, string> = {
   stateConflict: t.powerState,
   unsupported: t.powerUnsupported,
   invalid: t.opSettingsInvalid,
+  tooShort: t.opTooShort,
+  samePassword: t.opSamePassword,
+  saveFailed: t.opSaveFailed,
+  exited: t.termEndExited,
+  idle: t.termEndIdle,
+  signedOut: t.termEndSignedOut,
+  closed: t.termEndClosed,
+  disconnected: t.opDisconnected,
+  notAttached: t.opNotAttached,
+  shutdown: t.opPanelStopped,
+  unknownHost: t.opUnknownHost,
+  hostKeyChanged: t.opHostKeyChanged,
+  authFailed: t.opAuthFailed,
+  unreachable: t.opUnreachable,
   failed: t.opFailed,
 };
 const when = new Intl.DateTimeFormat("zh-CN", {
@@ -118,7 +148,7 @@ export function OperationTable({
             </td>
             {showTarget && (
               <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.vm}
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.vm}
               </td>
             )}
             <td data-label={t.opAction}>

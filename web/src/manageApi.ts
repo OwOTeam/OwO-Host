@@ -6,17 +6,29 @@ export interface Capabilities {
   vmDir: string;
   imagesDir: string;
   guests: string[];
+  guestTable: Guest[];
   maxCpu: number;
   minMemoryMiB: number;
   maxMemoryMiB: number;
   maxDiskGiB: number;
   maxImageBytes: number;
 }
+export interface Guest {
+  id: string;
+  name: string;
+  family: "windows" | "linux" | "bsd" | "other";
+  firmware: "bios" | "efi";
+  tpm?: boolean;
+}
 export interface ImageInfo {
   name: string;
   sizeBytes: number;
   modified: string;
   usedBy: string[];
+  label: string;
+  /** The guestOS the installer seems to be for, "" when unknown; family alone when only that is known. */
+  guest: string;
+  family: string;
 }
 
 /** Calls the API and returns the error code the server sent, or "apiError" when it cannot be reached. */

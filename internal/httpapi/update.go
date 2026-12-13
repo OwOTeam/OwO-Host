@@ -8,8 +8,46 @@ import (
 	"net/http"
 	"owovm/internal/journal"
 	"owovm/internal/update"
+	"sync"
 	"time"
 )
+
+// restartDelay gives the page time to tell the administrator they will have to sign in again.
+var restartDelay = 10 * time.Second
+
+// pendingRestart runs restart once: when the delay ends or when asked to go ahead sooner.
+type pendingRestart struct {
+	mu    sync.Mutex
+	timer *time.Timer
+	run   func()
+}
+
+func (p *pendingRestart) schedule(restart func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.timer == nil {
+		p.run = sync.OnceFunc(restart)
+		p.timer = time.AfterFunc(restartDelay, p.run)
+	}
+}
+
+// now restarts at once; false when no restart is waiting.
+func (p *pendingRestart) now() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.timer == nil {
+		return false
+	}
+	p.timer.Stop()
+	go p.run()
+	return true
+}
+
+// checkOutcome tells the page what the button did: "checked", "throttled" or an error code.
+type checkOutcome struct {
+	Result  string `json:"result"`
+	RetryIn int    `json:"retryIn,omitempty"` // seconds, when throttled
+}
 
 var updateStatus = map[error]int{
 	update.ErrBlocked: http.StatusConflict,
@@ -19,20 +57,42 @@ var updateStatus = map[error]int{
 
 // RegisterUpdate serves the update status to everyone allowed to read. Installing is
 // registered only when canInstall is true, which main sets only behind a password.
-// restart is called after a successful in-place update, once the reply has been sent.
+// restart is called once, restartDelay after a successful in-place update or sooner when asked.
 func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, record *journal.Journal, restart func()) {
 	mux.HandleFunc("GET /api/v1/update", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, u.Status())
 	})
 	mux.HandleFunc("POST /api/v1/update/check", func(w http.ResponseWriter, r *http.Request) {
-		if err := u.CheckNow(r.Context()); err != nil {
+		wait, err := u.CheckNow(r.Context())
+		outcome := checkOutcome{Result: "checked"}
+		var code update.Error
+		switch {
+		case wait > 0:
+			outcome = checkOutcome{Result: "throttled", RetryIn: int((wait + time.Second - 1) / time.Second)}
+		case errors.As(err, &code):
+			outcome.Result = string(code)
+		case err != nil:
+			outcome.Result = string(update.ErrBadResponse)
+		}
+		if err != nil {
 			slog.Warn("update check", "client", clientAddress(r), "error", err)
 		}
-		reply(w, http.StatusOK, u.Status())
+		reply(w, http.StatusOK, struct {
+			update.Status
+			Check checkOutcome `json:"check"`
+		}{u.Status(), outcome})
 	})
 	if !canInstall {
 		return
 	}
+	var pending pendingRestart
+	mux.HandleFunc("POST /api/v1/update/restart", func(w http.ResponseWriter, r *http.Request) {
+		if !pending.now() {
+			reply(w, http.StatusConflict, map[string]string{"error": "nothingPending"})
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"result": "restarting"})
+	})
 	mux.HandleFunc("POST /api/v1/update/install", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Version string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body) != nil || body.Version == "" {
@@ -63,8 +123,8 @@ func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, reco
 			return
 		}
 		if replaced {
-			reply(w, http.StatusOK, map[string]string{"result": "installed"})
-			go restart()
+			reply(w, http.StatusOK, map[string]any{"result": "installed", "restartIn": int(restartDelay / time.Second)})
+			pending.schedule(restart)
 			return
 		}
 		// A root-owned systemd unit finishes the job without a password; otherwise the

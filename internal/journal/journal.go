@@ -20,7 +20,7 @@ const (
 type Entry struct {
 	At     time.Time `json:"at"`
 	Client string    `json:"client"`
-	Kind   string    `json:"kind"` // "power", "vm", "image", "update" or "login"
+	Kind   string    `json:"kind"` // "power", "vm", "image", "update", "login" or "settings"
 	VMID   string    `json:"vmId,omitempty"`
 	VM     string    `json:"vm,omitempty"`
 	Action string    `json:"action,omitempty"`

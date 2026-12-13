@@ -153,23 +153,30 @@ try {
   assert(firing.body.includes("OwO! VM 告警") && firing.body.includes("[严重]"), firing.body);
   assert.equal(firing.url, "/hook/SECRET-KEY");
 
-  // The page shows the channel by host only, never the key in its address.
-  const channels = page.locator("table.channels");
-  await channels.getByText("text · 127.0.0.1").waitFor();
-  await channels.getByText("已送达").waitFor();
-  assert(!(await page.content()).includes("SECRET-KEY"), "the key must not reach the page");
   await page.locator("table.ops").last().getByText("触发").first().waitFor();
 
   // It recovers when the mock brings the VM back, and that is announced too.
   await stopped.waitFor({ state: "detached", timeout: 40000 });
   await page.locator("table.ops").last().getByText("恢复").first().waitFor();
   assert(received.some((r) => r.body.includes("OwO! VM 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
+  await accessible("alerts");
+
+  // Where alerts go is set on the settings page; the alerts page links there.
+  await page.getByRole("link", { name: "在设置中配置通知渠道和邮件" }).click();
+  await page.getByRole("heading", { level: 1, name: "设置" }).waitFor();
+  assert.equal(await page.locator("nav.side a[aria-current=page]").innerText(), "设置");
+
+  // The page shows the channel by host only, never the key in its address.
+  const channels = page.locator("table.channels");
+  await channels.getByText("text · 127.0.0.1").waitFor();
+  await channels.getByText("已送达").waitFor();
+  assert(!(await page.content()).includes("SECRET-KEY"), "the key must not reach the page");
 
   const before = received.length;
   await page.getByRole("button", { name: "发送测试", exact: true }).click();
   await page.getByText("测试消息已发送").waitFor();
   assert(received.slice(before).some((r) => r.body.includes("这是一条测试消息")));
-  await accessible("alerts");
+  await accessible("settings");
 
   // Mail settings: pick a provider, try the form before saving it, save it, and receive alerts.
   const mail = page.locator(".mail");
@@ -263,6 +270,51 @@ try {
   assert(log.includes('"kind":"settings"') && log.includes('"action":"test"') && log.includes('"action":"save"'));
   assert(!log.includes("hunter2"));
 
+  // Changing the administrator password: checked as you type, refused when the current one is
+  // wrong, and once changed, every other browser is signed out while this one stays.
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await otherPage.goto(base + "/");
+  await otherPage.getByLabel("管理员密码").fill(password);
+  await otherPage.getByRole("button", { name: "登录" }).click();
+  await otherPage.getByRole("heading", { level: 1 }).first().waitFor();
+  const otherStatus = () => otherPage.evaluate(async () => (await fetch("/api/v1/alerts")).status);
+  assert.equal(await otherStatus(), 200);
+
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "管理员密码" }) });
+  const save = card.getByRole("button", { name: "更改密码" });
+  assert(await save.isDisabled(), "nothing to save yet");
+  await card.getByLabel("当前密码").fill(password);
+  await card.getByLabel("新密码", { exact: true }).fill("short");
+  assert.equal(await card.getByLabel("新密码", { exact: true }).getAttribute("aria-invalid"), "true");
+  await card.getByLabel("再输一次新密码").fill("shorter");
+  await card.getByText("两次输入的新密码不一样").waitFor();
+  assert(await save.isDisabled());
+  const changed = "changed-" + randomBytes(9).toString("base64url");
+  await card.getByLabel("新密码", { exact: true }).fill(changed);
+  await card.getByLabel("再输一次新密码").fill(changed);
+  await card.getByLabel("当前密码").fill("not the password");
+  await save.click();
+  await card.getByText("当前密码不对，密码没有改变。").waitFor();
+  assert.equal(await otherStatus(), 200, "a refused change signs nobody out");
+  await card.getByLabel("显示密码").check();
+  assert.equal(await card.getByLabel("当前密码").getAttribute("type"), "text");
+  await card.getByLabel("显示密码").uncheck();
+  await card.getByLabel("当前密码").fill(password);
+  await save.click();
+  await card.getByText("密码已更改，其他设备上的登录已退出。").waitFor();
+  assert.equal(await card.getByLabel("当前密码").inputValue(), "", "the fields are cleared");
+  assert.equal(await otherStatus(), 401, "other browsers are signed out");
+  assert.equal(await page.evaluate(async () => (await fetch("/api/v1/alerts")).status), 200, "this one stays signed in");
+  await other.close();
+  const login = (p) => fetch(base + "/api/v1/login", { method: "POST", body: JSON.stringify({ password: p }) }).then((r) => r.status);
+  assert.equal(await login(password), 401, "the old password no longer works");
+  assert.equal(await login(changed), 200);
+  const journal = await page.evaluate(async () => (await fetch("/api/v1/operations?limit=200")).text());
+  assert(journal.includes('"action":"password","result":"wrongPassword"') && journal.includes('"action":"password","result":"ok"'), journal);
+  assert(!journal.includes(changed) && !journal.includes(password), "no password in the journal");
+  await accessible("password");
+
   // With no channel the page explains how to add one, and the test button is off.
   await page.route("**/api/v1/alerts", (route) =>
     route.fulfill({ json: { schemaVersion: 1, channels: [], active: [], history: [] } }),
@@ -271,10 +323,11 @@ try {
   await page.getByText("还没有配置通知渠道").waitFor();
   await page.getByText("owovmctl config alert add").waitFor();
   assert(await page.getByRole("button", { name: "发送测试", exact: true }).isDisabled());
-  await page.getByText("还没有告警记录").waitFor();
   await accessible("no channel");
+  await page.goto(base + "/alerts");
+  await page.getByText("还没有告警记录").waitFor();
 
-  console.log("Unexpected stop alert, webhook, key hidden, recovery, test message, empty state and axe passed");
+  console.log("Unexpected stop alert, webhook, key hidden, recovery, test message, password change, empty state and axe passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

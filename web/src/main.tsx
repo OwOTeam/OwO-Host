@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { CLIGuide } from "./CLIGuide";
+import { Connections } from "./Connections";
 import { Devices } from "./Devices";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
 import { Alerts, useAlerts } from "./Alerts";
 import { Operations } from "./Operations";
+import { Settings } from "./Settings";
 import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
@@ -15,6 +18,9 @@ import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
 import "./style.css";
+
+// The terminal brings its own renderer; load it only when that page opens.
+const Terminal = lazy(() => import("./Terminal").then((m) => ({ default: m.Terminal })));
 
 const pages = [
   {
@@ -74,6 +80,44 @@ const pages = [
   },
   {
     group: t.navSystem,
+    icon: "settings",
+    path: "/settings",
+    title: t.settings,
+    skip: t.skipSettings,
+    target: "#settings",
+    Page: Settings,
+  },
+  {
+    group: t.navSystem,
+    icon: "terminal",
+    path: "/terminal",
+    title: t.terminal,
+    skip: t.skipTerminal,
+    target: "#terminal",
+    Page: Terminal,
+    feature: "terminal",
+  },
+  {
+    group: t.navSystem,
+    icon: "key",
+    path: "/connections",
+    title: t.connectionsPage,
+    skip: t.skipConnections,
+    target: "#connections",
+    Page: Connections,
+    feature: "terminal",
+  },
+  {
+    group: t.navSystem,
+    icon: "book",
+    path: "/cli",
+    title: t.cli,
+    skip: t.skipCli,
+    target: "#cli",
+    Page: CLIGuide,
+  },
+  {
+    group: t.navSystem,
     icon: "update",
     path: "/update",
     title: t.update,
@@ -104,6 +148,18 @@ function store(key: string, value: string) {
   } catch {
     /* Storage is optional. */
   }
+}
+
+/** Whether the panel offers the terminal, connections and keys (started with -terminal). */
+function useTerminalEnabled(enabled: boolean) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    fetch("/api/v1/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setOn(!!data?.terminal), () => setOn(false));
+  }, [enabled]);
+  return on;
 }
 
 /** Tablet widths always use the icon rail; wider screens use it when the user collapses the sidebar. */
@@ -219,6 +275,7 @@ function App() {
     if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! VM";
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
+  const terminal = useTerminalEnabled(!!session && !locked);
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
@@ -279,7 +336,12 @@ function App() {
                 <div className="nav-group" key={group}>
                   <p className="nav-title">{group}</p>
                   {pages
-                    .filter((page) => page.group === group && (!("manage" in page) || !!manage))
+                    .filter(
+                      (page) =>
+                        page.group === group &&
+                        (!("manage" in page) || !!manage) &&
+                        (!("feature" in page) || terminal),
+                    )
                     .map((page) => (
                       <a
                         key={page.path}
@@ -318,7 +380,9 @@ function App() {
               ) : detailId ? (
                 <VMDetail id={decodeURIComponent(detailId)} />
               ) : (
-                <Page />
+                <Suspense fallback={null}>
+                  <Page />
+                </Suspense>
               ))
             )}
           </div>

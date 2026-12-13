@@ -329,16 +329,17 @@ func (u *Updater) Check(ctx context.Context) error {
 	return nil
 }
 
-// CheckNow is the manual button: it refuses to hammer GitHub.
-func (u *Updater) CheckNow(ctx context.Context) error {
+// CheckNow is the manual button: it refuses to hammer GitHub. A positive wait means it did not
+// ask, and says when it will again.
+func (u *Updater) CheckNow(ctx context.Context) (wait time.Duration, err error) {
 	u.mu.Lock()
-	if time.Since(u.manual) < manualEvery {
+	if since := time.Since(u.manual); since < manualEvery {
 		u.mu.Unlock()
-		return nil
+		return manualEvery - since, nil
 	}
 	u.manual = time.Now()
 	u.mu.Unlock()
-	return u.Check(ctx)
+	return 0, u.Check(ctx)
 }
 
 func (u *Updater) Run(ctx context.Context) {

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { t } from "./i18n";
 
 export type Tone = "ok" | "warn" | "idle";
 
@@ -36,6 +37,35 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
     <div className="heading">
       <h1>{title}</h1>
       {children}
+    </div>
+  );
+}
+
+/** Copies text and says whether it worked, on the button itself. */
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+    window.setTimeout(() => setState("idle"), 1500);
+  }
+  return (
+    <button type="button" className="copy" aria-label={label} onClick={() => void copy()}>
+      {state === "done" ? t.copied : state === "failed" ? t.copyFailed : t.copy}
+    </button>
+  );
+}
+
+/** The page when the panel was started without -terminal. */
+export function TerminalOff() {
+  return (
+    <div className="card card-body">
+      <p>{t.termDisabled}</p>
+      <code className="command">owovmctl config set terminal on</code>
     </div>
   );
 }

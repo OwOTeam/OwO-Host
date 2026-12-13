@@ -485,8 +485,14 @@ func TestManualChecksAreRateLimited(t *testing.T) {
 		json.NewEncoder(w).Encode(release{Tag: f.tag})
 	}
 	u := f.updater()
-	for range 5 {
-		u.CheckNow(context.Background())
+	if wait, err := u.CheckNow(context.Background()); wait != 0 || err != nil {
+		t.Fatalf("first click: wait %v, error %v", wait, err)
+	}
+	for range 4 {
+		wait, _ := u.CheckNow(context.Background())
+		if wait <= 0 || wait > manualEvery {
+			t.Fatalf("a repeated click must say how long to wait, got %v", wait)
+		}
 	}
 	if hits != 1 {
 		t.Fatalf("%d requests for 5 clicks", hits)

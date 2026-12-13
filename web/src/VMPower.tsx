@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 
-export type Action = "on" | "shutdown" | "restart" | "suspend" | "off";
+export type Action = "on" | "shutdown" | "restart" | "suspend" | "off" | "pause" | "unpause";
 
 /** Everyday action shown in the list row, by power state. */
 const primary: Record<string, Action> = {
   poweredOff: "on",
   suspended: "on",
   poweredOn: "shutdown",
-  paused: "off",
+  paused: "unpause",
 };
 /** Actions that interrupt services; kept apart in the detail row. */
 const risky: Record<string, Action[]> = {
-  poweredOn: ["restart", "suspend", "off"],
+  poweredOn: ["restart", "pause", "suspend", "off"],
+  paused: ["off"],
 };
 export const labels: Record<Action, string> = {
   on: t.actionOn,
@@ -20,6 +21,8 @@ export const labels: Record<Action, string> = {
   restart: t.actionRestart,
   suspend: t.actionSuspend,
   off: t.actionOff,
+  pause: t.actionPause,
+  unpause: t.actionUnpause,
 };
 const doing: Record<Action, string> = {
   on: t.doingOn,
@@ -27,6 +30,8 @@ const doing: Record<Action, string> = {
   restart: t.doingRestart,
   suspend: t.doingSuspend,
   off: t.doingOff,
+  pause: t.doingPause,
+  unpause: t.doingUnpause,
 };
 const errors: Record<string, string> = {
   busy: t.powerBusy,
@@ -92,7 +97,8 @@ export function usePower(
   }
 
   function choose(action: Action) {
-    if (action === "on") return void run(action);
+    // Starting and resuming interrupt nothing, so they run without asking.
+    if (action === "on" || action === "unpause") return void run(action);
     setTyped("");
     setPending(action);
     dialog.current?.showModal();
@@ -128,7 +134,7 @@ function ActionButton({
     <button
       type="button"
       className={
-        action === "on" ? "primary" : action === "off" ? "caution" : ""
+        action === "on" || action === "unpause" ? "primary" : action === "off" ? "caution" : ""
       }
       disabled={disabled || power.running}
       onClick={() => power.choose(action)}

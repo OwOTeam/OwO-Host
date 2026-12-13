@@ -128,7 +128,14 @@ try {
   await page.getByRole("alert").filter({ hasText: "名称不能为空" }).waitFor();
   await page.getByLabel("名称").fill("Build Box");
   await accessible("wizard 1");
+  // Windows 11 needs a TPM the panel cannot add, and the page says so before anything is made.
+  await page.getByLabel("客户机系统").selectOption("windows11-64");
+  await page.getByText("Windows 11 的安装程序要求 TPM 2.0").waitFor();
+  // Each system brings its usual firmware; a choice made afterwards is kept.
   await page.getByLabel("客户机系统").selectOption("debian12-64");
+  assert.equal(await page.getByText("Windows 11 的安装程序要求 TPM 2.0").count(), 0);
+  assert.equal(await page.getByLabel("固件").inputValue(), "efi");
+  await page.getByLabel("固件").selectOption("bios");
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("heading", { name: /第 2 步/ }).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H2", "focus moves to the new step");

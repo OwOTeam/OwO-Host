@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"owovm/internal/alert"
+	"owovm/internal/connections"
 	"owovm/internal/devices"
 	"owovm/internal/host"
 	"owovm/internal/httpapi"
@@ -22,6 +23,8 @@ import (
 	"owovm/internal/monitor"
 	"owovm/internal/notes"
 	"owovm/internal/power"
+	"owovm/internal/sshkeys"
+	"owovm/internal/terminal"
 	"owovm/internal/update"
 	"owovm/internal/vmstats"
 	"owovm/internal/vmware"
@@ -67,6 +70,7 @@ func run() error {
 	vdisk := flag.String("vdiskmanager", defaultVDiskManager(), "vmware-vdiskmanager executable")
 	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
 	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
+	terminalOn := flag.Bool("terminal", false, "offer a shell on this host and SSH connections in the browser; needs a password")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
@@ -183,10 +187,28 @@ func run() error {
 	}
 	alerts.SetEmail(emailStore.Get())
 	httpapi.RegisterEmail(mux, alerts, emailStore, gate != nil, record)
+	// The terminal runs any command as this service's user, so it is off unless asked for.
+	var terminals *terminal.Table
+	if gate != nil && *terminalOn {
+		authorized, err := sshkeys.DefaultPath()
+		if err != nil {
+			return fmt.Errorf("terminal: %w", err)
+		}
+		terminals = terminal.NewTable(gate.Valid, httpapi.ClosedFunc(record))
+		httpapi.RegisterTerminal(mux, &httpapi.Terminal{
+			Gate: gate, Table: terminals, Record: record,
+			Connections: connections.Open(*dataDir), Keys: sshkeys.OpenStore(*dataDir),
+			KnownHosts: filepath.Join(*dataDir, "known_hosts"), Authorized: authorized,
+		})
+	} else if *terminalOn {
+		slog.Warn("the terminal needs a password: owovm passwd")
+	}
+	httpapi.RegisterSettings(mux, gate, terminals != nil, func(encoded string) error { return savePassword(*dataDir, encoded) }, record)
+	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/devices", "/operations", "/alerts", "/update"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -201,6 +223,9 @@ func run() error {
 	go updater.Run(ctx)
 	go alerts.Run(ctx)
 	go cpuSampler.Run(ctx)
+	if terminals != nil {
+		go terminals.Run(ctx)
+	}
 	done := make(chan error, 1)
 	go func() {
 		if *certFile != "" {

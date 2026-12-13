@@ -64,7 +64,7 @@ function measure() {
     if (box.scrollWidth > box.clientWidth + 1) problems.push(`${name(box)} overflows by ${box.scrollWidth - box.clientWidth}px`);
   }
   // Fields in a two-column form fill their column.
-  for (const control of main.querySelectorAll(".mail-form .field :is(input, select, textarea)")) {
+  for (const control of main.querySelectorAll(".form-grid .field :is(input, select, textarea)")) {
     const field = control.closest(".field").getBoundingClientRect().width;
     if (control.getBoundingClientRect().width < field - 1) problems.push(`${name(control)} narrower than its field`);
   }

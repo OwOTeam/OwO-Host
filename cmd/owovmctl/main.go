@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 
 	"golang.org/x/term"
 
 	"owovm/internal/ctl"
+	"owovm/internal/manual"
 )
 
 // app holds what every command needs, so tests can run them against a fake service.
@@ -44,44 +46,39 @@ func main() {
 
 var errUsage = errors.New("用法见 owovmctl help")
 
-const help = `owovmctl：安装、启停和管理 OwO! VM 面板
-
-  owovmctl                   打开交互菜单
-  owovmctl install           安装并启动（缺少的信息会逐项询问）
-  owovmctl uninstall         卸载，保留数据；加 -purge 一并删除数据
-  owovmctl start|stop|restart
-  owovmctl autostart on|off|status   开机（Windows 为登录）时自动启动
-  owovmctl update            从 GitHub 更新面板（需要 root 时会提示 sudo）
-  owovmctl autoapply on|off|status   Linux：让面板里的“下载并更新”无需密码完成
-  owovmctl status            查看状态
-  owovmctl logs [-n 100] [-f]
-  owovmctl config            查看配置
-  owovmctl config set <项> <值>
-  owovmctl config protect add|rm <虚拟机名称>
-  owovmctl config host add|rm <域名>
-  owovmctl config alert list|add <格式>=<地址>|rm <序号>   告警推送渠道
-  owovmctl passwd            设置管理员密码
-  owovmctl vmrest-setup      设置 vmrest 账号
-  owovmctl upgrade <owovm 程序>
-  owovmctl rollback          换回升级前的程序
-  owovmctl doctor            体检并给出修复建议
-  owovmctl url               打印面板地址
-
-配置项：source endpoint listen port update-check vmrun vm-dir images vmrest-user vmrest-password manage-vmrest vmrest-path
-停止或重启面板不会影响运行中的虚拟机。`
+// help is the command-line manual, the same table the panel shows on its 命令行手册 page.
+func help() string {
+	var b strings.Builder
+	b.WriteString("owovmctl：安装、启停和管理 OwO! VM 面板\n")
+	for _, section := range manual.Sections {
+		if section.Program != "owovmctl" {
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s\n", section.Title)
+		for _, c := range section.Commands {
+			fmt.Fprintf(&b, "  %s\n      %s\n", c.Usage, c.Summary)
+		}
+	}
+	b.WriteString("\n配置项（owovmctl config set <项> <值>）\n")
+	for _, s := range manual.Settings {
+		fmt.Fprintf(&b, "  %-16s %s\n", s.Key, s.Summary)
+	}
+	b.WriteString("\n停止或重启面板不会影响运行中的虚拟机。完整说明和示例见面板的“命令行手册”页。")
+	return b.String()
+}
 
 func (a *app) run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		if a.interactive {
 			return a.menu(ctx)
 		}
-		fmt.Fprintln(a.out, help)
+		fmt.Fprintln(a.out, help())
 		return nil
 	}
 	rest := args[1:]
 	switch args[0] {
 	case "help", "-h", "--help":
-		fmt.Fprintln(a.out, help)
+		fmt.Fprintln(a.out, help())
 		return nil
 	case "version":
 		fmt.Fprintln(a.out, "owovmctl", version)

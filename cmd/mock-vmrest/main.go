@@ -123,7 +123,7 @@ func handler(scenario string) http.Handler {
 			return
 		}
 		action, _ := io.ReadAll(io.LimitReader(r.Body, 16))
-		power, ok := map[string]string{"on": "poweredOn", "off": "poweredOff", "shutdown": "poweredOff", "suspend": "suspended"}[string(action)]
+		power, ok := map[string]string{"on": "poweredOn", "off": "poweredOff", "shutdown": "poweredOff", "suspend": "suspended", "pause": "paused", "unpause": "poweredOn"}[string(action)]
 		if !ok || r.Header.Get("Content-Type") != vmware.Media {
 			w.WriteHeader(400)
 			return

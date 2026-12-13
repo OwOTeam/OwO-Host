@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
-import { call, manageError, useImages, useManage, type Capabilities } from "./manageApi";
+import { call, manageError, useImages, useManage, type Capabilities, type Guest } from "./manageApi";
 import { Notice, PageHeader } from "./ui";
 import "./manage.css";
 
-export const guestLabels: Record<string, string> = {
-  "windows9-64": t.guestWindows10,
-  "windows2019srv-64": t.guestWindowsServer,
-  "ubuntu-64": t.guestUbuntu,
-  "debian12-64": t.guestDebian,
-  "rhel9-64": t.guestRhel,
-  "other6xlinux-64": t.guestLinux,
-  "other-64": t.guestOther,
-};
+const families = [
+  ["windows", t.famWindows],
+  ["linux", t.famLinux],
+  ["bsd", t.famBsd],
+  ["other", t.famOther],
+] as const;
 export const networkLabels: Record<string, string> = {
   nat: t.netNat,
   bridged: t.netBridged,
@@ -57,7 +54,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const [plan, setPlan] = useState<Plan>({
     name: "",
     guest: "ubuntu-64",
-    firmware: "bios",
+    firmware: "efi",
     cpu: 2,
     memoryMiB: 4096,
     diskGiB: 40,
@@ -76,6 +73,10 @@ function Wizard({ caps }: { caps: Capabilities }) {
     moved.current = true;
   }, [step]);
   const set = <K extends keyof Plan>(key: K, value: Plan[K]) => setPlan((p) => ({ ...p, [key]: value }));
+  const guestOf = (id: string): Guest | undefined => caps.guestTable.find((g) => g.id === id);
+  const guest = guestOf(plan.guest);
+  // Each system starts with the firmware it installs best with; it can still be changed.
+  const chooseGuest = (id: string) => setPlan((p) => ({ ...p, guest: id, firmware: guestOf(id)?.firmware ?? p.firmware }));
   const num = (key: "cpu" | "memoryMiB" | "diskGiB") => ({
     type: "number" as const,
     inputMode: "numeric" as const,
@@ -145,14 +146,21 @@ function Wizard({ caps }: { caps: Capabilities }) {
             {field(
               "guest",
               t.wizGuest,
-              <select id="guest" value={plan.guest} onChange={(e) => set("guest", e.target.value)}>
-                {caps.guests.map((g) => (
-                  <option key={g} value={g}>
-                    {guestLabels[g] ?? g}
-                  </option>
+              <select id="guest" value={plan.guest} onChange={(e) => chooseGuest(e.target.value)}>
+                {families.map(([family, label]) => (
+                  <optgroup key={family} label={label}>
+                    {caps.guestTable
+                      .filter((g) => g.family === family)
+                      .map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>,
             )}
+            {guest?.tpm && <Notice>{t.wizTpmNote}</Notice>}
             {field(
               "firmware",
               t.wizFirmware,
@@ -201,6 +209,19 @@ function Wizard({ caps }: { caps: Capabilities }) {
                 </span>
               </label>
             ))}
+            {chosenImage?.guest && chosenImage.guest !== plan.guest && (
+              <p className="notice wizard-guess" role="status">
+                {fmt(t.wizImageGuess, { name: guestOf(chosenImage.guest)?.name ?? chosenImage.guest })}
+                <button type="button" onClick={() => chooseGuest(chosenImage.guest)}>
+                  {fmt(t.wizUseGuess, { name: guestOf(chosenImage.guest)?.name ?? chosenImage.guest })}
+                </button>
+              </p>
+            )}
+            {chosenImage && !chosenImage.guest && chosenImage.family === "windows" && guest?.family !== "windows" && (
+              <p className="notice" role="status">
+                {t.wizImageWindows}
+              </p>
+            )}
             {images?.length === 0 && (
               <p className="hint">
                 {t.wizNoImages} <a href="/images">{t.images}</a>
@@ -212,7 +233,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
           <dl className="review">
             {[
               [t.wizName, plan.name],
-              [t.wizGuest, guestLabels[plan.guest] ?? plan.guest],
+              [t.wizGuest, guest?.name ?? plan.guest],
               [t.wizFirmware, plan.firmware === "efi" ? t.fwEfi : t.fwBios],
               [t.cpu, String(plan.cpu)],
               [t.memory, plan.memoryMiB + " MiB"],

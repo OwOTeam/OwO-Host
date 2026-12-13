@@ -26,6 +26,8 @@ var rules = map[string]rule{
 	"suspend":  {[]string{"poweredOn"}, "suspended"},
 	"off":      {[]string{"poweredOn", "paused"}, "poweredOff"},
 	"restart":  {[]string{"poweredOn"}, ""},
+	"pause":    {[]string{"poweredOn"}, "paused"},
+	"unpause":  {[]string{"paused"}, "poweredOn"},
 }
 
 type Service struct {
@@ -54,7 +56,8 @@ func (s *Service) Do(ctx context.Context, m inventory.Machine, action, confirm s
 	if !known {
 		return "invalidAction"
 	}
-	if action != "on" && s.Protected(m.Name) && confirm != m.Name {
+	// Starting or resuming interrupts nothing; everything else does.
+	if action != "on" && action != "unpause" && s.Protected(m.Name) && confirm != m.Name {
 		return "confirmRequired"
 	}
 	release, ok := s.Hold(m.ID)

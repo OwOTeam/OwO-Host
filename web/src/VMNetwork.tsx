@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { clock } from "./format";
 import { t } from "./i18n";
+import { CopyButton } from "./ui";
 
 interface Adapter {
   index: number;
@@ -24,24 +25,6 @@ const messages: Record<string, string> = {
   certificate: t.certificate,
 };
 const message = (code?: string) => messages[code ?? ""] ?? t.upstreamError;
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("done");
-    } catch {
-      setState("failed");
-    }
-    window.setTimeout(() => setState("idle"), 1500);
-  }
-  return (
-    <button type="button" className="copy" aria-label={label} onClick={() => void copy()}>
-      {state === "done" ? t.copied : state === "failed" ? t.copyFailed : t.copy}
-    </button>
-  );
-}
 
 export function VMNetwork({ id }: { id: string }) {
   const [revision, setRevision] = useState(0);

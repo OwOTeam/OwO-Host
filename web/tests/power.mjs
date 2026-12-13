@@ -101,7 +101,7 @@ try {
   await row("Atlas Linux").getByText("受保护").first().waitFor();
   const risk = page.locator(".vm-power.risk");
   await risk.getByText("高风险操作").waitFor();
-  for (const name of ["重启", "挂起", "强制关机"])
+  for (const name of ["重启", "暂停", "挂起", "强制关机"])
     await risk.getByRole("button", { name }).waitFor();
   assert.equal(await risk.getByRole("button", { name: "正常关机" }).count(), 0);
   const dialog = page.getByRole("dialog");
