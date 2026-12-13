@@ -152,12 +152,3 @@ func (c *Client) Clone(ctx context.Context, src, dst string, linked bool, snapsh
 	_, code := c.vmrun(ctx, append(args, "-cloneName="+name)...)
 	return code
 }
-
-// Unregister takes a machine out of Workstation's library file and keeps its files; vmrest has
-// no such operation, only one that deletes them.
-func (c *Client) Unregister(_ context.Context, vmxPath string) string {
-	if c.Library == "" {
-		return "unsupported"
-	}
-	return unregister(c.Library, vmxPath)
-}

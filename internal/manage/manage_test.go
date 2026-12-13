@@ -103,15 +103,6 @@ func (f *fake) Shrink(_ context.Context, disk string) string {
 	f.calls = append(f.calls, "shrink "+filepath.Base(disk))
 	return ""
 }
-func (f *fake) Unregister(_ context.Context, path string) string {
-	f.calls = append(f.calls, "unregister "+filepath.Base(path))
-	for id, p := range f.registry {
-		if p == path {
-			delete(f.registry, id)
-		}
-	}
-	return ""
-}
 
 func writeFile(path, text string) string {
 	if os.WriteFile(path, []byte(text), 0o600) != nil {

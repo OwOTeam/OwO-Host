@@ -274,7 +274,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 
 ## v0.5：设置、终端与扩展管理
 
-状态：FR-030 至 FR-039 已实现，Go 与浏览器测试通过（Windows 开发机，VMware 工具和 vmrest 用替身或模拟器）。Linux 上的终端和 SSH 只有交叉编译和单元测试；克隆、移出清单、虚拟网络和维护操作都没有在真实 Workstation 上做过，验收项见[清单](WORKSTATION-VALIDATION.md#v05-终端密钥与扩展管理)。
+状态：FR-030 至 FR-039 已实现（FR-036 不含“移出清单”，见下），Go 与浏览器测试通过。2026-12-13 在 Windows 开发机的测试虚拟机上做了真机验收，结果见[清单](WORKSTATION-VALIDATION.md#v05-终端密钥与扩展管理)；Debian 上的终端、SSH、克隆和虚拟网络尚未验收。
 
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
@@ -284,7 +284,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |033|宿主机终端：Linux PTY、Windows ConPTY，网页按 ANSI 显示颜色，可改尺寸、最多 4 个标签|pty、terminal、httpapi、Terminal|两平台 PTY 测试、浏览器测试|
 |034|连接：本机其他 shell 或自定义程序；SSH 到任意主机，首次连接核对主机指纹|sshconn、terminal|进程内 SSH 服务器测试|
 |035|SSH 密钥：查看、添加、删除本机 `authorized_keys`；生成密钥对，私钥加密保存供连接使用|sshkeys、httpapi|解析与写回测试、浏览器测试|
-|036|克隆（完整、链接）、改显示名、登记已有 `.vmx`、移出清单、暂停与继续|manage、vmware、power|替身测试、测试虚拟机实测|
+|036|克隆（完整、链接）、改显示名、登记已有 `.vmx`、暂停与继续|manage、vmware、power|替身测试、测试虚拟机实测|
 |037|更多硬件与高级选项：USB、声卡、显示、嵌套虚拟化、IOMMU、安全启动、启动选项、磁盘控制器与类型、网卡型号、自定义 VMnet、静态 MAC、共享文件夹|vmx、manage、VMEdit|白名单测试、浏览器测试|
 |038|客户机系统表扩充到 Windows 11 与 Server 2022/2025 等；上传的 ISO 自动识别系统并预选|manage、images、NewVM|构造 ISO 测试|
 |039|虚拟网络（VMnet、NAT 端口转发、MAC 查 IP）与维护（升级兼容性、安装 Tools、整理和压缩磁盘）|vmware、manage、Networks|模拟器测试、测试虚拟机实测|
@@ -337,7 +337,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |`GET`、`POST /api/v1/keys`、`DELETE /api/v1/keys/{id}`|密钥对；生成时可要求加入 authorized_keys 和下载一次私钥|
 |`POST /api/v1/keys/authorized`、`…/authorized/remove`|`{"version","line"}`、`{"version","fingerprint"}`；`version` 不符说明文件被别处改过，返回 409|
 |`POST`、`GET /api/v1/vms/{id}/clone`|`{"name","linked","snapshot"}` 返回 202；`GET` 返回最近一次克隆的进度|
-|`POST /api/v1/vms/register`、`POST /api/v1/vms/{id}/unregister`|`{"path"}`、`{"confirm"}`|
+|`POST /api/v1/vms/register`|`{"path"}`|
 |`POST /api/v1/vms/{id}/config`|新增更改 `rename`（`name`）、`option`（`slot` 为选项、`type` 为值）、`nicModel`、`nicVMnet`、`nicMAC`；`addDisk` 可带 `type` 总线。`GET` 多返回 `options`、`optionTable`、`buses`、`nicModels`|
 |`POST /api/v1/vms/{id}/maintenance`|`{"action":"upgrade"|"installTools"|"defragment"|"shrink","confirm"}`|
 |`GET /api/v1/networks`、`PUT`、`DELETE /api/v1/networks/{vmnet}/forwards/{tcp|udp}/{port}`|虚拟网络与端口转发；`PUT` 请求体 `{"guestIp","guestPort","desc"}`|
@@ -346,13 +346,14 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 
 改名只改 `.vmx` 的 `displayName`，与 Workstation 的“重命名”一样，文件夹和文件名不变。所以清单名称改为优先取 `displayName`，读不到时仍取配置文件名（修订 FR-002）。受保护的虚拟机按名称指定，因此显示名和文件名任一匹配就算受保护：改了显示名的生产机仍受保护。受保护的虚拟机不能改名，任何虚拟机也不能改成受保护的名称。确认框要求输入的是显示名。
 
-### 克隆、登记与移出
+### 克隆与登记
 
 |操作|规则|
 |---|---|
-|克隆|只从已关机的虚拟机克隆；`vmrun clone` 到虚拟机目录下的新文件夹，链接克隆必须指定快照；后台执行，页面轮询结果；失败时删掉新文件夹；成功后登记|
+|克隆|只从已关机的虚拟机克隆；`vmrun clone` 到虚拟机目录下的新文件夹，链接克隆必须指定快照；后台执行，页面轮询结果；失败时删掉新文件夹；固定 MAC 改回自动生成（vmrun 会原样复制，两台同时开机会冲突）；成功后登记|
 |登记|只接受虚拟机目录里已存在的 `.vmx`，已在清单里的返回 `exists`|
-|移出|只限已关机、未受保护的虚拟机，要输入名称；vmrest 没有只移出不删文件的接口，所以面板改写 Workstation 的 `inventory.vmls`（Windows 在 `%APPDATA%\VMware`，Linux 在 `~/.vmware`），按字节删去该条目并留 `.owovm.bak`。中文 Windows 上这个文件是 GBK 编码，路径含非 ASCII 字符而文件又不是 UTF-8 时拒绝（`unsupportedPath`），不去猜测编码。vmrest 是否立即读到改动尚未在真机确认|
+
+“移出清单（保留文件）”没有做：vmrest 只有连文件一起删除的接口。试过改写 Workstation 的 `inventory.vmls`，真机上 vmrest 重启后仍列出被移出的链接克隆（源虚拟机 `.vmsd` 里记着它），所以这一版去掉，需要时在 Workstation 界面里移除。
 
 ### 高级选项
 

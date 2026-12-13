@@ -2,7 +2,6 @@ package manage
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -136,37 +135,6 @@ func samePath(a, b string) bool {
 		return strings.EqualFold(a, b)
 	}
 	return a == b
-}
-
-// Unregister removes a stopped machine from Workstation's library and keeps its files. Protected
-// machines cannot be removed from here; the name must be typed.
-func (s *Service) Unregister(ctx context.Context, id, confirm string) string {
-	m, ok := s.find(id)
-	if !ok {
-		return "notFound"
-	}
-	if s.guard.ProtectedMachine(m) {
-		return "protected"
-	}
-	if confirm != m.Name {
-		return "confirmRequired"
-	}
-	release, ok := s.guard.Hold(id)
-	if !ok {
-		return "busy"
-	}
-	defer release()
-	if state, code := s.driver.PowerState(ctx, id); code != "" {
-		return code
-	} else if state != "poweredOff" {
-		return "stateConflict"
-	}
-	if code := s.driver.Unregister(ctx, m.Path); code != "" {
-		slog.Warn("unregister", "vm", m.Name, "code", code)
-		return code
-	}
-	s.machines.Refresh(ctx)
-	return ""
 }
 
 // maintenance says what each upkeep task needs: the power state, and whether it changes the

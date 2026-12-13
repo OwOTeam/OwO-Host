@@ -294,19 +294,6 @@ try {
   assert.equal(calls.at(-1), 'maintain {"action":"upgrade","confirm":""}');
   await accessible("maintenance");
 
-  // Taking a machine out of the list keeps its files and needs its name typed.
-  await page.route("**/api/v1/vms/vm-02/unregister", (route) => {
-    calls.push("unregister " + route.request().postData());
-    return route.fulfill({ json: { result: "ok" } });
-  });
-  await page.getByRole("button", { name: "从清单移出" }).click();
-  const takeOut = dialog.getByRole("button", { name: "从清单移出", exact: true });
-  assert(await takeOut.isDisabled());
-  await dialog.getByText("虚拟机的文件不会被删除").waitFor();
-  await dialog.getByRole("textbox").fill("Windows Studio");
-  await takeOut.click();
-  await page.waitForURL("**/vms");
-  assert.equal(calls.at(-1), 'unregister {"confirm":"Windows Studio"}');
 
   // A .vmx already in the VM folder can be registered; the server says why one elsewhere cannot.
   let registerAnswer = { status: 400, json: { error: "outsideVMDir" } };
@@ -314,6 +301,7 @@ try {
     calls.push("register " + route.request().postData());
     return route.fulfill(registerAnswer);
   });
+  await page.goto(base + "/vms");
   await page.getByRole("button", { name: "登记已有虚拟机" }).click();
   await dialog.getByLabel(".vmx 文件路径").fill("C:\\elsewhere\\x.vmx");
   await dialog.getByRole("button", { name: "登记" }).click();
@@ -338,7 +326,6 @@ try {
   await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
   assert(await page.getByRole("button", { name: "删除虚拟机" }).isDisabled());
   await page.getByText("受保护的虚拟机不能在这里删除").first().waitFor();
-  assert(await page.getByRole("button", { name: "从清单移出" }).isDisabled());
   await page.getByText("先关机才能克隆。").waitFor();
   // A protected machine needs its name to revert.
   await page.getByRole("button", { name: "恢复 clean install" }).click();
@@ -439,7 +426,7 @@ try {
   for (const want of ['"kind":"network"', '"action":"setForward"', '"kind":"image"', '"action":"upload"', '"action":"delete"', '"result":"exists"', '"result":"invalidName"'])
     assert(log.includes(want), "journal lacks " + want);
   assert(!readdirSync(path.join(data, "images")).some((f) => f.endsWith(".part")), "no partial upload is left");
-  console.log("Images, wizard, editor with rename, snapshots, clone, unregister, register, maintenance, networks and delete checks passed");
+  console.log("Images, wizard, editor with rename, snapshots, clone, register, maintenance, networks and delete checks passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

@@ -44,7 +44,6 @@ function actionLabel(e: Entry) {
     upload: t.opUpload,
     clone: t.opClone,
     register: t.opRegister,
-    unregister: t.opUnregister,
     upgrade: t.opUpgrade,
     installTools: t.opInstallTools,
     defragment: t.opDefragment,

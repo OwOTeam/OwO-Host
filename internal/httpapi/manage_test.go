@@ -37,7 +37,6 @@ func (v *fakeVMware) Snapshots(context.Context, string) ([]manage.Snapshot, stri
 	return []manage.Snapshot{{Name: "base"}, {Name: "child", Depth: 1}}, ""
 }
 func (v *fakeVMware) Clone(context.Context, string, string, bool, string, string) string { return "" }
-func (v *fakeVMware) Unregister(context.Context, string) string                          { return "" }
 func (v *fakeVMware) Upgrade(context.Context, string) string                             { return "" }
 func (v *fakeVMware) InstallTools(context.Context, string) string                        { return "" }
 func (v *fakeVMware) Defragment(context.Context, string) string                          { return "" }

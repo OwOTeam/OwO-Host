@@ -32,8 +32,6 @@ type Driver interface {
 	DeleteSnapshot(ctx context.Context, vmxPath, name string) (code string)
 	// Clone copies src to dst; linked clones share disks up to snapshot. name is the copy's display name.
 	Clone(ctx context.Context, src, dst string, linked bool, snapshot, name string) (code string)
-	// Unregister takes a machine out of the library and keeps its files.
-	Unregister(ctx context.Context, vmxPath string) (code string)
 	Upgrade(ctx context.Context, vmxPath string) (code string)
 	InstallTools(ctx context.Context, vmxPath string) (code string)
 	Defragment(ctx context.Context, disk string) (code string)

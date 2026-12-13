@@ -36,7 +36,6 @@ var manageStatus = map[string]int{
 	"noSlot":          http.StatusConflict,
 	"noVMDir":         http.StatusConflict,
 	"outsideVMDir":    http.StatusBadRequest,
-	"unsupportedPath": http.StatusNotImplemented,
 	"tooLarge":        http.StatusRequestEntityTooLarge,
 	"unsupported":     http.StatusNotImplemented,
 	"saveFailed":      http.StatusInternalServerError,
@@ -168,14 +167,6 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		id, code := svc.RegisterExisting(work(r), body.Path)
 		finish(w, r, "vm", inventory.Machine{ID: id, Name: body.Path}, "register", "", code, map[string]string{"id": id})
-	})
-	mux.HandleFunc("POST /api/v1/vms/{id}/unregister", func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Confirm string }
-		if !decode(w, r, &body) {
-			return
-		}
-		m := named(r.PathValue("id"))
-		finish(w, r, "vm", m, "unregister", "", svc.Unregister(work(r), r.PathValue("id"), body.Confirm), map[string]string{"result": "ok"})
 	})
 
 	mux.HandleFunc("GET /api/v1/vms/{id}/config", func(w http.ResponseWriter, r *http.Request) {

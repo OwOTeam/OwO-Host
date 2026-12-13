@@ -34,7 +34,6 @@ type Client struct {
 	failures             sync.Map     // route -> last logged cause
 	VMRun                string       // vmrun executable: restarts and snapshots
 	VDiskManager         string       // vmware-vdiskmanager executable: creates and grows disks
-	Library              string       // Workstation's inventory.vmls, which lists registered machines
 }
 
 func New(base, user, password string) (*Client, error) {

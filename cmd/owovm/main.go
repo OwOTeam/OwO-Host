@@ -125,7 +125,6 @@ func run() error {
 		if *source == "vmware" {
 			c.VMRun = *vmrun
 			c.VDiskManager = *vdisk
-			c.Library = vmware.DefaultLibrary()
 		}
 		reader = c
 		client = c

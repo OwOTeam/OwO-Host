@@ -107,8 +107,8 @@ func TestRenameKeepsProtection(t *testing.T) {
 	}
 }
 
-func TestRegisterAndUnregister(t *testing.T) {
-	s, d, root, _ := setup(t, "Prod")
+func TestRegisterExisting(t *testing.T) {
+	s, _, root, _ := setup(t)
 	ctx := context.Background()
 	dir := filepath.Join(root, "vms", "Moved")
 	os.MkdirAll(dir, 0o750)
@@ -132,21 +132,6 @@ func TestRegisterAndUnregister(t *testing.T) {
 	}
 	if _, code := s.RegisterExisting(ctx, vmxPath); code != "exists" {
 		t.Fatal("registering twice", code)
-	}
-
-	d.registry["p"] = filepath.Join(root, "vms", "Prod.vmx")
-	s.machines.Refresh(ctx)
-	if code := s.Unregister(ctx, "p", "Prod"); code != "protected" {
-		t.Fatal(code)
-	}
-	if code := s.Unregister(ctx, id, ""); code != "confirmRequired" {
-		t.Fatal(code)
-	}
-	if code := s.Unregister(ctx, id, "Moved"); code != "" {
-		t.Fatal(code)
-	}
-	if _, err := os.Stat(vmxPath); err != nil {
-		t.Fatal("unregistering keeps the files")
 	}
 }
 
