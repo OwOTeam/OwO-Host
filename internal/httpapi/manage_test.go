@@ -36,6 +36,8 @@ func (v *fakeVMware) GrowDisk(context.Context, string, int) string   { return ""
 func (v *fakeVMware) Snapshots(context.Context, string) ([]manage.Snapshot, string) {
 	return []manage.Snapshot{{Name: "base"}, {Name: "child", Depth: 1}}, ""
 }
+func (v *fakeVMware) Clone(context.Context, string, string, bool, string, string) string { return "" }
+func (v *fakeVMware) Unregister(context.Context, string) string                          { return "" }
 func (v *fakeVMware) TakeSnapshot(_ context.Context, _, name string) string {
 	v.calls = append(v.calls, "snapshot "+name)
 	return ""
