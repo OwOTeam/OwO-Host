@@ -4,3 +4,9 @@
 !/web/dist/.gitkeep
 .env
 
+/owovm
+/owovm.exe
+/owovmctl
+/owovmctl.exe
+/mock-vmrest
+/mock-vmrest.exe
