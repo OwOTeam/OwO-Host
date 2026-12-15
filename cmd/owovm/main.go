@@ -103,6 +103,7 @@ func run() error {
 	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
 	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
 	terminalOn := flag.Bool("terminal", false, "offer a shell on this host and SSH connections in the browser; needs a password")
+	adminSocket := flag.String("admin-socket", DefaultAdminSocket, "socket of the root helper for WireGuard, accounts and SSH (owovmctl admin on)")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
@@ -273,11 +274,14 @@ func run() error {
 		}
 		httpapi.RegisterSystem(mux, system)
 	}
+	if gate != nil {
+		httpapi.RegisterAdmin(mux, httpapi.NewAdmin(gate, record, *adminSocket))
+	}
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -342,6 +346,8 @@ func main() {
 		err = applyUpdate(os.Args[2:])
 	case "rollback":
 		err = rollbackUpdate(os.Args[2:])
+	case "admin-agent":
+		err = runAdminAgent(os.Args[2:])
 	default:
 		err = run()
 	}

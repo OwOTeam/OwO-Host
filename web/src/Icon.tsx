@@ -22,6 +22,9 @@ const paths = {
   terminal: "M4 5h16v14H4zM7.5 9.5 10 12l-2.5 2.5M12 15h4.5",
   key: "M8.5 15.5a4 4 0 1 1 3-6.7L20 8.8v3h-2.5v2.5H15v-2.5h-2.6a4 4 0 0 1-3.9 3.7z",
   book: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h9",
+  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6",
+  certificate: "M4 4h16v11H4zM8 8h8M8 11h5M14.5 15v5l2-1.5 2 1.5v-5",
+  shield: "M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM9 12l2 2 4-4",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof paths }) {

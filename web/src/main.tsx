@@ -8,6 +8,10 @@ import { Inventory } from "./Inventory";
 import { Login } from "./Login";
 import { ListenTrial } from "./Listen";
 import { Alerts, useAlerts } from "./Alerts";
+import { Accounts } from "./Accounts";
+import { useAdminSupported } from "./adminApi";
+import { SSHCerts } from "./SSHCerts";
+import { WireGuard } from "./WireGuard";
 import { Operations } from "./Operations";
 import { Settings } from "./Settings";
 import { Update, useUpdate } from "./Update";
@@ -91,6 +95,36 @@ const pages = [
     Page: Operations,
   },
   {
+    group: t.navAccess,
+    icon: "users",
+    path: "/accounts",
+    title: t.accounts,
+    skip: t.skipAccounts,
+    target: "#accounts",
+    Page: Accounts,
+    feature: "admin",
+  },
+  {
+    group: t.navAccess,
+    icon: "certificate",
+    path: "/ssh-certs",
+    title: t.sshCerts,
+    skip: t.skipSSHCerts,
+    target: "#ssh-certs",
+    Page: SSHCerts,
+    feature: "admin",
+  },
+  {
+    group: t.navAccess,
+    icon: "shield",
+    path: "/wireguard",
+    title: t.wireguard,
+    skip: t.skipWireGuard,
+    target: "#wireguard",
+    Page: WireGuard,
+    feature: "admin",
+  },
+  {
     group: t.navSystem,
     icon: "settings",
     path: "/settings",
@@ -138,7 +172,7 @@ const pages = [
     Page: Update,
   },
 ] as const;
-const groups = [t.navMonitor, t.navVirtual, t.navSystem];
+const groups = [t.navMonitor, t.navVirtual, t.navAccess, t.navSystem];
 const themes = ["system", "light", "dark"] as const;
 type Theme = (typeof themes)[number];
 
@@ -288,6 +322,10 @@ function App() {
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
+  // Host access needs the password: without one the panel has no session to ask again.
+  const admin = useAdminSupported(!!session?.authenticated);
+  const features = { terminal, admin };
+  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features[page.feature]));
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
@@ -344,28 +382,22 @@ function App() {
         <div className={"body" + (shown ? "" : " locked") + (rail ? " rail" : "")}>
           {shown && (
             <nav className="side glass" id="side-nav" aria-label={t.navigation}>
-              {groups.map((group) => (
-                <div className="nav-group" key={group}>
-                  <p className="nav-title">{group}</p>
-                  {pages
-                    .filter(
-                      (page) =>
-                        page.group === group &&
-                        (!("manage" in page) || !!manage) &&
-                        (!("feature" in page) || terminal),
-                    )
-                    .map((page) => (
-                      <a
-                        key={page.path}
-                        href={page.path}
-                        aria-current={page === current ? "page" : undefined}
-                      >
-                        <Icon name={page.icon} />
-                        <span>{page.title}</span>
-                      </a>
-                    ))}
-                </div>
-              ))}
+              {groups.map((group) => {
+                const items = visible.filter((page) => page.group === group);
+                return (
+                  items.length > 0 && (
+                    <div className="nav-group" key={group}>
+                      <p className="nav-title">{group}</p>
+                      {items.map((page) => (
+                        <a key={page.path} href={page.path} aria-current={page === current ? "page" : undefined}>
+                          <Icon name={page.icon} />
+                          <span>{page.title}</span>
+                        </a>
+                      ))}
+                    </div>
+                  )
+                );
+              })}
               <button
                 type="button"
                 className="side-toggle"

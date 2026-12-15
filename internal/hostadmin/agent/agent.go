@@ -1,0 +1,217 @@
+// Package agent is the root helper behind the panel's host access pages. It listens on a Unix
+// socket that only the panel's user may use, accepts the fixed operations in this package, checks
+// each request with the rules in hostadmin and runs system programs with fixed arguments, never a shell.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"owovm/internal/hostadmin"
+)
+
+// Paths are the files the helper reads and writes; tests point them at a scratch directory.
+type Paths struct {
+	State      string // the helper's own records, root only
+	WireGuard  string // wg-quick's configuration directory
+	Passwd     string
+	Group      string
+	Shadow     string
+	SSHDConfig string // the main sshd_config
+	DropIn     string // the file the panel owns in sshd_config.d
+	CAPublic   string // TrustedUserCAKeys
+	Revoked    string // RevokedKeys
+}
+
+// DefaultPaths are the real locations on a Debian host.
+func DefaultPaths(state string) Paths {
+	return Paths{
+		State: state, WireGuard: "/etc/wireguard",
+		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow",
+		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
+		CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
+	}
+}
+
+// Runner runs one program with fixed arguments and returns its combined output.
+type Runner interface {
+	Run(ctx context.Context, input string, name string, args ...string) (string, error)
+	Has(name string) bool
+}
+
+// Exec runs real programs. Output is forced to English so it can be matched.
+type Exec struct{}
+
+func (Exec) Run(ctx context.Context, input string, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive")
+	cmd.Stdin = strings.NewReader(input)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (Exec) Has(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+// Agent serves the operations. Self is the panel's own user, which it never changes.
+type Agent struct {
+	Paths Paths
+	Run   Runner
+	Self  string
+	Now   func() time.Time
+	mu    sync.Mutex // one change at a time
+}
+
+func New(paths Paths, run Runner, self string) *Agent {
+	return &Agent{Paths: paths, Run: run, Self: self, Now: time.Now}
+}
+
+// Handler routes the operations. Every change holds the lock for its whole run.
+func (a *Agent) Handler() http.Handler {
+	mux := http.NewServeMux()
+	read := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, false)) }
+	write := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, true)) }
+	read("GET /v1/status", func(*http.Request) (any, error) { return map[string]bool{"ok": true}, nil })
+
+	read("GET /v1/wireguard", a.wireGuard)
+	write("POST /v1/wireguard/install", a.installWireGuard)
+	write("POST /v1/wireguard/interfaces", a.createInterface)
+	write("DELETE /v1/wireguard/interfaces/{name}", a.deleteInterface)
+	write("POST /v1/wireguard/interfaces/{name}/service", a.serviceAction)
+	write("POST /v1/wireguard/interfaces/{name}/peers", a.addPeer)
+	write("PUT /v1/wireguard/interfaces/{name}/peers/{id}", a.updatePeer)
+	write("DELETE /v1/wireguard/interfaces/{name}/peers/{id}", a.deletePeer)
+
+	read("GET /v1/accounts", a.accounts)
+	write("POST /v1/accounts/users", a.createUser)
+	write("DELETE /v1/accounts/users/{name}", a.deleteUser)
+	write("PUT /v1/accounts/users/{name}/ssh", a.setSSH)
+	write("POST /v1/accounts/groups", a.createGroup)
+	write("DELETE /v1/accounts/groups/{name}", a.deleteGroup)
+	write("POST /v1/accounts/groups/{name}/members", a.setMember)
+
+	read("GET /v1/certs", a.certs)
+	write("POST /v1/certs/ca", a.createCA)
+	write("POST /v1/certs", a.issueCert)
+	write("POST /v1/certs/{serial}/revoke", a.revokeCert)
+	return mux
+}
+
+func (a *Agent) serve(f func(*http.Request) (any, error), change bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if change {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+		}
+		body, err := f(r)
+		if err == nil {
+			reply(w, http.StatusOK, body)
+			return
+		}
+		if e := hostadmin.AsError(err); e != nil {
+			if e.Status >= 500 {
+				slog.Warn("host change failed", "path", r.URL.Path, "error", e.Code, "detail", e.Detail)
+			}
+			reply(w, e.Status, e)
+			return
+		}
+		slog.Error("host change", "path", r.URL.Path, "error", err)
+		reply(w, http.StatusInternalServerError, hostadmin.Fail(http.StatusInternalServerError, "failed"))
+	}
+}
+
+func reply(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+
+// decode reads a small JSON body; unknown fields are refused so a typo is not silently ignored.
+func decode(r *http.Request, v any) error {
+	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10))
+	d.DisallowUnknownFields()
+	if d.Decode(v) != nil {
+		return hostadmin.Fail(http.StatusBadRequest, "invalid")
+	}
+	return nil
+}
+
+// run runs a program; a failure becomes code with the last lines of its output as the detail.
+func (a *Agent) run(ctx context.Context, timeout time.Duration, input, code string, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out, err := a.Run.Run(ctx, input, name, args...)
+	if err != nil {
+		detail := tail(out)
+		if detail == "" {
+			detail = err.Error()
+		}
+		return out, &hostadmin.Error{Status: http.StatusBadGateway, Code: code, Detail: detail}
+	}
+	return out, nil
+}
+
+// tail keeps the end of a program's output: the error is usually on the last lines.
+func tail(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	out = strings.Join(lines[max(0, len(lines)-4):], "\n")
+	if len(out) > 600 {
+		out = out[len(out)-600:]
+	}
+	return out
+}
+
+// writeFile replaces a file in one step, so a crash never leaves half of it.
+func writeFile(path string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".owovm-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func (a *Agent) saveJSON(name string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(a.Paths.State, name), data, 0o600)
+}
+
+// loadJSON fills v from the helper's records; a missing file leaves v as it is.
+func (a *Agent) loadJSON(name string, v any) error {
+	data, err := os.ReadFile(filepath.Join(a.Paths.State, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}

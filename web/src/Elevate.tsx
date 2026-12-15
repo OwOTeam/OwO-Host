@@ -88,3 +88,20 @@ export function useElevation(): { send: (request: () => Promise<Response>) => Pr
   );
   return { send, dialog };
 }
+
+export type Message = { text: string; failed: boolean };
+export type Send = (request: () => Promise<Response>) => Promise<Response>;
+export const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
+
+/** Runs a change; the reply's error code becomes a message, and a cancelled password prompt says nothing. */
+export async function change(send: Send, url: string, init: RequestInit, errors: Record<string, string>, done: string) {
+  try {
+    const response = await send(() => fetch(url, init));
+    const body = await response.json().catch(() => ({}));
+    if (response.ok) return { ok: true, body, message: { text: done, failed: false } };
+    if (body.error === "elevationRequired") return { ok: false, body, message: { text: "", failed: false } };
+    return { ok: false, body, message: { text: errors[body.error] ?? t.apiError, failed: true } };
+  } catch {
+    return { ok: false, body: {}, message: { text: t.apiError, failed: true } };
+  }
+}

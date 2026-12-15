@@ -21,6 +21,11 @@
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
 | 操作记录 | `/operations` | 电源操作（包括被拦截的）、登录成败、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
+| 主机账户 | `/accounts` | Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
+| SSH 证书 | `/ssh-certs` | Linux：建用户 CA，为用户签发证书，私钥必须设密码才导出；吊销 |
+| WireGuard | `/wireguard` | Linux：安装 WireGuard，新建接口，添加、停用、删除用户并下载客户端配置，启停服务 |
+
+“主机访问”三页要先在宿主机上运行 `sudo owovmctl admin on`：它启用一个只接受面板用户连接的 root 服务。每次修改都要再输一次管理员密码，并写入操作记录。
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
 
@@ -407,6 +412,7 @@ owovm passwd [-data 目录]                设置管理员密码
 owovm version                            打印版本
 owovm apply-update [-data 目录]          安装面板下载好的更新
 owovm rollback                           换回更新前的程序
+owovm admin-agent -user <面板用户>       主机访问管理的 root 服务（由 owovmctl admin on 启用）
 ```
 
 | 参数 | 默认值 | 说明 |
@@ -424,6 +430,7 @@ owovm rollback                           换回更新前的程序
 | `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
 | `-images` | 数据目录下的 `images` | 系统镜像目录 |
 | `-update-check` | `true` | 是否向 GitHub 检测新版本 |
+| `-admin-socket` | `/run/owovm-admin/agent.sock` | 主机访问管理服务的套接字 |
 
 环境变量：`OWOVM_VMREST_USER`、`OWOVM_VMREST_PASSWORD`（vmrest 账号，`-source vmware` 时读取）。
 
@@ -471,6 +478,7 @@ npm --prefix web run build
 | `web/tests/update.mjs`、`cli.mjs` | 同上，建议加 `-update-check=false` |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
+| `web/tests/admin.mjs` | 只在 Linux 上运行；自己启动带密码的面板，root 服务由页面内的替身代替，不改动本机账户、sshd 和 WireGuard |
 | `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 

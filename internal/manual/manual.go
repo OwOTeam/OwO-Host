@@ -61,16 +61,19 @@ var Sections = []Section{
 	{Title: "更新与回退", Program: "owovmctl", Commands: []Command{
 		{Name: "update", Usage: "owovmctl update [-yes]", Summary: "从 GitHub 检测、下载、验签并更新面板", Details: "Linux 上程序属于 root 时要用 sudo，密码只在终端里输入。", Examples: []string{"sudo owovmctl update"}, Admin: true},
 		{Name: "autoapply", Usage: "owovmctl autoapply on|off|status", Summary: "让面板里的“下载并更新”无需密码完成", Platforms: []string{"linux"}, Admin: true},
+		{Name: "admin", Usage: "owovmctl admin on|off|status", Summary: "开启面板的主机访问管理：WireGuard、用户与组、SSH 登录方式和证书",
+			Details: "开启后有一个 root 服务只接受面板用户的连接，只做这几页上的操作。关闭不撤销已做的修改。", Platforms: []string{"linux"}, Admin: true},
 		{Name: "upgrade", Usage: "owovmctl upgrade <owovm 程序>", Summary: "用本地的程序文件替换面板", Admin: true},
 		{Name: "rollback", Usage: "owovmctl rollback", Summary: "换回升级前的程序；再运行一次换回来", Admin: true},
 	}},
 	{Title: "面板程序 owovm", Program: "owovm", Commands: []Command{
 		{Name: "", Usage: "owovm [-source none|mock|vmware] [-listen 127.0.0.1] [-port 8780] [-data <目录>]", Summary: "启动面板",
-			Details: "常用参数：-endpoint vmrest 地址，-protect 受保护的虚拟机（可重复），-host 额外域名，-tls-cert 与 -tls-key 证书，-vm-dir 新建虚拟机的目录，-images 镜像目录，-update-check=false 关闭更新检测，-terminal 开启网页终端。监听局域网地址前必须设置密码。通常由 owovmctl 安装的服务启动。"},
+			Details: "常用参数：-endpoint vmrest 地址，-protect 受保护的虚拟机（可重复），-host 额外域名，-tls-cert 与 -tls-key 证书，-vm-dir 新建虚拟机的目录，-images 镜像目录，-update-check=false 关闭更新检测，-terminal 开启网页终端，-admin-socket 主机访问管理服务的套接字。监听局域网地址前必须设置密码。通常由 owovmctl 安装的服务启动。"},
 		{Name: "passwd", Usage: "owovm passwd [-data <目录>]", Summary: "直接写入管理员密码文件"},
 		{Name: "version", Usage: "owovm version", Summary: "打印面板版本"},
 		{Name: "apply-update", Usage: "owovm apply-update [-data <目录>] [-auto]", Summary: "安装面板已下载并验证的更新", Details: "面板无权改写程序文件时，“软件更新”页会给出这条命令。", Examples: []string{"sudo owovm apply-update -data /var/lib/owovm"}, Admin: true},
 		{Name: "rollback", Usage: "owovm rollback", Summary: "把程序和 owovm.previous 互换", Admin: true},
+		{Name: "admin-agent", Usage: "owovm admin-agent -user <面板用户> [-socket <套接字>] [-state <目录>]", Summary: "主机访问管理的 root 服务，由 owovm-admin.service 启动", Details: "用 owovmctl admin on 开启，不需要手动运行。", Platforms: []string{"linux"}, Admin: true},
 	}},
 }
 

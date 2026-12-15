@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
-import { useElevation } from "./Elevate";
+import { change, json, useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
-import { CopyButton, Notice, PageHeader, TerminalOff } from "./ui";
+import { CopyButton, download, Notice, PageHeader, TerminalOff } from "./ui";
 import "./connections.css";
 
 interface Connection {
@@ -35,24 +35,8 @@ interface Keys {
   pairs: Pair[];
   authorized: { path: string; version: string; entries: Entry[] };
 }
-type Message = { text: string; failed: boolean };
-type Send = (request: () => Promise<Response>) => Promise<Response>;
 
 const when = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
-const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
-
-/** Runs a change; the reply's error code becomes a message, and a cancelled password prompt says nothing. */
-async function change(send: Send, url: string, init: RequestInit, errors: Record<string, string>, done: string) {
-  try {
-    const response = await send(() => fetch(url, init));
-    const body = await response.json().catch(() => ({}));
-    if (response.ok) return { ok: true, body, message: { text: done, failed: false } };
-    if (body.error === "elevationRequired") return { ok: false, body, message: { text: "", failed: false } };
-    return { ok: false, body, message: { text: errors[body.error] ?? t.apiError, failed: true } };
-  } catch {
-    return { ok: false, body: {}, message: { text: t.apiError, failed: true } };
-  }
-}
 
 export function Connections() {
   const [list, setList] = useState<Connection[] | null>(null);
@@ -385,16 +369,6 @@ function AuthorizedKeys({ keys, send, reload }: { keys: Keys; send: Send; reload
       )}
     </section>
   );
-}
-
-/** Saves text as a file the browser downloads. */
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/x-pem-file" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: () => Promise<void> }) {

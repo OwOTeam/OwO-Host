@@ -1,0 +1,165 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"owovm/internal/auth"
+	"owovm/internal/journal"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Admin passes the host access pages' requests to the root helper (owovm admin-agent) over its
+// Unix socket. The helper checks every request; the panel adds the login, the second password
+// prompt for changes and the journal.
+type Admin struct {
+	Gate   *auth.Gate
+	Record *journal.Journal
+	client *http.Client
+}
+
+func NewAdmin(gate *auth.Gate, record *journal.Journal, socket string) *Admin {
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}
+	return &Admin{Gate: gate, Record: record, client: &http.Client{Transport: &http.Transport{DialContext: dial}}}
+}
+
+// adminRoute is one operation. action names it in the journal; an empty action is a read.
+type adminRoute struct {
+	method, path, action string
+	timeout              time.Duration
+}
+
+var adminRoutes = []adminRoute{
+	{"GET", "/wireguard", "", 0},
+	{"POST", "/wireguard/install", "wgInstall", 11 * time.Minute},
+	{"POST", "/wireguard/interfaces", "wgCreate", 0},
+	{"DELETE", "/wireguard/interfaces/{name}", "wgDelete", 0},
+	{"POST", "/wireguard/interfaces/{name}/service", "wgService", 0},
+	{"POST", "/wireguard/interfaces/{name}/peers", "wgPeerAdd", 0},
+	{"PUT", "/wireguard/interfaces/{name}/peers/{id}", "wgPeerChange", 0},
+	{"DELETE", "/wireguard/interfaces/{name}/peers/{id}", "wgPeerDelete", 0},
+	{"GET", "/accounts", "", 0},
+	{"POST", "/accounts/users", "userCreate", 0},
+	{"DELETE", "/accounts/users/{name}", "userDelete", 0},
+	{"PUT", "/accounts/users/{name}/ssh", "userSSH", 0},
+	{"POST", "/accounts/groups", "groupCreate", 0},
+	{"DELETE", "/accounts/groups/{name}", "groupDelete", 0},
+	{"POST", "/accounts/groups/{name}/members", "groupMember", 0},
+	{"GET", "/certs", "", 0},
+	{"POST", "/certs/ca", "caCreate", 0},
+	{"POST", "/certs", "certIssue", 0},
+	{"POST", "/certs/{serial}/revoke", "certRevoke", 0},
+}
+
+func RegisterAdmin(mux *http.ServeMux, a *Admin) {
+	mux.HandleFunc("GET /api/v1/admin", func(w http.ResponseWriter, r *http.Request) {
+		supported := runtime.GOOS == "linux"
+		running := false
+		if supported {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			_, _, err := a.call(ctx, "GET", "/status", nil)
+			running = err == nil
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "supported": supported, "running": running})
+	})
+	for _, route := range adminRoutes {
+		mux.HandleFunc(route.method+" /api/v1/admin"+route.path, a.forward(route))
+	}
+}
+
+func (a *Admin) call(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://owovm-admin/v1"+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	res, err := a.client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	return res.StatusCode, data, err
+}
+
+func (a *Admin) forward(route adminRoute) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		change := route.action != ""
+		if change && !a.Gate.Elevated(sessionToken(r)) {
+			reply(w, http.StatusForbidden, map[string]string{"error": "elevationRequired"})
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+			return
+		}
+		timeout := route.timeout
+		if timeout == 0 {
+			timeout = 2 * time.Minute
+		}
+		// A change runs to the end even if the browser goes away, so the journal says what happened.
+		ctx := r.Context()
+		if change {
+			ctx = context.WithoutCancel(ctx)
+		}
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/admin")
+		status, answer, err := a.call(ctx, r.Method, path, body)
+		if err != nil {
+			slog.Warn("admin helper unreachable", "error", err)
+			status, answer = http.StatusServiceUnavailable, []byte(`{"error":"agentOff"}`)
+		}
+		if change {
+			a.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: outcome(status, answer)})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		w.Write(answer)
+	}
+}
+
+// subject is what a change touched, for the journal: the names in the path, else the name or user
+// in the body. Passwords and keys in the body are never read here.
+func subject(r *http.Request, body []byte) string {
+	var parts []string
+	for _, key := range []string{"name", "id", "serial"} {
+		if v := r.PathValue(key); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	var fields struct{ Name, User, Action string }
+	if json.Unmarshal(body, &fields) == nil {
+		for _, v := range []string{fields.Name, fields.User, fields.Action} {
+			if v != "" {
+				parts = append(parts, v)
+			}
+		}
+	}
+	detail := strings.Join(parts, " ")
+	if runes := []rune(detail); len(runes) > 120 { // a refused request may carry anything
+		detail = string(runes[:120])
+	}
+	return detail
+}
+
+func outcome(status int, answer []byte) string {
+	if status >= 200 && status < 300 {
+		return "ok"
+	}
+	var e struct{ Error string }
+	if json.Unmarshal(answer, &e) != nil || e.Error == "" {
+		return "failed"
+	}
+	return e.Error
+}

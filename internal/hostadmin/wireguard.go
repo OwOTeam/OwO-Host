@@ -1,0 +1,235 @@
+package hostadmin
+
+import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Interface is a WireGuard interface the panel created. The helper keeps it as JSON and writes the
+// wg-quick file from it, so disabled peers stay here and only enabled ones reach the file.
+type Interface struct {
+	Name       string         `json:"name"`
+	Address    netip.Prefix   `json:"address"` // the server's address with the network's length, 10.8.0.1/24
+	ListenPort int            `json:"listenPort"`
+	Endpoint   string         `json:"endpoint"` // host name or IP clients dial
+	DNS        []netip.Addr   `json:"dns,omitempty"`
+	Routes     []netip.Prefix `json:"routes"` // what clients send through the tunnel
+	PrivateKey string         `json:"privateKey"`
+	PublicKey  string         `json:"publicKey"`
+	Peers      []Peer         `json:"peers"`
+}
+
+// Peer is one WireGuard user.
+type Peer struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	PublicKey    string     `json:"publicKey"`
+	PresharedKey string     `json:"presharedKey"`
+	Address      netip.Addr `json:"address"`
+	Disabled     bool       `json:"disabled"`
+	Created      time.Time  `json:"created"`
+}
+
+// NewInterface is what the page sends to create an interface.
+type NewInterface struct {
+	Name       string   `json:"name"`
+	Address    string   `json:"address"`
+	ListenPort int      `json:"listenPort"`
+	Endpoint   string   `json:"endpoint"`
+	DNS        []string `json:"dns"`
+	Routes     []string `json:"routes"`
+}
+
+var (
+	interfaceName = regexp.MustCompile(`^[a-zA-Z0-9_=+.-]{1,15}$`)
+	hostName      = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
+)
+
+// ValidInterface is wg-quick's rule for interface names.
+func ValidInterface(name string) bool { return interfaceName.MatchString(name) }
+
+func invalid(code string) *Error { return Fail(http.StatusBadRequest, code) }
+
+// Check turns the request into an interface without keys or peers. taken lists ports other
+// interfaces already use.
+func (n NewInterface) Check(taken []int) (Interface, error) {
+	if !ValidInterface(n.Name) {
+		return Interface{}, invalid("name")
+	}
+	address, err := netip.ParsePrefix(strings.TrimSpace(n.Address))
+	if err != nil || !address.Addr().Is4() || address.Bits() < 16 || address.Bits() > 30 ||
+		address.Addr() == address.Masked().Addr() || address.Addr() == broadcast(address) {
+		return Interface{}, invalid("address")
+	}
+	if n.ListenPort < 1 || n.ListenPort > 65535 {
+		return Interface{}, invalid("port")
+	}
+	if slices.Contains(taken, n.ListenPort) {
+		return Interface{}, Fail(http.StatusConflict, "portTaken")
+	}
+	endpoint := strings.TrimSpace(n.Endpoint)
+	if _, err := netip.ParseAddr(endpoint); err != nil && (len(endpoint) > 253 || !hostName.MatchString(endpoint)) {
+		return Interface{}, invalid("endpoint")
+	}
+	i := Interface{Name: n.Name, Address: address, ListenPort: n.ListenPort, Endpoint: endpoint, Peers: []Peer{}}
+	for _, d := range n.DNS {
+		if d = strings.TrimSpace(d); d == "" {
+			continue
+		}
+		a, err := netip.ParseAddr(d)
+		if err != nil {
+			return Interface{}, invalid("dns")
+		}
+		i.DNS = append(i.DNS, a)
+	}
+	for _, r := range n.Routes {
+		if r = strings.TrimSpace(r); r == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(r)
+		if err != nil || p != p.Masked() {
+			return Interface{}, invalid("routes")
+		}
+		i.Routes = append(i.Routes, p)
+	}
+	if len(i.Routes) == 0 {
+		i.Routes = []netip.Prefix{address.Masked()}
+	}
+	return i, nil
+}
+
+func broadcast(p netip.Prefix) netip.Addr {
+	a := p.Masked().Addr().As4()
+	host := uint32(1)<<(32-p.Bits()) - 1
+	v := uint32(a[0])<<24 | uint32(a[1])<<16 | uint32(a[2])<<8 | uint32(a[3]) | host
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+}
+
+// Contains says whether a is a usable host address of the interface's network.
+func (i Interface) Contains(a netip.Addr) bool {
+	return a.Is4() && i.Address.Masked().Contains(a) && a != i.Address.Masked().Addr() && a != broadcast(i.Address)
+}
+
+// NextAddress is the lowest free host address in the network.
+func (i Interface) NextAddress() (netip.Addr, error) {
+	used := map[netip.Addr]bool{i.Address.Addr(): true}
+	for _, p := range i.Peers {
+		used[p.Address] = true
+	}
+	for a := i.Address.Masked().Addr().Next(); i.Contains(a); a = a.Next() {
+		if !used[a] {
+			return a, nil
+		}
+	}
+	return netip.Addr{}, Fail(http.StatusConflict, "networkFull")
+}
+
+// AddressFree says whether a can go to a new peer.
+func (i Interface) AddressFree(a netip.Addr) bool {
+	return i.Contains(a) && a != i.Address.Addr() && !slices.ContainsFunc(i.Peers, func(p Peer) bool { return p.Address == a })
+}
+
+// GenerateKey makes a WireGuard key pair, base64 like wg genkey and wg pubkey print them.
+func GenerateKey() (private, public string, err error) {
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return "", "", err
+	}
+	return base64.StdEncoding.EncodeToString(key.Bytes()), base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()), nil
+}
+
+// GeneratePresharedKey is wg genpsk: 32 random bytes.
+func GeneratePresharedKey() string {
+	key := make([]byte, 32)
+	rand.Read(key)
+	return base64.StdEncoding.EncodeToString(key)
+}
+
+// ValidKey accepts a base64 WireGuard key.
+func ValidKey(key string) bool {
+	raw, err := base64.StdEncoding.DecodeString(key)
+	return err == nil && len(raw) == 32
+}
+
+func joinAddrs[T fmt.Stringer](items []T) string {
+	parts := make([]string, len(items))
+	for n, v := range items {
+		parts[n] = v.String()
+	}
+	return strings.Join(parts, ", ")
+}
+
+// ServerConfig is the wg-quick file. Peers that are disabled are left out.
+func (i Interface) ServerConfig() string {
+	var b strings.Builder
+	b.WriteString("# Written by OwO! VM from its own records; edits here are replaced. Use the panel.\n")
+	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.Address, i.ListenPort, i.PrivateKey)
+	for _, p := range i.Peers {
+		if p.Disabled {
+			continue
+		}
+		fmt.Fprintf(&b, "\n# %s\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = %s/32\n", p.Name, p.PublicKey, p.PresharedKey, p.Address)
+	}
+	return b.String()
+}
+
+// ClientConfig is the file a user imports into their WireGuard app.
+func (i Interface) ClientConfig(p Peer, privateKey string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s · %s\n[Interface]\nPrivateKey = %s\nAddress = %s/32\n", p.Name, i.Name, privateKey, p.Address)
+	if len(i.DNS) > 0 {
+		fmt.Fprintf(&b, "DNS = %s\n", joinAddrs(i.DNS))
+	}
+	endpoint := i.Endpoint
+	if a, err := netip.ParseAddr(endpoint); err == nil && a.Is6() {
+		endpoint = "[" + endpoint + "]"
+	}
+	fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = %s:%d\nAllowedIPs = %s\nPersistentKeepalive = 25\n",
+		i.PublicKey, p.PresharedKey, endpoint, i.ListenPort, joinAddrs(i.Routes))
+	return b.String()
+}
+
+// PeerStatus is what `wg show <interface> dump` says about one peer. Keys other than the public
+// one are not kept.
+type PeerStatus struct {
+	PublicKey     string     `json:"publicKey"`
+	Endpoint      string     `json:"endpoint,omitempty"`
+	AllowedIPs    string     `json:"allowedIps,omitempty"`
+	LastHandshake *time.Time `json:"lastHandshake"`
+	Received      int64      `json:"received"`
+	Sent          int64      `json:"sent"`
+}
+
+// ParseDump reads the peer lines of `wg show <interface> dump`. The first line describes the
+// interface itself and holds its private key, so it is skipped.
+func ParseDump(text string) []PeerStatus {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	var peers []PeerStatus
+	for _, line := range lines[min(1, len(lines)):] {
+		f := strings.Split(line, "\t")
+		if len(f) < 8 {
+			continue
+		}
+		s := PeerStatus{PublicKey: f[0], AllowedIPs: f[3]}
+		if f[2] != "(none)" {
+			s.Endpoint = f[2]
+		}
+		if sec, _ := strconv.ParseInt(f[4], 10, 64); sec > 0 {
+			at := time.Unix(sec, 0).UTC()
+			s.LastHandshake = &at
+		}
+		s.Received, _ = strconv.ParseInt(f[5], 10, 64)
+		s.Sent, _ = strconv.ParseInt(f[6], 10, 64)
+		peers = append(peers, s)
+	}
+	return peers
+}

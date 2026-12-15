@@ -166,3 +166,30 @@ func (a *app) autoApply(args []string) error {
 	}
 	return nil
 }
+
+// admin switches the root helper behind the panel's host access pages (WireGuard, accounts, SSH).
+func (a *app) admin(args []string) error {
+	s, ok := a.svc.(interface {
+		SetAdmin(bool) error
+		AdminEnabled() bool
+	})
+	if !ok {
+		return errors.New("只有 Linux 支持主机访问管理")
+	}
+	if len(args) == 0 || args[0] == "status" {
+		fmt.Fprintln(a.out, "主机访问管理（WireGuard、账户与 SSH）：", yesNo(s.AdminEnabled(), "开启", "关闭"))
+		return nil
+	}
+	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+		return fmt.Errorf("%w：owovmctl admin on|off|status", errUsage)
+	}
+	if err := s.SetAdmin(args[0] == "on"); err != nil {
+		return err
+	}
+	if args[0] == "on" {
+		fmt.Fprintln(a.out, "已开启。面板的“主机访问”页面现在可以安装 WireGuard、管理用户和 SSH 登录；每次修改都要再输一次管理员密码。")
+	} else {
+		fmt.Fprintln(a.out, "已关闭。面板不能再修改 WireGuard、用户和 SSH 设置，已做的修改保留。")
+	}
+	return nil
+}

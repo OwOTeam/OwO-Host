@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { labels } from "./VMPower";
 import { t } from "./i18n";
 import { manageMessages } from "./manageApi";
+import { adminMessages } from "./adminApi";
 import { Dot, Notice, PageHeader } from "./ui";
 
 export interface Entry {
@@ -25,8 +26,30 @@ const terminalActions: Record<string, string> = {
   unauthorize: t.opKeyUnauthorize,
   download: t.opKeyDownload,
 };
+const adminActions: Record<string, string> = {
+  wgInstall: t.opWgInstall,
+  wgCreate: t.opWgCreate,
+  wgDelete: t.opWgDelete,
+  wgService: t.opWgService,
+  wgPeerAdd: t.opWgPeerAdd,
+  wgPeerChange: t.opWgPeerChange,
+  wgPeerDelete: t.opWgPeerDelete,
+  userCreate: t.opUserCreate,
+  userDelete: t.opUserDelete,
+  userSSH: t.opUserSSH,
+  groupCreate: t.opGroupCreate,
+  groupDelete: t.opGroupDelete,
+  groupMember: t.opGroupMember,
+  caCreate: t.opCaCreate,
+  certIssue: t.opCertIssue,
+  certRevoke: t.opCertRevoke,
+};
 /** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
 function actionLabel(e: Entry) {
+  if (e.kind === "admin") {
+    const label = adminActions[e.action ?? ""] ?? e.action ?? "";
+    return e.detail ? label + " · " + e.detail : label;
+  }
   if (e.kind === "login") return e.action === "elevate" ? t.opElevate : t.opLogin;
   if (e.kind === "terminal" || e.kind === "keys") {
     const label = terminalActions[e.action ?? ""] ?? e.action ?? "";
@@ -59,6 +82,7 @@ function actionLabel(e: Entry) {
   return e.detail ? label + " · " + e.detail : label;
 }
 const results: Record<string, string> = {
+  ...adminMessages,
   ...manageMessages,
   ok: t.opOk,
   confirmRequired: t.opBlocked,
@@ -164,7 +188,7 @@ export function OperationTable({
             </td>
             {showTarget && (
               <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.vm}
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.vm}
               </td>
             )}
             <td data-label={t.opAction}>

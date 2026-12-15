@@ -386,3 +386,28 @@ func TestVMRestServiceRestartsEvenAfterACleanExit(t *testing.T) {
 		t.Fatal("virtual machines started through vmrest must survive its restart")
 	}
 }
+
+// The helper runs as root, so the unit must name the panel's user as the only one it serves.
+func TestSystemdAdminWritesTheUnitForThePanelUser(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	if err := s.SetAdmin(true); err == nil {
+		t.Fatal("without the panel's unit there is no user to allow")
+	}
+	writeUnit(t, s)
+	if err := s.SetAdmin(true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(s.path("/etc/systemd/system/owovm-admin.service"))
+	if err != nil || !strings.Contains(string(raw), "admin-agent -user vmadmin ") || strings.Contains(string(raw), "@USER@") {
+		t.Fatalf("%v %s", err, raw)
+	}
+	if !rec.ran("systemctl enable --now owovm-admin") {
+		t.Fatalf("%v", rec.calls)
+	}
+	if err := s.SetAdmin(false); err != nil || !rec.ran("systemctl disable --now owovm-admin") {
+		t.Fatalf("%v %v", err, rec.calls)
+	}
+	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1000 }}).SetAdmin(true); err == nil {
+		t.Fatal("needs root")
+	}
+}

@@ -396,6 +396,97 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 接口：`GET /api/v1/places`；`PUT /api/v1/places`（`{"volume","dir"}`，`dir` 为空恢复默认）；`POST /api/v1/vms` 和 `…/clone` 多一个可选的 `location`。
 
+## v0.7：主机访问（WireGuard、账户与 SSH）
+
+状态：已实现，Go 与浏览器测试通过（系统命令用替身，页面用模拟接口）；Debian 真机验收未做，清单见[开发计划](PLAN.md#v07-开发计划)。只支持 Linux（systemd、OpenSSH、apt）。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|042|WireGuard：安装 `wireguard-tools`；新建、删除接口；添加、停用、启用、删除用户（对端），新用户的客户端配置只下载一次；接口的启动、停止、重启、开机自启；显示握手和流量|hostadmin、agent、httpapi、WireGuard|渲染与解析单元测试、替身命令测试、浏览器测试|
+|043|主机账户：新建、删除用户；新建、删除用户组，在组里加入、移出用户；逐个用户设置能否 SSH 登录和登录方式|hostadmin、agent、httpapi、Accounts|替身命令测试、`sshd -t` 失败回滚测试、浏览器测试|
+|044|SSH 证书：建用户 CA；为用户签发证书，私钥必须设密码后才导出；列出、吊销|agent、httpapi、SSHCerts|证书用 CA 验证、无密码打不开私钥、吊销文件测试|
+
+### 权限：root 辅助服务
+
+面板以虚拟机用户运行，带 `NoNewPrivileges`，改不了 `/etc`。改为新增一个 root 服务 `owovm-admin`（`owovm admin-agent`），**默认不启用**，用 `sudo owovmctl admin on` 打开。
+
+|规则|做法|
+|---|---|
+|通道|只监听 Unix 套接字 `/run/owovm-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
+|白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
+|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户、`sudo` 等系统组和面板自己的运行用户不能改|
+|面板一侧|接口都要登录，写操作还要再次输入管理员密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
+|串行|辅助服务同一时间只执行一个写操作|
+
+威胁变化：面板被攻破时，攻击者能借这些操作建一个能 SSH 登录的用户，但拿不到 root（不能动系统组和 root）。这比网页终端（已是面板用户权限）多出的就是“新建用户”和“改 sshd”。所以它和终端一样默认关闭。
+
+### WireGuard
+
+只用 `wg`、`wg-quick` 和 systemd 的 `wg-quick@<接口>`。面板新建的接口，状态（含服务端私钥和预共享密钥）存在辅助服务的数据目录 `/var/lib/owovm-admin/wireguard/<接口>.json`（0600），`/etc/wireguard/<接口>.conf` 每次由它重新生成，所以停用的用户只留在状态里、不写进配置。手工写的接口只列出状态，可以启停，不能改用户。
+
+|操作|规则|
+|---|---|
+|安装|有 `apt-get` 时安装 `wireguard-tools`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
+|新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30）；端口 1–65535，不和其他接口重复；对外地址（域名或 IP）写进客户端配置；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
+|添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对，客户端配置（含私钥）只在这一次返回，之后无法再取；每个用户一把预共享密钥|
+|停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线|
+|删除接口|先 `disable --now`，再删配置和状态|
+|运行状态|`wg show <接口> dump`，只返回公钥、地址、最近握手和收发字节，私钥和预共享密钥不出辅助服务|
+
+暂不做：NAT 和 IP 转发（要访问宿主机后面的网络，需自己开 `net.ipv4.ip_forward` 并配防火墙）、IPv6 地址、二维码。
+
+### 账户与 SSH 登录
+
+|操作|通道与规则|
+|---|---|
+|新建用户|`useradd --create-home --user-group --shell /bin/bash [--groups …]`；名称 `^[a-z_][a-z0-9_-]{0,31}$`；可选密码 10–128 字，经 `chpasswd` 的标准输入传入；可同时设 SSH 登录方式|
+|删除用户|输入名称确认；`userdel`，可选一并删除主目录；同时吊销此用户的全部证书并移除 SSH 设置（否则以后同名的新用户会继承）|
+|用户组|`groupadd`、`groupdel`、`gpasswd -a/-d`；有用户把它当主组时 `groupdel` 会拒绝，原样提示|
+
+每个用户的 SSH 登录方式：沿用系统设置、禁止 SSH、只用密钥、只用密码、密钥或密码、密钥加密码（两步都要）。证书登录算“密钥”。
+
+做法：辅助服务把设置写成 `/etc/ssh/sshd_config.d/10-owovm.conf`：禁止的用户放进一行 `DenyUsers`，其他用户各一段 `Match User`（`PasswordAuthentication`、`KbdInteractiveAuthentication`、`PubkeyAuthentication`、`AuthenticationMethods`），文件末尾 `Match all` 结束，免得 sshd 把主配置后面的行也算进最后一段。主配置没有 `Include /etc/ssh/sshd_config.d/*.conf` 时拒绝修改并说明。每次修改：
+
+1. 写新文件，运行 `sshd -t`；不通过就换回原文件，返回 sshd 的原话。
+2. 对每个设置过的用户运行 `sshd -T -C user=…`，核对实际生效的方式；主配置里更早的 `Match` 抢先时同样换回并说明。
+3. `systemctl reload ssh`（没有 `ssh` 单元时用 `sshd`）。reload 不断开已建立的连接。
+
+用户只有在设了密码时“只用密码”才有意义，页面在没有密码的用户上提示。面板不阻止禁止你自己正在用的账户：确认框里写明后果。
+
+### SSH 证书
+
+|项|规则|
+|---|---|
+|CA|Ed25519，私钥在 `/var/lib/owovm-admin/user_ca`（root 0600），永不离开辅助服务；公钥写到 `/etc/ssh/owovm_user_ca.pub`，sshd 设置里加 `TrustedUserCAKeys` 和 `RevokedKeys /etc/ssh/owovm_revoked_keys`（文件总是先建好：它不存在时 sshd 会拒绝所有公钥登录）|
+|签发|只给普通用户签；用户名就是唯一的 principal；有效期 1–365 天，生效时间提前 5 分钟以容忍时钟误差；带常用的 pty、转发权限；KeyId 为 `owovm:<用户>:<序号>`|
+|导出|每次签发新生成 Ed25519 密钥对，私钥**必须**用 10–128 字的密码加密（OpenSSH 格式）后才返回；私钥、公钥和证书只在这一次返回，辅助服务不保留私钥|
+|吊销|吊销后把该证书的公钥写进 `RevokedKeys`，sshd 每次认证都读这个文件，不需要重启；删除用户时吊销其全部证书|
+|记录|序号、用户、指纹、有效期、是否吊销存于 `/var/lib/owovm-admin/certs.json`|
+
+### 接口
+
+都需要登录，写请求受跨站保护并要再次输入密码。面板把 `/api/v1/admin/…` 转给辅助服务的 `/v1/…`；辅助服务没启用时返回 503 `agentOff`。错误沿用 `{"error":"代码"}`，系统程序失败时多一个 `detail`（程序输出的最后几行，不含输入的密码）。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin`|平台是否支持、辅助服务是否在运行|
+|`GET /api/v1/admin/wireguard`|是否安装、版本、接口、用户和运行状态|
+|`POST …/wireguard/install`|安装|
+|`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes"}`|
+|`POST …/interfaces/{接口}/service`|`{"action":"start"|"stop"|"restart"|"enable"|"disable"}`|
+|`POST …/interfaces/{接口}/peers`|`{"name","address?","publicKey?"}`，返回用户和一次性的 `config`|
+|`PUT`、`DELETE …/interfaces/{接口}/peers/{id}`|`{"disabled"}`；删除|
+|`GET /api/v1/admin/accounts`|用户（组、是否有密码、SSH 方式）、组、sshd 状态|
+|`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome"}`|
+|`PUT …/users/{名称}/ssh`|`{"mode":"system"|"deny"|"key"|"password"|"any"|"both"}`|
+|`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true|false}`|
+|`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
+|`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销|
+
+### 页面
+
+侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。一次性内容（客户端配置、私钥和证书）显示在结果卡片里，有下载和复制按钮，关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。
+
 ## 部署与管理工具 owovmctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

@@ -1,0 +1,202 @@
+/* 主机访问：WireGuard、主机账户与 SSH 证书 */
+.adm-stack {
+  display: grid;
+  gap: var(--s3);
+}
+.adm-stack > p,
+.adm-stack .buttons {
+  margin: 0;
+}
+.adm-tight {
+  padding-block: var(--s2);
+}
+.adm-tight p {
+  margin: 0;
+}
+.adm-empty {
+  margin: 0;
+  color: var(--muted);
+}
+.adm-off {
+  display: grid;
+  gap: var(--s2);
+}
+.adm-off p {
+  margin: 0;
+}
+.adm-pill {
+  margin-left: var(--s3);
+  vertical-align: middle;
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+.adm-badge {
+  margin-left: var(--s2);
+  background: var(--accent-bg);
+  color: var(--primary);
+}
+.adm-sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.adm-alert {
+  color: var(--warn);
+}
+.adm-sub code {
+  margin: 0;
+}
+.adm-serial {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+/* Interface facts: label above value, as many columns as fit. */
+.adm-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--s3) var(--s6);
+  margin: 0;
+}
+.adm-facts dt {
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.adm-facts dd {
+  margin: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.adm-facts code {
+  margin: 0;
+  font-size: var(--fs);
+  color: var(--text);
+}
+.adm-facts .adm-wide {
+  grid-column: 1 / -1;
+}
+.adm-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.adm-key code {
+  min-width: 0;
+}
+/* Names and members need more room than the journal's time column the shared table assumes. */
+.adm-table th:first-child {
+  width: 26%;
+}
+td.adm-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+td.adm-actions button + button {
+  margin-left: var(--s2);
+}
+.adm-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-members li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding-left: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  background: var(--surface-2);
+}
+.adm-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.adm-inline select {
+  min-width: 0;
+}
+.adm-form {
+  border-top: 1px solid var(--line);
+}
+.adm-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.adm-choices legend {
+  padding-inline: var(--s1);
+}
+.adm-check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.adm-check label {
+  display: inline;
+}
+/* Content shown only once: set apart from the form so it is not missed. */
+.adm-once {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--primary);
+  border-radius: var(--r);
+  background: var(--accent-bg);
+}
+.adm-once h3,
+.adm-once p {
+  margin: 0;
+}
+.adm-once .buttons {
+  margin: 0;
+}
+.adm-file {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+.adm-file-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.adm-file-head code {
+  margin: 0;
+}
+.adm-file-actions {
+  display: inline-flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.adm-file pre {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--s3);
+  font: var(--fs-s) / 1.5 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+@media (max-width: 649px) {
+  td.adm-actions {
+    text-align: left;
+    white-space: normal;
+  }
+  .adm-file-actions {
+    margin-left: 0;
+  }
+}

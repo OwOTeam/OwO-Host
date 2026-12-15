@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useState } from "react";
+import { change, json, type Send } from "./Elevate";
+import { t } from "./i18n";
+
+/** Error codes of the host access helper, as messages. */
+export const adminMessages: Record<string, string> = {
+  agentOff: t.admOff,
+  invalid: t.admErrInvalid,
+  name: t.admErrName,
+  exists: t.admErrExists,
+  notFound: t.admErrNotFound,
+  protected: t.admErrProtected,
+  password: t.admErrPassword,
+  passphrase: t.admErrPassphrase,
+  group: t.admErrGroup,
+  ssh: t.admErrInvalid,
+  busy: t.admErrBusy,
+  primaryGroup: t.admErrPrimaryGroup,
+  commandFailed: t.admErrCommand,
+  sshdMissing: t.admErrSshdMissing,
+  includeMissing: t.admErrInclude,
+  sshdInvalid: t.admErrSshdInvalid,
+  overridden: t.admErrOverridden,
+  reloadFailed: t.admErrReload,
+  sshFailed: t.admErrSshFailed,
+  noCA: t.admErrNoCA,
+  days: t.admErrInvalid,
+  notInstalled: t.wgNotInstalled,
+  noApt: t.wgErrNoApt,
+  installFailed: t.wgErrInstall,
+  address: t.wgErrAddress,
+  port: t.wgErrPort,
+  portTaken: t.wgErrPortTaken,
+  endpoint: t.wgErrEndpoint,
+  dns: t.wgErrDns,
+  routes: t.wgErrRoutes,
+  publicKey: t.wgErrPublicKey,
+  networkFull: t.wgErrNetworkFull,
+  notManaged: t.wgErrNotManaged,
+  startFailed: t.wgErrStart,
+  stopFailed: t.wgErrService,
+  serviceFailed: t.wgErrService,
+  syncFailed: t.wgErrSync,
+  failed: t.apiError,
+};
+
+/** A failure's message, with the program's own words when the helper sent them. */
+export function adminError(body: { error?: string; detail?: string }) {
+  const text = adminMessages[body.error ?? ""] ?? t.apiError;
+  return body.detail ? `${text}（${body.detail}）` : text;
+}
+
+/** Whether this panel offers host access: only on Linux, behind a password. */
+export function useAdminSupported(enabled: boolean) {
+  const [supported, setSupported] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    fetch("/api/v1/admin")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setSupported(!!data?.supported), () => setSupported(false));
+  }, [enabled]);
+  return supported;
+}
+
+export type Load<T> = { data: T | null; state: "loading" | "ready" | "off" | "error"; reload: () => Promise<void> };
+
+/** Reads one of the helper's lists. "off" means the helper is not running. */
+export function useAdmin<T>(path: string): Load<T> {
+  const [data, setData] = useState<T | null>(null);
+  const [state, setState] = useState<Load<T>["state"]>("loading");
+  const reload = useCallback(async () => {
+    try {
+      const response = await fetch("/api/v1/admin" + path);
+      const body = await response.json().catch(() => ({}));
+      if (response.ok) {
+        setData(body);
+        setState("ready");
+      } else setState(body.error === "agentOff" ? "off" : "error");
+    } catch {
+      setState("error");
+    }
+  }, [path]);
+  useEffect(() => void reload(), [reload]);
+  return { data, state, reload };
+}
+
+/** Sends a change to the helper; the password prompt comes up when needed. */
+export async function adminChange(send: Send, path: string, method: string, body: unknown = {}, done = "") {
+  const result = await change(send, "/api/v1/admin" + path, json(method, body), adminMessages, done);
+  if (result.message.failed && result.body.error) result.message.text = adminError(result.body);
+  return result;
+}
