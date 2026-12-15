@@ -1065,10 +1065,8 @@
   "wgPeer": "用户",
   "wgState": "状态",
   "wgTraffic": "流量",
-  "wgTrafficValue": "↓ {rx} · ↑ {tx}",
   "wgPeerOff": "已停用",
   "wgPeerNever": "还没连接",
-  "wgHandshake": "最近握手 {at}",
   "wgPeerEnable": "启用",
   "wgPeerDisable": "停用",
   "wgNoPeers": "还没有用户。",
@@ -1276,5 +1274,10 @@
   "wgPeerCount": "{n} 个 · 在线 {online}",
   "wgDisableTitle": "停用 {name}？",
   "wgDisableBody": "它会立即断开，之后不能再连接；配置保留，随时可以重新启用。",
-  "wgAddPeerTo": "给 {name} 添加用户"
+  "wgAddPeerTo": "给 {name} 添加用户",
+  "wgHandshakeCol": "最近握手",
+  "wgUpload": "上传",
+  "wgDownload": "下载",
+  "wgUploaded": "用户上传 {n}",
+  "wgDownloaded": "用户下载 {n}"
 }

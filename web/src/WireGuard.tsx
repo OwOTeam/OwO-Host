@@ -569,6 +569,38 @@ function Diagnose({ name, onClose }: { name: string; onClose: () => void }) {
   );
 }
 
+/**
+ * Traffic as two coloured pills, seen from the user: what it uploaded (the server received) and what
+ * it downloaded (the server sent). The words are there for screen readers and the hover title.
+ */
+function Traffic({ received, sent }: { received: number; sent: number }) {
+  return (
+    <span className="wg-traffic">
+      <span className="pill wg-up" title={fmt(t.wgUploaded, { n: bytes(received) })}>
+        <span aria-hidden="true">↑</span>
+        <span className="sr-only">{t.wgUpload}</span>
+        {compact(received)}
+      </span>
+      <span className="pill wg-down" title={fmt(t.wgDownloaded, { n: bytes(sent) })}>
+        <span aria-hidden="true">↓</span>
+        <span className="sr-only">{t.wgDownload}</span>
+        {compact(sent)}
+      </span>
+    </span>
+  );
+}
+
+/** A byte count in at most three digits (152 MiB, 78.3 MiB), so the pills keep one width. */
+function compact(n: number) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return (n >= 100 || i === 0 ? Math.round(n) : Number(n.toFixed(1))) + " " + units[i];
+}
+
 function online(p: Peer) {
   return !!p.lastHandshake && Date.now() - new Date(p.lastHandshake).getTime() < onlineWindow;
 }
@@ -623,9 +655,8 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
               <th scope="col">{t.wgPeer}</th>
               <th scope="col">{t.wgAddress}</th>
               <th scope="col">{t.wgState}</th>
-              <th scope="col" className="num">
-                {t.wgTraffic}
-              </th>
+              <th scope="col">{t.wgHandshakeCol}</th>
+              <th scope="col">{t.wgTraffic}</th>
               {iface.managed && (
                 <th scope="col">
                   <span className="sr-only">{t.actions}</span>
@@ -648,10 +679,12 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
                     <Dot />
                     {p.disabled ? t.wgPeerOff : online(p) ? t.wgPeerOnline : p.lastHandshake ? t.wgPeerOffline : t.wgPeerNever}
                   </span>
-                  {p.lastHandshake && !p.disabled && <Clip text={fmt(t.wgHandshake, { at: when.format(new Date(p.lastHandshake)) })} className="wg-sub" />}
                 </td>
-                <td data-label={t.wgTraffic} className="num">
-                  <Clip text={fmt(t.wgTrafficValue, { rx: bytes(p.received), tx: bytes(p.sent) })} />
+                <td data-label={t.wgHandshakeCol}>
+                  <Clip text={p.lastHandshake ? when.format(new Date(p.lastHandshake)) : "—"} />
+                </td>
+                <td data-label={t.wgTraffic}>
+                  <Traffic received={p.received} sent={p.sent} />
                 </td>
                 {iface.managed && (
                   <td className="wg-actions row-actions">

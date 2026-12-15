@@ -155,6 +155,26 @@ try {
   state.interfaces[0].peers[0].lastHandshake = new Date().toISOString();
   await home.getByRole("row", { name: /iphone/ }).getByText("在线").waitFor({ timeout: 8000 });
   await home.getByText("2 个 · 在线 1").waitFor();
+  // Status, last handshake and traffic each have their own column; traffic is two coloured pills.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const iphone = home.getByRole("row", { name: /iphone/ });
+  const cells = await iphone.locator("td").allInnerTexts();
+  assert.equal(cells[2].trim(), "在线", "the status cell holds only the state");
+  assert.match(cells[3], /^\d{4}\/\d{1,2}\/\d{1,2} \d{2}:\d{2}$/, "the handshake has its own column");
+  assert.equal(await iphone.locator(".wg-up").textContent(), "↑上传2 KiB", "screen readers hear the direction");
+  assert.equal(await iphone.locator(".wg-up").getAttribute("title"), "用户上传 2 KiB");
+  assert.equal(await iphone.locator(".wg-down").getAttribute("title"), "用户下载 4 KiB");
+  // The longest values still fit on one line in the narrowest table (a 70rem section).
+  state.interfaces[0].peers[0].received = 99.9 * 1024 * 1024;
+  state.interfaces[0].peers[0].sent = 999 * 1024 * 1024;
+  await iphone.locator(".wg-down").getByText("999 MiB").waitFor({ timeout: 8000 });
+  for (const width of [1400, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await page.evaluate(wrappedCells), [], `longest traffic at ${width}`);
+  }
+  const colours = await iphone.evaluate((row) => [".wg-up", ".wg-down"].map((s) => getComputedStyle(row.querySelector(s)).backgroundColor));
+  assert.notEqual(colours[0], colours[1], "upload and download differ in colour");
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // The layers: heading, overview, toolbar, users; long PostUp lines are folded away.
   const geometry = await home.evaluate((card) => {

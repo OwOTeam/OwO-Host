@@ -105,11 +105,6 @@
 .wg-adopt td {
   white-space: nowrap;
 }
-.wg-sub {
-  margin-top: var(--s1);
-  color: var(--muted);
-  font-size: var(--fs-s);
-}
 /* Fixed columns for the short facts; the name and the actions share the rest. Only header cells
    set widths, so the stacked rows on phones are not affected. */
 /* table.ops gives its first column a time's width; here the name takes what is left. The doubled
@@ -117,16 +112,20 @@
 .wg-table.wg-table th:first-child {
   width: auto;
 }
+/* Sized for the longest values: "还没连接", a date with time, and two pills of "99.9 MiB". */
 .wg-table th:nth-child(2) {
-  width: 8rem;
+  width: 7rem;
 }
 .wg-table th:nth-child(3) {
-  width: 10.5rem;
+  width: 7.5rem;
 }
 .wg-table th:nth-child(4) {
-  width: 11rem;
+  width: 9.5rem;
 }
 .wg-table th:nth-child(5) {
+  width: 11.75rem;
+}
+.wg-table th:nth-child(6) {
   width: 24.5rem;
 }
 .wg-table td.num {
@@ -227,4 +226,23 @@
   .wg-actions div {
     justify-content: flex-start;
   }
+}
+/* Traffic pills: upload violet, download in the brand blue. Each pair passes 4.5:1 in both themes. */
+.wg-traffic {
+  display: inline-flex;
+  gap: var(--s2);
+}
+.wg-traffic .pill {
+  gap: var(--s1);
+  padding-inline: var(--s2);
+  font-variant-numeric: tabular-nums;
+  border-color: transparent;
+}
+.wg-traffic .wg-up {
+  color: light-dark(#6b3fa0, #d7b8ff);
+  background: light-dark(#f3ecfb, #33264a);
+}
+.wg-traffic .wg-down {
+  color: var(--primary);
+  background: var(--accent-bg);
 }
