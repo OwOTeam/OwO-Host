@@ -6,14 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"owovm/internal/services"
+	"owohost/internal/services"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"time"
 
-	"owovm/internal/update"
+	"owohost/internal/update"
 )
 
 // releaseUpdater is the part of update.Updater this command uses, so tests can replace it.
@@ -72,8 +72,8 @@ func (a *app) updateProgram(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("读不到已安装程序的版本，还没有安装？%w", err)
 	}
-	tag := strings.TrimPrefix(current, "owovm ")
-	scratch, err := os.MkdirTemp("", "owovmctl-update-")
+	tag := strings.TrimPrefix(current, "owohost ")
+	scratch, err := os.MkdirTemp("", "owohostctl-update-")
 	if err != nil {
 		return err
 	}
@@ -104,8 +104,8 @@ func (a *app) updateProgram(ctx context.Context, args []string) error {
 		return errors.New(blockedText[st.Blocked])
 	}
 	// Say so before downloading 20 MB that cannot be installed.
-	if probe, err := os.CreateTemp(filepath.Dir(paths.Binary), ".owovmctl-write-test-*"); err != nil {
-		return fmt.Errorf("没有权限改写 %s，请用 sudo 运行：sudo owovmctl update", paths.Binary)
+	if probe, err := os.CreateTemp(filepath.Dir(paths.Binary), ".owohostctl-write-test-*"); err != nil {
+		return fmt.Errorf("没有权限改写 %s，请用 sudo 运行：sudo owohostctl update", paths.Binary)
 	} else {
 		probe.Close()
 		os.Remove(probe.Name())
@@ -119,18 +119,18 @@ func (a *app) updateProgram(ctx context.Context, args []string) error {
 		return explain(err)
 	}
 	if !replaced {
-		return errors.New("没有权限改写 " + paths.Binary + "，请用 sudo 运行 owovmctl update")
+		return errors.New("没有权限改写 " + paths.Binary + "，请用 sudo 运行 owohostctl update")
 	}
 	fmt.Fprintln(a.out, "已更换程序，旧版保留为 "+paths.Binary+".previous。")
 	if st, _ := a.svc.State(); st.Running {
 		return a.do("重启", a.svc.Restart)
 	}
-	fmt.Fprintln(a.out, "面板当前没有运行，用 owovmctl start 启动。")
+	fmt.Fprintln(a.out, "面板当前没有运行，用 owohostctl start 启动。")
 	return nil
 }
 
 // newUpdater builds the real updater. The current version is the installed program's, not this
-// tool's, so a stale owovmctl cannot misjudge what is new.
+// tool's, so a stale owohostctl cannot misjudge what is new.
 func (a *app) newUpdater(current, dataDir, exe string) (releaseUpdater, error) {
 	if a.updater != nil {
 		return a.updater, nil
@@ -157,7 +157,7 @@ func (a *app) autoApply(args []string) error {
 		return nil
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		return fmt.Errorf("%w：owovmctl autoapply on|off|status", errUsage)
+		return fmt.Errorf("%w：owohostctl autoapply on|off|status", errUsage)
 	}
 	if err := s.SetAutoApply(args[0] == "on"); err != nil {
 		return err
@@ -185,7 +185,7 @@ func (a *app) admin(args []string) error {
 		return nil
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		return fmt.Errorf("%w：owovmctl admin on|off|status", errUsage)
+		return fmt.Errorf("%w：owohostctl admin on|off|status", errUsage)
 	}
 	if err := s.SetAdmin(args[0] == "on"); err != nil {
 		return err
@@ -218,13 +218,13 @@ func (a *app) services(args []string) error {
 	switch {
 	case len(args) == 0 || (args[0] == "list" && len(args) == 1):
 		if len(names) == 0 {
-			fmt.Fprintln(a.out, "名单是空的，面板只能查看服务。用 owovmctl services add <服务> 允许面板启停它。")
+			fmt.Fprintln(a.out, "名单是空的，面板只能查看服务。用 owohostctl services add <服务> 允许面板启停它。")
 			return nil
 		}
 		fmt.Fprintln(a.out, strings.Join(names, "\n"))
 		return nil
 	case len(args) != 2 || (args[0] != "add" && args[0] != "rm"):
-		return fmt.Errorf("%w：owovmctl services list|add <服务>|rm <服务>", errUsage)
+		return fmt.Errorf("%w：owohostctl services list|add <服务>|rm <服务>", errUsage)
 	}
 	name, err := services.Name(args[1], runtime.GOOS)
 	if err != nil {

@@ -13,13 +13,13 @@ import (
 	"strconv"
 	"syscall"
 
-	"owovm/internal/hostadmin/agent"
+	"owohost/internal/hostadmin/agent"
 )
 
 // DefaultAdminSocket is where the helper listens and the panel looks for it.
-var DefaultAdminSocket = "/run/owovm-admin/agent.sock"
+var DefaultAdminSocket = "/run/owohost-admin/agent.sock"
 
-const defaultAdminState = "/var/lib/owovm-admin"
+const defaultAdminState = "/var/lib/owohost-admin"
 
 func prepareAdminState(dir string) error {
 	if runtime.GOOS != "linux" {

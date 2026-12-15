@@ -189,7 +189,7 @@ func TestMaintenance(t *testing.T) {
 			t.Fatal(action, code)
 		}
 	}
-	if _, err := os.Stat(vmxPath + ".owovm.bak"); err != nil {
+	if _, err := os.Stat(vmxPath + ".owohost.bak"); err != nil {
 		t.Fatal("upgrading keeps the previous .vmx")
 	}
 	got := strings.Join(d.calls, "|")

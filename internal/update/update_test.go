@@ -77,7 +77,7 @@ func newFixture(t *testing.T, goos string) *fixture {
 	t.Cleanup(func() { Version = old })
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	f := &fixture{t: t, pub: pub, priv: priv, goos: goos, tag: "v1.1.0", content: []byte("new program v1.1.0")}
-	f.exe = filepath.Join(t.TempDir(), "owovm")
+	f.exe = filepath.Join(t.TempDir(), "owohost")
 	f.data = t.TempDir()
 	if err := os.WriteFile(f.exe, []byte("old program"), 0o755); err != nil {
 		t.Fatal(err)
@@ -90,14 +90,14 @@ func newFixture(t *testing.T, goos string) *fixture {
 
 func (f *fixture) archiveName() string {
 	if f.goos == "windows" {
-		return "owo-vm-" + f.tag + "-windows-x64.zip"
+		return "owo-host-" + f.tag + "-windows-x64.zip"
 	}
-	return "owo-vm-" + f.tag + "-linux-x64.tar.gz"
+	return "owo-host-" + f.tag + "-linux-x64.tar.gz"
 }
 
 // build packs program as the release archive and signs the checksum list.
 func (f *fixture) build(program []byte) {
-	inner := "owo-vm-" + f.tag + "-" + f.goos + "-x64/owovm"
+	inner := "owo-host-" + f.tag + "-" + f.goos + "-x64/owohost"
 	if f.goos == "windows" {
 		inner += ".exe"
 	}
@@ -127,7 +127,7 @@ func pack(t *testing.T, goos, inner string, program []byte) []byte {
 }
 
 func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/repos/OwOTeam/OwO-VM/releases/latest" {
+	if r.URL.Path == "/repos/OwOTeam/OwO-Host/releases/latest" {
 		if f.latest != nil {
 			f.latest(w, r)
 			return
@@ -141,7 +141,7 @@ func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		json.NewEncoder(w).Encode(release{Tag: f.tag, Name: "OwO! VM " + f.tag, Notes: "- faster\n- <script>alert(1)</script>", URL: "https://github.com/x", Assets: assets})
+		json.NewEncoder(w).Encode(release{Tag: f.tag, Name: "OwO! Host " + f.tag, Notes: "- faster\n- <script>alert(1)</script>", URL: "https://github.com/x", Assets: assets})
 		return
 	}
 	if name, ok := strings.CutPrefix(r.URL.Path, "/dl/"); ok {
@@ -283,7 +283,7 @@ func TestInstallRefusesAnythingUnverified(t *testing.T) {
 		want error
 	}{
 		{"archive changed after signing", func(f *fixture) {
-			f.assets[f.archiveName()] = pack(f.t, f.goos, "owo-vm-v1.1.0-linux-x64/owovm", []byte("evil"))
+			f.assets[f.archiveName()] = pack(f.t, f.goos, "owo-host-v1.1.0-linux-x64/owohost", []byte("evil"))
 		}, ErrHashMismatch},
 		{"signed by another key", func(f *fixture) {
 			_, other, _ := ed25519.GenerateKey(rand.Reader)
@@ -301,7 +301,7 @@ func TestInstallRefusesAnythingUnverified(t *testing.T) {
 		}, ErrBadChecksums},
 		{"program is not the expected build", func(f *fixture) { f.content = []byte("something else") }, ErrVerifyFailed},
 		{"wrong file inside the archive", func(f *fixture) {
-			f.archive = pack(f.t, f.goos, "../../etc/owovm", []byte("x"))
+			f.archive = pack(f.t, f.goos, "../../etc/owohost", []byte("x"))
 			sum := sha256.Sum256(f.archive)
 			sums := []byte(hex.EncodeToString(sum[:]) + "  " + f.archiveName() + "\n")
 			f.assets[f.archiveName()] = f.archive
@@ -419,11 +419,11 @@ func TestRedirectsOutsideTheAllowListAreRefused(t *testing.T) {
 	f.unchanged()
 	// Only GitHub's own hosts pass the default rule.
 	for address, want := range map[string]bool{
-		"https://github.com/OwOTeam/OwO-VM/releases/download/v1/x": true,
-		"https://objects.githubusercontent.com/x":                  true,
-		"http://github.com/x":                                      false,
-		"https://github.com.evil.example/x":                        false,
-		"https://evil.example/github.com":                          false,
+		"https://github.com/OwOTeam/OwO-Host/releases/download/v1/x": true,
+		"https://objects.githubusercontent.com/x":                    true,
+		"http://github.com/x":                                        false,
+		"https://github.com.evil.example/x":                          false,
+		"https://evil.example/github.com":                            false,
 	} {
 		parsed, _ := url.Parse(address)
 		if githubHosts(parsed) != want {
@@ -472,7 +472,7 @@ func TestReadOnlyProgramLeavesAVerifiedDownloadToApply(t *testing.T) {
 }
 
 func TestRollbackNeedsAPreviousProgram(t *testing.T) {
-	if err := Rollback(filepath.Join(t.TempDir(), "owovm")); !errors.Is(err, ErrNoPrevious) {
+	if err := Rollback(filepath.Join(t.TempDir(), "owohost")); !errors.Is(err, ErrNoPrevious) {
 		t.Fatalf("got %v", err)
 	}
 }

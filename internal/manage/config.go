@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strconv"
 
-	"owovm/internal/vmx"
+	"owohost/internal/vmx"
 )
 
 var ErrInUse = errors.New("image is mounted by a machine")
@@ -283,7 +283,7 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 	return ""
 }
 
-// writeVMX keeps the previous file as .owovm.bak, then replaces it in one rename. The new file keeps
+// writeVMX keeps the previous file as .owohost.bak, then replaces it in one rename. The new file keeps
 // the old permissions: VMware on Linux marks .vmx files executable.
 func writeVMX(path, text string) error {
 	mode := os.FileMode(vmxMode)
@@ -291,11 +291,11 @@ func writeVMX(path, text string) error {
 		mode = info.Mode().Perm()
 	}
 	if old, err := os.ReadFile(path); err == nil {
-		if err := os.WriteFile(path+".owovm.bak", old, 0o640); err != nil {
+		if err := os.WriteFile(path+".owohost.bak", old, 0o640); err != nil {
 			return err
 		}
 	}
-	tmp := path + ".owovm.tmp"
+	tmp := path + ".owohost.tmp"
 	if err := os.WriteFile(tmp, []byte(text), mode); err != nil {
 		return err
 	}

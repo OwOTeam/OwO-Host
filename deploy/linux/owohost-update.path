@@ -1,0 +1,10 @@
+[Unit]
+Description=Install an update that the OwO! Host panel has downloaded and verified
+
+[Path]
+# The panel writes release.json last, so its presence means the download is complete.
+PathExists=/var/lib/owohost/update/pending/release.json
+Unit=owohost-update.service
+
+[Install]
+WantedBy=multi-user.target

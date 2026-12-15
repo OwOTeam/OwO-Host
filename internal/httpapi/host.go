@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"owovm/internal/monitor"
+	"owohost/internal/monitor"
 	"time"
 )
 

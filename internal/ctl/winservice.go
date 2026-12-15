@@ -14,24 +14,24 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/update"
+	"owohost/internal/update"
 )
 
 const (
-	taskName          = "OwOVM"
+	taskName          = "OwOHost"
 	defaultVMRestPath = `C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe`
 	logLimit          = 5 << 20
 )
 
-// winTask runs the panel for one Windows user. A hidden scheduled task starts owovmctl at logon;
-// owovmctl, acting as a small supervisor, keeps owovm (and optionally vmrest) running and
+// winTask runs the panel for one Windows user. A hidden scheduled task starts owohostctl at logon;
+// owohostctl, acting as a small supervisor, keeps owohost (and optionally vmrest) running and
 // writes their output to a log file. Everything lives under the user's profile, so no
 // administrator rights are needed and the panel can update its own program file.
 type winTask struct {
 	run  Runner
 	root string
 	user string
-	self string // the owovmctl program to install beside the panel
+	self string // the owohostctl program to install beside the panel
 
 	protect   func([]byte) ([]byte, error) // encrypts a secret for this user only
 	unprotect func([]byte) ([]byte, error)
@@ -51,9 +51,9 @@ func (w *winTask) p(parts ...string) string {
 }
 func (w *winTask) Name() string { return "计划任务" }
 func (w *winTask) Paths() Paths {
-	return Paths{Binary: w.p("bin", "owovm.exe"), Data: w.p("data"), Logs: w.p("logs", "owovm.log"), Config: w.p("config.json")}
+	return Paths{Binary: w.p("bin", "owohost.exe"), Data: w.p("data"), Logs: w.p("logs", "owohost.log"), Config: w.p("config.json")}
 }
-func (w *winTask) ctlExe() string  { return w.p("bin", "owovmctl.exe") }
+func (w *winTask) ctlExe() string  { return w.p("bin", "owohostctl.exe") }
 func (w *winTask) pidFile() string { return w.p("run", "supervisor.pid") }
 
 func (w *winTask) Install(o InstallOptions) error {
@@ -68,7 +68,7 @@ func (w *winTask) Install(o InstallOptions) error {
 		return err
 	}
 	if _, err := w.version(o.Binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", o.Binary, err)
+		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", o.Binary, err)
 	}
 	if c.ManageVMRest {
 		if _, err := os.Stat(c.VMRestPath); err != nil {
@@ -94,13 +94,8 @@ func (w *winTask) Install(o InstallOptions) error {
 	if err := w.Save(c); err != nil {
 		return err
 	}
-	file := w.p("task.xml")
-	if err := os.WriteFile(file, UTF16LE(TaskXML(w.user, w.ctlExe(), `run-panel -root "`+w.root+`"`, w.root)), 0o600); err != nil {
+	if err := w.createTask(); err != nil {
 		return err
-	}
-	defer os.Remove(file)
-	if out, err := w.run.Output("schtasks", "/Create", "/TN", taskName, "/XML", file, "/F"); err != nil {
-		return fmt.Errorf("创建计划任务失败：%s", out)
 	}
 	if o.NoAutostart {
 		if err := w.SetAutostart(false); err != nil {
@@ -109,6 +104,19 @@ func (w *winTask) Install(o InstallOptions) error {
 	}
 	if o.Start {
 		return w.Start()
+	}
+	return nil
+}
+
+// createTask registers the logon task that starts the supervisor.
+func (w *winTask) createTask() error {
+	file := w.p("task.xml")
+	if err := os.WriteFile(file, UTF16LE(TaskXML(w.user, w.ctlExe(), `run-panel -root "`+w.root+`"`, w.root)), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	if out, err := w.run.Output("schtasks", "/Create", "/TN", taskName, "/XML", file, "/F"); err != nil {
+		return fmt.Errorf("创建计划任务失败：%s", out)
 	}
 	return nil
 }
@@ -173,7 +181,7 @@ func (w *winTask) Start() error {
 		}
 		w.wait(250 * time.Millisecond)
 	}
-	return errors.New("计划任务已触发，但 10 秒内没有看到程序运行，请看 owovmctl logs")
+	return errors.New("计划任务已触发，但 10 秒内没有看到程序运行，请看 owohostctl logs")
 }
 
 func (w *winTask) Stop() error {
@@ -286,7 +294,7 @@ func (w *winTask) Save(c Config) error {
 
 func (w *winTask) Upgrade(binary string) error {
 	if _, err := w.version(binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", binary, err)
+		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
 	}
 	was, _ := w.running()
 	if err := w.Stop(); err != nil {
@@ -346,18 +354,18 @@ func (w *winTask) RunPanel(ctx context.Context) error {
 	defer os.Remove(w.pidFile())
 	log := &RotatingWriter{Path: w.Paths().Logs, Max: logLimit}
 	defer log.Close()
-	env := []string{"OWOVM_SUPERVISED=1"}
+	env := []string{"OWOHOST_SUPERVISED=1"}
 	if c.VMRestUser != "" {
-		env = append(env, "OWOVM_VMREST_USER="+c.VMRestUser, "OWOVM_VMREST_PASSWORD="+c.VMRestPassword)
+		env = append(env, "OWOHOST_VMREST_USER="+c.VMRestUser, "OWOHOST_VMREST_PASSWORD="+c.VMRestPassword)
 	}
 	if len(c.AlertWebhooks) > 0 {
-		env = append(env, "OWOVM_ALERT_WEBHOOKS="+strings.Join(c.AlertWebhooks, " "))
+		env = append(env, "OWOHOST_ALERT_WEBHOOKS="+strings.Join(c.AlertWebhooks, " "))
 	}
 	if c.ManageVMRest {
 		// The settings page may restart vmrest only when this supervisor brings it back.
-		env = append(env, "OWOVM_VMREST_MANAGED=1")
+		env = append(env, "OWOHOST_VMREST_MANAGED=1")
 	}
-	specs := []ChildSpec{{Name: "owovm", Exe: w.Paths().Binary, Args: c.Args(w.Paths().Data, true), Env: env, Dir: w.root}}
+	specs := []ChildSpec{{Name: "owohost", Exe: w.Paths().Binary, Args: c.Args(w.Paths().Data, true), Env: env, Dir: w.root}}
 	if c.ManageVMRest {
 		specs = append([]ChildSpec{{Name: "vmrest", Exe: c.VMRestPath, Dir: filepath.Dir(c.VMRestPath)}}, specs...)
 	}

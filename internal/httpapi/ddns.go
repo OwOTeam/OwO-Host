@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/ddns"
-	"owovm/internal/journal"
+	"owohost/internal/auth"
+	"owohost/internal/ddns"
+	"owohost/internal/journal"
 	"strconv"
 )
 

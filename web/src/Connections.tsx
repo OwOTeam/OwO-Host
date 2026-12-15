@@ -389,7 +389,7 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
     const pair: Pair = result.body.pair;
     const notes = [fmt(t.keysGenerated, { name: pair.name })];
     if (result.body.privateKey) {
-      download(`owovm-${pair.name.replace(/[^\w.-]+/g, "_")}`, result.body.privateKey);
+      download(`owohost-${pair.name.replace(/[^\w.-]+/g, "_")}`, result.body.privateKey);
       notes.push(t.keysDownloaded);
     }
     if (result.body.authorized === "failed") notes.push(t.keysAuthorizeFailed);
@@ -449,7 +449,7 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
         <h3 className="form-intro">{t.keysGenerate}</h3>
         <div className="field">
           <label htmlFor="key-name">{t.keysName}</label>
-          <input id="key-name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="owovm@host" />
+          <input id="key-name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="owohost@host" />
         </div>
         <div className="field">
           <label htmlFor="key-kind">{t.keysKind}</label>

@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"owovm/internal/inventory"
-	"owovm/internal/vmware"
+	"owohost/internal/inventory"
+	"owohost/internal/vmware"
 	"testing"
 )
 

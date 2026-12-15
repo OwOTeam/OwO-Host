@@ -7,19 +7,19 @@ import (
 	"path/filepath"
 	"strings"
 
-	"owovm/internal/services"
+	"owohost/internal/services"
 )
 
 // AdminServiceName is the Windows service that changes Windows Firewall for the panel.
-const AdminServiceName = "OwOVMAdmin"
+const AdminServiceName = "OwOHostAdmin"
 
 // adminProgram is where the service's program goes: under Program Files, which an ordinary user
 // cannot change, so the service cannot be used to run their code as SYSTEM.
 func (w *winTask) adminProgram() string {
-	return filepath.Join(w.programFiles, "OwOVM", "owovm-admin.exe")
+	return filepath.Join(w.programFiles, "OwOHost", "owohost-admin.exe")
 }
 
-// SetAdmin installs or removes the service. It needs an elevated owovmctl; the panel's user is the
+// SetAdmin installs or removes the service. It needs an elevated owohostctl; the panel's user is the
 // one running it, and only that user (with SYSTEM and Administrators) may reach the service.
 func (w *winTask) SetAdmin(on bool) error {
 	if w.elevated == nil || !w.elevated() {
@@ -53,7 +53,7 @@ func (w *winTask) SetAdmin(on bool) error {
 	if _, err := w.run.Output("sc.exe", "query", AdminServiceName); err != nil {
 		verb = "create"
 	}
-	if out, err := w.run.Output("sc.exe", verb, AdminServiceName, "binPath=", binPath, "start=", "auto", "DisplayName=", "OwO! VM 防火墙管理"); err != nil {
+	if out, err := w.run.Output("sc.exe", verb, AdminServiceName, "binPath=", binPath, "start=", "auto", "DisplayName=", "OwO! Host 防火墙管理"); err != nil {
 		return fmt.Errorf("sc %s 失败：%s", verb, out)
 	}
 	if out, err := w.run.Output("sc.exe", "start", AdminServiceName); err != nil && !strings.Contains(out, "1056") {
@@ -79,4 +79,4 @@ func (w *winTask) SetAllowedServices(names []string) error {
 	return services.SetAllowed(w.adminState(), names)
 }
 
-func (w *winTask) adminState() string { return filepath.Join(w.programData, "OwOVM", "admin-state") }
+func (w *winTask) adminState() string { return filepath.Join(w.programData, "OwOHost", "admin-state") }

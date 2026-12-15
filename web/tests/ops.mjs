@@ -1,5 +1,5 @@
 // Journal, list search, notes and the detail page against a private mock and panel.
-// Needs bin/owovm and bin/mock-vmrest.
+// Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -17,14 +17,14 @@ const bin = (name) =>
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-ops-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-ops-"));
 writeFileSync(
   path.join(data, "password"),
   `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
 );
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8799"]),
-  spawn(bin("owovm"), [
+  spawn(bin("owohost"), [
     ..."-source mock -endpoint http://127.0.0.1:8799 -port 8792 -listen 127.0.0.1".split(" "),
     "-data",
     data,

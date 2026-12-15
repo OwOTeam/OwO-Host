@@ -1,4 +1,4 @@
-# OwO! VM 工程约定
+# OwO! Host 工程约定
 
 按个人项目 A 档执行。面板可在局域网执行电源操作：登录、确认和跨站防护须有测试，发布前跑 govulncheck 与 npm audit，电源操作先在测试虚拟机验收。权威范围、需求编号与设计见 docs/DESIGN.md，排期见 docs/PLAN.md。对外发布前重新评定门禁。设计文档统一位于 docs/。
 Go 使用 gofmt、标准库 HTTP 与显式错误；React 使用 TypeScript strict、语义化控件与 CSS tokens。领域层零第三方依赖，平台协议只在适配器内处理。接口版本化；凭据由环境注入，日志不输出凭据。

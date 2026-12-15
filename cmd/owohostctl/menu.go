@@ -35,8 +35,8 @@ func (a *app) menu(ctx context.Context) error {
 		{"7", "修改配置", func(context.Context) error { return a.editConfig() }},
 		{"8", "设置管理员密码", func(context.Context) error { return a.svc.Passwd(a.in, a.out, a.errOut) }},
 		{"9", "体检", func(context.Context) error { return a.doctor() }},
-		{"10", "升级程序（从本地 owovm 文件）", func(context.Context) error {
-			path := a.ask("新的 owovm 程序路径", "")
+		{"10", "升级程序（从本地 owohost 文件）", func(context.Context) error {
+			path := a.ask("新的 owohost 程序路径", "")
 			if path == "" {
 				return nil
 			}
@@ -47,7 +47,7 @@ func (a *app) menu(ctx context.Context) error {
 		{"13", "卸载", func(context.Context) error { return a.uninstall(nil) }},
 	}
 	for {
-		fmt.Fprintln(a.out, "\nOwO! VM 管理")
+		fmt.Fprintln(a.out, "\nOwO! Host 管理")
 		for _, it := range items {
 			fmt.Fprintf(a.out, " %2s) %s\n", it.key, it.label)
 		}
@@ -75,7 +75,7 @@ func (a *app) editConfig() error {
 	if err := a.showConfig(); err != nil {
 		return err
 	}
-	key := a.ask("要改哪一项（上面最左边的名字，protect 和 host 用 owovmctl config protect add）", "")
+	key := a.ask("要改哪一项（上面最左边的名字，protect 和 host 用 owohostctl config protect add）", "")
 	if key == "" {
 		return nil
 	}

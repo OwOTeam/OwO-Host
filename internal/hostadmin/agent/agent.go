@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 // Paths are the files the helper reads and writes; tests point them at a scratch directory.
@@ -40,6 +40,12 @@ type Paths struct {
 	SMBIOS     string // the firmware table, read for the device page's memory modules
 	Proc       string // the process table
 	Smartctl   string // the program that asks drives about their health
+	Old        OldPaths
+}
+
+// OldPaths are where the helper kept its host files before the rename to OwO! Host.
+type OldPaths struct {
+	FwUnit, DropIn, CAPublic, Revoked string
 }
 
 // DefaultPaths are the real locations on a Debian host.
@@ -53,13 +59,17 @@ func DefaultPaths(state string) Paths {
 		Proc: "/proc", Smartctl: smartctl,
 		State: state, WireGuard: "/etc/wireguard",
 		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow",
-		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
-		CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
+		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owohost.conf",
+		CAPublic: "/etc/ssh/owohost_user_ca.pub", Revoked: "/etc/ssh/owohost_revoked_keys",
 		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
 		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
 		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
-		FwUnit: "/etc/systemd/system/owovm-firewall.service",
+		FwUnit: "/etc/systemd/system/owohost-firewall.service",
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
+		Old: OldPaths{
+			FwUnit: "/etc/systemd/system/owovm-firewall.service", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
+			CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
+		},
 	}
 }
 
@@ -244,7 +254,7 @@ func writeFile(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".owovm-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".owohost-*")
 	if err != nil {
 		return err
 	}

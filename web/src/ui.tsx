@@ -165,7 +165,7 @@ export function TerminalOff() {
   return (
     <div className="card card-body">
       <p>{t.termDisabled}</p>
-      <code className="command">owovmctl config set terminal on</code>
+      <code className="command">owohostctl config set terminal on</code>
     </div>
   );
 }

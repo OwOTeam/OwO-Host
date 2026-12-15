@@ -34,7 +34,7 @@ func at(list []Place, volume string) Place {
 func TestEachDiskGetsAFolder(t *testing.T) {
 	p, root, data := setup(t)
 	list := p.List()
-	if len(list) != 2 || at(list, data).Dir != filepath.Join(data, "OwOVM") || !at(list, root).Default {
+	if len(list) != 2 || at(list, data).Dir != filepath.Join(data, "OwOHost") || !at(list, root).Default {
 		t.Fatalf("%+v", list)
 	}
 	// Machines already on a disk decide its folder.
@@ -54,10 +54,10 @@ func TestEachDiskGetsAFolder(t *testing.T) {
 
 func TestTheBrowserNamesADiskAndOnlyTheSettingAddsAFolder(t *testing.T) {
 	p, root, data := setup(t)
-	if dir, code := p.Dir(data); code != "" || dir != filepath.Join(data, "OwOVM") {
+	if dir, code := p.Dir(data); code != "" || dir != filepath.Join(data, "OwOHost") {
 		t.Fatal(dir, code)
 	}
-	if _, code := p.Dir(filepath.Join(data, "OwOVM")); code != "noSuchDisk" {
+	if _, code := p.Dir(filepath.Join(data, "OwOHost")); code != "noSuchDisk" {
 		t.Fatal("a folder is not a disk", code)
 	}
 	if err := p.Set(data, filepath.Join(root, "elsewhere")); !errors.Is(err, ErrOffDisk) {
@@ -90,7 +90,7 @@ func TestTheBrowserNamesADiskAndOnlyTheSettingAddsAFolder(t *testing.T) {
 	if got := at(p.List(), data); got.Source != "suggested" {
 		t.Fatalf("%+v", got)
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(data, ".owovm-probe-*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(data, ".owohost-probe-*")); len(leftovers) != 0 {
 		t.Fatal("the writability probe must not stay", leftovers)
 	}
 }
@@ -113,7 +113,7 @@ func TestDriveLettersAreRoots(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	p.VMDir = ""
-	if got := p.List()[0]; got.Dir != drive+`\OwOVM` {
+	if got := p.List()[0]; got.Dir != drive+`\OwOHost` {
 		t.Fatalf("%+v", got)
 	}
 }

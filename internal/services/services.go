@@ -1,5 +1,5 @@
 // Package services is the list of system services and which of them the panel may control. Only root
-// on the host decides that, with `owovmctl services`; the panel can read the choice but not change it.
+// on the host decides that, with `owohostctl services`; the panel can read the choice but not change it.
 package services
 
 import (
@@ -34,7 +34,7 @@ var (
 )
 
 // Name checks a service name and completes it: "nginx" is "nginx.service" on Linux. The panel's own
-// services are refused; stopping owovm-guests, for one, shuts down every virtual machine.
+// services are refused; stopping owohost-guests, for one, shuts down every virtual machine.
 func Name(name, system string) (string, error) {
 	name = strings.TrimSpace(name)
 	valid := windowsName
@@ -44,7 +44,7 @@ func Name(name, system string) (string, error) {
 			name += ".service"
 		}
 	}
-	if !valid.MatchString(name) || strings.HasPrefix(strings.ToLower(name), "owovm") {
+	if !valid.MatchString(name) || strings.HasPrefix(strings.ToLower(name), "owohost") {
 		return "", ErrName
 	}
 	return name, nil

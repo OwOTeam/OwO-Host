@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"os/user"
 
-	"owovm/internal/hostadmin/agent"
+	"owohost/internal/hostadmin/agent"
 )
 
-// runAdminAgent is the privileged helper behind the host access pages: owovm-admin.service starts
-// it on Linux, the OwOVMAdmin service on Windows. Only the panel's user may reach its socket.
+// runAdminAgent is the privileged helper behind the host access pages: owohost-admin.service starts
+// it on Linux, the OwOHostAdmin service on Windows. Only the panel's user may reach its socket.
 func runAdminAgent(args []string) error {
 	flags := flag.NewFlagSet("admin-agent", flag.ContinueOnError)
 	socket := flags.String("socket", DefaultAdminSocket, "Unix socket to listen on")
@@ -39,6 +39,7 @@ func runAdminAgent(args []string) error {
 	a.PanelPort = *panelPort
 	return runAdminService(func(ctx context.Context) error {
 		a.RecoverFirewall(ctx)
+		a.MigrateOldNames(ctx)
 		slog.Info("admin helper ready", "socket", *socket, "panelUser", u.Username)
 		return a.Serve(ctx, ln)
 	})

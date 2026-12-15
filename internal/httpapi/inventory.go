@@ -3,10 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
-	"owovm/internal/groups"
-	"owovm/internal/inventory"
-	"owovm/internal/notes"
-	"owovm/internal/power"
+	"owohost/internal/groups"
+	"owohost/internal/inventory"
+	"owohost/internal/notes"
+	"owohost/internal/power"
 	"time"
 )
 

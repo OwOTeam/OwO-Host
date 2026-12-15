@@ -45,7 +45,7 @@ export function Settings() {
             ) : (
               <>
                 <p>{t.termDisabled}</p>
-                <code className="command">owovmctl config set terminal on</code>
+                <code className="command">owohostctl config set terminal on</code>
               </>
             )}
           </div>
@@ -117,7 +117,7 @@ function PasswordCard({ info }: { info: SettingsInfo }) {
         {!info.passwordSet ? (
           <>
             <p>{t.setNoPassword}</p>
-            <code className="command">owovmctl passwd</code>
+            <code className="command">owohostctl passwd</code>
           </>
         ) : (
           <form className="form-grid" onSubmit={submit}>

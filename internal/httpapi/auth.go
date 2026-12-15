@@ -6,13 +6,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/journal"
+	"owohost/internal/auth"
+	"owohost/internal/journal"
 	"slices"
 	"strings"
 )
 
-const sessionCookie = "owovm_session"
+const sessionCookie = "owohost_session"
 
 // Secure wraps every request: it checks the Host header, refuses cross-origin writes
 // and, once a password is set, requires a session for the API. A nil gate means no password.

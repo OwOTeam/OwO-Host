@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/ddns"
+	"owohost/internal/ddns"
 )
 
 const (

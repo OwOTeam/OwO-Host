@@ -4,9 +4,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/journal"
-	"owovm/internal/places"
+	"owohost/internal/auth"
+	"owohost/internal/journal"
+	"owohost/internal/places"
 )
 
 // RegisterPlaces serves the folders new machines can go to, one per disk. main registers it with

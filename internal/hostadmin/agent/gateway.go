@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 // setUpGateway turns on IP forwarding for good and installs the SSH/RDP guard.
@@ -36,7 +36,7 @@ func (a *Agent) writeGuard(ctx context.Context, i hostadmin.Interface) error {
 		return err
 	}
 	unitText := fmt.Sprintf(`[Unit]
-Description=SSH/RDP guard for WireGuard %s (OwO! VM)
+Description=SSH/RDP guard for WireGuard %s (OwO! Host)
 After=network-online.target
 Wants=network-online.target
 

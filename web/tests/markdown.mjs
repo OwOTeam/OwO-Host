@@ -34,28 +34,28 @@ const allInlines = (blocks) => {
 // A real changelog section, the kind this project publishes.
 {
   const blocks = parseMarkdown(
-    "### 新增\n\n- 管理员密码登录，可经 HTTPS 在局域网访问。\n- 告警：虚拟机意外停止、读不到清单，`owovmctl config alert` 管理渠道。\n- **重要**：先运行 `sudo owovmctl autoapply on`\n\n### 变更\n\n- 安装更新时拒绝回退。\n",
+    "### 新增\n\n- 管理员密码登录，可经 HTTPS 在局域网访问。\n- 告警：虚拟机意外停止、读不到清单，`owohostctl config alert` 管理渠道。\n- **重要**：先运行 `sudo owohostctl autoapply on`\n\n### 变更\n\n- 安装更新时拒绝回退。\n",
   );
   assert.equal(blocks.length, 4);
   assert.deepEqual([blocks[0].type, blocks[0].level, text(blocks[0].children)], ["heading", 3, "新增"]);
   assert.equal(blocks[1].items.length, 3);
   assert.equal(text(blocks[1].items[0].children[0].children), "管理员密码登录，可经 HTTPS 在局域网访问。");
   const second = blocks[1].items[1].children[0].children;
-  assert.equal(find(second, "code").text, "owovmctl config alert");
+  assert.equal(find(second, "code").text, "owohostctl config alert");
   const third = blocks[1].items[2].children[0].children;
   assert.equal(text(find(third, "strong").children), "重要");
-  assert.equal(find(third, "code").text, "sudo owovmctl autoapply on");
+  assert.equal(find(third, "code").text, "sudo owohostctl autoapply on");
 }
 
 // What GitHub generates for a release.
 {
   const blocks = parseMarkdown(
-    "## What's Changed\n* feat: add alerts by @tommy in https://github.com/OwOTeam/OwO-VM/pull/12\n* fix: reload (#13)\n\n**Full Changelog**: https://github.com/OwOTeam/OwO-VM/compare/v0.2.0...v0.2.1",
+    "## What's Changed\n* feat: add alerts by @tommy in https://github.com/OwOTeam/OwO-Host/pull/12\n* fix: reload (#13)\n\n**Full Changelog**: https://github.com/OwOTeam/OwO-Host/compare/v0.2.0...v0.2.1",
   );
   assert.equal(blocks[0].level, 2);
   assert.equal(text(blocks[0].children), "What's Changed");
-  assert.deepEqual(links(blocks[1].items[0].children[0].children), ["https://github.com/OwOTeam/OwO-VM/pull/12"]);
-  assert.deepEqual(links(blocks[2].children), ["https://github.com/OwOTeam/OwO-VM/compare/v0.2.0...v0.2.1"]);
+  assert.deepEqual(links(blocks[1].items[0].children[0].children), ["https://github.com/OwOTeam/OwO-Host/pull/12"]);
+  assert.deepEqual(links(blocks[2].children), ["https://github.com/OwOTeam/OwO-Host/compare/v0.2.0...v0.2.1"]);
   assert.equal(text(find(blocks[2].children, "strong").children), "Full Changelog");
 }
 
@@ -162,10 +162,10 @@ const allInlines = (blocks) => {
 
 // Code blocks keep their content exactly.
 {
-  const fenced = parseMarkdown("```sh\nsudo owovmctl update\n# **not bold** <b>\n```\nafter");
+  const fenced = parseMarkdown("```sh\nsudo owohostctl update\n# **not bold** <b>\n```\nafter");
   assert.equal(fenced[0].type, "code");
   assert.equal(fenced[0].lang, "sh");
-  assert.equal(fenced[0].text, "sudo owovmctl update\n# **not bold** <b>");
+  assert.equal(fenced[0].text, "sudo owohostctl update\n# **not bold** <b>");
   assert.equal(fenced[1].type, "paragraph");
   assert.equal(parseMarkdown("~~~\ntilde\n~~~")[0].text, "tilde");
   assert.equal(parseMarkdown("```\nnever closed\n- not a list")[0].text, "never closed\n- not a list");

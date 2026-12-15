@@ -14,9 +14,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"owovm/internal/images"
-	"owovm/internal/inventory"
-	"owovm/internal/vmx"
+	"owohost/internal/images"
+	"owohost/internal/inventory"
+	"owohost/internal/vmx"
 )
 
 // Driver does the work that only VMware's own tools can do. Codes: "unsupported", "upstreamError", "stateConflict", ...
@@ -230,11 +230,11 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 	return ""
 }
 
-// tidyAfterDelete removes what vmrest leaves behind: the panel's own backup of the .vmx and the
-// companion .vmxf. The folder goes only if that empties it, so nothing else in it is ever touched.
+// tidyAfterDelete removes what vmrest leaves behind: the panel's own backup of the .vmx (also under
+// its name from before the rename to OwO! Host) and the companion .vmxf. The folder goes only if that empties it, so nothing else in it is ever touched.
 func tidyAfterDelete(vmxPath string) {
 	base := strings.TrimSuffix(vmxPath, filepath.Ext(vmxPath))
-	for _, leftover := range []string{vmxPath + ".owovm.bak", vmxPath + ".owovm.tmp", base + ".vmxf"} {
+	for _, leftover := range []string{vmxPath + ".owohost.bak", vmxPath + ".owohost.tmp", vmxPath + ".owovm.bak", vmxPath + ".owovm.tmp", base + ".vmxf"} {
 		os.Remove(leftover)
 	}
 	os.Remove(filepath.Dir(vmxPath))

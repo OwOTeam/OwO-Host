@@ -8,13 +8,13 @@ import (
 func TestNamesAreCheckedAndCompleted(t *testing.T) {
 	for in, want := range map[string]string{
 		"nginx": "nginx.service", " ssh.service ": "ssh.service", "wg-quick@home": "wg-quick@home.service",
-		"owovm": "", "OwOVM-guests.service": "", "-x": "", "a b": "", "a;b": "", "../x": "", "": "",
+		"owohost": "", "OwOHost-guests.service": "", "-x": "", "a b": "", "a;b": "", "../x": "", "": "",
 	} {
 		if got, err := Name(in, "linux"); got != want || (err == nil) != (want != "") {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
 	}
-	for in, want := range map[string]string{"Spooler": "Spooler", "MSSQL$SQL EXPRESS": "MSSQL$SQL EXPRESS", "OwOVMAdmin": "", `a"b`: ""} {
+	for in, want := range map[string]string{"Spooler": "Spooler", "MSSQL$SQL EXPRESS": "MSSQL$SQL EXPRESS", "OwOHostAdmin": "", `a"b`: ""} {
 		if got, _ := Name(in, "windows"); got != want {
 			t.Errorf("%q: %q", in, got)
 		}

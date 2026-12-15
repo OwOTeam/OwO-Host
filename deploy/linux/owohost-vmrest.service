@@ -1,5 +1,5 @@
 [Unit]
-Description=VMware REST API for OwO! VM
+Description=VMware REST API for OwO! Host
 Wants=vmware.service
 After=vmware.service
 

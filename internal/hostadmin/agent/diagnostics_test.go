@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"owovm/internal/services"
-	"owovm/internal/sysevents"
+	"owohost/internal/services"
+	"owohost/internal/sysevents"
 )
 
 func TestDrivesAreReadWithFixedArguments(t *testing.T) {
@@ -53,10 +53,10 @@ func TestOnlyAllowedServicesAreControlled(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, body := range map[string]string{
-		"/v1/services/ssh.service":          `{"action":"stop"}`,
-		"/v1/services/owovm-guests.service": `{"action":"stop"}`,
-		"/v1/services/--now":                `{"action":"stop"}`,
-		"/v1/services/nginx.service":        `{"action":"mask"}`,
+		"/v1/services/ssh.service":            `{"action":"stop"}`,
+		"/v1/services/owohost-guests.service": `{"action":"stop"}`,
+		"/v1/services/--now":                  `{"action":"stop"}`,
+		"/v1/services/nginx.service":          `{"action":"mask"}`,
 	} {
 		if code, answer := call(t, a, "POST", path, body); code == 200 {
 			t.Errorf("%s %s was accepted: %v", path, body, answer)

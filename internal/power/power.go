@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"owovm/internal/inventory"
+	"owohost/internal/inventory"
 )
 
 // Driver reports and changes the real power state. Both methods return an error code, "" on success.

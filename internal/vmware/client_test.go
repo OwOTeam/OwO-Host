@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"owovm/internal/manage"
+	"owohost/internal/manage"
 	"reflect"
 	"testing"
 )

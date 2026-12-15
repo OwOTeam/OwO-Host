@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/firewall"
-	"owovm/internal/hostadmin"
+	"owohost/internal/firewall"
+	"owohost/internal/hostadmin"
 )
 
 // TrialPeriod is how long a firewall change has to be confirmed from the panel before it is undone.
@@ -71,7 +71,7 @@ func (a *Agent) confirmed(ctx context.Context) (firewall.Policy, error) {
 func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	keep := []firewall.Protected{{Label: "ICMP", Protocol: "icmp"}}
 	if a.PanelPort > 0 {
-		keep = append(keep, firewall.Protected{Label: "OwO! VM 面板", Protocol: firewall.TCP, Port: a.PanelPort})
+		keep = append(keep, firewall.Protected{Label: "OwO! Host 面板", Protocol: firewall.TCP, Port: a.PanelPort})
 	}
 	if runtime.GOOS == "windows" {
 		return append(keep, firewall.Protected{Label: "远程桌面", Protocol: firewall.TCP, Port: 3389})
@@ -275,7 +275,7 @@ func (nftables) persist(ctx context.Context, a *Agent, p firewall.Policy, keep [
 		return err
 	}
 	unitText := fmt.Sprintf(`[Unit]
-Description=OwO! VM firewall (nftables table inet %[1]s)
+Description=OwO! Host firewall (nftables table inet %[1]s)
 DefaultDependencies=no
 Wants=network-pre.target
 Before=network-pre.target
@@ -294,7 +294,7 @@ WantedBy=multi-user.target
 		return err
 	}
 	a.systemctl(ctx, "daemon-reload")
-	_, err := a.run(ctx, time.Minute, "", "firewallFailed", "systemctl", "enable", "owovm-firewall.service")
+	_, err := a.run(ctx, time.Minute, "", "firewallFailed", "systemctl", "enable", "owohost-firewall.service")
 	return err
 }
 

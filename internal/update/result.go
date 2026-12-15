@@ -9,7 +9,7 @@ import (
 
 // DefaultResultFile is where the privileged helper reports. It lives under /run, which only root
 // can write, so what the panel shows from it was written by the helper and nobody else.
-const DefaultResultFile = "/run/owovm-update/result.json"
+const DefaultResultFile = "/run/owohost-update/result.json"
 
 // ApplyResult is how the last unattended installation ended.
 type ApplyResult struct {
@@ -50,6 +50,6 @@ func WriteResult(path string, r ApplyResult) error {
 
 // autoApplyInstalled tells whether the systemd path unit that installs staged updates is enabled.
 func autoApplyInstalled() bool {
-	_, err := os.Stat("/etc/systemd/system/multi-user.target.wants/owovm-update.path")
+	_, err := os.Stat("/etc/systemd/system/multi-user.target.wants/owohost-update.path")
 	return err == nil
 }

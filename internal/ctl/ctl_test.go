@@ -94,7 +94,7 @@ func TestSupervisorReportsAChildThatCannotStart(t *testing.T) {
 
 func TestRotatingWriterKeepsOneOlderFile(t *testing.T) {
 	dir := t.TempDir()
-	w := &RotatingWriter{Path: filepath.Join(dir, "owovm.log"), Max: 20}
+	w := &RotatingWriter{Path: filepath.Join(dir, "owohost.log"), Max: 20}
 	defer w.Close()
 	for i := 0; i < 5; i++ {
 		if _, err := w.Write([]byte("0123456789ABCDEF\n")); err != nil {
@@ -115,7 +115,7 @@ func TestRotatingWriterKeepsOneOlderFile(t *testing.T) {
 }
 
 func TestTaskXMLEscapesAndIsUTF16(t *testing.T) {
-	xml := TaskXML(`PC\me & co`, `C:\Users\me\owo "vm"\owovmctl.exe`, "run-panel", `C:\Users\me\owo "vm"`)
+	xml := TaskXML(`PC\me & co`, `C:\Users\me\owo "vm"\owohostctl.exe`, "run-panel", `C:\Users\me\owo "vm"`)
 	for _, want := range []string{"<LogonTrigger>", "<Hidden>true</Hidden>", "InteractiveToken", "LeastPrivilege",
 		"PC\\me &amp; co", "&#34;vm&#34;", "<Arguments>run-panel</Arguments>", "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"} {
 		if !strings.Contains(xml, want) {
@@ -155,6 +155,7 @@ func (f fakeService) Save(Config) error                                { return 
 func (f fakeService) Upgrade(string) error                             { return nil }
 func (f fakeService) Rollback() error                                  { return nil }
 func (f fakeService) Passwd(io.Reader, io.Writer, io.Writer) error     { return nil }
+func (f fakeService) Migrate(string, io.Writer) (bool, error)          { return false, nil }
 
 func find(checks []Check, name string) Check {
 	for _, c := range checks {
@@ -167,14 +168,14 @@ func find(checks []Check, name string) Check {
 
 func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	data := t.TempDir()
-	binary := filepath.Join(t.TempDir(), "owovm")
+	binary := filepath.Join(t.TempDir(), "owohost")
 	cfg := DefaultConfig()
 	cfg.Source, cfg.Endpoint, cfg.Listen = "vmware", "http://127.0.0.1:8697", "192.168.1.10"
 	probes := Probes{
 		Health:  func(string) Health { return Health{Err: "connection refused"} },
 		Dial:    func(string) error { return errors.New("refused") },
 		Stat:    func(path string) error { _, err := os.Stat(path); return err },
-		Version: func(string) (string, error) { return "owovm v1.0.0", nil },
+		Version: func(string) (string, error) { return "owohost v1.0.0", nil },
 	}
 	svc := fakeService{paths: Paths{Binary: binary, Data: data}, state: State{}}
 

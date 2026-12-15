@@ -6,8 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"owovm/internal/alert"
-	"owovm/internal/journal"
+	"owohost/internal/alert"
+	"owohost/internal/journal"
 	"time"
 )
 

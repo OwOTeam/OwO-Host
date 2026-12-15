@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
-const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const require = createRequire(import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -20,7 +20,7 @@ try {
   await page.getByRole("heading", { name: "硬件概况" }).waitFor();
   if (hardware.cpu.model) await card("处理器").getByText(hardware.cpu.model).waitFor();
   if (hardware.memory.status === "denied")
-    await card("内存").getByText("sudo owovmctl admin on").waitFor();
+    await card("内存").getByText("sudo owohostctl admin on").waitFor();
   const usb = page.getByRole("tabpanel", { name: "USB 设备", exact: true });
   const pci = page.getByRole("tabpanel", { name: "PCI / PCIe 设备" });
   const tab = (name) => page.getByRole("tab", { name: new RegExp("^" + name) });

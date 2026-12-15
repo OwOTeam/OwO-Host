@@ -18,11 +18,11 @@ export async function withPanel(port, body) {
   const password = randomBytes(12).toString("base64url");
   const salt = randomBytes(16);
   const encode = (b) => b.toString("base64").replace(/=+$/, "");
-  const data = mkdtempSync(path.join(tmpdir(), "owovm-test-"));
+  const data = mkdtempSync(path.join(tmpdir(), "owohost-test-"));
   writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
   const servers = [
     spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", String(port + 1)]),
-    spawn(bin("owovm"), ["-source", "mock", "-endpoint", `http://127.0.0.1:${port + 1}`, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock"), "-vm-dir", path.join(data, "vms")]),
+    spawn(bin("owohost"), ["-source", "mock", "-endpoint", `http://127.0.0.1:${port + 1}`, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock"), "-vm-dir", path.join(data, "vms")]),
   ];
   const base = "http://127.0.0.1:" + port;
   let browser;

@@ -86,12 +86,12 @@ func newWin(t *testing.T) *winFixture {
 	t.Helper()
 	f := &winFixture{alive: map[int]bool{}}
 	dir := t.TempDir()
-	f.binary, f.self = filepath.Join(dir, "owovm.exe"), filepath.Join(dir, "owovmctl.exe")
+	f.binary, f.self = filepath.Join(dir, "owohost.exe"), filepath.Join(dir, "owohostctl.exe")
 	os.WriteFile(f.binary, []byte("panel v1"), 0o755)
 	os.WriteFile(f.self, []byte("ctl"), 0o755)
 	f.rec = &winRecorder{f: f, tasks: map[string]bool{}}
 	f.w = &winTask{
-		run: f.rec, root: filepath.Join(dir, "OwOVM"), user: `PC\me`, self: f.self,
+		run: f.rec, root: filepath.Join(dir, "OwOHost"), user: `PC\me`, self: f.self,
 		protect: func(b []byte) ([]byte, error) { return slices.Clone(append([]byte("enc:"), b...)), nil },
 		unprotect: func(b []byte) ([]byte, error) {
 			if !bytes.HasPrefix(b, []byte("enc:")) {
@@ -109,7 +109,7 @@ func newWin(t *testing.T) *winFixture {
 			return &blockingProcess{done: make(chan struct{})}, nil
 		},
 		wait:    func(time.Duration) {},
-		version: func(string) (string, error) { return "owovm v1.0.0", nil },
+		version: func(string) (string, error) { return "owohost v1.0.0", nil },
 	}
 	return f
 }
@@ -178,11 +178,11 @@ func TestWindowsInstallRefusesBadInput(t *testing.T) {
 	if f.w.Install(InstallOptions{Config: bad, Binary: f.binary}) == nil {
 		t.Error("an invalid config must be refused")
 	}
-	f.w.version = func(string) (string, error) { return "", errors.New("not owovm") }
+	f.w.version = func(string) (string, error) { return "", errors.New("not owohost") }
 	if f.w.Install(InstallOptions{Config: vmwareConfig(), Binary: f.binary}) == nil {
 		t.Error("a program that cannot report its version must be refused")
 	}
-	f.w.version = func(string) (string, error) { return "owovm v1", nil }
+	f.w.version = func(string) (string, error) { return "owohost v1", nil }
 	managed := vmwareConfig()
 	managed.ManageVMRest, managed.VMRestPath = true, filepath.Join(t.TempDir(), "no-vmrest.exe")
 	if err := f.w.Install(InstallOptions{Config: managed, Binary: f.binary}); err == nil || !strings.Contains(err.Error(), "vmrest") {
@@ -304,7 +304,7 @@ func TestRunPanelSupervisesVMRestAndThePanel(t *testing.T) {
 	go func() { done <- f.w.RunPanel(ctx) }()
 	deadline := time.After(5 * time.Second)
 	for {
-		if raw, err := os.ReadFile(f.w.Paths().Logs); err == nil && strings.Contains(string(raw), "child output of owovm") {
+		if raw, err := os.ReadFile(f.w.Paths().Logs); err == nil && strings.Contains(string(raw), "child output of owohost") {
 			break
 		}
 		select {
@@ -329,16 +329,16 @@ func TestRunPanelSupervisesVMRestAndThePanel(t *testing.T) {
 	defer f.mu.Unlock()
 	for _, s := range f.started {
 		names = append(names, s.Name)
-		if s.Name == "owovm" {
+		if s.Name == "owohost" {
 			panel = s
 		}
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"owovm", "vmrest"}) {
+	if !slices.Equal(names, []string{"owohost", "vmrest"}) {
 		t.Fatalf("children %v", names)
 	}
 	env := strings.Join(panel.Env, "|")
-	for _, want := range []string{"OWOVM_SUPERVISED=1", "OWOVM_VMREST_USER=api", "OWOVM_VMREST_PASSWORD=p@ss word"} {
+	for _, want := range []string{"OWOHOST_SUPERVISED=1", "OWOHOST_VMREST_USER=api", "OWOHOST_VMREST_PASSWORD=p@ss word"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("missing %s in %s", want, env)
 		}
@@ -361,7 +361,7 @@ func TestRunPanelRefusesASecondSupervisor(t *testing.T) {
 }
 
 func TestTailFileShowsTheLastLinesAndFollows(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "owovm.log")
+	path := filepath.Join(t.TempDir(), "owohost.log")
 	os.WriteFile(path, []byte("one\ntwo\nthree\nfour\n"), 0o600)
 	var out bytes.Buffer
 	if err := tailFile(context.Background(), path, 2, false, &out); err != nil || out.String() != "three\nfour\n" {
@@ -493,7 +493,7 @@ func TestWindowsKeepsAlertWebhooksEncryptedAndReadsTheOldSecretFormat(t *testing
 	<-done
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if env := strings.Join(f.started[0].Env, "|"); !strings.Contains(env, "OWOVM_ALERT_WEBHOOKS=text=http://192.168.0.5/x") {
+	if env := strings.Join(f.started[0].Env, "|"); !strings.Contains(env, "OWOHOST_ALERT_WEBHOOKS=text=http://192.168.0.5/x") {
 		t.Fatalf("%s", env)
 	}
 	if strings.Contains(strings.Join(f.started[0].Args, " "), "192.168.0.5") {

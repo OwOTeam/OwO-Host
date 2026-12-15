@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
-	"owovm/internal/alert"
+	"owohost/internal/alert"
 	"time"
 )
 

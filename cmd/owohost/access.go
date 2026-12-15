@@ -20,7 +20,7 @@ import (
 
 	"golang.org/x/term"
 
-	"owovm/internal/auth"
+	"owohost/internal/auth"
 )
 
 const passwordFile = "password"
@@ -28,9 +28,9 @@ const passwordFile = "password"
 func defaultDataDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "owovm-data"
+		return "owohost-data"
 	}
-	return filepath.Join(dir, "owovm")
+	return filepath.Join(dir, "owohost")
 }
 
 // loadGate returns nil when no password has been set.
@@ -80,7 +80,7 @@ func setPassword(args []string) error {
 	if err := savePassword(*dir, encoded); err != nil {
 		return err
 	}
-	fmt.Println("Password saved. Restart owovm to apply it.")
+	fmt.Println("Password saved. Restart owohost to apply it.")
 	return nil
 }
 
@@ -117,7 +117,7 @@ func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error
 	}
 	template := x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "OwO! VM"},
+		Subject:      pkix.Name{CommonName: "OwO! Host"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(0, 0, 825),
 		KeyUsage:     x509.KeyUsageDigitalSignature,

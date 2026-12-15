@@ -20,7 +20,7 @@ func TestSignedFileVerifiesWithThePrintedKey(t *testing.T) {
 		t.Fatal("keygen must never overwrite an existing key")
 	}
 	sums := filepath.Join(dir, "SHA256SUMS.txt")
-	os.WriteFile(sums, []byte(strings.Repeat("a", 64)+"  owo-vm.zip\n"), 0o644)
+	os.WriteFile(sums, []byte(strings.Repeat("a", 64)+"  owo-host.zip\n"), 0o644)
 	if err := sign(keyFile, sums); err != nil {
 		t.Fatal(err)
 	}

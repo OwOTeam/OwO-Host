@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/inventory"
+	"owohost/internal/inventory"
 )
 
 // vmrest answers a power change only after VMware has finished it.

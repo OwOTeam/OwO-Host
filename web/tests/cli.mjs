@@ -1,11 +1,11 @@
-// 命令行手册: the same table `owovmctl help` prints, searchable, with commands to copy.
+// 命令行手册: the same table `owohostctl help` prints, searchable, with commands to copy.
 // Needs a panel on :8780 (any source).
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 
 const require = createRequire(import.meta.url);
-const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const context = await browser.newContext();

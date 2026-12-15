@@ -2,7 +2,7 @@ package monitor
 
 import (
 	"context"
-	"owovm/internal/host"
+	"owohost/internal/host"
 	"sync"
 	"time"
 )

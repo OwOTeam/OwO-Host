@@ -1,4 +1,4 @@
-// Command owovmctl installs, starts, stops and configures the OwO! VM panel on Linux and Windows.
+// Command owohostctl installs, starts, stops and configures the OwO! Host panel on Linux and Windows.
 package main
 
 import (
@@ -8,12 +8,13 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/term"
 
-	"owovm/internal/ctl"
-	"owovm/internal/manual"
+	"owohost/internal/ctl"
+	"owohost/internal/manual"
 )
 
 // app holds what every command needs, so tests can run them against a fake service.
@@ -44,14 +45,14 @@ func main() {
 	}
 }
 
-var errUsage = errors.New("用法见 owovmctl help")
+var errUsage = errors.New("用法见 owohostctl help")
 
 // help is the command-line manual, the same table the panel shows on its 命令行手册 page.
 func help() string {
 	var b strings.Builder
-	b.WriteString("owovmctl：安装、启停和管理 OwO! VM 面板\n")
+	b.WriteString("owohostctl：安装、启停和管理 OwO! Host 面板\n")
 	for _, section := range manual.Sections {
-		if section.Program != "owovmctl" {
+		if section.Program != "owohostctl" {
 			continue
 		}
 		fmt.Fprintf(&b, "\n%s\n", section.Title)
@@ -59,7 +60,7 @@ func help() string {
 			fmt.Fprintf(&b, "  %s\n      %s\n", c.Usage, c.Summary)
 		}
 	}
-	b.WriteString("\n配置项（owovmctl config set <项> <值>）\n")
+	b.WriteString("\n配置项（owohostctl config set <项> <值>）\n")
 	for _, s := range manual.Settings {
 		fmt.Fprintf(&b, "  %-16s %s\n", s.Key, s.Summary)
 	}
@@ -81,10 +82,26 @@ func (a *app) run(ctx context.Context, args []string) error {
 		fmt.Fprintln(a.out, help())
 		return nil
 	case "version":
-		fmt.Fprintln(a.out, "owovmctl", version)
+		fmt.Fprintln(a.out, "owohostctl", version)
 		return nil
 	case "install":
+		if err := a.migrate(filepath.Join(exeDir(), "owohost"+exeSuffix())); err != nil {
+			return err
+		}
 		return a.install(rest)
+	case "migrate":
+		if len(rest) > 1 {
+			return fmt.Errorf("%w：owohostctl migrate [owohost 程序]", errUsage)
+		}
+		binary := filepath.Join(exeDir(), "owohost"+exeSuffix())
+		if len(rest) == 1 {
+			binary = rest[0]
+		}
+		migrated, err := a.svc.Migrate(binary, a.out)
+		if err == nil && !migrated {
+			fmt.Fprintln(a.out, "没有找到 OwO! VM 的旧安装，无需迁移。")
+		}
+		return err
 	case "uninstall":
 		return a.uninstall(rest)
 	case "start":
@@ -120,7 +137,10 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return errors.New("当前系统不支持")
 	case "upgrade":
 		if len(rest) != 1 {
-			return fmt.Errorf("%w：owovmctl upgrade <owovm 程序>", errUsage)
+			return fmt.Errorf("%w：owohostctl upgrade <owohost 程序>", errUsage)
+		}
+		if err := a.migrate(rest[0]); err != nil {
+			return err
 		}
 		return a.do("升级", func() error { return a.svc.Upgrade(rest[0]) })
 	case "rollback":
@@ -142,3 +162,9 @@ func (a *app) run(ctx context.Context, args []string) error {
 
 // version is set at build time like the panel's own.
 var version = "dev"
+
+// migrate moves an installation from before the rename to OwO! Host before install or upgrade.
+func (a *app) migrate(binary string) error {
+	_, err := a.svc.Migrate(binary, a.out)
+	return err
+}

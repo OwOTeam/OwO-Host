@@ -94,23 +94,23 @@ func TestSplitAndJoinArgs(t *testing.T) {
 }
 
 func TestEnvFileKeepsEverythingItDoesNotEdit(t *testing.T) {
-	text := "# vmrest account\nOWOVM_VMREST_USER=\nOWOVM_VMREST_PASSWORD=\"secret\"\n# note\nOWOVM_ARGS=-protect \"A B\"\nOTHER=1\n"
+	text := "# vmrest account\nOWOHOST_VMREST_USER=\nOWOHOST_VMREST_PASSWORD=\"secret\"\n# note\nOWOHOST_ARGS=-protect \"A B\"\nOTHER=1\n"
 	e := ParseEnv(text)
-	if e.Get("OWOVM_VMREST_PASSWORD") != "secret" || e.Get("OWOVM_ARGS") != `-protect "A B"` || e.Get("MISSING") != "" {
-		t.Fatalf("%q %q", e.Get("OWOVM_VMREST_PASSWORD"), e.Get("OWOVM_ARGS"))
+	if e.Get("OWOHOST_VMREST_PASSWORD") != "secret" || e.Get("OWOHOST_ARGS") != `-protect "A B"` || e.Get("MISSING") != "" {
+		t.Fatalf("%q %q", e.Get("OWOHOST_VMREST_PASSWORD"), e.Get("OWOHOST_ARGS"))
 	}
-	e.Set("OWOVM_LISTEN", "192.168.1.10")
-	e.Set("OWOVM_VMREST_USER", "me")
+	e.Set("OWOHOST_LISTEN", "192.168.1.10")
+	e.Set("OWOHOST_VMREST_USER", "me")
 	got := e.String()
-	for _, keep := range []string{"# vmrest account", "# note", "OTHER=1", `OWOVM_VMREST_PASSWORD="secret"`, "OWOVM_VMREST_USER=me", "OWOVM_LISTEN=192.168.1.10"} {
+	for _, keep := range []string{"# vmrest account", "# note", "OTHER=1", `OWOHOST_VMREST_PASSWORD="secret"`, "OWOHOST_VMREST_USER=me", "OWOHOST_LISTEN=192.168.1.10"} {
 		if !strings.Contains(got, keep) {
 			t.Errorf("lost %q in\n%s", keep, got)
 		}
 	}
-	if strings.Count(got, "OWOVM_VMREST_USER") != 1 {
+	if strings.Count(got, "OWOHOST_VMREST_USER") != 1 {
 		t.Errorf("a key must be edited in place:\n%s", got)
 	}
-	if ParseEnv("# OWOVM_ARGS=commented\n").Get("OWOVM_ARGS") != "" {
+	if ParseEnv("# OWOHOST_ARGS=commented\n").Get("OWOHOST_ARGS") != "" {
 		t.Error("a commented line is not a setting")
 	}
 }

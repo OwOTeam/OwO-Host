@@ -30,7 +30,7 @@ func NewServiceAt(root string) Service {
 		if base == "" {
 			base, _ = os.UserCacheDir()
 		}
-		root = filepath.Join(base, "OwOVM")
+		root = filepath.Join(base, "OwOHost")
 	}
 	return &winTask{
 		run: execRunner{}, root: root, user: name, self: self,
@@ -62,7 +62,7 @@ func dpapi(encrypt bool) func([]byte) ([]byte, error) {
 	}
 }
 
-// supervisorAlive checks that pid is a running owovmctl, so a reused pid is not mistaken for it.
+// supervisorAlive checks that pid is a running owohostctl, so a reused pid is not mistaken for it.
 func supervisorAlive(pid int) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
@@ -78,7 +78,7 @@ func supervisorAlive(pid int) bool {
 	if windows.QueryFullProcessImageName(h, 0, &name[0], &size) != nil {
 		return false
 	}
-	return strings.EqualFold(filepath.Base(windows.UTF16ToString(name[:size])), "owovmctl.exe")
+	return strings.EqualFold(filepath.Base(windows.UTF16ToString(name[:size])), "owohostctl.exe")
 }
 
 func killProcess(pid int) error {

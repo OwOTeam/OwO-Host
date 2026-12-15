@@ -48,12 +48,12 @@ type SSHPolicy struct {
 	Revoked string            // RevokedKeys file, set together with CA
 }
 
-// SSHDropIn renders /etc/ssh/sshd_config.d/10-owovm.conf. sshd keeps the first value it reads for
+// SSHDropIn renders /etc/ssh/sshd_config.d/10-owohost.conf. sshd keeps the first value it reads for
 // most keywords and Debian includes this directory first, so these lines win over the main file.
 // A Match block in an included file stays open after the file ends, so the last line closes it.
 func (p SSHPolicy) SSHDropIn() string {
 	var b strings.Builder
-	b.WriteString("# Written by OwO! VM; edits here are replaced. Use the panel's accounts page.\n")
+	b.WriteString("# Written by OwO! Host; edits here are replaced. Use the panel's accounts page.\n")
 	if p.CA != "" {
 		fmt.Fprintf(&b, "TrustedUserCAKeys %s\nRevokedKeys %s\n", p.CA, p.Revoked)
 	}

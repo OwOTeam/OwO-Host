@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
-	"owovm/internal/devices"
+	"owohost/internal/devices"
 	"time"
 )
 

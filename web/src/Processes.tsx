@@ -201,7 +201,7 @@ function ServiceTable() {
       {!data.services.some((s) => s.allowed) && (
         <div className="card-body adm-stack">
           <p>{t.svNoneAllowed}</p>
-          <code className="command">sudo owovmctl services add nginx</code>
+          <code className="command">sudo owohostctl services add nginx</code>
         </div>
       )}
       {shown.length === 0 ? (

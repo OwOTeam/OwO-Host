@@ -1,6 +1,6 @@
 // Host access pages: accounts and SSH login, SSH certificates and WireGuard. Starts its own panel with a
 // password; the root helper is replaced by an in-page fake so nothing on this machine changes. The
-// helper's own rules are covered by the Go tests. Needs bin/owovm; the pages exist on Linux only.
+// helper's own rules are covered by the Go tests. Needs bin/owohost; the pages exist on Linux only.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -21,9 +21,9 @@ const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-admin-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-admin-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owovm"), ["-port", "8824", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
+const panel = spawn(bin("owohost"), ["-port", "8824", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
 const base = "http://127.0.0.1:8824";
 
 // The fake helper: the state the pages read and a log of the changes they send.
@@ -108,11 +108,11 @@ const fake = async (route) => {
     return ok({ name: g.name });
   }
   if (p === "/certs/ca") {
-    state.ca = { exists: true, fingerprint: "SHA256:caFingerprint", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIca owovm-user-ca" };
+    state.ca = { exists: true, fingerprint: "SHA256:caFingerprint", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIca owohost-user-ca" };
     return ok({ fingerprint: state.ca.fingerprint });
   }
   if (p === "/certs") {
-    const cert = { serial: state.certs.length + 1, user: body.user, keyId: "owovm:" + body.user, fingerprint: "SHA256:key", validAfter: new Date().toISOString(), validBefore: new Date(Date.now() + body.days * 864e5).toISOString(), created: new Date().toISOString(), revokedAt: null };
+    const cert = { serial: state.certs.length + 1, user: body.user, keyId: "owohost:" + body.user, fingerprint: "SHA256:key", validAfter: new Date().toISOString(), validBefore: new Date(Date.now() + body.days * 864e5).toISOString(), created: new Date().toISOString(), revokedAt: null };
     state.certs.unshift(cert);
     return ok({ cert, privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----\nencrypted\n-----END OPENSSH PRIVATE KEY-----\n", publicKey: "ssh-ed25519 AAAA key\n", certificate: "ssh-ed25519-cert-v01@openssh.com AAAA cert\n" });
   }
@@ -132,7 +132,7 @@ const fake = async (route) => {
     const i = state.interfaces.find((i) => i.name === "home");
     Object.assign(i, { managed: true, address: homePreview.address, listenPort: 51820, endpoint: body.endpoint, dns: body.dns, routes: body.routes, publicKey: "aG9tZQ==", extra: homePreview.extra, gateway: homePreview.gateway });
     i.peers = homePreview.peers.map((x, n) => ({ id: "H" + n, name: x.name, publicKey: "k" + n, address: x.address, disabled: x.disabled, hasKey: true, lastHandshake: n ? null : new Date().toISOString(), received: 2048, sent: 4096 }));
-    return ok({ name: "home", backup: "/var/lib/owovm-admin/backups/adopt-home.tar.gz", peers: 2 });
+    return ok({ name: "home", backup: "/var/lib/owohost-admin/backups/adopt-home.tar.gz", peers: 2 });
   }
   if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)\/peers\/(\w+)\/(config|rotate)$/))) {
     const x = state.interfaces.find((i) => i.name === m[1]).peers.find((x) => x.id === m[2]);
@@ -355,7 +355,7 @@ try {
   // The helper off: the page says how to turn it on.
   state.off = true;
   await page.reload();
-  await page.getByText("sudo owovmctl admin on").waitFor();
+  await page.getByText("sudo owohostctl admin on").waitFor();
   await accessible("off");
   console.log("Host access: accounts, SSH modes, groups, certificates, password prompt and axe passed");
 } finally {

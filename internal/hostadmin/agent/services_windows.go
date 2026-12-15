@@ -10,8 +10,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
-	"owovm/internal/hostadmin"
-	"owovm/internal/services"
+	"owohost/internal/hostadmin"
+	"owohost/internal/services"
 )
 
 func windowsServices() serviceManager { return scm{} }

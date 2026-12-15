@@ -4,9 +4,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"owovm/internal/groups"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
+	"owohost/internal/groups"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
 	"slices"
 )
 

@@ -1,8 +1,20 @@
 package ctl
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
 
-// EnvFile edits a KEY=value file such as /etc/owovm/env without disturbing comments,
+// Setting reads OWOHOST_<name> from the environment, or OWOVM_<name>, its name before the rename to
+// OwO! Host. The old name is read until the release that follows the rename.
+func Setting(name string) string {
+	if v, ok := os.LookupEnv("OWOHOST_" + name); ok {
+		return v
+	}
+	return os.Getenv("OWOVM_" + name)
+}
+
+// EnvFile edits a KEY=value file such as /etc/owohost/env without disturbing comments,
 // order or keys it does not know.
 type EnvFile struct{ lines []string }
 

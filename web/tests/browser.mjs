@@ -7,7 +7,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  const base = process.env.OWOVM_TEST_URL || "http://127.0.0.1:8780";
+  const base = process.env.OWOHOST_TEST_URL || "http://127.0.0.1:8780";
   await page.goto(new URL("/vms",base).href);
   await page.getByText("Atlas Linux", { exact: true }).waitFor();
   await page.getByText("数据来源 · 模拟 vmrest").waitFor();

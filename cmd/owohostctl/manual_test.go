@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"testing"
 
-	"owovm/internal/manual"
+	"owohost/internal/manual"
 )
 
 // caseLabels returns the string cases of the switch statements in function fn of file, not counting
@@ -43,26 +43,26 @@ func caseLabels(t *testing.T, file, fn string) []string {
 	return labels
 }
 
-// The manual and the commands must not drift apart: every command owovmctl accepts is in the
+// The manual and the commands must not drift apart: every command owohostctl accepts is in the
 // manual, and every command in the manual is one it accepts.
 func TestManualCoversEveryCommand(t *testing.T) {
 	accepted := caseLabels(t, "main.go", "run")
 	internal := []string{"-h", "--help", "run-panel"} // aliases and the supervisor started by the scheduled task
 	documented := map[string]bool{}
 	for _, section := range manual.Sections {
-		if section.Program != "owovmctl" {
+		if section.Program != "owohostctl" {
 			continue
 		}
 		for _, c := range section.Commands {
 			documented[c.Name] = true
 			if c.Name != "" && !slices.Contains(accepted, c.Name) {
-				t.Errorf("the manual lists %q, which owovmctl does not accept", c.Name)
+				t.Errorf("the manual lists %q, which owohostctl does not accept", c.Name)
 			}
 		}
 	}
 	for _, name := range accepted {
 		if !documented[name] && !slices.Contains(internal, name) {
-			t.Errorf("owovmctl accepts %q, which the manual does not explain", name)
+			t.Errorf("owohostctl accepts %q, which the manual does not explain", name)
 		}
 	}
 }
@@ -78,22 +78,22 @@ func TestManualCoversEverySetting(t *testing.T) {
 }
 
 func TestManualCoversThePanelCommands(t *testing.T) {
-	accepted := caseLabels(t, "../owovm/main.go", "main")
+	accepted := caseLabels(t, "../owohost/main.go", "main")
 	for _, section := range manual.Sections {
-		if section.Program != "owovm" {
+		if section.Program != "owohost" {
 			continue
 		}
 		for _, c := range section.Commands {
 			if c.Name != "" && !slices.Contains(accepted, c.Name) {
-				t.Errorf("the manual lists owovm %q, which it does not accept", c.Name)
+				t.Errorf("the manual lists owohost %q, which it does not accept", c.Name)
 			}
 		}
 	}
 	for _, name := range accepted {
 		if !slices.ContainsFunc(manual.Sections, func(s manual.Section) bool {
-			return s.Program == "owovm" && slices.ContainsFunc(s.Commands, func(c manual.Command) bool { return c.Name == name })
+			return s.Program == "owohost" && slices.ContainsFunc(s.Commands, func(c manual.Command) bool { return c.Name == name })
 		}) {
-			t.Errorf("owovm accepts %q, which the manual does not explain", name)
+			t.Errorf("owohost accepts %q, which the manual does not explain", name)
 		}
 	}
 }

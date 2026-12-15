@@ -1,6 +1,6 @@
 // The firewall page: rules, default drop, the trial and its confirmation. Starts its own panel with a
 // password; the privileged helper is replaced by an in-page fake, so this machine's firewall is never
-// touched (the helper's rules are covered by the Go tests). Needs bin/owovm.
+// touched (the helper's rules are covered by the Go tests). Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -16,10 +16,10 @@ const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-firewall-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-firewall-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
 const port = 8826;
-const panel = spawn(bin("owovm"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
+const panel = spawn(bin("owohost"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
 const base = `http://127.0.0.1:${port}`;
 
 const state = {
@@ -29,7 +29,7 @@ const state = {
 };
 const protectedList = [
   { label: "ICMP", protocol: "icmp" },
-  { label: "OwO! VM 面板", protocol: "tcp", port: 8780 },
+  { label: "OwO! Host 面板", protocol: "tcp", port: 8780 },
   { label: "SSH", protocol: "tcp", port: 2045 },
 ];
 const sent = [];
@@ -155,7 +155,7 @@ try {
   // The helper off: the page says how to turn it on.
   state.off = true;
   await page.reload();
-  await page.getByText("sudo owovmctl admin on").waitFor();
+  await page.getByText("sudo owohostctl admin on").waitFor();
   console.log("Firewall: rules, presets, default drop, risky consent, trial, keep and axe passed");
 } finally {
   await browser.close();

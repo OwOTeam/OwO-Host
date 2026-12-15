@@ -28,7 +28,7 @@ func NewClient(socket string) *Client {
 // Do sends one request; path starts after /v1. An unreachable helper, or one that does not know the
 // operation, answers with a code like any other failure.
 func (c *Client) Do(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://owovm-admin/v1"+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, "http://owohost-admin/v1"+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
 	}

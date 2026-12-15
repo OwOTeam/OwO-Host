@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"owovm/internal/secret"
+	"owohost/internal/secret"
 )
 
 var (

@@ -1,5 +1,5 @@
 // Alerts end to end: an unexpected stop reaches a webhook and the alerts page, then recovers.
-// Starts its own mock vmrest and panel. Needs bin/owovm and bin/mock-vmrest.
+// Starts its own mock vmrest and panel. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -83,7 +83,7 @@ const bodyOf = (mail) => Buffer.from(mail.raw.split("\r\n\r\n").slice(1).join(""
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-alerts-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-alerts-"));
 writeFileSync(
   path.join(data, "password"),
   `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
@@ -91,9 +91,9 @@ writeFileSync(
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "cycle", "-port", "8797"]),
   spawn(
-    bin("owovm"),
+    bin("owohost"),
     [..."-source mock -endpoint http://127.0.0.1:8797 -port 8793 -listen 127.0.0.1 -update-check=false".split(" "), "-data", data, "-protect", "Atlas Linux"],
-    { env: { ...process.env, OWOVM_ALERT_WEBHOOKS: "text=" + hook } },
+    { env: { ...process.env, OWOHOST_ALERT_WEBHOOKS: "text=" + hook } },
   ),
 ];
 const base = "http://127.0.0.1:8793";
@@ -150,7 +150,7 @@ try {
 
   const firing = received.find((r) => r.body.includes("意外停止"));
   assert(firing, "the webhook got the message");
-  assert(firing.body.includes("OwO! VM 告警") && firing.body.includes("[严重]"), firing.body);
+  assert(firing.body.includes("OwO! Host 告警") && firing.body.includes("[严重]"), firing.body);
   assert.equal(firing.url, "/hook/SECRET-KEY");
 
   await page.locator("table.ops").last().getByText("触发").first().waitFor();
@@ -158,7 +158,7 @@ try {
   // It recovers when the mock brings the VM back, and that is announced too.
   await stopped.waitFor({ state: "detached", timeout: 40000 });
   await page.locator("table.ops").last().getByText("恢复").first().waitFor();
-  assert(received.some((r) => r.body.includes("OwO! VM 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
+  assert(received.some((r) => r.body.includes("OwO! Host 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
   await accessible("alerts");
 
   // Where alerts go is set on the settings page; the alerts page links there.
@@ -196,7 +196,7 @@ try {
   await mail.getByLabel("SMTP 服务器").fill("127.0.0.1");
   await mail.getByLabel("加密方式").selectOption("none");
   await mail.getByLabel("端口").fill(String(smtpPort));
-  await mail.getByLabel("发件人邮箱").fill("owovm@example.com");
+  await mail.getByLabel("发件人邮箱").fill("owohost@example.com");
 
   await mail.getByRole("button", { name: "保存设置" }).click();
   await mail.getByText("至少填写一个收件人").waitFor();
@@ -216,7 +216,7 @@ try {
   await mail.getByRole("button", { name: "发送测试邮件" }).click();
   await page.locator(".toasts").getByText("测试邮件已发送到 admin@example.com、ops@example.com、third@example.com").waitFor();
   assert.equal(mails.length, mailsBefore + 1);
-  assert.equal(subjectOf(mails.at(-1)), "[OwO! VM] 测试邮件");
+  assert.equal(subjectOf(mails.at(-1)), "[OwO! Host] 测试邮件");
   assert.deepEqual(mails.at(-1).to, ["admin@example.com", "ops@example.com", "third@example.com"]);
   assert((bodyOf(mails.at(-1))).includes("收到它说明 SMTP 设置正确"));
   assert.equal(await page.locator("table.channels").getByText("邮件").count(), 0, "a test does not save");
@@ -257,7 +257,7 @@ try {
 
   // The real thing: the mock stops Atlas Linux, and the mail arrives by itself.
   const deadline = Date.now() + 60000;
-  while (!mails.some((m) => subjectOf(m).includes("[OwO! VM 严重] 虚拟机 Atlas Linux 意外停止"))) {
+  while (!mails.some((m) => subjectOf(m).includes("[OwO! Host 严重] 虚拟机 Atlas Linux 意外停止"))) {
     assert(Date.now() < deadline, "no alert mail arrived: " + mails.map(subjectOf).join(" | "));
     await page.waitForTimeout(500);
   }
@@ -321,7 +321,7 @@ try {
   );
   await page.reload();
   await page.getByText("还没有配置通知渠道").waitFor();
-  await page.getByText("owovmctl config alert add").waitFor();
+  await page.getByText("owohostctl config alert add").waitFor();
   assert(await page.getByRole("button", { name: "发送测试", exact: true }).isDisabled());
   await accessible("no channel");
   await page.goto(base + "/alerts");

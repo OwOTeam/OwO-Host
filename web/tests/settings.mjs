@@ -1,6 +1,6 @@
 // Listen address and vmrest account on the settings page. Starts its own panel and mock vmrest, with
-// a temporary home so no real account is touched, and supervises the panel like owovmctl does: it
-// exits with 75 to be started again. Needs bin/owovm, bin/mock-vmrest and a LAN address.
+// a temporary home so no real account is touched, and supervises the panel like owohostctl does: it
+// exits with 75 to be started again. Needs bin/owohost, bin/mock-vmrest and a LAN address.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -25,16 +25,16 @@ if (!lan) {
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-settings-"));
-const home = mkdtempSync(path.join(tmpdir(), "owovm-settings-home-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-settings-"));
+const home = mkdtempSync(path.join(tmpdir(), "owohost-settings-home-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
 
 const mock = spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8821"]);
 let panel;
 let stopping = false;
 const start = () => {
-  panel = spawn(bin("owovm"), ["-source", "vmware", "-endpoint", "http://127.0.0.1:8821", "-port", "8822", "-listen", "127.0.0.1", "-update-check=false", "-data", data], {
-    env: { ...process.env, HOME: home, USERPROFILE: home, OWOVM_SUPERVISED: "1" },
+  panel = spawn(bin("owohost"), ["-source", "vmware", "-endpoint", "http://127.0.0.1:8821", "-port", "8822", "-listen", "127.0.0.1", "-update-check=false", "-data", data], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, OWOHOST_SUPERVISED: "1" },
   });
   panel.on("exit", (code) => code === 75 && !stopping && start());
 };

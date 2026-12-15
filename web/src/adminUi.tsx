@@ -11,7 +11,7 @@ export function AdminState<T>({ load, children }: { load: Load<T>; children: (da
     return (
       <div className="card card-body adm-off">
         <p>{t.admOffBody}</p>
-        <code className="command">sudo owovmctl admin on</code>
+        <code className="command">sudo owohostctl admin on</code>
       </div>
     );
   if (load.state === "error") return <Notice role="status">{t.apiError}</Notice>;
@@ -25,7 +25,7 @@ export function HelperMissing({ code }: { code: string }) {
   return (
     <div className="card-body adm-stack">
       <p>{off ? t.admOffBody : code === "agentOld" ? t.admOldBody : t.apiError}</p>
-      {(off || code === "agentOld") && <code className="command">sudo owovmctl admin on</code>}
+      {(off || code === "agentOld") && <code className="command">sudo owohostctl admin on</code>}
       {(off || code === "agentOld") && <small>{t.admWindows}</small>}
     </div>
   );

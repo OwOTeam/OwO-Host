@@ -1,6 +1,6 @@
 package vmstats
 
-import "owovm/internal/inventory"
+import "owohost/internal/inventory"
 
 // FromInventory lists the machines the inventory currently knows about.
 func FromInventory(m *inventory.Monitor) func() []Machine {

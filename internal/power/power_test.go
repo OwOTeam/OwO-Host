@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"owovm/internal/inventory"
+	"owohost/internal/inventory"
 )
 
 type fake struct {

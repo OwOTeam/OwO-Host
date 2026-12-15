@@ -47,7 +47,7 @@ const (
 )
 
 const (
-	DefaultRepo   = "OwOTeam/OwO-VM"
+	DefaultRepo   = "OwOTeam/OwO-Host"
 	apiBase       = "https://api.github.com"
 	checkEvery    = 6 * time.Hour
 	manualEvery   = 15 * time.Second
@@ -216,7 +216,7 @@ func (u *Updater) archiveName(tag string) string {
 	if u.o.GOOS == "windows" {
 		ext = "zip"
 	}
-	return fmt.Sprintf("owo-vm-%s-%s-x64.%s", tag, u.o.GOOS, ext)
+	return fmt.Sprintf("owo-host-%s-%s-x64.%s", tag, u.o.GOOS, ext)
 }
 
 // Status describes what is known now. It never contacts GitHub.
@@ -287,7 +287,7 @@ func (u *Updater) Check(ctx context.Context) error {
 		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "owovm-update-check")
+	req.Header.Set("User-Agent", "owohost-update-check")
 	u.mu.Lock()
 	if u.etag != "" {
 		req.Header.Set("If-None-Match", u.etag)
@@ -381,7 +381,7 @@ func (u *Updater) open(ctx context.Context, address string) (io.ReadCloser, erro
 	if err != nil {
 		return nil, ErrDownload
 	}
-	req.Header.Set("User-Agent", "owovm-update")
+	req.Header.Set("User-Agent", "owohost-update")
 	res, err := u.o.Client.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrUntrustedURL) {
@@ -412,7 +412,7 @@ func runVersion(path, tag string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "version").Output()
-	if err != nil || strings.TrimSpace(string(out)) != "owovm "+tag {
+	if err != nil || strings.TrimSpace(string(out)) != "owohost "+tag {
 		return ErrVerifyFailed
 	}
 	return nil
@@ -420,7 +420,7 @@ func runVersion(path, tag string) error {
 
 // writableNextTo reports whether a file can be created beside exe, which replacing it needs.
 func writableNextTo(exe string) bool {
-	f, err := os.CreateTemp(filepath.Dir(exe), ".owovm-write-test-*")
+	f, err := os.CreateTemp(filepath.Dir(exe), ".owohost-write-test-*")
 	if err != nil {
 		return false
 	}

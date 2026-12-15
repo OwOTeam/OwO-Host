@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Version is set at build time: -ldflags "-X owovm/internal/update.Version=v0.2.0".
+// Version is set at build time: -ldflags "-X owohost/internal/update.Version=v0.2.0".
 // A build without it reports "dev" and never offers to update itself.
 var Version = "dev"
 

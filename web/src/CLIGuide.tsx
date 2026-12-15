@@ -35,7 +35,7 @@ function matches(c: Command, words: string[]) {
   return words.every((w) => text.includes(w));
 }
 
-/** The same table `owovmctl help` prints, with explanations and examples to copy. */
+/** The same table `owohostctl help` prints, with explanations and examples to copy. */
 export function CLIGuide() {
   const [manual, setManual] = useState<Manual | null>(null);
   const [failed, setFailed] = useState(false);

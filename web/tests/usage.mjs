@@ -1,5 +1,5 @@
 // What each VM uses, the groups and quick menu of the list, and the messages in the corner. Starts its
-// own mock vmrest and panel; only the usage figures are canned. Needs bin/owovm and bin/mock-vmrest.
+// own mock vmrest and panel; only the usage figures are canned. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { accessible, withPanel } from "./fixture.mjs";
 

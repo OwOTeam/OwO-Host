@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"os"
 
-	"owovm/internal/devices"
+	"owohost/internal/devices"
 )
 
 // smbios gives the panel the firmware table, which only root may read on Linux. It answers with

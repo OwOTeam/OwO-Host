@@ -37,7 +37,7 @@ var (
 )
 
 // folderName is where machines go on a disk that has none yet.
-const folderName = "OwOVM"
+const folderName = "OwOHost"
 
 // Places computes the folders. Disks lists the mounted volumes and Machines the .vmx files of the
 // registered machines; VMDir is the -vm-dir option, or "".
@@ -101,7 +101,7 @@ func writable(dir string) bool {
 			if !info.IsDir() {
 				return false
 			}
-			probe, err := os.MkdirTemp(dir, ".owovm-probe-*")
+			probe, err := os.MkdirTemp(dir, ".owohost-probe-*")
 			if err != nil {
 				return false
 			}

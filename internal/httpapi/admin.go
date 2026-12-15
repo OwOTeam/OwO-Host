@@ -6,16 +6,16 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/devices"
-	"owovm/internal/hostadmin"
-	"owovm/internal/journal"
+	"owohost/internal/auth"
+	"owohost/internal/devices"
+	"owohost/internal/hostadmin"
+	"owohost/internal/journal"
 	"runtime"
 	"strings"
 	"time"
 )
 
-// Admin passes the host access pages' requests to the root helper (owovm admin-agent) over its
+// Admin passes the host access pages' requests to the root helper (owohost admin-agent) over its
 // Unix socket. The helper checks every request; the panel adds the login, the second password
 // prompt for changes and the journal.
 type Admin struct {

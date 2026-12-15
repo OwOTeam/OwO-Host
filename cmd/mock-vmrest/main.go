@@ -6,7 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"owovm/internal/vmware"
+	"owohost/internal/vmware"
 	"strconv"
 	"sync"
 	"time"

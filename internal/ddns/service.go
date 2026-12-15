@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"owovm/internal/secret"
+	"owohost/internal/secret"
 )
 
 const (

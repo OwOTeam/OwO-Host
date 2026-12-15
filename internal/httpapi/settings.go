@@ -5,12 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/journal"
+	"owohost/internal/auth"
+	"owohost/internal/journal"
 )
 
 // RegisterSettings serves what the settings page needs. Changing the password exists only when one
-// is set: the first password is set on the host with `owovm passwd`, never from the network.
+// is set: the first password is set on the host with `owohost passwd`, never from the network.
 // save writes the new hash to disk.
 func RegisterSettings(mux *http.ServeMux, gate *auth.Gate, terminal bool, save func(encoded string) error, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/settings", func(w http.ResponseWriter, r *http.Request) {

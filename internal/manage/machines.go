@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"owovm/internal/inventory"
+	"owohost/internal/inventory"
 )
 
 // CloneSpec describes a copy. A linked clone shares the source's disks up to Snapshot, so it needs
@@ -147,7 +147,7 @@ var maintenance = map[string]struct {
 	"shrink":       {"poweredOff", true},
 }
 
-// Maintain runs one upkeep task: upgrade the virtual hardware (the .vmx is kept as .owovm.bak first),
+// Maintain runs one upkeep task: upgrade the virtual hardware (the .vmx is kept as .owohost.bak first),
 // mount the VMware Tools installer, or defragment or shrink every disk.
 func (s *Service) Maintain(ctx context.Context, id, action, confirm string) string {
 	rule, known := maintenance[action]
@@ -174,7 +174,7 @@ func (s *Service) Maintain(ctx context.Context, id, action, confirm string) stri
 	switch action {
 	case "upgrade":
 		raw, err := os.ReadFile(m.Path)
-		if err != nil || os.WriteFile(m.Path+".owovm.bak", raw, vmxMode) != nil {
+		if err != nil || os.WriteFile(m.Path+".owohost.bak", raw, vmxMode) != nil {
 			return "saveFailed"
 		}
 		return s.driver.Upgrade(ctx, m.Path)

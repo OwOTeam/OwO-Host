@@ -1,7 +1,7 @@
 package monitor
 
 import (
-	"owovm/internal/host"
+	"owohost/internal/host"
 	"testing"
 	"time"
 )

@@ -1,5 +1,5 @@
 // Terminal, connections and keys end to end. Starts its own panel with a password and -terminal,
-// with a temporary home folder so the real authorized_keys is never touched. Needs bin/owovm.
+// with a temporary home folder so the real authorized_keys is never touched. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -17,11 +17,11 @@ const windows = process.platform === "win32";
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-term-"));
-const home = mkdtempSync(path.join(tmpdir(), "owovm-home-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-term-"));
+const home = mkdtempSync(path.join(tmpdir(), "owohost-home-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owovm"), ["-port", "8794", "-listen", "127.0.0.1", "-update-check=false", "-terminal", "-data", data], {
-  env: { ...process.env, HOME: home, USERPROFILE: home, OWOVM_VMREST_PASSWORD: "must-not-leak" },
+const panel = spawn(bin("owohost"), ["-port", "8794", "-listen", "127.0.0.1", "-update-check=false", "-terminal", "-data", data], {
+  env: { ...process.env, HOME: home, USERPROFILE: home, OWOHOST_VMREST_PASSWORD: "must-not-leak" },
 });
 const base = "http://127.0.0.1:8794";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -81,7 +81,7 @@ try {
   // Colours arrive as ANSI and are drawn in the theme's colours; the panel's secrets are not there.
   const screen = page.locator(".term-panel:not([hidden]) .term-screen");
   await screen.click();
-  const red = windows ? "Write-Host -ForegroundColor Red owo-red; echo \"[$env:OWOVM_VMREST_PASSWORD]\"" : "printf '\\033[31mowo-red\\033[0m\\n'; echo \"[$OWOVM_VMREST_PASSWORD]\"";
+  const red = windows ? "Write-Host -ForegroundColor Red owo-red; echo \"[$env:OWOHOST_VMREST_PASSWORD]\"" : "printf '\\033[31mowo-red\\033[0m\\n'; echo \"[$OWOHOST_VMREST_PASSWORD]\"";
   await page.keyboard.type(red);
   await page.keyboard.press("Enter");
   const coloured = screen.locator(".xterm-rows span", { hasText: "owo-red" }).filter({ has: page.locator(":scope") });
@@ -160,8 +160,8 @@ try {
   const confirm = page.getByRole("dialog");
   await confirm.getByText("这是最后一把公钥").waitFor();
   await confirm.getByRole("button", { name: "删除" }).click();
-  await page.locator(".toasts").getByText("已删除，原文件备份为 authorized_keys.owovm.bak。").waitFor();
-  assert(existsSync(keyFile + ".owovm.bak"));
+  await page.locator(".toasts").getByText("已删除，原文件备份为 authorized_keys.owohost.bak。").waitFor();
+  assert(existsSync(keyFile + ".owohost.bak"));
   await authorized.getByText("文件里还没有公钥。").waitFor();
 
   // Save an SSH connection that uses the key; the terminal offers it.

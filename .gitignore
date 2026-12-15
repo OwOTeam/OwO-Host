@@ -4,9 +4,9 @@
 !/web/dist/.gitkeep
 .env
 
-/owovm
-/owovm.exe
-/owovmctl
-/owovmctl.exe
+/owohost
+/owohost.exe
+/owohostctl
+/owohostctl.exe
 /mock-vmrest
 /mock-vmrest.exe

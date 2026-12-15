@@ -9,12 +9,12 @@ import (
 	"slices"
 	"strings"
 
-	"owovm/internal/host"
-	"owovm/internal/images"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/manage"
-	"owovm/internal/vmx"
+	"owohost/internal/host"
+	"owohost/internal/images"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/manage"
+	"owohost/internal/vmx"
 )
 
 // MaxImageBytes caps one uploaded installer ISO.

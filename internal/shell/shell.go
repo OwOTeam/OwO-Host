@@ -16,12 +16,13 @@ type Program struct {
 }
 
 // Env is the panel's environment without its own settings, which hold the vmrest password and
-// webhook keys, plus what a colour terminal needs.
+// webhook keys, plus what a colour terminal needs. OWOVM_ is their name from before the rename.
 func Env() []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(strings.ToUpper(key), "OWOVM_") || strings.EqualFold(key, "TERM") || strings.EqualFold(key, "COLORTERM") {
+		upper := strings.ToUpper(key)
+		if strings.HasPrefix(upper, "OWOHOST_") || strings.HasPrefix(upper, "OWOVM_") || strings.EqualFold(key, "TERM") || strings.EqualFold(key, "COLORTERM") {
 			continue
 		}
 		env = append(env, kv)

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"owovm/internal/groups"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
+	"owohost/internal/groups"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
 	"strings"
 	"testing"
 )

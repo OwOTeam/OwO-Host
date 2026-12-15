@@ -38,7 +38,7 @@ def port():
 
 @contextmanager
 def serve(binary, work, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("OWOVM_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OWOHOST_")}
     env["PATH"] = ""
     with subprocess.Popen([str(binary), *args], cwd=work, env=env) as proc:
         try:
@@ -77,7 +77,7 @@ def verify(archive, browser_command):
         work = root / "empty"
         work.mkdir()
         suffix = ".exe" if os.name == "nt" else ""
-        app = folder / ("owovm" + suffix)
+        app = folder / ("owohost" + suffix)
         mock = folder / ("mock-vmrest" + suffix)
         http = port()
         base = "http://127.0.0.1:" + http
@@ -112,7 +112,7 @@ def verify(archive, browser_command):
             wait_json(base, route, lambda s: any(r["name"] == "Atlas Linux" and r["power"] == target for r in s["vms"]), proc)
             print("Mock OK:", states, "Atlas Linux ->", target, flush=True)
             if browser_command:
-                subprocess.run(browser_command, env=dict(os.environ, OWOVM_TEST_URL=base), check=True)
+                subprocess.run(browser_command, env=dict(os.environ, OWOHOST_TEST_URL=base), check=True)
 
 
 if __name__ == "__main__":

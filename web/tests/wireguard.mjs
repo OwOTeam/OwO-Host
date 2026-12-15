@@ -1,7 +1,7 @@
 // The WireGuard page: install, create, take over an interface written by hand, users, windows for
 // settings, diagnosis and configurations, confirmation before disabling, and the automatic refresh.
 // Starts its own panel with a password; the privileged helper is replaced by an in-page fake, so
-// nothing on this machine changes. Needs bin/owovm.
+// nothing on this machine changes. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -18,10 +18,10 @@ const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-wireguard-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-wireguard-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
 const port = 8827;
-const panel = spawn(bin("owovm"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
+const panel = spawn(bin("owohost"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
 const base = `http://127.0.0.1:${port}`;
 
 const qrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>';

@@ -1,0 +1,20 @@
+[Unit]
+Description=OwO! Host dashboard
+Requires=owohost-vmrest.service
+Wants=network-online.target
+After=owohost-vmrest.service network-online.target
+
+[Service]
+User=@USER@
+EnvironmentFile=/etc/owohost/env
+StateDirectory=owohost
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/owohost -source vmware -data /var/lib/owohost -endpoint ${OWOHOST_ENDPOINT} -listen ${OWOHOST_LISTEN} $OWOHOST_ARGS
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+# vmrun restarts guests; it must not be killed together with the dashboard.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

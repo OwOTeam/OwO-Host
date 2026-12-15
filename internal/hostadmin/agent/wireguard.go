@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 type peerView struct {

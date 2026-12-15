@@ -11,7 +11,7 @@ import (
 
 func firewallAgent(t *testing.T) (*Agent, *fake, Paths) {
 	a, f, p := newAgent(t)
-	p.FwUnit = filepath.Join(t.TempDir(), "owovm-firewall.service")
+	p.FwUnit = filepath.Join(t.TempDir(), "owohost-firewall.service")
 	a.Paths, a.PanelPort, a.firewall = p, 8780, nftables{}
 	f.has["nft"] = true
 	f.answers["sshd -T"] = "port 2045\npasswordauthentication yes\n"
@@ -51,7 +51,7 @@ func TestAFirewallChangeIsOnTrialUntilConfirmed(t *testing.T) {
 	for _, k := range view["protected"].([]any) {
 		kept += k.(map[string]any)["label"].(string) + " "
 	}
-	if !strings.Contains(kept, "SSH") || !strings.Contains(kept, "OwO! VM 面板") {
+	if !strings.Contains(kept, "SSH") || !strings.Contains(kept, "OwO! Host 面板") {
 		t.Fatalf("%s", kept)
 	}
 	if _, err := os.Stat(p.FwUnit); err == nil {
@@ -67,7 +67,7 @@ func TestAFirewallChangeIsOnTrialUntilConfirmed(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, saved)
 		}
 	}
-	if unit, _ := os.ReadFile(p.FwUnit); !strings.Contains(string(unit), "nft -f "+filepath.Join(p.State, "firewall.nft")) || !f.ran("systemctl enable owovm-firewall.service") {
+	if unit, _ := os.ReadFile(p.FwUnit); !strings.Contains(string(unit), "nft -f "+filepath.Join(p.State, "firewall.nft")) || !f.ran("systemctl enable owohost-firewall.service") {
 		t.Fatalf("%s %v", unit, f.calls)
 	}
 	if _, answer := call(t, a, "POST", "/v1/firewall/confirm", ""); answer["error"] != "noTrial" {

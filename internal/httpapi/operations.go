@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"net/http"
-	"owovm/internal/journal"
+	"owohost/internal/journal"
 	"strconv"
 )
 

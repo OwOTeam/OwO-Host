@@ -12,4 +12,4 @@ type unsupportedService struct{ Service }
 
 func (unsupportedService) Name() string { return "unsupported" }
 
-var errUnsupported = errors.New("owovmctl supports Linux and Windows only")
+var errUnsupported = errors.New("owohostctl supports Linux and Windows only")

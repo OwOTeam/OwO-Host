@@ -34,7 +34,7 @@ func readPending(dir string) (pending, error) {
 
 // Install downloads and verifies the latest release, then replaces the program when this
 // process may write beside it. It returns whether the replacement happened; when it did not,
-// the verified download waits in the data directory for `owovm apply-update`.
+// the verified download waits in the data directory for `owohost apply-update`.
 func (u *Updater) Install(ctx context.Context, tag string) (replaced bool, err error) {
 	u.mu.Lock()
 	switch {
@@ -170,7 +170,7 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 	if goos == "windows" {
 		ext = "zip"
 	}
-	if p.Archive != fmt.Sprintf("owo-vm-%s-%s-x64.%s", p.Tag, goos, ext) {
+	if p.Archive != fmt.Sprintf("owo-host-%s-%s-x64.%s", p.Tag, goos, ext) {
 		return "", ErrBadArchive
 	}
 	// An old release is validly signed too: never go backwards by way of this path.
@@ -184,7 +184,7 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 	if sum := sha256.Sum256(archive); hex.EncodeToString(sum[:]) != want {
 		return "", ErrHashMismatch
 	}
-	inner := fmt.Sprintf("owo-vm-%s-%s-x64/owovm", p.Tag, goos)
+	inner := fmt.Sprintf("owo-host-%s-%s-x64/owohost", p.Tag, goos)
 	if goos == "windows" {
 		inner += ".exe"
 	}
@@ -243,7 +243,7 @@ func ClearStaged(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		name := e.Name()
-		known := name == "release.json" || name == sumsName || name == sigName || strings.HasPrefix(name, "owo-vm-")
+		known := name == "release.json" || name == sumsName || name == sigName || strings.HasPrefix(name, "owo-host-")
 		if info, err := e.Info(); err == nil && !info.IsDir() && known {
 			os.Remove(filepath.Join(dir, name))
 		}

@@ -1,4 +1,4 @@
-"""Check a running OwO! VM on the same host, with VMware unconfigured."""
+"""Check a running OwO! Host on the same host, with VMware unconfigured."""
 import ctypes
 import json
 import os

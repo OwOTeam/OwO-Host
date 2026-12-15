@@ -8,7 +8,7 @@ import (
 )
 
 // Restart ends vmrest so that systemd starts it again with the new account. It only touches the one
-// owovm-vmrest.service runs, which comes back by itself; running machines are not affected. false
+// owohost-vmrest.service runs, which comes back by itself; running machines are not affected. false
 // means nothing was restarted.
 func Restart() bool {
 	entries, err := os.ReadDir("/proc")
@@ -26,7 +26,7 @@ func Restart() bool {
 			continue
 		}
 		group, _ := os.ReadFile("/proc/" + e.Name() + "/cgroup")
-		if strings.Contains(string(group), "owovm-vmrest.service") && syscall.Kill(pid, syscall.SIGTERM) == nil {
+		if strings.Contains(string(group), "owohost-vmrest.service") && syscall.Kill(pid, syscall.SIGTERM) == nil {
 			restarted = true
 		}
 	}

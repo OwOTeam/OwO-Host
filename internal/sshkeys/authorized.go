@@ -133,7 +133,7 @@ func current(path, version string) (*Authorized, error) {
 	return a, nil
 }
 
-// write keeps the old file as authorized_keys.owovm.bak, then swaps in the new one. sshd refuses
+// write keeps the old file as authorized_keys.owohost.bak, then swaps in the new one. sshd refuses
 // keys in a file or folder others can write, so both are made private to their owner.
 func write(path string, lines []string, existed bool) error {
 	dir := filepath.Dir(path)
@@ -146,7 +146,7 @@ func write(path string, lines []string, existed bool) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(path+".owovm.bak", old, 0o600); err != nil {
+		if err := os.WriteFile(path+".owohost.bak", old, 0o600); err != nil {
 			return err
 		}
 	}

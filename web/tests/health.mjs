@@ -1,5 +1,5 @@
 // System health, processes and services. The panel is real, processes too; what the privileged helper
-// would say is canned. Needs bin/owovm and bin/mock-vmrest.
+// would say is canned. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { accessible, withPanel } from "./fixture.mjs";
 
@@ -25,7 +25,7 @@ await withPanel(8834, async ({ page, base, password }) => {
 
   // Without the helper, both parts say how to get it.
   await page.goto(base + "/health");
-  await page.getByText("sudo owovmctl admin on").first().waitFor();
+  await page.getByText("sudo owohostctl admin on").first().waitFor();
   await page.getByText("主机访问服务还是旧版本").waitFor();
   drives = { schemaVersion: 1, code: "", installed: false, at: now, disks: [] };
   eventAnswer = { json: { days: 7, events: [], unclean: [] } };
@@ -99,6 +99,6 @@ await withPanel(8834, async ({ page, base, password }) => {
   await page.getByText("12-15 nginx started").waitFor();
   await accessible(page, "services");
   services = [service("ssh.service", "running", false)];
-  await page.getByText("sudo owovmctl services add nginx").waitFor({ timeout: 15000 });
+  await page.getByText("sudo owohostctl services add nginx").waitFor({ timeout: 15000 });
   console.log("Drives, system errors, processes, services, missing helper, password prompt and axe passed");
 });

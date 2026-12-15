@@ -1,4 +1,4 @@
-module owovm
+module owohost
 
 go 1.26.0
 

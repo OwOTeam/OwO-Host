@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"net/http"
-	"owovm/internal/auth"
-	"owovm/internal/forward"
-	"owovm/internal/journal"
-	"owovm/internal/netcfg"
+	"owohost/internal/auth"
+	"owohost/internal/forward"
+	"owohost/internal/journal"
+	"owohost/internal/netcfg"
 )
 
 // RegisterForwards serves the port forwards. They open this host to other machines, so main

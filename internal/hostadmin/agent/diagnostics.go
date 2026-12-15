@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/diskhealth"
-	"owovm/internal/hostadmin"
-	"owovm/internal/services"
-	"owovm/internal/sysevents"
-	"owovm/internal/vmstats"
+	"owohost/internal/diskhealth"
+	"owohost/internal/hostadmin"
+	"owohost/internal/services"
+	"owohost/internal/sysevents"
+	"owohost/internal/vmstats"
 )
 
 // Reading about the host that needs root: drives, the system log, and VM processes. Nothing here

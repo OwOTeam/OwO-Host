@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"owovm/internal/inventory"
-	"owovm/internal/notes"
+	"owohost/internal/inventory"
+	"owohost/internal/notes"
 	"slices"
 )
 

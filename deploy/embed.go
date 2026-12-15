@@ -1,4 +1,4 @@
-// Package deploy carries the Linux service files so owovmctl can install them.
+// Package deploy carries the Linux service files so owohostctl can install them.
 package deploy
 
 import "embed"

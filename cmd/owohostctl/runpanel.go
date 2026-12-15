@@ -5,7 +5,7 @@ import (
 	"errors"
 	"flag"
 
-	"owovm/internal/ctl"
+	"owohost/internal/ctl"
 )
 
 // runPanel is what the Windows scheduled task starts. Linux uses systemd instead.

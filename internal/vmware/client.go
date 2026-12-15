@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"owovm/internal/vmx"
+	"owohost/internal/vmx"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"owovm/internal/inventory"
+	"owohost/internal/inventory"
 )
 
 const Media = "application/vnd.vmware.vmw.rest-v1+json"

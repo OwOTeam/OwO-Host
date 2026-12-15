@@ -25,9 +25,9 @@ interface CheckedStatus extends UpdateStatus {
   check?: { result: string; retryIn?: number };
 }
 
-const CHANGED = "owovm-update-changed";
+const CHANGED = "owohost-update-changed";
 /** Read once by the sign-in page after an update, so it can say why you are signing in again. */
-export const UPDATED_KEY = "owovm-updated";
+export const UPDATED_KEY = "owohost-updated";
 /** Keeps the busy state on screen long enough to be seen. */
 const MIN_BUSY = 600;
 

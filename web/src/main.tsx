@@ -6,7 +6,7 @@ import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
-import { Icon } from "./Icon";
+import { GitHubMark, Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
 import { ListenTrial } from "./Listen";
@@ -31,6 +31,9 @@ import { fmt, t } from "./i18n";
 import { Toasts } from "./toast";
 import "./style.css";
 import "./toast.css";
+
+/** The project on GitHub, linked from the header. */
+const repository = "https://github.com/OwOTeam/OwO-Host";
 
 // The terminal brings its own renderer; load it only when that page opens.
 const Terminal = lazy(() => import("./Terminal").then((m) => ({ default: m.Terminal })));
@@ -375,7 +378,7 @@ function App() {
   useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
   const rail = useMatch(railWidths) || collapsed;
   useEffect(() => {
-    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! VM";
+    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! Host";
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
@@ -429,6 +432,11 @@ function App() {
                 {fmt(t.updateAvailableChip, { tag: updates.latest.tag })}
               </a>
             )}
+            <a className="repo-link" href={repository} target="_blank" rel="noopener noreferrer">
+              <GitHubMark />
+              <span className="repo-name">OwOTeam/OwO-Host</span>
+              <span className="sr-only">{t.repoLinkHint}</span>
+            </a>
             <UserMenu
               theme={theme}
               onTheme={setTheme}

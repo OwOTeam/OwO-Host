@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// Set OWOVM_TEST_VMX to the configuration file of a running VM to try the real lookup.
+// Set OWOHOST_TEST_VMX to the configuration file of a running VM to try the real lookup.
 func TestWindowsSourceFindsRunningVM(t *testing.T) {
-	vmx := os.Getenv("OWOVM_TEST_VMX")
+	vmx := os.Getenv("OWOHOST_TEST_VMX")
 	if vmx == "" {
-		t.Skip("OWOVM_TEST_VMX is not set")
+		t.Skip("OWOHOST_TEST_VMX is not set")
 	}
 	source := NewSource()
 	first, err := source.Read(vmx)

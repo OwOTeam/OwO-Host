@@ -11,7 +11,7 @@ try {
     if (r.url().endsWith("/network")) requests.push(r.url());
   });
   await page.goto(
-    new URL("/vms", process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780").href,
+    new URL("/vms", process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780").href,
   );
   const atlas = page.getByRole("button", { name: "Atlas Linux · 虚拟机详情" });
   await atlas.waitFor();

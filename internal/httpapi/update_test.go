@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"owovm/internal/journal"
-	"owovm/internal/update"
+	"owohost/internal/journal"
+	"owohost/internal/update"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +17,7 @@ func TestCheckSaysWhatTheButtonDid(t *testing.T) {
 	}))
 	defer github.Close()
 	mux := http.NewServeMux()
-	u := update.New(update.Options{API: github.URL, Enabled: true, DataDir: t.TempDir(), Exe: "owovm"})
+	u := update.New(update.Options{API: github.URL, Enabled: true, DataDir: t.TempDir(), Exe: "owohost"})
 	RegisterUpdate(mux, u, false, journal.Open(""), func() {})
 	check := func() checkOutcome {
 		t.Helper()
@@ -65,7 +65,7 @@ func TestRestartWaitsAndRunsOnce(t *testing.T) {
 
 func TestRestartNeedsAPendingUpdate(t *testing.T) {
 	mux := http.NewServeMux()
-	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, journal.Open(""), func() {
+	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), true, journal.Open(""), func() {
 		t.Error("nothing was installed")
 	})
 	res := httptest.NewRecorder()

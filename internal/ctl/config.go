@@ -1,4 +1,4 @@
-// Package ctl installs, configures and runs the OwO! VM panel as a background service.
+// Package ctl installs, configures and runs the OwO! Host panel as a background service.
 package ctl
 
 import (
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/alert"
-	"owovm/internal/netcfg"
+	"owohost/internal/alert"
+	"owohost/internal/netcfg"
 )
 
 // Config is everything the service needs to start the panel.
@@ -105,7 +105,7 @@ func (c Config) URL() string {
 	return scheme + "://" + net.JoinHostPort(c.Address(), strconv.Itoa(c.Port))
 }
 
-// Args builds the options for owovm. core adds the ones a systemd unit already passes itself.
+// Args builds the options for owohost. core adds the ones a systemd unit already passes itself.
 func (c Config) Args(dataDir string, core bool) []string {
 	var a []string
 	if core {

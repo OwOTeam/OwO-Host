@@ -6,11 +6,12 @@ import (
 )
 
 func TestEnvDropsThePanelsSecrets(t *testing.T) {
-	t.Setenv("OWOVM_VMREST_PASSWORD", "hunter2")
-	t.Setenv("owovm_alert_webhooks", "text=https://example.com/key")
+	t.Setenv("OWOHOST_VMREST_PASSWORD", "hunter2")
+	t.Setenv("owohost_alert_webhooks", "text=https://example.com/key")
+	t.Setenv("OWOVM_VMREST_PASSWORD", "from-before-the-rename")
 	t.Setenv("TERM", "dumb")
 	env := strings.Join(Env(), "\n")
-	if strings.Contains(env, "hunter2") || strings.Contains(env, "example.com/key") {
+	if strings.Contains(env, "hunter2") || strings.Contains(env, "example.com/key") || strings.Contains(env, "from-before-the-rename") {
 		t.Fatal("the panel's settings must not reach a terminal")
 	}
 	if !strings.Contains(env, "TERM=xterm-256color") || strings.Contains(env, "TERM=dumb") {

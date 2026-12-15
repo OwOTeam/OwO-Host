@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"owovm/internal/auth"
-	"owovm/internal/images"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/manage"
-	"owovm/internal/power"
+	"owohost/internal/auth"
+	"owohost/internal/images"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/manage"
+	"owohost/internal/power"
 )
 
 // fakeVMware is a driver that only records what reached it.

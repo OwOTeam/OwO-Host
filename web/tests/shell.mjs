@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });

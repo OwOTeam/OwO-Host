@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"owovm/internal/vmx"
+	"owohost/internal/vmx"
 )
 
 // Space is what a VM's files take on the host, by what they are for.

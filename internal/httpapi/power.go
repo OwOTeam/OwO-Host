@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/power"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/power"
 	"slices"
 )
 

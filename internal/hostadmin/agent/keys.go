@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 // The most keys one user's authorized_keys may hold through the panel.
@@ -120,7 +120,7 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	if _, err := a.asUser(r.Context(), u, "", "test", "-d", u.Home); err != nil {
 		return nil, hostadmin.Fail(http.StatusConflict, "noHome")
 	}
-	next := file + ".owovm-new"
+	next := file + ".owohost-new"
 	steps := []struct {
 		input string
 		args  []string

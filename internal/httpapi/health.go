@@ -3,8 +3,8 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
-	"owovm/internal/diskhealth"
-	"owovm/internal/host"
+	"owohost/internal/diskhealth"
+	"owohost/internal/host"
 )
 
 // RegisterHealth serves the drives' own health reports and the busiest processes. machines names

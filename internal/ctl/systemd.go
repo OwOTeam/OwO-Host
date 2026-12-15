@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"owovm/deploy"
-	"owovm/internal/services"
-	"owovm/internal/update"
+	"owohost/deploy"
+	"owohost/internal/services"
+	"owohost/internal/update"
 )
 
 // systemd manages the panel as the services install.sh creates. root prefixes every path and is
@@ -24,15 +24,15 @@ type systemd struct {
 	euid func() int
 }
 
-const unitName = "owovm"
+const unitName = "owohost"
 
 func (s *systemd) path(p string) string { return filepath.Join(s.root, filepath.FromSlash(p)) }
 func (s *systemd) Name() string         { return "systemd" }
 func (s *systemd) Paths() Paths {
 	return Paths{
-		Binary: s.path("/usr/local/bin/owovm"),
-		Data:   s.path("/var/lib/owovm"),
-		Config: s.path("/etc/owovm/env"),
+		Binary: s.path("/usr/local/bin/owohost"),
+		Data:   s.path("/var/lib/owohost"),
+		Config: s.path("/etc/owohost/env"),
 	}
 }
 
@@ -63,9 +63,9 @@ func (s *systemd) Install(o InstallOptions) error {
 		return errors.New("需要虚拟机所属的用户和虚拟机所在的目录")
 	}
 	if _, err := os.Stat(o.Binary); err != nil {
-		return fmt.Errorf("找不到 owovm 程序：%w", err)
+		return fmt.Errorf("找不到 owohost 程序：%w", err)
 	}
-	dir, err := os.MkdirTemp("", "owovmctl-install-")
+	dir, err := os.MkdirTemp("", "owohostctl-install-")
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (s *systemd) Install(o InstallOptions) error {
 }
 
 // SetAutostart changes whether the panel and the vmrest service it needs start at boot. The
-// shutdown hook owovm-guests is left alone: it only acts when the host stops.
+// shutdown hook owohost-guests is left alone: it only acts when the host stops.
 func (s *systemd) SetAutostart(on bool) error {
 	if err := s.needRoot(); err != nil {
 		return err
@@ -109,7 +109,7 @@ func (s *systemd) SetAutostart(on bool) error {
 	if on {
 		verb = "enable"
 	}
-	if out, err := s.ctl(verb, unitName, "owovm-vmrest"); err != nil {
+	if out, err := s.ctl(verb, unitName, "owohost-vmrest"); err != nil {
 		return fmt.Errorf("systemctl %s 失败：%s", verb, out)
 	}
 	return nil
@@ -122,7 +122,7 @@ func (s *systemd) SetAutoApply(on bool) error {
 		return err
 	}
 	if on {
-		for _, name := range []string{"owovm-update.path", "owovm-update.service"} {
+		for _, name := range []string{"owohost-update.path", "owohost-update.service"} {
 			data, err := deploy.Linux.ReadFile("linux/" + name)
 			if err != nil {
 				return err
@@ -135,12 +135,12 @@ func (s *systemd) SetAutoApply(on bool) error {
 			}
 		}
 		s.ctl("daemon-reload")
-		if out, err := s.ctl("enable", "--now", "owovm-update.path"); err != nil {
+		if out, err := s.ctl("enable", "--now", "owohost-update.path"); err != nil {
 			return fmt.Errorf("systemctl enable 失败：%s", out)
 		}
 		return nil
 	}
-	if out, err := s.ctl("disable", "--now", "owovm-update.path"); err != nil {
+	if out, err := s.ctl("disable", "--now", "owohost-update.path"); err != nil {
 		return fmt.Errorf("systemctl disable 失败：%s", out)
 	}
 	return nil
@@ -194,11 +194,11 @@ func (s *systemd) AdminEnabled() bool {
 	return out == "enabled"
 }
 
-const adminUnit = "owovm-admin"
+const adminUnit = "owohost-admin"
 
 // AutoApplyEnabled reports whether the path unit is enabled.
 func (s *systemd) AutoApplyEnabled() bool {
-	out, _ := s.ctl("is-enabled", "owovm-update.path")
+	out, _ := s.ctl("is-enabled", "owohost-update.path")
 	return out == "enabled"
 }
 
@@ -206,21 +206,22 @@ func (s *systemd) Uninstall(purge bool) error {
 	if err := s.needRoot(); err != nil {
 		return err
 	}
-	// owovm-guests is only disabled, never stopped: stopping it shuts down every running virtual machine.
-	s.ctl("disable", "--now", "owovm")
-	s.ctl("disable", "--now", "owovm-vmrest")
-	s.ctl("disable", "owovm-guests")
-	s.ctl("disable", "--now", "owovm-update.path")
+	// owohost-guests is only disabled, never stopped: stopping it shuts down every running virtual machine.
+	s.ctl("disable", "--now", "owohost")
+	s.ctl("disable", "--now", "owohost-vmrest")
+	s.ctl("disable", "owohost-guests")
+	s.ctl("disable", "--now", "owohost-update.path")
 	s.ctl("disable", "--now", adminUnit)
-	for _, p := range []string{"/etc/systemd/system/owovm-update.path", "/etc/systemd/system/owovm-admin.service", "/etc/systemd/system/owovm-update.service", "/etc/systemd/system/owovm.service", "/etc/systemd/system/owovm-vmrest.service",
-		"/etc/systemd/system/owovm-guests.service", "/usr/local/bin/owovm", "/usr/local/bin/owovm.previous", "/usr/local/bin/owovmctl", "/usr/local/lib/owovm"} {
+	for _, p := range []string{"/etc/systemd/system/owohost-update.path", "/etc/systemd/system/owohost-admin.service", "/etc/systemd/system/owohost-update.service", "/etc/systemd/system/owohost.service", "/etc/systemd/system/owohost-vmrest.service",
+		"/etc/systemd/system/owohost-guests.service", "/usr/local/bin/owohost", "/usr/local/bin/owohost.previous", "/usr/local/bin/owohostctl", "/usr/local/lib/owohost",
+		"/usr/local/bin/owovm", "/usr/local/bin/owovmctl"} {
 		if err := os.RemoveAll(s.path(p)); err != nil {
 			return err
 		}
 	}
 	s.ctl("daemon-reload")
 	if purge {
-		for _, p := range []string{"/etc/owovm", "/var/lib/owovm"} {
+		for _, p := range []string{"/etc/owohost", "/var/lib/owohost"} {
 			if err := os.RemoveAll(s.path(p)); err != nil {
 				return err
 			}
@@ -242,7 +243,7 @@ func (s *systemd) act(verb string) error {
 
 func (s *systemd) State() (State, error) {
 	var st State
-	if _, err := os.Stat(s.path("/etc/systemd/system/owovm.service")); err != nil {
+	if _, err := os.Stat(s.path("/etc/systemd/system/owohost.service")); err != nil {
 		return st, nil
 	}
 	st.Installed = true
@@ -271,15 +272,15 @@ func (s *systemd) Load() (Config, error) {
 	env := ParseEnv(string(raw))
 	c := DefaultConfig()
 	c.Source, c.DataDir = "vmware", s.Paths().Data
-	c.Endpoint = env.Get("OWOVM_ENDPOINT")
-	if l := env.Get("OWOVM_LISTEN"); l != "" {
+	c.Endpoint = env.Get("OWOHOST_ENDPOINT")
+	if l := env.Get("OWOHOST_LISTEN"); l != "" {
 		c.Listen = l
 	}
-	c.VMRestUser, c.VMRestPassword = env.Get("OWOVM_VMREST_USER"), env.Get("OWOVM_VMREST_PASSWORD")
-	c.AlertWebhooks = strings.Fields(env.Get("OWOVM_ALERT_WEBHOOKS"))
-	words, err := SplitArgs(env.Get("OWOVM_ARGS"))
+	c.VMRestUser, c.VMRestPassword = env.Get("OWOHOST_VMREST_USER"), env.Get("OWOHOST_VMREST_PASSWORD")
+	c.AlertWebhooks = strings.Fields(env.Get("OWOHOST_ALERT_WEBHOOKS"))
+	words, err := SplitArgs(env.Get("OWOHOST_ARGS"))
 	if err != nil {
-		return c, fmt.Errorf("OWOVM_ARGS 无法解析：%w", err)
+		return c, fmt.Errorf("OWOHOST_ARGS 无法解析：%w", err)
 	}
 	c.ApplyArgs(words)
 	return c, nil
@@ -299,12 +300,12 @@ func (s *systemd) Save(c Config) error {
 		return err
 	}
 	env := ParseEnv(string(raw))
-	env.Set("OWOVM_ENDPOINT", c.Endpoint)
-	env.Set("OWOVM_LISTEN", c.Listen)
-	env.Set("OWOVM_VMREST_USER", c.VMRestUser)
-	env.Set("OWOVM_VMREST_PASSWORD", c.VMRestPassword)
-	env.Set("OWOVM_ALERT_WEBHOOKS", strings.Join(c.AlertWebhooks, " "))
-	env.Set("OWOVM_ARGS", JoinArgs(c.Args(s.Paths().Data, false)))
+	env.Set("OWOHOST_ENDPOINT", c.Endpoint)
+	env.Set("OWOHOST_LISTEN", c.Listen)
+	env.Set("OWOHOST_VMREST_USER", c.VMRestUser)
+	env.Set("OWOHOST_VMREST_PASSWORD", c.VMRestPassword)
+	env.Set("OWOHOST_ALERT_WEBHOOKS", strings.Join(c.AlertWebhooks, " "))
+	env.Set("OWOHOST_ARGS", JoinArgs(c.Args(s.Paths().Data, false)))
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
@@ -320,7 +321,7 @@ func (s *systemd) Upgrade(binary string) error {
 		return err
 	}
 	if _, err := binaryVersion(binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owovm 程序：%w", binary, err)
+		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
 	}
 	return replaceProgram(s.Paths().Binary, binary)
 }
@@ -357,16 +358,11 @@ func (s *systemd) VMRestSetup(in io.Reader, out, errOut io.Writer) error {
 }
 
 func (s *systemd) unitUser() string {
-	raw, err := os.ReadFile(s.path("/etc/systemd/system/owovm.service"))
+	raw, err := os.ReadFile(s.path("/etc/systemd/system/owohost.service"))
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "User="); ok {
-			return v
-		}
-	}
-	return ""
+	return unitValue(raw, "User")
 }
 
 // replaceProgram puts new in place of current and keeps the old one as current+".previous".
@@ -394,7 +390,7 @@ func replaceProgram(current, next string) error {
 }
 
 // adminState is the helper's own folder, which only root may write.
-func (s *systemd) adminState() string { return s.path("/var/lib/owovm-admin") }
+func (s *systemd) adminState() string { return s.path("/var/lib/owohost-admin") }
 
 // AllowedServices are the system services the panel may start and stop.
 func (s *systemd) AllowedServices() ([]string, error) { return services.Allowed(s.adminState()) }

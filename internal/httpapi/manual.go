@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"net/http"
-	"owovm/internal/manual"
+	"owohost/internal/manual"
 )
 
 // RegisterManual serves the command-line manual for the 命令行手册 page.

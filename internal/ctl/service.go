@@ -7,7 +7,7 @@ import (
 
 // Paths are where one installation keeps its files.
 type Paths struct {
-	Binary string // the owovm program
+	Binary string // the owohost program
 	Data   string // panel data directory: password, certificate, records, notes
 	Logs   string // empty when the system journal keeps the logs
 	Config string // the file this tool edits
@@ -23,7 +23,7 @@ type State struct {
 
 type InstallOptions struct {
 	Config Config
-	Binary string   // owovm program to install
+	Binary string   // owohost program to install
 	VMUser string   // Linux: the user that owns the virtual machines
 	VMDirs []string // Linux: where the virtual machines live
 	Start  bool
@@ -46,8 +46,11 @@ type Service interface {
 	Logs(ctx context.Context, lines int, follow bool, out io.Writer) error
 	Load() (Config, error)
 	Save(Config) error
-	// Upgrade swaps in a new owovm program and keeps the old one as .previous.
+	// Upgrade swaps in a new owohost program and keeps the old one as .previous.
 	Upgrade(binary string) error
 	Rollback() error
 	Passwd(stdin io.Reader, stdout, stderr io.Writer) error
+	// Migrate moves an installation from before the rename to OwO! Host, using binary as the new
+	// program. It reports whether there was one.
+	Migrate(binary string, out io.Writer) (bool, error)
 }

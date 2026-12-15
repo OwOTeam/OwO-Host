@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/ctl"
+	"owohost/internal/ctl"
 )
 
 func (a *app) do(verb string, fn func() error) error {
@@ -48,9 +48,9 @@ func (a *app) status() error {
 	case st.Installed:
 		state = "已停止"
 	}
-	fmt.Fprintf(a.out, "服务      %s（%s）\n状态      %s\n自启      %s\n", a.svc.Name(), "OwO! VM", state, yesNo(st.Enabled, "是", "否"))
+	fmt.Fprintf(a.out, "服务      %s（%s）\n状态      %s\n自启      %s\n", a.svc.Name(), "OwO! Host", state, yesNo(st.Enabled, "是", "否"))
 	if !st.Installed {
-		fmt.Fprintln(a.out, "\n还没有安装，运行 owovmctl install。")
+		fmt.Fprintln(a.out, "\n还没有安装，运行 owohostctl install。")
 		return nil
 	}
 	if v, err := a.probes.Version(paths.Binary); err == nil {
@@ -79,13 +79,13 @@ func (a *app) autostart(args []string) error {
 			return err
 		}
 		if !st.Installed {
-			return fmt.Errorf("还没有安装，运行 owovmctl install")
+			return fmt.Errorf("还没有安装，运行 owohostctl install")
 		}
 		fmt.Fprintln(a.out, "开机自启：", yesNo(st.Enabled, "是", "否"))
 		return nil
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		return fmt.Errorf("%w：owovmctl autostart on|off|status", errUsage)
+		return fmt.Errorf("%w：owohostctl autostart on|off|status", errUsage)
 	}
 	on := args[0] == "on"
 	if err := a.svc.SetAutostart(on); err != nil {
@@ -188,7 +188,7 @@ func (a *app) install(args []string) error {
 	c := ctl.DefaultConfig()
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.SetOutput(a.errOut)
-	binary := flags.String("binary", filepath.Join(exeDir(), "owovm"+exeSuffix()), "要安装的 owovm 程序")
+	binary := flags.String("binary", filepath.Join(exeDir(), "owohost"+exeSuffix()), "要安装的 owohost 程序")
 	source := flags.String("source", "", "none、mock 或 vmware")
 	endpoint := flags.String("endpoint", "", "vmrest 地址")
 	listen := flags.String("listen", "", "监听的 IP 或 auto（默认：设了密码后用局域网地址），局域网访问需要密码")
@@ -232,7 +232,7 @@ func (a *app) install(args []string) error {
 		c.Endpoint = a.ask("vmrest 地址", "http://127.0.0.1:8697")
 	}
 	if c.Source == "vmware" && c.VMRestUser == "" {
-		c.VMRestUser, c.VMRestPassword = os.Getenv("OWOVM_VMREST_USER"), os.Getenv("OWOVM_VMREST_PASSWORD")
+		c.VMRestUser, c.VMRestPassword = ctl.Setting("VMREST_USER"), ctl.Setting("VMREST_PASSWORD")
 	}
 	if *manage {
 		c.ManageVMRest = true
@@ -269,7 +269,7 @@ func (a *app) afterInstall(c ctl.Config) error {
 				return err
 			}
 		} else {
-			fmt.Fprintln(a.out, "之后运行 owovmctl passwd。")
+			fmt.Fprintln(a.out, "之后运行 owohostctl passwd。")
 		}
 	}
 	if st, _ := a.svc.State(); st.Installed && !st.Running {

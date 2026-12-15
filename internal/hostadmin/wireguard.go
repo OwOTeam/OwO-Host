@@ -196,7 +196,7 @@ func joinAddrs[T fmt.Stringer](items []T) string {
 // ServerConfig is the wg-quick file. Peers that are disabled are left out.
 func (i Interface) ServerConfig() string {
 	var b strings.Builder
-	b.WriteString("# Written by OwO! VM from its own records; edits here are replaced. Use the panel.\n")
+	b.WriteString("# Written by OwO! Host from its own records; edits here are replaced. Use the panel.\n")
 	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.Address, i.ListenPort, i.PrivateKey)
 	for _, line := range i.Extra {
 		b.WriteString(line + "\n")

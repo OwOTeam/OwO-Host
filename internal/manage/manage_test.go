@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"owovm/internal/images"
-	"owovm/internal/inventory"
-	"owovm/internal/power"
+	"owohost/internal/images"
+	"owohost/internal/inventory"
+	"owohost/internal/power"
 )
 
 // fake stands in for vmrest, vmrun and vmware-vdiskmanager.
@@ -204,7 +204,7 @@ func TestDeleteTidiesOnlyItsOwnLeftovers(t *testing.T) {
 	s, d, root, _ := setup(t)
 	vmxPath := machineOnDisk(t, s, d, root)
 	dir := filepath.Dir(vmxPath)
-	os.WriteFile(vmxPath+".owovm.bak", []byte("old"), 0o600)
+	os.WriteFile(vmxPath+".owohost.bak", []byte("old"), 0o600)
 	os.WriteFile(filepath.Join(dir, "Lab.vmxf"), []byte("x"), 0o600)
 	if code := s.Delete(context.Background(), "a", "Lab"); code != "" {
 		t.Fatal(code)
@@ -304,7 +304,7 @@ func TestApplyEditsHardwareAtomically(t *testing.T) {
 	if cfg.CPU != 4 || cfg.MemoryMiB != 4096 || len(cfg.Disks) != 2 || len(cfg.CDs) != 1 || len(cfg.NICs) != 2 {
 		t.Fatalf("%+v", cfg)
 	}
-	if _, err := os.Stat(vmxPath + ".owovm.bak"); err != nil {
+	if _, err := os.Stat(vmxPath + ".owohost.bak"); err != nil {
 		t.Fatal("the previous configuration was not kept")
 	}
 

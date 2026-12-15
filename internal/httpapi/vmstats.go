@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"net/http"
-	"owovm/internal/vmstats"
+	"owohost/internal/vmstats"
 )
 
 // RegisterVMStats serves what each VM uses on the host: the newest sample of all, and five minutes

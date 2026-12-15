@@ -231,7 +231,7 @@ func testCerts(t *testing.T) (server *tls.Config, pool *x509.CertPool) {
 func settingsFor(s *smtpServer, security string) EmailSettings {
 	return EmailSettings{
 		Enabled: true, Host: "127.0.0.1", Port: s.Port(), Security: security,
-		Username: "user", Password: "s3cret!", From: "owovm@example.com", To: []string{"admin@example.com", "ops@example.com"},
+		Username: "user", Password: "s3cret!", From: "owohost@example.com", To: []string{"admin@example.com", "ops@example.com"},
 	}
 }
 

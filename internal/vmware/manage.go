@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"owovm/internal/manage"
+	"owohost/internal/manage"
 )
 
 const (

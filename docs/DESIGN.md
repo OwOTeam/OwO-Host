@@ -1,6 +1,26 @@
-# OwO! VM 设计与功能清单
+# OwO! Host 设计与功能清单
 
-OwO! VM 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器查看这台机器。VMware 是可选数据源；没有安装 VMware 时，宿主机监控仍应独立工作。
+OwO! Host 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器查看这台机器。VMware 是可选数据源；没有安装 VMware 时，宿主机监控仍应独立工作。
+
+## 改名为 OwO! Host（FR-050）
+
+功能早已不止虚拟机，2026-12 起改名 OwO! Host：程序 `owohost`、`owohostctl`，仓库 `OwOTeam/OwO-Host`，发布包 `owo-host-<版本>-<系统>-x64`。已装的机器一次迁移到新名字，不长期并存两套名字。
+
+|对象|旧|新|
+|---|---|---|
+|Linux 配置、数据、辅助服务记录|`/etc/owovm`、`/var/lib/owovm`、`/var/lib/owovm-admin`|`/etc/owohost`、`/var/lib/owohost`、`/var/lib/owohost-admin`|
+|systemd 单元|`owovm`、`owovm-vmrest`、`owovm-guests`、`owovm-update.path`、`owovm-admin`、`owovm-firewall`|`owohost…`|
+|环境变量|`OWOVM_*`|`OWOHOST_*`|
+|防火墙|nftables 表 `inet owovm`；Windows 规则组 “OwO! VM”|`inet owohost`；“OwO! Host”|
+|SSH|`10-owovm.conf`、`owovm_user_ca.pub`、`owovm_revoked_keys`|`owohost` 开头|
+|Windows|`%LOCALAPPDATA%\OwOVM`、计划任务 `OwOVM`、服务 `OwOVMAdmin`、`%ProgramFiles%`/`%ProgramData%\OwOVM`|`OwOHost`、`OwOHostAdmin`|
+
+迁移分两处，都可以重跑，没有旧安装时什么也不做：
+
+- `owohostctl migrate`（`install`、`upgrade` 先自动执行）：停面板、vmrest、自动更新和辅助服务，改目录名和环境变量名，装新程序，写新单元或计划任务，再按原来的状态启用和启动。旧的 `owovm-guests` 停止时会关掉所有虚拟机，所以先把它的停止命令换成空操作再停。新旧两套同时存在时拒绝，不猜保留哪套。Windows 旧版装了防火墙服务时要求管理员权限。
+- root 辅助服务启动时：把已确认的规则载入新表并写好新单元，再停旧单元（它的停止命令删除旧表），两张表短暂同时生效、规则相同；新表载入失败就不动旧表。sshd 片段按新路径重写，`sshd -t` 和逐用户检查通过才删旧文件，否则放回旧片段。Windows 上发现旧规则组时按已确认的策略重写，重写会删掉旧组。
+
+兼容一个版本，之后删除：读取 `OWOVM_*` 环境变量（终端同样不把它们传给 shell）；`/usr/local/bin/owovm`、`owovmctl` 链接到新程序；删除虚拟机时一并清理旧的 `.owovm.bak`。不做：旧版在网页里直接更新到新版（旧版只认 `owo-vm-*` 包名，目前只有自己的机器，手动迁移）；回退到改名前的程序。会话 Cookie 改名，迁移后要重新登录。
 
 ## 需求与验收追溯
 
@@ -9,11 +29,12 @@ OwO! VM 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器查�
 |001|独立 mock 提供 VM 清单、配置和电源状态；支持空、认证、超时、消失、状态变化|cmd/mock-vmrest|模拟器场景与浏览器冒烟|
 |002|服务显式选择来源；默认未配置；真实请求使用厂商媒体类型；名称取配置路径末段，保留原始状态|internal/vmware|客户端契约测试|
 |003|每 5 秒共享采样；单 VM 故障隔离；断线保留上次成功清单和时间；恢复自动更新|internal/inventory|快照测试、断线恢复冒烟|
-|004|嵌入式网页显示来源、连接状态、VM 和电源状态，支持空、加载、过期、局部失败|web、cmd/owovm|双主题、窄屏、键盘与 axe 检查|
+|004|嵌入式网页显示来源、连接状态、VM 和电源状态，支持空、加载、过期、局部失败|web、cmd/owohost|双主题、窄屏、键盘与 axe 检查|
 |005|主机身份（发行版与内核或版本号）、CPU、内存，2 秒采样和 5 分钟趋势|host、monitor|与操作系统工具交叉核对|
 |006|本地卷容量每 15 秒刷新；网卡地址、状态与收发速率每 2 秒刷新|host|磁盘、传输和计数重置测试|
 |007|独立采集与 SSE 分发；多浏览器共享快照，重连补齐|monitor、httpapi|断线和多订阅测试|
 |008|USB、PCI/PCIe 按系统报告枚举，约 5 秒刷新，标记缺失字段与权限|devices|两平台枚举与 USB 热插拔|
+|050|改名为 OwO! Host，已装机器迁移到新名字；顶栏链接到 GitHub 仓库|ctl、admin-agent、firewall、web/main|迁移单元测试（Linux、Windows、防火墙、sshd）、浏览器测试；生产机迁移验收|
 |049|设备页的硬件概况：主板与 BIOS、处理器型号与频率、显卡、内存容量与每条内存的类型和频率|devices、httpapi、admin-agent、Hardware|SMBIOS 解析单元测试、接口与浏览器测试；两平台与 `dmidecode` 核对|
 |009|Windows/Linux 发布物与真机兼容记录|构建、发布|逐平台安装、冷启动、vmrest 契约核验|
 |010|展开单台 VM 查看网卡、VMnet、MAC 和客户机 IP；各项可独立刷新结果|vmware、httpapi、VMNetwork|接口契约与浏览器测试|
@@ -60,7 +81,7 @@ NFR-01 可移植性以双平台构建和独立运行验收区分；NFR-02 可靠
 |显卡|PCI 清单里的显示控制器（Linux 类代码 `0x03`，Windows 设备类 `Display`），随总线清单刷新|
 |内存容量|系统识别的总量；有内存条信息时同时显示已装容量|
 
-Linux 上面板以普通用户运行，读不到整张表时向 root 辅助服务（`sudo owovmctl admin on`，见 v0.7）要。辅助服务只返回解析后的上述字段，序列号和 UUID 不出辅助服务。辅助服务没开时，主板和 BIOS 照常显示，内存卡说明需要 root 并给出命令。厂商留下的占位文字（如 “To Be Filled By O.E.M.”、“Default string”）当作没有。
+Linux 上面板以普通用户运行，读不到整张表时向 root 辅助服务（`sudo owohostctl admin on`，见 v0.7）要。辅助服务只返回解析后的上述字段，序列号和 UUID 不出辅助服务。辅助服务没开时，主板和 BIOS 照常显示，内存卡说明需要 root 并给出命令。厂商留下的占位文字（如 “To Be Filled By O.E.M.”、“Default string”）当作没有。
 
 `GET /api/v1/hardware` 返回 `schemaVersion, system, board, bios, cpu, memory`；`memory.status` 为 `ready`、`denied`（需要 root）或 `unavailable`（固件没有提供）。硬件概况只在打开页面时读一次。
 
@@ -75,7 +96,7 @@ Linux 上面板以普通用户运行，读不到整张表时向 root 辅助服�
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
 |011|管理员密码登录；设置密码后，未登录读不到任何数据；连续输错会限速|auth、httpapi|接口测试、浏览器冒烟|
-|012|可监听局域网地址，仅限 HTTPS；缺密码或证书时拒绝启动|cmd/owovm|启动参数测试、另一台电脑访问|
+|012|可监听局域网地址，仅限 HTTPS；缺密码或证书时拒绝启动|cmd/owohost|启动参数测试、另一台电脑访问|
 |013|开机、正常关机、重启、挂起、强制关机；结果以实际电源状态为准|vmware、power、web|模拟器测试、测试虚拟机实测|
 |014|受保护的虚拟机在关机、重启、挂起前要输入名称；每次操作留记录|power、httpapi|接口测试、日志检查|
 |015|Linux 系统服务开机自启；宿主机关机时虚拟机先正常关闭|deploy/linux|宿主机整机重启|
@@ -86,7 +107,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 `-listen` 默认 `auto`：没设密码时监听 127.0.0.1，设了密码后监听默认路由的局域网地址（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。用 `-listen` 指定局域网地址时，必须已设置密码并启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
 
-只有一个管理员。`owovm passwd` 设置密码，用标准库 PBKDF2-SHA256 加盐保存在仅服务用户可读的文件里。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly、Secure、SameSite=Strict。写请求用标准库跨站保护，并核对 Host。
+只有一个管理员。`owohost passwd` 设置密码，用标准库 PBKDF2-SHA256 加盐保存在仅服务用户可读的文件里。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly、Secure、SameSite=Strict。写请求用标准库跨站保护，并核对 Host。
 
 没有设置密码时，本机访问保持只读，与 v0.1 一致。
 
@@ -108,13 +129,13 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 |服务|作用|
 |---|---|
-|owovm-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。`KillMode=process`，停止它不波及虚拟机|
-|owovm|面板。vmrest 凭据来自仅 root 可读的环境文件|
-|owovm-guests|宿主机关机时，对仍在运行的虚拟机逐台执行正常关机|
+|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。`KillMode=process`，停止它不波及虚拟机|
+|owohost|面板。vmrest 凭据来自仅 root 可读的环境文件|
+|owohost-guests|宿主机关机时，对仍在运行的虚拟机逐台执行正常关机|
 
-宿主机上现有的 `owo-vm-production`、`owo-vm-test` 继续负责开机自启。它们显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。从面板开的虚拟机由 owovm-guests 在关机时兜底。
+宿主机上现有的 `owo-vm-production`、`owo-vm-test` 继续负责开机自启。它们显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。从面板开的虚拟机由 owohost-guests 在关机时兜底。
 
-安装脚本可重复执行。回退时换回上一版程序并重启 owovm，虚拟机不受影响。
+安装脚本可重复执行。回退时换回上一版程序并重启 owohost，虚拟机不受影响。
 
 ### 关键取舍
 
@@ -171,7 +192,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |021|虚拟机列表可搜索、按状态筛选、排序；每台虚拟机可写不超过 200 字的备注|notes、httpapi、Inventory|接口测试、浏览器测试|
 |022|虚拟机详情页 `/vms/{id}`：属性、电源操作、CPU、网络、备注、本机的操作记录|web|浏览器测试、五种宽度、axe|
 |023|更新检测：从 GitHub 发布页读取最新稳定版，与当前版本比较，显示更新说明|update、httpapi、web|接口测试、模拟发布页|
-|024|一键更新：下载发布包，核对签名和哈希，替换程序并重启；失败时保留旧版可回退|update、cmd/owovm|单元测试、测试机实测|
+|024|一键更新：下载发布包，核对签名和哈希，替换程序并重启；失败时保留旧版可回退|update、cmd/owohost|单元测试、测试机实测|
 
 ### 操作记录
 
@@ -197,34 +218,34 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 |环节|规则|
 |---|---|
-|来源|仓库地址写死在程序里（`OwOTeam/OwO-VM`），不接受页面或配置传入；只读 `releases/latest`，预发布和草稿被忽略，不降级|
+|来源|仓库地址写死在程序里（`OwOTeam/OwO-Host`），不接受页面或配置传入；只读 `releases/latest`，预发布和草稿被忽略，不降级|
 |检测|启动时和之后每 6 小时请求一次并带 ETag；页面“立即检查”15 秒内只发一次；`-update-check=false` 关闭。请求只带标准 HTTP 头，不含本机信息|
-|版本|构建时用 `-ldflags "-X owovm/internal/update.Version=vX.Y.Z"` 写入；开发版（`dev`）不比较版本，不提示也不安装。按语义化版本比较，`v0.1.0-rc.1` 低于 `v0.1.0`|
+|版本|构建时用 `-ldflags "-X owohost/internal/update.Version=vX.Y.Z"` 写入；开发版（`dev`）不比较版本，不提示也不安装。按语义化版本比较，`v0.1.0-rc.1` 低于 `v0.1.0`|
 |信任根|发布流程用 ed25519 对 `SHA256SUMS.txt` 签名，签名文件为 `SHA256SUMS.txt.sig`（base64）。公钥列表在 `internal/update/verify.go` 的 `trustedKeys`，可放多把以便换钥。列表为空时只检测不安装|
 |下载|地址必须是 `github.com` 或它的发布资源域名（含重定向每一跳），且为 HTTPS。先验签名，再从校验清单取哈希，下载时边写盘边算哈希，不符即删除。归档最大 100 MiB|
-|安装|只从归档里取 `owo-vm-<版本>-<系统>-x64/owovm(.exe)` 这一个文件，不按归档里的路径写盘；先运行新程序的 `owovm version`，输出必须是 `owovm <版本>`，再换入。旧程序保留为 `owovm.previous`|
+|安装|只从归档里取 `owo-host-<版本>-<系统>-x64/owohost(.exe)` 这一个文件，不按归档里的路径写盘；先运行新程序的 `owohost version`，输出必须是 `owohost <版本>`，再换入。旧程序保留为 `owohost.previous`|
 |权限|只有设置了密码才注册安装接口；点击需登录并确认；更新说明按 Markdown 渲染成页面元素（自带解析器，不引入第三方库，不用 `innerHTML`；只跟随 http、https、mailto 链接，原始 HTML 当作文字显示，图片不加载，只显示成链接，嵌套和输入长度都有上限）；只接受页面刚检测到的那个版本号|
 |替换|程序文件所在目录可写时，面板直接换入，然后释放端口并重新启动自己（Linux 原地替换进程，Windows 启动新进程）；不可写时只下载并验证，页面给出命令|
-|系统服务|systemd 服务的程序文件属于 root，面板用户无权改写，所以最后一步由一个 root 辅助服务完成，不需要任何密码（见下）。没有安装辅助服务时，面板只下载并验证，页面给出 `sudo owovm apply-update -data /var/lib/owovm`|
-|回退|`owovm rollback` 把程序和 `.previous` 互换，再运行一次就换回来|
-|范围|只换 `owovm`。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
+|系统服务|systemd 服务的程序文件属于 root，面板用户无权改写，所以最后一步由一个 root 辅助服务完成，不需要任何密码（见下）。没有安装辅助服务时，面板只下载并验证，页面给出 `sudo owohost apply-update -data /var/lib/owohost`|
+|回退|`owohost rollback` 把程序和 `.previous` 互换，再运行一次就换回来|
+|范围|只换 `owohost`。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
 |影响|面板重启不影响运行中的虚拟机（NFR-06）。更新结果写入操作记录，对象为版本号|
 
-发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOVM_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
+发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOHOST_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
 
 ### 无密码完成更新（Linux）
 
-“需要 root 时让用户在网页里输入密码”被否决：密码会经过浏览器和面板进程，任何一个漏洞都能拿到它；`owovm.service` 也设置了 `NoNewPrivileges`，`sudo` 本来就用不了。换成下面这个办法，root 密码只在你自己的终端里出现：
+“需要 root 时让用户在网页里输入密码”被否决：密码会经过浏览器和面板进程，任何一个漏洞都能拿到它；`owohost.service` 也设置了 `NoNewPrivileges`，`sudo` 本来就用不了。换成下面这个办法，root 密码只在你自己的终端里出现：
 
-1. 你在页面点“下载并更新”，面板（以虚拟机用户运行）下载并验证，放进 `/var/lib/owovm/update/pending/`，最后写入 `release.json`，页面显示“已交给系统服务安装”。
-2. `owovm-update.path` 发现 `release.json` 出现，启动 root 的 `owovm-update.service`，它运行**已安装的、root 拥有的** `owovm apply-update -auto`。
-3. 辅助程序**不信任暂存目录里的任何东西**：重新验证 ed25519 签名和压缩包哈希；压缩包名必须是 `owo-vm-<版本>-<系统>-x64.<扩展名>`，版本只取自这个已签名的名字，不取 `release.json`；版本必须比已安装的高（带有效签名的旧版本不能用来回退）；暂存目录不能经由符号链接到达，读取的文件必须是普通文件（读取时再核对 inode）；只删除自己的几个文件，不删目录树。
+1. 你在页面点“下载并更新”，面板（以虚拟机用户运行）下载并验证，放进 `/var/lib/owohost/update/pending/`，最后写入 `release.json`，页面显示“已交给系统服务安装”。
+2. `owohost-update.path` 发现 `release.json` 出现，启动 root 的 `owohost-update.service`，它运行**已安装的、root 拥有的** `owohost apply-update -auto`。
+3. 辅助程序**不信任暂存目录里的任何东西**：重新验证 ed25519 签名和压缩包哈希；压缩包名必须是 `owo-host-<版本>-<系统>-x64.<扩展名>`，版本只取自这个已签名的名字，不取 `release.json`；版本必须比已安装的高（带有效签名的旧版本不能用来回退）；暂存目录不能经由符号链接到达，读取的文件必须是普通文件（读取时再核对 inode）；只删除自己的几个文件，不删目录树。
 4. 成功则替换程序、旧版留作 `.previous`，服务单元的 `ExecStartPost` 重启面板；失败则不重启，并清掉暂存文件，避免反复重试同一个坏包。
-5. 结果写在 `/run/owovm-update/result.json`（只有 root 能写，面板用户只读），页面据此显示成功或失败原因；页面等待最长 2 分钟，超时给出排查提示。
+5. 结果写在 `/run/owohost-update/result.json`（只有 root 能写，面板用户只读），页面据此显示成功或失败原因；页面等待最长 2 分钟，超时给出排查提示。
 
-单元自身也受限：`NoNewPrivileges`、`PrivateTmp`、`ProtectHome`、`ProtectSystem=full`，只开放写 `/usr/local/bin` 和 `/var/lib/owovm`。残余风险：能写 `/var/lib/owovm` 的人可以触发一次安装，但只有带你的签名、版本更高的发布才会被装上，所以最坏情况是你自己发布的新版本被提前装上。要完全手动就 `owovmctl autoapply off`。
+单元自身也受限：`NoNewPrivileges`、`PrivateTmp`、`ProtectHome`、`ProtectSystem=full`，只开放写 `/usr/local/bin` 和 `/var/lib/owohost`。残余风险：能写 `/var/lib/owohost` 的人可以触发一次安装，但只有带你的签名、版本更高的发布才会被装上，所以最坏情况是你自己发布的新版本被提前装上。要完全手动就 `owohostctl autoapply off`。
 
-另有 `owovmctl update`：在终端里检测、显示更新说明、确认、下载验证、替换、重启。需要 root 时（Linux）用 `sudo owovmctl update`，密码由 sudo 在终端里问，不经过网页；程序文件没有写权限时，它在下载**之前**就会提示。
+另有 `owohostctl update`：在终端里检测、显示更新说明、确认、下载验证、替换、重启。需要 root 时（Linux）用 `sudo owohostctl update`，密码由 sudo 在终端里问，不经过网页；程序文件没有写权限时，它在下载**之前**就会提示。
 
 页面：导航“系统 / 软件更新”。有新版本时顶栏出现“新版本 vX”，各页面都能看到。
 
@@ -251,14 +272,14 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |改配置|读写 `.vmx`；扩容用 `vmware-vdiskmanager -x`|
 |快照|`vmrun listSnapshots / snapshot / revertToSnapshot / deleteSnapshot`，不用 shell|
 
-虚拟机目录用 `-vm-dir`（`owovmctl config set vm-dir <路径>`）指定，没设置时不能新建，其余功能照常。镜像目录用 `-images`，默认是数据目录下的 `images`。`-vdiskmanager` 默认取 Workstation 安装目录里的程序。只在连接 VMware、已设置密码时启用；模拟来源下镜像库可用，其余操作返回“不支持”。
+虚拟机目录用 `-vm-dir`（`owohostctl config set vm-dir <路径>`）指定，没设置时不能新建，其余功能照常。镜像目录用 `-images`，默认是数据目录下的 `images`。`-vdiskmanager` 默认取 Workstation 安装目录里的程序。只在连接 VMware、已设置密码时启用；模拟来源下镜像库可用，其余操作返回“不支持”。
 
 ### 规则
 
 |对象|规则|
 |---|---|
 |删除|只限已关机；受保护的虚拟机不能从面板删除；必须输入名称|
-|改配置|只限已关机，一次提交的所有更改要么全部生效要么都不生效；受保护的虚拟机要输入名称；写入前把原文件留为 `.vmx.owovm.bak`|
+|改配置|只限已关机，一次提交的所有更改要么全部生效要么都不生效；受保护的虚拟机要输入名称；写入前把原文件留为 `.vmx.owohost.bak`|
 |硬盘|卸下只是从虚拟机上拿掉，磁盘文件留在宿主机；扩容只增不减，客户机里的分区要自己扩；有快照的磁盘不能扩容，面板会先提示|
 |快照|运行或已关机时才能创建和恢复；名称不能为空、不超过 60 字、不以 `-` 开头、不重名；恢复和删除时受保护的虚拟机要输入名称；创建、恢复、删除在后台执行：接口核对后返回 202，页面轮询进度，结果写入操作记录；运行中的快照要写内存，实测 8 GiB 用了约 12 分钟，单次上限 1 小时；删除期间列表保留该快照直到合并结束；面板重启后进度不保留|
 |镜像|只收 `.iso`，名称不能含路径符号，不覆盖同名文件，上限 20 GiB；先写临时文件再改名，中断不留残片；有虚拟机正在挂载时不能删除|
@@ -299,7 +320,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |---|---|---|---|
 |030|设置页：改管理员密码；通知渠道和邮件设置从告警页移入|auth、httpapi、Settings|接口测试（限速、撤销会话、原子写入）、浏览器测试|
 |031|更新页：“立即检查”显示进行中和结果，限频时说明还要等几秒；装好后先提示并倒计时，再重启、要求重新登录|update、httpapi、Update|Go 测试、`update.mjs`|
-|032|命令行手册：`owovmctl` 与 `owovm` 的全部命令、示例、平台与权限；`help` 和页面读同一份命令表|ctl、httpapi、CLIGuide|命令表覆盖测试、浏览器测试|
+|032|命令行手册：`owohostctl` 与 `owohost` 的全部命令、示例、平台与权限；`help` 和页面读同一份命令表|ctl、httpapi、CLIGuide|命令表覆盖测试、浏览器测试|
 |033|宿主机终端：Linux PTY、Windows ConPTY，网页按 ANSI 显示颜色，可改尺寸、最多 4 个标签|pty、terminal、httpapi、Terminal|两平台 PTY 测试、浏览器测试|
 |034|连接：本机其他 shell 或自定义程序；SSH 到任意主机，首次连接核对主机指纹|sshconn、terminal|进程内 SSH 服务器测试|
 |035|SSH 密钥：查看、添加、删除本机 `authorized_keys`；生成密钥对，私钥加密保存供连接使用|sshkeys、httpapi|解析与写回测试、浏览器测试|
@@ -314,7 +335,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 
 |规则|做法|
 |---|---|
-|默认关闭|设置了密码且用 `-terminal` 启动（`owovmctl config set terminal on`）才注册终端、连接和密钥接口；否则接口不存在，导航不显示|
+|默认关闭|设置了密码且用 `-terminal` 启动（`owohostctl config set terminal on`）才注册终端、连接和密钥接口；否则接口不存在，导航不显示|
 |再次输入密码|打开终端、存 SSH 连接、改 `authorized_keys`、生成或下载私钥前要再输一次管理员密码，5 分钟内有效；输错计入登录限速|
 |会话回收|退出登录、改密码或会话过期时关闭该会话的全部终端；每个会话最多 4 个终端，30 分钟无输入断开|
 |记录|打开、关闭、连到哪、时长、结果写入操作记录；不记录终端内容、密码和私钥|
@@ -365,11 +386,11 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 
 两项都在“设置”页，只在设了密码后提供，修改前要再输一次管理员密码。
 
-监听地址：只能选本机或网卡上的私有地址（RFC 1918、IPv6 ULA），公网地址和“全部地址”只能在命令行指定。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owovmctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成。
+监听地址：只能选本机或网卡上的私有地址（RFC 1918、IPv6 ULA），公网地址和“全部地址”只能在命令行指定。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owohostctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成。
 
-vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废。创建后重启 vmrest 才生效：Linux 上只结束 `owovm-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owovmctl` 管理时结束它；其他情况提示手动重启。
+vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废。创建后重启 vmrest 才生效：Linux 上只结束 `owohost-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owohostctl` 管理时结束它；其他情况提示手动重启。
 
-取舍：网页设置的密码只能放在面板数据目录里，不像 `/etc/owovm/env` 那样只有 root 能读；开启网页终端时从终端里也能读到。运行面板的用户本来就能直接控制这些虚拟机。面板自己的第一个管理员密码仍然只能在宿主机上设置。
+取舍：网页设置的密码只能放在面板数据目录里，不像 `/etc/owohost/env` 那样只有 root 能读；开启网页终端时从终端里也能读到。运行面板的用户本来就能直接控制这些虚拟机。面板自己的第一个管理员密码仍然只能在宿主机上设置。
 
 接口：`GET`、`POST /api/v1/settings/listen`，`POST …/listen/confirm`、`…/listen/revert`；`GET`、`POST /api/v1/settings/vmrest`（`{"action":"create"|"use","username","password","overwrite"}`，密码从不返回）。
 
@@ -388,7 +409,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### 高级选项
 
-编辑页的“高级选项”来自 `internal/vmx/options.go` 的声明式表：每个选项列出允许的值和每个值写入的 `.vmx` 键，接口只接受表里的选项和值。现有：固件、安全启动（只限 UEFI）、USB 控制器、声卡、嵌套虚拟化、性能计数器、虚拟 IOMMU、3D 加速、图形内存、开机画面停留、下次开机进入固件设置。网卡可改型号（e1000e、vmxnet3、e1000）、连到指定 VMnet、固定 MAC（只限 VMware 段 00:50:56:00–3F）；新硬盘可选 SCSI、SATA 或 NVMe。所有更改仍走原来的“只限关机、一次全部生效、留 `.owovm.bak`”。
+编辑页的“高级选项”来自 `internal/vmx/options.go` 的声明式表：每个选项列出允许的值和每个值写入的 `.vmx` 键，接口只接受表里的选项和值。现有：固件、安全启动（只限 UEFI）、USB 控制器、声卡、嵌套虚拟化、性能计数器、虚拟 IOMMU、3D 加速、图形内存、开机画面停留、下次开机进入固件设置。网卡可改型号（e1000e、vmxnet3、e1000）、连到指定 VMnet、固定 MAC（只限 VMware 段 00:50:56:00–3F）；新硬盘可选 SCSI、SATA 或 NVMe。所有更改仍走原来的“只限关机、一次全部生效、留 `.owohost.bak`”。
 
 ### 虚拟网络与维护
 
@@ -411,7 +432,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 硬盘每 5 秒采样。同一设备挂载多处只列一次；Linux 的回环盘（snap 等）和 squashfs 不算硬盘。读写速度是两次采样间系统计数器之差。网络盘不算本地硬盘。
 
-每块盘一个虚拟机文件夹，依次取：设置页指定的、`-vm-dir`（在这块盘上时）、这块盘上已登记虚拟机最常用的父目录、`<盘>/OwOVM`（首次新建时创建）。面板用户不能在其中建文件夹的盘标为不可写。浏览器只传盘符或挂载点，不传路径；只有设置页的指定（要再输一次密码，且必须在该盘上）能加入新路径，保存在数据目录的 `places.json`。默认选 `-vm-dir` 所在盘，否则第一块可写的盘；克隆默认放在源虚拟机所在的盘。登记已有 `.vmx` 时，任一盘的文件夹内都可以。所以不设 `-vm-dir` 也能新建（修订 v0.4 的“没设置时不能新建”）。
+每块盘一个虚拟机文件夹，依次取：设置页指定的、`-vm-dir`（在这块盘上时）、这块盘上已登记虚拟机最常用的父目录、`<盘>/OwOHost`（首次新建时创建）。面板用户不能在其中建文件夹的盘标为不可写。浏览器只传盘符或挂载点，不传路径；只有设置页的指定（要再输一次密码，且必须在该盘上）能加入新路径，保存在数据目录的 `places.json`。默认选 `-vm-dir` 所在盘，否则第一块可写的盘；克隆默认放在源虚拟机所在的盘。登记已有 `.vmx` 时，任一盘的文件夹内都可以。所以不设 `-vm-dir` 也能新建（修订 v0.4 的“没设置时不能新建”）。
 
 接口：`GET /api/v1/places`；`PUT /api/v1/places`（`{"volume","dir"}`，`dir` 为空恢复默认）；`POST /api/v1/vms` 和 `…/clone` 多一个可选的 `location`。
 
@@ -428,11 +449,11 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### 权限：root 辅助服务
 
-面板以虚拟机用户运行，带 `NoNewPrivileges`，改不了 `/etc`。改为新增一个 root 服务 `owovm-admin`（`owovm admin-agent`），**默认不启用**，用 `sudo owovmctl admin on` 打开。
+面板以虚拟机用户运行，带 `NoNewPrivileges`，改不了 `/etc`。改为新增一个 root 服务 `owohost-admin`（`owohost admin-agent`），**默认不启用**，用 `sudo owohostctl admin on` 打开。
 
 |规则|做法|
 |---|---|
-|通道|只监听 Unix 套接字 `/run/owovm-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
+|通道|只监听 Unix 套接字 `/run/owohost-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
 |白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
 |账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
 |面板一侧|接口都要登录，写操作还要再次输入管理员密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
@@ -442,7 +463,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### WireGuard
 
-只用 `wg`、`wg-quick` 和 systemd 的 `wg-quick@<接口>`。面板新建的接口，状态（含服务端私钥和预共享密钥）存在辅助服务的数据目录 `/var/lib/owovm-admin/wireguard/<接口>.json`（0600），`/etc/wireguard/<接口>.conf` 每次由它重新生成，所以停用的用户只留在状态里、不写进配置。手工写的接口只列出状态，可以启停，不能改用户。
+只用 `wg`、`wg-quick` 和 systemd 的 `wg-quick@<接口>`。面板新建的接口，状态（含服务端私钥和预共享密钥）存在辅助服务的数据目录 `/var/lib/owohost-admin/wireguard/<接口>.json`（0600），`/etc/wireguard/<接口>.conf` 每次由它重新生成，所以停用的用户只留在状态里、不写进配置。手工写的接口只列出状态，可以启停，不能改用户。
 
 |操作|规则|
 |---|---|
@@ -456,7 +477,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |轮换|换一对新密钥，地址不变，旧配置立即失效|
 |改设置|对外地址、DNS、客户端路由只影响之后下载的客户端配置；改端口会重启接口并同步防护规则，路由器的端口转发要自己改|
 
-暂不做：IPv6 地址、在网页里恢复备份（备份文件在 `/var/lib/owovm-admin/backups`，需要时在宿主机上手工恢复）。
+暂不做：IPv6 地址、在网页里恢复备份（备份文件在 `/var/lib/owohost-admin/backups`，需要时在宿主机上手工恢复）。
 
 ### 局域网网关与接管（FR-045）
 
@@ -469,7 +490,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |SSH/RDP 防护|systemd 单元 `wg-home-firewall.service` 运行 `/usr/local/sbin/wg-home-firewall.sh`：链 `WG-HOME-GUARD` 只允许局域网和隧道网段访问 SSH、RDP 端口，并放行 WireGuard 的 UDP 端口。沿用旧脚本的名称，接管时不中断；之后由面板改写|
 |诊断|IP 转发、UDP 端口放行规则、防护链、端口是否在监听、对外地址能否解析；附 `journalctl -u wg-quick@<接口>` 最近 80 行|
 |修复|重新开启 IP 转发、写防护规则、`enable` 并重启接口|
-|备份|每次改写配置前把原文件复制到 `/var/lib/owovm-admin/backups/`，每个接口保留最近 20 份；接管时另打一个完整的 tar 包|
+|备份|每次改写配置前把原文件复制到 `/var/lib/owohost-admin/backups/`，每个接口保留最近 20 份；接管时另打一个完整的 tar 包|
 
 接管手工配置的接口：
 
@@ -491,7 +512,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 每个用户的 SSH 登录方式：沿用系统设置、禁止 SSH、只用密钥、只用密码、密钥或密码、密钥加密码（两步都要）。证书登录算“密钥”。
 
-做法：辅助服务把设置写成 `/etc/ssh/sshd_config.d/10-owovm.conf`：禁止的用户放进一行 `DenyUsers`，其他用户各一段 `Match User`（`PasswordAuthentication`、`KbdInteractiveAuthentication`、`PubkeyAuthentication`、`AuthenticationMethods`），文件末尾 `Match all` 结束，免得 sshd 把主配置后面的行也算进最后一段。主配置没有 `Include /etc/ssh/sshd_config.d/*.conf` 时拒绝修改并说明。每次修改：
+做法：辅助服务把设置写成 `/etc/ssh/sshd_config.d/10-owohost.conf`：禁止的用户放进一行 `DenyUsers`，其他用户各一段 `Match User`（`PasswordAuthentication`、`KbdInteractiveAuthentication`、`PubkeyAuthentication`、`AuthenticationMethods`），文件末尾 `Match all` 结束，免得 sshd 把主配置后面的行也算进最后一段。主配置没有 `Include /etc/ssh/sshd_config.d/*.conf` 时拒绝修改并说明。每次修改：
 
 1. 写新文件，运行 `sshd -t`；不通过就换回原文件，返回 sshd 的原话。
 2. 对每个设置过的用户运行 `sshd -T -C user=…`，核对实际生效的方式；主配置里更早的 `Match` 抢先时同样换回并说明。
@@ -503,11 +524,11 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |项|规则|
 |---|---|
-|CA|Ed25519，私钥在 `/var/lib/owovm-admin/user_ca`（root 0600），永不离开辅助服务；公钥写到 `/etc/ssh/owovm_user_ca.pub`，sshd 设置里加 `TrustedUserCAKeys` 和 `RevokedKeys /etc/ssh/owovm_revoked_keys`（文件总是先建好：它不存在时 sshd 会拒绝所有公钥登录）|
-|签发|只给普通用户签；用户名就是唯一的 principal；有效期 1–365 天，生效时间提前 5 分钟以容忍时钟误差；带常用的 pty、转发权限；KeyId 为 `owovm:<用户>:<序号>`|
+|CA|Ed25519，私钥在 `/var/lib/owohost-admin/user_ca`（root 0600），永不离开辅助服务；公钥写到 `/etc/ssh/owohost_user_ca.pub`，sshd 设置里加 `TrustedUserCAKeys` 和 `RevokedKeys /etc/ssh/owohost_revoked_keys`（文件总是先建好：它不存在时 sshd 会拒绝所有公钥登录）|
+|签发|只给普通用户签；用户名就是唯一的 principal；有效期 1–365 天，生效时间提前 5 分钟以容忍时钟误差；带常用的 pty、转发权限；KeyId 为 `owohost:<用户>:<序号>`|
 |导出|每次签发新生成 Ed25519 密钥对，私钥**必须**用 10–128 字的密码加密（OpenSSH 格式）后才返回；私钥、公钥和证书只在这一次返回，辅助服务不保留私钥（与 WireGuard 不同：SSH 私钥能直接登录宿主机）|
 |吊销|吊销后把该证书的公钥写进 `RevokedKeys`，sshd 每次认证都读这个文件，不需要重启；删除用户时吊销其全部证书|
-|记录|序号、用户、指纹、有效期、是否吊销存于 `/var/lib/owovm-admin/certs.json`|
+|记录|序号、用户、指纹、有效期、是否吊销存于 `/var/lib/owohost-admin/certs.json`|
 
 ### 接口
 
@@ -538,7 +559,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### 页面
 
-侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
+侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owohostctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
 
 ## v0.8：防火墙
 
@@ -552,8 +573,8 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |系统|通道|
 |---|---|
-|Linux|只管自己的表 `inet owovm`（入站链，优先级 `filter - 10`），一次 `nft -f` 整体替换，不碰 iptables、Docker、WireGuard 的规则。确认后的规则存为 `/var/lib/owovm-admin/firewall.nft`，由 `owovm-firewall.service` 开机加载。检测到 ufw 或 firewalld 在运行时提示：它们的拒绝规则面板的放行改不了|
-|Windows|Windows 防火墙里组名为 `OwO! VM` 的入站规则，每次删掉整组再按顺序重建（PowerShell `New-NetFirewallRule`）；“默认拒绝”对应三个配置文件的 `DefaultInboundAction`。规则由 Windows 自己保存|
+|Linux|只管自己的表 `inet owohost`（入站链，优先级 `filter - 10`），一次 `nft -f` 整体替换，不碰 iptables、Docker、WireGuard 的规则。确认后的规则存为 `/var/lib/owohost-admin/firewall.nft`，由 `owohost-firewall.service` 开机加载。检测到 ufw 或 firewalld 在运行时提示：它们的拒绝规则面板的放行改不了|
+|Windows|Windows 防火墙里组名为 `OwO! Host` 的入站规则，每次删掉整组再按顺序重建（PowerShell `New-NetFirewallRule`）；“默认拒绝”对应三个配置文件的 `DefaultInboundAction`。规则由 Windows 自己保存|
 
 规则语义两边一致：**拒绝优先于放行**（Windows 本来如此，nftables 里先写拒绝再写放行）；都不匹配时按默认策略。只管入站，虚拟机的桥接和 NAT 流量不经过这条链。
 
@@ -567,9 +588,9 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### Windows 管理员服务
 
-面板在 Windows 上按用户安装、不需要管理员，改防火墙需要。`owovmctl admin on`（以管理员运行）把程序复制到 `%ProgramFiles%\OwOVM\owovm-admin.exe`（普通用户不能改写，避免借它提权），注册自动启动的系统服务 `OwOVMAdmin`，运行 `owovm-admin.exe admin-agent`。它在 Windows 上只提供防火墙。
+面板在 Windows 上按用户安装、不需要管理员，改防火墙需要。`owohostctl admin on`（以管理员运行）把程序复制到 `%ProgramFiles%\OwOHost\owohost-admin.exe`（普通用户不能改写，避免借它提权），注册自动启动的系统服务 `OwOHostAdmin`，运行 `owohost-admin.exe admin-agent`。它在 Windows 上只提供防火墙。
 
-通道仍是 Unix 套接字（Windows 10 1803 起支持），放在 `%ProgramData%\OwOVM\admin\` 下；目录的访问控制只给 SYSTEM、Administrators 和安装时的面板用户。Windows 没有对端凭据，靠这份访问控制。面板升级不会更新服务程序，需要再运行一次 `owovmctl admin on`。
+通道仍是 Unix 套接字（Windows 10 1803 起支持），放在 `%ProgramData%\OwOHost\admin\` 下；目录的访问控制只给 SYSTEM、Administrators 和安装时的面板用户。Windows 没有对端凭据，靠这份访问控制。面板升级不会更新服务程序，需要再运行一次 `owohostctl admin on`。
 
 ### 接口
 
@@ -592,7 +613,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |047|端口转发：把宿主机的一个 TCP 或 UDP 端口转到局域网里另一台设备的端口。添加前检测两端；列表显示监听状态、转发状态和当前连接数，展开后显示累计流量、实时速率和每个连接|forward、httpapi、Forwards|真实套接字的单元测试、接口测试、浏览器测试、网络命名空间实测|
 |048|动态域名：宿主机的公网地址变化时，自动更新 Cloudflare 上的 A 或 AAAA 记录|ddns、cloudflare、httpapi、DDNS|模拟 Cloudflare 的单元测试、接口测试、浏览器测试|
 
-两页都在“主机访问”下，只在设了管理员密码后提供，Windows 和 Linux 都可用，不需要 `owovm-admin`。修改前要再输一次管理员密码，并写入操作记录。
+两页都在“主机访问”下，只在设了管理员密码后提供，Windows 和 Linux 都可用，不需要 `owohost-admin`。修改前要再输一次管理员密码，并写入操作记录。
 
 ### 端口转发
 
@@ -669,11 +690,11 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |051|硬盘健康（SMART）和温度，接入告警|diskhealth、agent、alert、Health|三类硬盘的样本测试、告警规则测试、浏览器测试|
 |052|进程占用排行，只读|host、Processes|单元测试、浏览器测试|
 |053|最近 7 天的系统严重错误，30 天内没有正常关机的次数|sysevents、agent、Health|单元测试、本机真实日志|
-|054|系统服务的状态；名单内的服务可启动、停止、重启、看日志|services、agent、owovmctl、Processes|替身命令测试、浏览器测试|
+|054|系统服务的状态；名单内的服务可启动、停止、重启、看日志|services、agent、owohostctl、Processes|替身命令测试、浏览器测试|
 |055|操作结果在右上角以气泡显示，自动消失|web/toast|六种屏幕尺寸的位置测试|
 |056|虚拟机分类：新建、改名、删除，拖拽或菜单移动；列表行的“更多操作”菜单|groups、httpapi、VMMenu|单元测试、浏览器测试（鼠标与键盘）|
 
-051 至 054 只在设了管理员密码后提供。除进程排行外都由特权服务读取，它的旧版本会返回 `agentOld`，页面提示再运行一次 `owovmctl admin on`。
+051 至 054 只在设了管理员密码后提供。除进程排行外都由特权服务读取，它的旧版本会返回 `agentOld`，页面提示再运行一次 `owohostctl admin on`。
 
 ### 虚拟机资源
 
@@ -708,7 +729,7 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 
 ### 系统服务
 
-面板能看全部服务，但只能控制名单里的。名单存在特权服务的目录，只能在宿主机上用 `sudo owovmctl services add <服务>` 修改：面板被攻破时，攻击者不能自己扩大范围。`owovm` 开头的服务不能加入，其中 `owovm-guests` 一停就会关闭所有虚拟机。停止和重启要确认，每次操作写入操作记录。
+面板能看全部服务，但只能控制名单里的。名单存在特权服务的目录，只能在宿主机上用 `sudo owohostctl services add <服务>` 修改：面板被攻破时，攻击者不能自己扩大范围。`owohost` 开头的服务不能加入，其中 `owohost-guests` 一停就会关闭所有虚拟机。停止和重启要确认，每次操作写入操作记录。
 
 ### 消息气泡
 
@@ -733,34 +754,34 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 |`POST /api/v1/groups`、`PUT`、`DELETE /api/v1/groups/{id}`|`{"name"}`|
 |`PUT /api/v1/vms/{id}/group`|`{"group":"分类 ID"}`，空为未分类|
 
-## 部署与管理工具 owovmctl
+## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。
 
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
-|025|`owovmctl`：安装、启动、停止、重启、查看状态和日志、改配置、设密码、升级、回退、体检、卸载；无参数时进入菜单。Linux 和 Windows 各一个程序|cmd/owovmctl、internal/ctl|单元测试；Windows 真机从安装到卸载|
+|025|`owohostctl`：安装、启动、停止、重启、查看状态和日志、改配置、设密码、升级、回退、体检、卸载；无参数时进入菜单。Linux 和 Windows 各一个程序|cmd/owohostctl、internal/ctl|单元测试；Windows 真机从安装到卸载|
 
 选择：命令行工具而不是网页。面板停下时才最需要管理它，网页做不到。
 
 |系统|做法|
 |---|---|
-|Windows|按用户安装在 `%LOCALAPPDATA%\OwOVM`（`bin`、`data`、`logs`、`config.json`），**不需要管理员权限**。一个隐藏的计划任务在该用户登录时运行 `owovmctl run-panel`，它是个很小的守护程序：启动并盯着 `owovm`（和可选的 `vmrest`），崩溃后按 2、4、8…最多 60 秒的间隔重启，输出写入 `logs\owovm.log`（5 MiB 轮转一份）。子进程放进作业对象，守护程序无论怎么结束，子进程都跟着结束，不会留下占着端口的孤儿|
-|Linux|沿用 `deploy/linux` 的三个 systemd 服务。`install` 把内嵌的 `install.sh` 和服务文件释放到临时目录运行，再写 `/etc/owovm/env`；启停走 `systemctl`，日志走 `journalctl`；需要 root|
-|配置|Windows 存 `config.json`，vmrest 密码用 DPAPI 加密（只有同一 Windows 用户能解）另存为 `config.secret`；Linux 改 `/etc/owovm/env`，只动自己管的键，注释和其他键原样保留，文件权限 0600|
+|Windows|按用户安装在 `%LOCALAPPDATA%\OwOHost`（`bin`、`data`、`logs`、`config.json`），**不需要管理员权限**。一个隐藏的计划任务在该用户登录时运行 `owohostctl run-panel`，它是个很小的守护程序：启动并盯着 `owohost`（和可选的 `vmrest`），崩溃后按 2、4、8…最多 60 秒的间隔重启，输出写入 `logs\owohost.log`（5 MiB 轮转一份）。子进程放进作业对象，守护程序无论怎么结束，子进程都跟着结束，不会留下占着端口的孤儿|
+|Linux|沿用 `deploy/linux` 的三个 systemd 服务。`install` 把内嵌的 `install.sh` 和服务文件释放到临时目录运行，再写 `/etc/owohost/env`；启停走 `systemctl`，日志走 `journalctl`；需要 root|
+|配置|Windows 存 `config.json`，vmrest 密码用 DPAPI 加密（只有同一 Windows 用户能解）另存为 `config.secret`；Linux 改 `/etc/owohost/env`，只动自己管的键，注释和其他键原样保留，文件权限 0600|
 |计划任务|用 XML 定义登录触发器，当前用户创建不需要提升权限；任务带 `-root`，不依赖环境变量|
-|开机自启|`owovmctl autostart on|off|status`，安装时默认开启（`-autostart=false` 关闭）。Linux 对 `owovm` 和它依赖的 `owovm-vmrest` 做 `systemctl enable|disable`，从不碰 `owovm-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
+|开机自启|`owohostctl autostart on|off|status`，安装时默认开启（`-autostart=false` 关闭）。Linux 对 `owohost` 和它依赖的 `owohost-vmrest` 做 `systemctl enable|disable`，从不碰 `owohost-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
 |状态|Windows 以守护程序的 pid 文件加进程映像名判断是否在运行，不解析本地化的 schtasks 输出；`status` 还会请求面板，说明是否需要登录|
-|更新|`owovm` 在守护程序下自更新后以状态 75 退出，守护程序立即重启它，不再自己拉起新进程（环境变量 `OWOVM_SUPERVISED=1`）|
+|更新|`owohost` 在守护程序下自更新后以状态 75 退出，守护程序立即重启它，不再自己拉起新进程（环境变量 `OWOHOST_SUPERVISED=1`）|
 
 安全约束：
 
-- Linux 的 `owovm-guests` 服务停止时会关闭所有运行中的虚拟机，所以 `uninstall` 只 `disable` 它，从不 `stop`；停止或重启面板也只动 `owovm`。测试里有这一条。
+- Linux 的 `owohost-guests` 服务停止时会关闭所有运行中的虚拟机，所以 `uninstall` 只 `disable` 它，从不 `stop`；停止或重启面板也只动 `owohost`。测试里有这一条。
 - vmrest 密码不放命令行：从环境变量或交互输入读取，`config` 不显示它。
 - 监听局域网地址、数据来源和端口在写入前先校验；非法值不会写进配置。
 - `uninstall` 默认保留数据；`-purge` 才删密码、记录和备注，并要求确认（脚本里要加 `-yes`）。
 
-未做：Windows 系统服务（需要管理员，且服务账户看不到用户会话里的虚拟机）、开机未登录时自启（登录触发器要求有人登录）、从 GitHub 下载并升级 `owovmctl` 自己。
+未做：Windows 系统服务（需要管理员，且服务账户看不到用户会话里的虚拟机）、开机未登录时自启（登录触发器要求有人登录）、从 GitHub 下载并升级 `owohostctl` 自己。
 
 ## 告警
 
@@ -787,12 +808,12 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 - 在清单断线期间不判断虚拟机状态，避免把断线当成停止。
 - 比评估间隔更短的停止（5 秒内关了又开）看不到。
 
-渠道是 webhook，一个或多个，格式写成 `格式=地址`（省略格式时为 `json`）：`json`（通用）、`text`（纯文本，如 ntfy）、`wecom` 和 `dingtalk`（同一种 `msgtype: text`）、`feishu`、`slack`、`discord`。消息首行是 `OwO! VM 告警`，钉钉机器人要求关键词时填 `OwO! VM`。每个渠道失败时重试 3 次，间隔 1、3、5 秒；企业微信、飞书等在 HTTP 200 里用错误码报告失败的，也算失败。
+渠道是 webhook，一个或多个，格式写成 `格式=地址`（省略格式时为 `json`）：`json`（通用）、`text`（纯文本，如 ntfy）、`wecom` 和 `dingtalk`（同一种 `msgtype: text`）、`feishu`、`slack`、`discord`。消息首行是 `OwO! Host 告警`，钉钉机器人要求关键词时填 `OwO! Host`。每个渠道失败时重试 3 次，间隔 1、3、5 秒；企业微信、飞书等在 HTTP 200 里用错误码报告失败的，也算失败。
 
 安全：机器人地址里带密钥，所以
 
-- 只通过环境变量 `OWOVM_ALERT_WEBHOOKS`（空白分隔）传给面板，不用命令行参数（本机所有用户都能看到进程参数）；
-- Linux 存在 `/etc/owovm/env`（仅 root 可读），Windows 与 vmrest 密码一起用 DPAPI 加密存放；
+- 只通过环境变量 `OWOHOST_ALERT_WEBHOOKS`（空白分隔）传给面板，不用命令行参数（本机所有用户都能看到进程参数）；
+- Linux 存在 `/etc/owohost/env`（仅 root 可读），Windows 与 vmrest 密码一起用 DPAPI 加密存放；
 - 页面、日志和错误信息只显示格式和主机名，从不显示完整地址或路径；
 - “发送测试”只在设置了密码后提供，因为它会让服务器向外发请求；
 - 邮件见下一节：webhook 的地址在环境里，邮件的账号在页面里设置，两者的存放方式不同。
@@ -809,11 +830,11 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 |权限|修改和试发只在设置了管理员密码后提供，因为它们会让服务器连接你填的地址；没有密码时页面只读。修改和试发写入操作记录，不含密码|
 |加密|`STARTTLS`：服务器不支持就**拒绝发送**，绝不退回明文；`SSL/TLS`：连接一开始就加密；`不加密`：只允许不带登录的发送，或登录本机的中继（回环地址）。证书总是校验，主机名要和证书对上|
 |登录方式|PLAIN、LOGIN、CRAM-MD5，按服务器提供的顺序选|
-|邮件内容|UTF-8，正文 base64，标题和发件人显示名按 RFC 2047 编码；标题 `[OwO! VM 严重]`、`[OwO! VM 告警]` 或 `[OwO! VM 恢复]` 加事件名；头部字段里的换行一律去掉，收件人和发件人必须是合法地址，不能夹带头部|
+|邮件内容|UTF-8，正文 base64，标题和发件人显示名按 RFC 2047 编码；标题 `[OwO! Host 严重]`、`[OwO! Host 告警]` 或 `[OwO! Host 恢复]` 加事件名；头部字段里的换行一律去掉，收件人和发件人必须是合法地址，不能夹带头部|
 |失败提示|把常见原因说成人话并保留服务器的原话：登录失败（提示用授权码）、发件人与账号不符或收件人被拒、连接被拒或超时、找不到主机、证书不被信任或域名对不上、端口和加密方式不匹配；错误里从不出现密码|
 |发送|和 webhook 一样每次最多试 3 次，结果记在渠道状态里；一个渠道失败不影响另一个|
 
-用 `owovmctl config alert list|add|rm` 管理渠道，添加时先校验格式和地址。历史保存在数据目录的 `alerts.jsonl`（保留最近 200 条，超过 1 MiB 转存一份），重启后仍在。顶栏在有告警时显示“N 个告警”，有严重告警时标红。
+用 `owohostctl config alert list|add|rm` 管理渠道，添加时先校验格式和地址。历史保存在数据目录的 `alerts.jsonl`（保留最近 200 条，超过 1 MiB 转存一份），重启后仍在。顶栏在有告警时显示“N 个告警”，有严重告警时标红。
 
 ## 前端界面
 
@@ -835,7 +856,7 @@ NFR-07 可访问性：正文对比度不低于 4.5:1，状态不只靠颜色；�
 |650–1023px|左侧 56px，只显示图标；悬停或聚焦时在右侧显示名称，分组之间用分隔线|
 |650px 以下|品牌在顶栏，导航紧接其下一行，可横向滚动；面包屑隐藏|
 
-分组：监控（宿主机概览、设备、告警）、虚拟化（虚拟机、系统镜像、操作记录）、系统（软件更新）。顶栏、侧栏和内容区都跟随主题。顶栏高 56px，吸顶，依次为品牌、面包屑、告警与更新提示和用户菜单。面包屑只在子页面（新建、详情、编辑）出现，一级页面由侧栏表明位置。用户菜单里是外观和退出；选了外观就关上，Esc 或点别处也关上。内容最大宽度 1600px。
+分组：监控（宿主机概览、设备、告警）、虚拟化（虚拟机、系统镜像、操作记录）、系统（软件更新）。顶栏、侧栏和内容区都跟随主题。顶栏高 56px，吸顶，依次为品牌、面包屑、告警与更新提示、GitHub 仓库链接和用户菜单。仓库链接显示 GitHub 标志和 `OwOTeam/OwO-Host`，在新标签页打开；650px 以下只显示标志，名称留给读屏。面包屑只在子页面（新建、详情、编辑）出现，一级页面由侧栏表明位置。用户菜单里是外观和退出；选了外观就关上，Esc 或点别处也关上。内容最大宽度 1600px。
 
 概览的四张指标卡按内容区宽度（不是窗口宽度）排成 4、2 或 1 列，每张不窄于约 240px。
 

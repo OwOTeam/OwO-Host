@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"owovm/internal/ddns"
+	"owohost/internal/ddns"
 )
 
 const token = "test-token-0123456789"

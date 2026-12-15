@@ -131,7 +131,7 @@ function Memory({ memory }: { memory: Hardware["memory"] }) {
         </dl>
         {memory.status === "denied" && (
           <p className="hint">
-            {t.hwMemoryDenied} <code>sudo owovmctl admin on</code>
+            {t.hwMemoryDenied} <code>sudo owohostctl admin on</code>
           </p>
         )}
         {memory.status === "unavailable" && <p className="hint">{t.hwMemoryUnavailable}</p>}

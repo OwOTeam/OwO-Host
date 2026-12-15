@@ -57,7 +57,7 @@ func TestAuthorizedKeysKeepWhatTheyDoNotUnderstand(t *testing.T) {
 	if !strings.HasPrefix(string(data), original) {
 		t.Fatalf("existing lines must stay as they were:\n%s", data)
 	}
-	if backup, _ := os.ReadFile(path + ".owovm.bak"); string(backup) != original {
+	if backup, _ := os.ReadFile(path + ".owohost.bak"); string(backup) != original {
 		t.Fatal("the previous file is kept as a backup")
 	}
 	a, _ = ReadAuthorized(path)

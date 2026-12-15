@@ -8,10 +8,10 @@ import (
 
 	"golang.org/x/term"
 
-	"owovm/internal/alert"
-	"owovm/internal/ctl"
-	"owovm/internal/manual"
-	"owovm/internal/netcfg"
+	"owohost/internal/alert"
+	"owohost/internal/ctl"
+	"owohost/internal/manual"
+	"owohost/internal/netcfg"
 )
 
 var configKeys = manual.SettingKeys()
@@ -37,7 +37,7 @@ func (a *app) showConfig() error {
 // listAlerts shows each channel's format and host. The address itself holds a key.
 func (a *app) listAlerts(c ctl.Config) {
 	if len(c.AlertWebhooks) == 0 {
-		fmt.Fprintln(a.out, "告警渠道        （未配置：owovmctl config alert add <格式>=<地址>）")
+		fmt.Fprintln(a.out, "告警渠道        （未配置：owohostctl config alert add <格式>=<地址>）")
 		return
 	}
 	for i, spec := range c.AlertWebhooks {
@@ -138,7 +138,7 @@ func (a *app) config(args []string) error {
 			}
 			value = string(raw)
 		case !slices.Contains([]string{"vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
-			return fmt.Errorf("%w：owovmctl config set %s <值>", errUsage, args[1])
+			return fmt.Errorf("%w：owohostctl config set %s <值>", errUsage, args[1])
 		}
 		if err := setKey(&c, args[1], value); err != nil {
 			return err
@@ -159,13 +159,13 @@ func (a *app) config(args []string) error {
 			*list = slices.DeleteFunc(*list, func(s string) bool { return s == args[2] })
 		}
 	default:
-		return fmt.Errorf("%w：owovmctl config [set <项> <值> | protect add|rm <名称> | host add|rm <域名>]", errUsage)
+		return fmt.Errorf("%w：owohostctl config [set <项> <值> | protect add|rm <名称> | host add|rm <域名>]", errUsage)
 	}
 	if err := c.Validate(); err != nil {
 		return err
 	}
 	if !c.Loopback() {
-		fmt.Fprintln(a.out, "注意：监听局域网地址需要先设置管理员密码（owovmctl passwd），并会改用 HTTPS。")
+		fmt.Fprintln(a.out, "注意：监听局域网地址需要先设置管理员密码（owohostctl passwd），并会改用 HTTPS。")
 	}
 	if err := a.svc.Save(c); err != nil {
 		return err
@@ -181,14 +181,14 @@ func (a *app) config(args []string) error {
 		if a.interactive && a.confirm("重启面板让配置生效吗", true) {
 			return a.do("重启", a.svc.Restart)
 		}
-		fmt.Fprintln(a.out, "重启后生效：owovmctl restart")
+		fmt.Fprintln(a.out, "重启后生效：owohostctl restart")
 	}
 	return nil
 }
 
 // alertConfig adds, removes and lists the webhooks alerts are sent to.
 func (a *app) alertConfig(c ctl.Config, args []string) error {
-	usage := fmt.Errorf("%w：owovmctl config alert list | add <格式>=<地址> | rm <序号>（格式：json text wecom dingtalk feishu slack discord）", errUsage)
+	usage := fmt.Errorf("%w：owohostctl config alert list | add <格式>=<地址> | rm <序号>（格式：json text wecom dingtalk feishu slack discord）", errUsage)
 	if len(args) == 0 || args[0] == "list" {
 		a.listAlerts(c)
 		return nil
@@ -207,7 +207,7 @@ func (a *app) alertConfig(c ctl.Config, args []string) error {
 	case args[0] == "rm" && len(args) == 2:
 		n, err := strconv.Atoi(args[1])
 		if err != nil || n < 1 || n > len(c.AlertWebhooks) {
-			return fmt.Errorf("序号必须在 1 到 %d 之间（owovmctl config alert list 查看）", len(c.AlertWebhooks))
+			return fmt.Errorf("序号必须在 1 到 %d 之间（owohostctl config alert list 查看）", len(c.AlertWebhooks))
 		}
 		c.AlertWebhooks = slices.Delete(c.AlertWebhooks, n-1, n)
 	default:
@@ -222,7 +222,7 @@ func (a *app) alertConfig(c ctl.Config, args []string) error {
 		if a.interactive && a.confirm("重启面板让配置生效吗", true) {
 			return a.do("重启", a.svc.Restart)
 		}
-		fmt.Fprintln(a.out, "重启后生效：owovmctl restart；生效后在面板的“告警”页点“发送测试”确认能收到。")
+		fmt.Fprintln(a.out, "重启后生效：owohostctl restart；生效后在面板的“告警”页点“发送测试”确认能收到。")
 	}
 	return nil
 }

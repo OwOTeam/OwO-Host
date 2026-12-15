@@ -17,7 +17,7 @@ func TestParseChannel(t *testing.T) {
 		"https://hooks.example/x":                      {"json", "https://hooks.example/x"},
 		"wecom=https://qyapi.weixin.qq.com/send?key=k": {"wecom", "https://qyapi.weixin.qq.com/send?key=k"},
 		"FEISHU=https://open.feishu.cn/hook/abc":       {"feishu", "https://open.feishu.cn/hook/abc"},
-		"text=http://192.168.0.5:8080/owovm":           {"text", "http://192.168.0.5:8080/owovm"},
+		"text=http://192.168.0.5:8080/owohost":         {"text", "http://192.168.0.5:8080/owohost"},
 		" slack=https://hooks.slack.com/a=b ":          {"slack", "https://hooks.slack.com/a=b"},
 	} {
 		got, err := ParseChannel(spec)
@@ -60,7 +60,7 @@ func TestBodiesMatchEachService(t *testing.T) {
 	for _, format := range []string{"wecom", "dingtalk"} {
 		v := decode(Channel{Format: format})
 		content := v["text"].(map[string]any)["content"].(string)
-		if v["msgtype"] != "text" || !strings.Contains(content, "OwO! VM") || !strings.Contains(content, "虚拟机 prod 意外停止") || !strings.Contains(content, "[严重]") || !strings.Contains(content, "debian") {
+		if v["msgtype"] != "text" || !strings.Contains(content, "OwO! Host") || !strings.Contains(content, "虚拟机 prod 意外停止") || !strings.Contains(content, "[严重]") || !strings.Contains(content, "debian") {
 			t.Errorf("%s: %v", format, v)
 		}
 	}
@@ -78,12 +78,12 @@ func TestBodiesMatchEachService(t *testing.T) {
 		t.Errorf("%v", v)
 	}
 	contentType, raw := Channel{Format: "text"}.Body("", sample)
-	if !strings.HasPrefix(contentType, "text/plain") || !strings.Contains(string(raw), "OwO! VM 告警") {
+	if !strings.HasPrefix(contentType, "text/plain") || !strings.Contains(string(raw), "OwO! Host 告警") {
 		t.Errorf("%s %s", contentType, raw)
 	}
 	resolved := sample
 	resolved.Kind = "resolved"
-	if _, raw := (Channel{Format: "text"}).Body("", resolved); !strings.Contains(string(raw), "OwO! VM 恢复") {
+	if _, raw := (Channel{Format: "text"}).Body("", resolved); !strings.Contains(string(raw), "OwO! Host 恢复") {
 		t.Errorf("%s", raw)
 	}
 }

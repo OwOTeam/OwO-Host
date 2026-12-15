@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"owovm/internal/vmstats"
+	"owohost/internal/vmstats"
 	"testing"
 	"time"
 )

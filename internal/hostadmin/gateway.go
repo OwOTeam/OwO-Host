@@ -77,7 +77,7 @@ func (i Interface) GuardScript() string {
 		ports[n] = strconv.Itoa(p)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "#!/usr/bin/env bash\n# Written by OwO! VM for %s; edits here are replaced. Use the panel.\nset -euo pipefail\n\n", i.Name)
+	fmt.Fprintf(&b, "#!/usr/bin/env bash\n# Written by OwO! Host for %s; edits here are replaced. Use the panel.\nset -euo pipefail\n\n", i.Name)
 	fmt.Fprintf(&b, "CHAIN=%q\nLAN_CIDR=%q\nWG_CIDR=%q\nPORTS=%q\nWG_PORT=%q\n\n", GuardChain, i.Gateway.LANCIDR, i.Address.Masked(), strings.Join(ports, ","), strconv.Itoa(i.ListenPort))
 	b.WriteString(`iptables -N "${CHAIN}" 2>/dev/null || true
 iptables -F "${CHAIN}"

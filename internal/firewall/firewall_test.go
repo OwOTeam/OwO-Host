@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 func rule(id, action, proto, ports, source string) Rule {
@@ -57,7 +57,7 @@ func TestNftablesPutsDenyFirstAndKeepsTheWayIn(t *testing.T) {
 	}
 	text := p.Nftables(keep)
 	for _, want := range []string{
-		"table inet owovm\ndelete table inet owovm\n",
+		"table inet owohost\ndelete table inet owohost\n",
 		"priority filter - 10; policy accept;",
 		"ct state established,related accept",
 		`ip saddr { 192.168.5.0/24 } counter drop comment "nolan"`,
@@ -93,11 +93,11 @@ func TestPowerShellReplacesTheGroup(t *testing.T) {
 	}
 	text := p.PowerShell(keep)
 	for _, want := range []string{
-		"Get-NetFirewallRule -Group 'OwO! VM' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
-		"-DisplayName 'OwO! VM: smb' -Direction Inbound -Profile Any -Action Block -Protocol TCP -LocalPort @('445')",
-		"-DisplayName 'OwO! VM: 网页' -Direction Inbound -Profile Any -Action Allow -Protocol TCP -LocalPort @('443') -RemoteAddress @('10.0.0.0/8')",
+		"Get-NetFirewallRule -Group 'OwO! Host' -ErrorAction SilentlyContinue | Remove-NetFirewallRule",
+		"-DisplayName 'OwO! Host: smb' -Direction Inbound -Profile Any -Action Block -Protocol TCP -LocalPort @('445')",
+		"-DisplayName 'OwO! Host: 网页' -Direction Inbound -Profile Any -Action Allow -Protocol TCP -LocalPort @('443') -RemoteAddress @('10.0.0.0/8')",
 		"-Action Allow -Protocol UDP -LocalPort @('443')",
-		"-DisplayName 'OwO! VM: panel' -Direction Inbound -Profile Any -Action Allow -Protocol TCP -LocalPort @('8780')",
+		"-DisplayName 'OwO! Host: panel' -Direction Inbound -Profile Any -Action Allow -Protocol TCP -LocalPort @('8780')",
 		"-Protocol ICMPv6",
 		"Set-NetFirewallProfile -Profile Domain,Private,Public -DefaultInboundAction Block",
 	} {

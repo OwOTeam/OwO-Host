@@ -1,17 +1,17 @@
 [Unit]
-Description=OwO! VM host access helper (WireGuard, accounts, SSH login)
+Description=OwO! Host host access helper (WireGuard, accounts, SSH login)
 After=network.target
 
 [Service]
 # Root, because it installs packages and changes accounts and sshd. It accepts only the fixed
 # operations of the panel's host access pages, and only from @USER@ over its socket.
-# Off unless turned on with: sudo owovmctl admin on
+# Off unless turned on with: sudo owohostctl admin on
 User=root
-RuntimeDirectory=owovm-admin
+RuntimeDirectory=owohost-admin
 RuntimeDirectoryMode=0755
-StateDirectory=owovm-admin
+StateDirectory=owohost-admin
 StateDirectoryMode=0700
-ExecStart=/usr/local/bin/owovm admin-agent -user @USER@ -panel-port @PORT@ -socket /run/owovm-admin/agent.sock -state /var/lib/owovm-admin
+ExecStart=/usr/local/bin/owohost admin-agent -user @USER@ -panel-port @PORT@ -socket /run/owohost-admin/agent.sock -state /var/lib/owohost-admin
 Restart=on-failure
 RestartSec=5
 PrivateTmp=yes

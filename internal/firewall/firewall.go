@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 const (
@@ -177,14 +177,18 @@ func (p Policy) ordered() []Rule {
 	return out
 }
 
-// Table is the name of the panel's own nftables table.
-const Table = "owovm"
+// Table is the name of the panel's own nftables table. OldTable is its name before the rename to
+// OwO! Host; the helper moves it once (see agent.MigrateOldNames).
+const (
+	Table    = "owohost"
+	OldTable = "owovm"
+)
 
 // Nftables renders the table as one nft script. Loading it replaces the table in one transaction:
 // the first two lines make sure there is a table to delete.
 func (p Policy) Nftables(keep []Protected) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Written by OwO! VM; edits here are replaced. Use the panel's firewall page.\ntable inet %[1]s\ndelete table inet %[1]s\n", Table)
+	fmt.Fprintf(&b, "# Written by OwO! Host; edits here are replaced. Use the panel's firewall page.\ntable inet %[1]s\ndelete table inet %[1]s\n", Table)
 	fmt.Fprintf(&b, "table inet %s {\n\tchain input {\n\t\ttype filter hook input priority filter - 10; policy accept;\n", Table)
 	b.WriteString("\t\tct state established,related accept\n\t\tiif \"lo\" accept\n")
 	for _, r := range p.ordered() {
@@ -250,8 +254,12 @@ func label(r Rule) string {
 	return r.ID
 }
 
-// Group is the Windows Firewall group that holds the panel's rules.
-const Group = "OwO! VM"
+// Group is the Windows Firewall group that holds the panel's rules. Rules left in OldGroup from
+// before the rename are removed whenever the group is rewritten.
+const (
+	Group    = "OwO! Host"
+	OldGroup = "OwO! VM"
+)
 
 func psList(s string) string {
 	var parts []string
@@ -266,7 +274,9 @@ func psList(s string) string {
 func (p Policy) PowerShell(keep []Protected) string {
 	var b strings.Builder
 	b.WriteString("$ErrorActionPreference = 'Stop'\n")
-	fmt.Fprintf(&b, "Get-NetFirewallRule -Group '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\n", Group)
+	for _, g := range []string{Group, OldGroup} {
+		fmt.Fprintf(&b, "Get-NetFirewallRule -Group '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\n", g)
+	}
 	rule := func(name, action, proto, ports, source string) {
 		fmt.Fprintf(&b, "New-NetFirewallRule -Group '%s' -DisplayName '%s: %s' -Direction Inbound -Profile Any -Action %s -Protocol %s", Group, Group, name, action, proto)
 		if ports != "" {

@@ -2,6 +2,12 @@
 
 ## 未发布
 
+### 改名
+
+- 项目改名为 OwO! Host：程序 `owohost`、`owohostctl`，仓库 `OwOTeam/OwO-Host`，发布包 `owo-host-*`。顶栏新增 GitHub 仓库链接。
+- 已装的机器运行一次 `owohostctl migrate`（`install`、`upgrade` 会自动先做）迁移目录、配置、服务、计划任务、防火墙和 SSH 文件，虚拟机不停。旧版不能在网页里直接更新到这个版本，需要手动升级一次。
+- 旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量在下个版本前仍可用。迁移后需要重新登录。
+
 ### 新增
 
 - “主机访问”分组（Linux）：主机账户、SSH 证书、WireGuard 三页，用 `sudo owovmctl admin on` 开启。

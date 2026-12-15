@@ -8,10 +8,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Restart ends vmrest when owovmctl runs it, so its supervisor starts it again with the new account.
+// Restart ends vmrest when owohostctl runs it, so its supervisor starts it again with the new account.
 // A vmrest someone else started is left alone. false means nothing was restarted.
 func Restart() bool {
-	if os.Getenv("OWOVM_VMREST_MANAGED") != "1" {
+	if os.Getenv("OWOHOST_VMREST_MANAGED") != "1" {
 		return false
 	}
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)

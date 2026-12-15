@@ -1,6 +1,6 @@
 // Port forwards and dynamic DNS. Starts its own panel with a password. Forwards go through the real
 // panel, except the busy one with clients, which is a canned answer; Cloudflare is an in-page fake, so
-// the test needs no account and no network. Needs bin/owovm.
+// the test needs no account and no network. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -17,9 +17,9 @@ const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-reach-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-reach-"));
 writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owovm"), ["-port", "8828", "-listen", "127.0.0.1", "-update-check=false", "-data", data]);
+const panel = spawn(bin("owohost"), ["-port", "8828", "-listen", "127.0.0.1", "-update-check=false", "-data", data]);
 const base = "http://127.0.0.1:8828";
 const shots = process.env.SHOTS; // a folder for screenshots to look at
 

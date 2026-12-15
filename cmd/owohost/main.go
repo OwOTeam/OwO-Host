@@ -12,32 +12,33 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"owovm/internal/alert"
-	"owovm/internal/connections"
-	"owovm/internal/ddns"
-	"owovm/internal/devices"
-	"owovm/internal/diskhealth"
-	"owovm/internal/forward"
-	"owovm/internal/host"
-	"owovm/internal/hostadmin"
-	"owovm/internal/httpapi"
-	"owovm/internal/images"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/manage"
-	"owovm/internal/monitor"
-	"owovm/internal/netcfg"
-	"owovm/internal/notes"
-	"owovm/internal/places"
-	"owovm/internal/power"
-	"owovm/internal/shell"
-	"owovm/internal/sshkeys"
-	"owovm/internal/terminal"
-	"owovm/internal/update"
-	"owovm/internal/vmrestaccount"
-	"owovm/internal/vmstats"
-	"owovm/internal/vmware"
-	"owovm/web"
+	"owohost/internal/alert"
+	"owohost/internal/connections"
+	"owohost/internal/ctl"
+	"owohost/internal/ddns"
+	"owohost/internal/devices"
+	"owohost/internal/diskhealth"
+	"owohost/internal/forward"
+	"owohost/internal/host"
+	"owohost/internal/hostadmin"
+	"owohost/internal/httpapi"
+	"owohost/internal/images"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/manage"
+	"owohost/internal/monitor"
+	"owohost/internal/netcfg"
+	"owohost/internal/notes"
+	"owohost/internal/places"
+	"owohost/internal/power"
+	"owohost/internal/shell"
+	"owohost/internal/sshkeys"
+	"owohost/internal/terminal"
+	"owohost/internal/update"
+	"owohost/internal/vmrestaccount"
+	"owohost/internal/vmstats"
+	"owohost/internal/vmware"
+	"owohost/web"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -107,7 +108,7 @@ func run() error {
 	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
 	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
 	terminalOn := flag.Bool("terminal", false, "offer a shell on this host and SSH connections in the browser; needs a password")
-	adminSocket := flag.String("admin-socket", DefaultAdminSocket, "socket of the privileged helper for WireGuard, accounts, SSH and the firewall (owovmctl admin on)")
+	adminSocket := flag.String("admin-socket", DefaultAdminSocket, "socket of the privileged helper for WireGuard, accounts, SSH and the firewall (owohostctl admin on)")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
@@ -140,7 +141,7 @@ func run() error {
 	}
 	if !address.IsLoopback() {
 		if gate == nil {
-			return fmt.Errorf("set a password first: owovm passwd -data %s", *dataDir)
+			return fmt.Errorf("set a password first: owohost passwd -data %s", *dataDir)
 		}
 		if *certFile == "" {
 			if *certFile, *keyFile, err = selfSigned(*dataDir, hosts); err != nil {
@@ -152,7 +153,7 @@ func run() error {
 	var reader inventory.Reader
 	var client *vmware.Client
 	account := vmrestaccount.Open(*dataDir)
-	envUser, envPassword := os.Getenv("OWOVM_VMREST_USER"), os.Getenv("OWOVM_VMREST_PASSWORD")
+	envUser, envPassword := ctl.Setting("VMREST_USER"), ctl.Setting("VMREST_PASSWORD")
 	switch *source {
 	case "none":
 		if *endpoint != "" {
@@ -272,7 +273,7 @@ func run() error {
 			KnownHosts: filepath.Join(*dataDir, "known_hosts"), Authorized: authorized,
 		})
 	} else if *terminalOn {
-		slog.Warn("the terminal needs a password: owovm passwd")
+		slog.Warn("the terminal needs a password: owohost passwd")
 	}
 	httpapi.RegisterSettings(mux, gate, terminals != nil, func(encoded string) error { return savePassword(*dataDir, encoded) }, record)
 	var system *httpapi.System
@@ -367,7 +368,7 @@ func run() error {
 		srv.Shutdown(shutdown)
 		forwards.Close() // relaunch may replace this process, so nothing deferred would run
 		slog.Info("restarting after update")
-		if os.Getenv("OWOVM_SUPERVISED") == "1" {
+		if os.Getenv("OWOHOST_SUPERVISED") == "1" {
 			return errRestartRequested
 		}
 		return relaunch(programFile)
@@ -384,7 +385,7 @@ func main() {
 	case "passwd":
 		err = setPassword(os.Args[2:])
 	case "version":
-		fmt.Println("owovm", update.Version)
+		fmt.Println("owohost", update.Version)
 	case "apply-update":
 		err = applyUpdate(os.Args[2:])
 	case "rollback":

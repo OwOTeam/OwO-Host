@@ -293,7 +293,7 @@ export function NewVM() {
       ) : !caps.canCreate ? (
         <div className="card form-body">
           <Notice>{t.wizNoDir}</Notice>
-          <code>owovmctl config set vm-dir &lt;{t.wizDirExample}&gt;</code>
+          <code>owohostctl config set vm-dir &lt;{t.wizDirExample}&gt;</code>
         </div>
       ) : (
         <Wizard caps={caps} />

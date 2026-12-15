@@ -9,14 +9,14 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/textproto"
-	"owovm/internal/alert"
-	"owovm/internal/auth"
-	"owovm/internal/groups"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/notes"
-	"owovm/internal/power"
-	"owovm/internal/update"
+	"owohost/internal/alert"
+	"owohost/internal/auth"
+	"owohost/internal/groups"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/notes"
+	"owohost/internal/power"
+	"owohost/internal/update"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,7 +66,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	saved := ""
 	RegisterSettings(mux, gate, false, func(encoded string) error { saved = encoded; return nil }, record)
 	relay := localRelay(t)
-	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owovm"}), true, record, func() { t.Error("a refused install must not restart the panel") })
+	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), true, record, func() { t.Error("a refused install must not restart the panel") })
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
@@ -144,7 +144,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 
 	// Mail settings: the password goes in and never comes back out.
 	form := func(extra string) string {
-		return `{"enabled":true,"host":"127.0.0.1","port":` + relay + `,"security":"none","username":"","from":"owovm@example.com","to":["ops@example.com"]` + extra + `}`
+		return `{"enabled":true,"host":"127.0.0.1","port":` + relay + `,"security":"none","username":"","from":"owohost@example.com","to":["ops@example.com"]` + extra + `}`
 	}
 	expect(200, `"editable":true`, "GET", "/api/v1/alerts/email", "")
 	expect(400, "端口", "PUT", "/api/v1/alerts/email", strings.Replace(form(""), `"port":`+relay, `"port":0`, 1))

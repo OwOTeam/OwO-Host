@@ -1,6 +1,6 @@
 // Image library, new-VM wizard, hardware editor, snapshots and deletion against a private mock and panel.
 // The image library is real; creating, editing and snapshots need VMware's own tools, so those answers are
-// faked in the browser. Needs bin/owovm and bin/mock-vmrest.
+// faked in the browser. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -18,7 +18,7 @@ const bin = (name) =>
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-manage-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-manage-"));
 const vmDir = path.join(data, "vms");
 writeFileSync(
   path.join(data, "password"),
@@ -26,7 +26,7 @@ writeFileSync(
 );
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8801"]),
-  spawn(bin("owovm"), [
+  spawn(bin("owohost"), [
     ..."-source mock -endpoint http://127.0.0.1:8801 -port 8802 -listen 127.0.0.1".split(" "),
     "-data", data, "-vm-dir", vmDir, "-protect", "Atlas Linux",
   ]),

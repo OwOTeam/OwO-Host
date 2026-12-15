@@ -21,7 +21,7 @@ def run(*args, env=None, capture=False):
 
 def notices(env):
     dirs = run("go", "list", "-deps", "-f", "{{with .Module}}{{.Dir}}{{end}}",
-               "./cmd/owovm", "./cmd/owovmctl", "./cmd/mock-vmrest", env=env, capture=True)
+               "./cmd/owohost", "./cmd/owohostctl", "./cmd/mock-vmrest", env=env, capture=True)
     # Modules name the file LICENSE, LICENSE.txt or LICENSE.md.
     sources = {next(f for f in (Path(p) / n for n in ("LICENSE", "LICENSE.txt", "LICENSE.md")) if f.exists())
                for p in dirs.splitlines() if p and Path(p) != ROOT}
@@ -38,16 +38,16 @@ def label(license_file):
 
 
 def package(target, version, stage):
-    name = f"owo-vm-{version}-{target}-x64"
+    name = f"owo-host-{version}-{target}-x64"
     folder = stage / name
     folder.mkdir()
     env = dict(os.environ, GOOS=target, GOARCH="amd64", GOAMD64="v1", CGO_ENABLED="0", GOTOOLCHAIN=TOOLCHAIN)
     suffix = ".exe" if target == "windows" else ""
-    for cmd in ("owovm", "owovmctl", "mock-vmrest"):
+    for cmd in ("owohost", "owohostctl", "mock-vmrest"):
         # The version lets the panel compare itself with the latest GitHub release.
         flags = {
-            "owovm": ["-ldflags", f"-X owovm/internal/update.Version={version}"],
-            "owovmctl": ["-ldflags", f"-X main.version={version}"],
+            "owohost": ["-ldflags", f"-X owohost/internal/update.Version={version}"],
+            "owohostctl": ["-ldflags", f"-X main.version={version}"],
         }.get(cmd, [])
         run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
@@ -84,12 +84,12 @@ def main():
         checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in archives), encoding="ascii", newline="\n")
         files = [*archives, checksums]
         # A signed checksum list is what lets installed panels update themselves.
-        key = os.environ.get("OWOVM_SIGN_KEY_FILE")
+        key = os.environ.get("OWOHOST_SIGN_KEY_FILE")
         if key:
             run("go", "run", "./cmd/release-sign", "sign", "-key", key, "-in", str(checksums))
             files.append(checksums.with_name(checksums.name + ".sig"))
         else:
-            print("WARNING: OWOVM_SIGN_KEY_FILE is not set; this release is unsigned and panels cannot update to it.")
+            print("WARNING: OWOHOST_SIGN_KEY_FILE is not set; this release is unsigned and panels cannot update to it.")
         dest = OUT / version
         dest.mkdir(exist_ok=True)
         for file in files:

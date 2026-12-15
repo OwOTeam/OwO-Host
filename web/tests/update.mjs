@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 
 const require = createRequire(import.meta.url);
-const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -21,7 +21,7 @@ const newer = {
   ...idle,
   latest: {
     tag: "v1.1.0",
-    name: "OwO! VM v1.1.0",
+    name: "OwO! Host v1.1.0",
     notes: [
       "### 新增",
       "",
@@ -39,13 +39,13 @@ const newer = {
       "| 告警 | `ok` |",
       "",
       "```sh",
-      "sudo owovmctl autoapply on",
+      "sudo owohostctl autoapply on",
       "```",
       "",
       "<script>window.__xss = 1</script>",
       '<img src=x onerror="window.__xss = 2">',
     ].join("\n"),
-    url: "https://github.com/OwOTeam/OwO-VM/releases/tag/v1.1.0",
+    url: "https://github.com/OwOTeam/OwO-Host/releases/tag/v1.1.0",
     publishedAt: "2026-12-20T08:00:00Z",
   },
   available: true,
@@ -125,12 +125,12 @@ try {
   assert.equal(await notes.locator("ol li").count(), 2);
   assert.equal(await notes.locator("table th").first().innerText(), "项目");
   assert.equal(await notes.locator("table td code").innerText(), "ok");
-  assert.equal(await notes.locator("pre code").innerText(), "sudo owovmctl autoapply on");
+  assert.equal(await notes.locator("pre code").innerText(), "sudo owohostctl autoapply on");
   assert.equal(await notes.locator("script, img, iframe, style").count(), 0, "no markup from the notes becomes an element");
   assert((await notes.innerText()).includes("<script>window.__xss = 1</script>"), "raw HTML shows as the text it is");
   assert((await notes.locator("li", { hasText: "很长的地址" }).locator("a").getAttribute("href")).startsWith("https://example.com/aaaa"));
   assert.equal(await page.evaluate(() => window.__xss), undefined, "notes must not run as HTML");
-  assert.equal(await page.getByRole("link", { name: /GitHub/ }).getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await page.getByRole("link", { name: "在 GitHub 查看发布页" }).getAttribute("rel"), "noopener noreferrer");
   await accessible("available");
 
   // Cancelling sends nothing; confirming sends exactly the version that was shown.
@@ -154,12 +154,12 @@ try {
 
   // A read-only program file leaves a verified download and the command to finish it.
   install = { status: 200, json: { result: "staged" } };
-  const pendingApply = { ...newer, staged: "v1.1.0", applyCommand: "sudo /usr/local/bin/owovm apply-update -data /var/lib/owovm" };
+  const pendingApply = { ...newer, staged: "v1.1.0", applyCommand: "sudo /usr/local/bin/owohost apply-update -data /var/lib/owohost" };
   status = pendingApply;
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("sudo /usr/local/bin/owovm apply-update -data /var/lib/owovm").waitFor();
-  await page.getByText("sudo systemctl restart owovm").waitFor();
+  await page.getByText("sudo /usr/local/bin/owohost apply-update -data /var/lib/owohost").waitFor();
+  await page.getByText("sudo systemctl restart owohost").waitFor();
   await accessible("staged");
 
   // On a system service a root-owned helper finishes the job without a password: the page says
@@ -276,7 +276,7 @@ try {
   await accessible("disabled");
 
   // The sign-in page says once why you are signing in again.
-  await page.evaluate(() => sessionStorage.setItem("owovm-updated", "v1.1.0"));
+  await page.evaluate(() => sessionStorage.setItem("owohost-updated", "v1.1.0"));
   await page.route("**/api/v1/session", (route) => route.fulfill({ json: { authRequired: true, authenticated: false } }));
   await page.goto(base + "/");
   await page.getByText("已更新到 v1.1.0，请重新登录。").waitFor();

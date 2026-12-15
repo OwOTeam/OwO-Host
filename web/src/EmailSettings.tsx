@@ -223,7 +223,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
             </div>
             <div className="field">
               <label htmlFor="mail-from">{t.mailFrom}</label>
-              <input id="mail-from" type="email" value={form.from} onChange={(e) => set("from", e.target.value)} placeholder="owovm@example.com" aria-describedby="mail-from-hint" />
+              <input id="mail-from" type="email" value={form.from} onChange={(e) => set("from", e.target.value)} placeholder="owohost@example.com" aria-describedby="mail-from-hint" />
               <small id="mail-from-hint">{t.mailFromHint}</small>
             </div>
             <div className="field wide">

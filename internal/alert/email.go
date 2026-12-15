@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"owovm/internal/secret"
+	"owohost/internal/secret"
 )
 
 // EmailSettings is everything needed to send alert mail through an SMTP server.
@@ -129,9 +129,9 @@ func (e EmailSender) Send(ctx context.Context, host string, ev Event) error {
 	if ev.Kind == "resolved" {
 		tag = "恢复"
 	}
-	subject := fmt.Sprintf("[OwO! VM %s] %s", tag, ev.Title)
+	subject := fmt.Sprintf("[OwO! Host %s] %s", tag, ev.Title)
 	if ev.Severity == Critical && ev.Kind != "resolved" {
-		subject = fmt.Sprintf("[OwO! VM 严重] %s", ev.Title)
+		subject = fmt.Sprintf("[OwO! Host 严重] %s", ev.Title)
 	}
 	return e.SendMessage(ctx, subject, text(host, ev))
 }
@@ -287,13 +287,13 @@ func buildMessage(from string, to []string, subject, body string, now time.Time,
 	oneLine := func(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
 	id := make([]byte, 12)
 	rand.Read(id)
-	domain := "owovm.local"
+	domain := "owohost.local"
 	if _, d, ok := strings.Cut(from, "@"); ok && clean(d) {
 		domain = d
 	}
 	var b strings.Builder
 	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\r\n", a...) }
-	line("From: %s <%s>", mime.BEncoding.Encode("utf-8", "OwO! VM"), from)
+	line("From: %s <%s>", mime.BEncoding.Encode("utf-8", "OwO! Host"), from)
 	line("To: %s", strings.Join(to, ", "))
 	line("Subject: %s", mime.BEncoding.Encode("utf-8", oneLine(subject)))
 	line("Date: %s", now.Format(time.RFC1123Z))
@@ -302,7 +302,7 @@ func buildMessage(from string, to []string, subject, body string, now time.Time,
 	line("Content-Type: text/plain; charset=utf-8")
 	line("Content-Transfer-Encoding: base64")
 	line("Auto-Submitted: auto-generated")
-	line("X-Mailer: OwO! VM")
+	line("X-Mailer: OwO! Host")
 	line("")
 	encoded := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(body, "\r\n", "\n")))
 	for len(encoded) > 76 {

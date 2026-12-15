@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 // Cert is the record of one issued certificate. The private key is never kept.
@@ -67,7 +67,7 @@ func (a *Agent) certs(*http.Request) (any, error) {
 	if signer, err := a.caSigner(); err == nil {
 		ca = map[string]any{
 			"exists": true, "fingerprint": ssh.FingerprintSHA256(signer.PublicKey()),
-			"publicKey": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " owovm-user-ca",
+			"publicKey": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " owohost-user-ca",
 		}
 	} else if hostadmin.AsError(err) == nil {
 		return nil, err
@@ -86,7 +86,7 @@ func (a *Agent) createCA(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	block, err := ssh.MarshalPrivateKey(private, "owovm-user-ca")
+	block, err := ssh.MarshalPrivateKey(private, "owohost-user-ca")
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (a *Agent) createCA(r *http.Request) (any, error) {
 	if err := writeFile(a.caPrivate(), pem.EncodeToMemory(block), 0o600); err != nil {
 		return nil, err
 	}
-	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer))) + " owovm-user-ca\n"
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer))) + " owohost-user-ca\n"
 	if err := writeFile(a.Paths.CAPublic, []byte(line), 0o644); err != nil {
 		os.Remove(a.caPrivate())
 		return nil, err
@@ -159,7 +159,7 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 	serial := records.Next
 	cert := &ssh.Certificate{
 		Key: key, Serial: serial, CertType: ssh.UserCert,
-		KeyId:           fmt.Sprintf("owovm:%s:%d", body.User, serial),
+		KeyId:           fmt.Sprintf("owohost:%s:%d", body.User, serial),
 		ValidPrincipals: []string{body.User},
 		// A little earlier than now, so a client whose clock runs behind can use it at once.
 		ValidAfter:  uint64(now.Add(-5 * time.Minute).Unix()),
@@ -171,7 +171,7 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 	if err := cert.SignCert(rand.Reader, ca); err != nil {
 		return nil, err
 	}
-	comment := fmt.Sprintf("%s@owovm-%d", body.User, serial)
+	comment := fmt.Sprintf("%s@owohost-%d", body.User, serial)
 	block, err := ssh.MarshalPrivateKeyWithPassphrase(private, comment, []byte(body.Passphrase))
 	if err != nil {
 		return nil, err
@@ -251,7 +251,7 @@ func (a *Agent) writeRevoked() error {
 		return err
 	}
 	var b strings.Builder
-	b.WriteString("# Written by OwO! VM: keys whose certificates were revoked.\n")
+	b.WriteString("# Written by OwO! Host: keys whose certificates were revoked.\n")
 	for _, c := range records.Certs {
 		if c.RevokedAt != nil {
 			b.WriteString(c.PublicKey + "\n")

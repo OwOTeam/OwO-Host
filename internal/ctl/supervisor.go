@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// RestartCode is the exit status owovm uses to ask its supervisor for an immediate restart,
+// RestartCode is the exit status owohost uses to ask its supervisor for an immediate restart,
 // for instance after it installed an update.
 const RestartCode = 75
 

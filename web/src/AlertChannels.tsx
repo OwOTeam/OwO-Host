@@ -43,7 +43,7 @@ export function AlertChannels({ view, refresh }: { view: AlertView | null; refre
         <div className="release-body">
           <p>{t.alertsNoChannel}</p>
           <p>{t.alertsHowTo}</p>
-          <code className="command">owovmctl config alert add wecom=https://…</code>
+          <code className="command">owohostctl config alert add wecom=https://…</code>
           <small>{t.alertsFormats}</small>
         </div>
       ) : (

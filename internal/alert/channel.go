@@ -63,12 +63,12 @@ func (c Channel) Label() string {
 
 var severityName = map[Severity]string{Critical: "严重", Warning: "警告", Info: "提示"}
 
-// text is the one message every chat style shares. The "OwO! VM" prefix doubles as the keyword
+// text is the one message every chat style shares. The "OwO! Host" prefix doubles as the keyword
 // DingTalk robots can be set to require.
 func text(host string, e Event) string {
-	head := "OwO! VM 告警"
+	head := "OwO! Host 告警"
 	if e.Kind == "resolved" {
-		head = "OwO! VM 恢复"
+		head = "OwO! Host 恢复"
 	}
 	if host != "" {
 		head += " · " + host
@@ -109,7 +109,7 @@ func (c Channel) Send(ctx context.Context, client *http.Client, host string, e E
 		return errors.New("地址无法使用")
 	}
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("User-Agent", "owovm-alert")
+	req.Header.Set("User-Agent", "owohost-alert")
 	res, err := client.Do(req)
 	if err != nil {
 		return safeError(err)

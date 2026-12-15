@@ -2,7 +2,7 @@
 Description=Shut down running virtual machines before the host stops
 # Started after these, so stopped before them: guests close while they are still available.
 Wants=vmware.service
-After=vmware.service owovm-vmrest.service network-online.target ssh.service
+After=vmware.service owohost-vmrest.service network-online.target ssh.service
 RequiresMountsFor=@VM_DIRS@
 
 [Service]
@@ -10,7 +10,7 @@ Type=oneshot
 RemainAfterExit=yes
 User=@USER@
 ExecStart=/bin/true
-ExecStop=/usr/local/lib/owovm/stop-guests.sh
+ExecStop=/usr/local/lib/owohost/stop-guests.sh
 TimeoutStopSec=600
 
 [Install]

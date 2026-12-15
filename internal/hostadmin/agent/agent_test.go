@@ -52,7 +52,7 @@ func newAgent(t *testing.T) (*Agent, *fake, Paths) {
 	p := Paths{
 		State: filepath.Join(dir, "state"), WireGuard: filepath.Join(dir, "wireguard"),
 		Passwd: filepath.Join(dir, "passwd"), Group: filepath.Join(dir, "group"), Shadow: filepath.Join(dir, "shadow"),
-		SSHDConfig: filepath.Join(dir, "sshd_config"), DropIn: filepath.Join(dir, "sshd_config.d", "10-owovm.conf"),
+		SSHDConfig: filepath.Join(dir, "sshd_config"), DropIn: filepath.Join(dir, "sshd_config.d", "10-owohost.conf"),
 		CAPublic: filepath.Join(dir, "ca.pub"), Revoked: filepath.Join(dir, "revoked"),
 	}
 	os.WriteFile(p.Passwd, []byte(passwd), 0o644)
@@ -161,7 +161,7 @@ func TestSSHModesAreCheckedBeforeSSHDReloads(t *testing.T) {
 
 	// sshd refuses the file: the previous one comes back and nothing reloads.
 	f.calls = nil
-	f.fail["sshd -t"] = "/etc/ssh/sshd_config.d/10-owovm.conf line 3: Bad configuration option"
+	f.fail["sshd -t"] = "/etc/ssh/sshd_config.d/10-owohost.conf line 3: Bad configuration option"
 	if code, answer := call(t, a, "PUT", "/v1/accounts/users/alice/ssh", `{"mode":"deny"}`); code != 502 || answer["error"] != "sshdInvalid" || !strings.Contains(answer["detail"].(string), "Bad configuration") {
 		t.Fatalf("%d %v", code, answer)
 	}
@@ -428,9 +428,9 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	want := []string{
 		"runuser -u alice -- test -d /home/alice",
 		"runuser -u alice -- mkdir -p -m 700 /home/alice/.ssh",
-		"runuser -u alice -- dd of=" + file + ".owovm-new status=none",
-		"runuser -u alice -- chmod 600 " + file + ".owovm-new",
-		"runuser -u alice -- mv -f " + file + ".owovm-new " + file,
+		"runuser -u alice -- dd of=" + file + ".owohost-new status=none",
+		"runuser -u alice -- chmod 600 " + file + ".owohost-new",
+		"runuser -u alice -- mv -f " + file + ".owohost-new " + file,
 	}
 	if !slices.Equal(f.calls, want) || f.inputs[2] != "# laptop\n"+line+"\n" {
 		t.Fatalf("%v %q", f.calls, f.inputs)

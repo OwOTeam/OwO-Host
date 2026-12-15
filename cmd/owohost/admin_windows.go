@@ -15,9 +15,9 @@ import (
 )
 
 // DefaultAdminSocket is where the helper listens and the panel looks for it.
-var DefaultAdminSocket = filepath.Join(os.Getenv("ProgramData"), "OwOVM", "admin", "agent.sock")
+var DefaultAdminSocket = filepath.Join(os.Getenv("ProgramData"), "OwOHost", "admin", "agent.sock")
 
-var defaultAdminState = filepath.Join(os.Getenv("ProgramData"), "OwOVM", "admin-state")
+var defaultAdminState = filepath.Join(os.Getenv("ProgramData"), "OwOHost", "admin-state")
 
 // protect gives a folder a fresh access list: SYSTEM and Administrators, plus extra entries.
 // Nothing is inherited from the parent, so other users cannot reach what is inside.
@@ -39,7 +39,7 @@ func protect(dir, extra string) error {
 
 func prepareAdminState(dir string) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return errors.New("admin-agent must run as an administrator or as the OwOVMAdmin service")
+		return errors.New("admin-agent must run as an administrator or as the OwOHostAdmin service")
 	}
 	return protect(dir, "")
 }
@@ -64,7 +64,7 @@ func runAdminService(serve func(context.Context) error) error {
 		defer stop()
 		return serve(ctx)
 	}
-	return svc.Run("OwOVMAdmin", adminHandler{serve})
+	return svc.Run("OwOHostAdmin", adminHandler{serve})
 }
 
 type adminHandler struct{ serve func(context.Context) error }

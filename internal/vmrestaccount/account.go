@@ -16,8 +16,8 @@ import (
 	"strings"
 	"unicode"
 
-	"owovm/internal/pty"
-	"owovm/internal/secret"
+	"owohost/internal/pty"
+	"owohost/internal/secret"
 )
 
 var (
@@ -143,7 +143,7 @@ func answer(ctx context.Context, output <-chan string, input io.Writer, user, pa
 }
 
 // Saved is the account given on the settings page. Base marks the command line's account at that
-// time: when owovmctl or the environment changes it, the command line wins.
+// time: when owohostctl or the environment changes it, the command line wins.
 type saved struct {
 	User       string `json:"user"`
 	Protection string `json:"protection"`

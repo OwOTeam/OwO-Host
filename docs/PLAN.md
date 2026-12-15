@@ -68,10 +68,10 @@ Linux 客户端还支持 unix:/// 端点。WSL 套接字契约测试覆盖认证
 |M12 更新检测，已完成|FR-023|读取发布页、版本比较、更新说明；模拟发布页测试|
 |M13 一键更新，Windows 已验收|FR-024|2026-12-11 发布签名的 v0.2.0，v0.1.9 面板真实更新并回退通过。待办：Linux 原地更新、systemd 下的 `apply-update`|
 
-|M14 部署与管理工具|FR-025|`owovmctl`；Windows 真机验收完成，Linux 待 Debian 验收|
+|M14 部署与管理工具|FR-025|`owohostctl`；Windows 真机验收完成，Linux 待 Debian 验收|
 
-|M16 免密码更新（Linux）|FR-024 补充|root 辅助服务、`owovmctl update`；单元测试在 Debian 上通过，端到端待两个新发布之间验证|
-|M15 告警|FR-026|规则引擎、webhook 渠道、告警页、`owovmctl config alert`；Debian 生产机上配置渠道并验收|
+|M16 免密码更新（Linux）|FR-024 补充|root 辅助服务、`owohostctl update`；单元测试在 Debian 上通过，端到端待两个新发布之间验证|
+|M15 告警|FR-026|规则引擎、webhook 渠道、告警页、`owohostctl config alert`；Debian 生产机上配置渠道并验收|
 
 M9–M11 的 Debian 验收随 FR-013 一起做。
 
@@ -120,7 +120,7 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 
 |批次|功能|内容与退出条件|
 |---|---|---|
-|M32 辅助服务，已完成|—|`owovm admin-agent`、套接字与对端核对、`owovmctl admin`、服务文件|
+|M32 辅助服务，已完成|—|`owohost admin-agent`、套接字与对端核对、`owohostctl admin`、服务文件|
 |M33 WireGuard，已完成（替身）|FR-042|安装、接口、用户、服务管理、页面|
 |M34 账户与 SSH，已完成（替身）|FR-043|用户、组、SSH 方式、`sshd -t` 与 `sshd -T` 核对和回滚|
 |M35 SSH 证书，已完成|FR-044|CA、签发与加密导出、吊销|
@@ -135,7 +135,7 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |批次|功能|内容与退出条件|
 |---|---|---|
 |M37 防火墙，已完成（替身）|FR-046|规则模型、nftables 与 Windows 渲染、试用与自动恢复、页面|
-|M38 Windows 管理员服务，已完成（未上机）|FR-046|`owovmctl admin on` 安装 OwOVMAdmin、套接字访问控制|
+|M38 Windows 管理员服务，已完成（未上机）|FR-046|`owohostctl admin on` 安装 OwOHostAdmin、套接字访问控制|
 |M39 真机验收，Linux 部分已在生产宿主机完成（见[验收记录](WORKSTATION-VALIDATION.md#wireguard-接管与防火墙2026-12-15生产宿主机)）|FR-045、046|测试虚拟机：WireGuard 接管后客户端仍能连上；默认拒绝后面板与 SSH 仍可访问、不确认 90 秒后自动恢复、重启后规则仍在。Windows 开发机：服务安装、规则写入防火墙组、恢复|
 
 ## v0.9 开发计划
@@ -169,3 +169,12 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M46 硬盘、进程、错误与服务，已完成（部分替身）|FR-051–054|特权服务的只读操作、告警规则、服务名单|
 |M47 消息气泡，已完成|FR-055|所有操作结果改用气泡|
 |M48 真机验收|FR-050–054|Debian 宿主机：硬盘健康与 `smartctl -a` 一致，硬盘休眠后不被唤醒；虚拟机复制大文件时硬盘读写上升，ping 时包数上升；把一个无关紧要的服务加入名单后启停。Windows：全部|
+
+## 改名为 OwO! Host
+
+设计见 [DESIGN.md](DESIGN.md#改名为-owo-hostfr-050)。
+
+|批次|功能|内容与退出条件|
+|---|---|---|
+|M45 改名与迁移，已完成（开发机）|FR-050|代码、程序、服务和文档改名；`owohostctl migrate`；辅助服务迁移防火墙和 sshd；顶栏仓库链接|
+|M46 生产机迁移|FR-050|生产机上迁移前记下 `nft list ruleset`、`sshd -T`、服务状态和运行中的虚拟机；迁移后核对：虚拟机没停，面板、vmrest、自动更新、辅助服务状态与迁移前一致，`inet owovm` 已删、`inet owohost` 规则相同，SSH 证书登录和 WireGuard 仍可用；Windows 机器同样核对计划任务和防火墙规则组|

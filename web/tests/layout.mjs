@@ -1,5 +1,5 @@
 // Page geometry on every route: the frame owns page padding and block spacing, nothing collides.
-// Starts its own mock vmrest and panel. Needs bin/owovm and bin/mock-vmrest.
+// Starts its own mock vmrest and panel. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
@@ -16,14 +16,14 @@ const bin = (name) =>
 const password = randomBytes(12).toString("base64url");
 const salt = randomBytes(16);
 const encode = (b) => b.toString("base64").replace(/=+$/, "");
-const data = mkdtempSync(path.join(tmpdir(), "owovm-layout-"));
+const data = mkdtempSync(path.join(tmpdir(), "owohost-layout-"));
 writeFileSync(
   path.join(data, "password"),
   `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
 );
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8811"]),
-  spawn(bin("owovm"), [
+  spawn(bin("owohost"), [
     ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -listen 127.0.0.1 -update-check=false".split(" "),
     "-data", data, "-vm-dir", path.join(data, "vms"),
   ]),

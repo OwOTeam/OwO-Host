@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"owovm/internal/cloudflare"
-	"owovm/internal/ddns"
-	"owovm/internal/diskhealth"
-	"owovm/internal/forward"
-	"owovm/internal/groups"
-	"owovm/internal/host"
-	"owovm/internal/hostadmin"
-	"owovm/internal/httpapi"
-	"owovm/internal/journal"
-	"owovm/internal/vmstats"
+	"owohost/internal/cloudflare"
+	"owohost/internal/ddns"
+	"owohost/internal/diskhealth"
+	"owohost/internal/forward"
+	"owohost/internal/groups"
+	"owohost/internal/host"
+	"owohost/internal/hostadmin"
+	"owohost/internal/httpapi"
+	"owohost/internal/journal"
+	"owohost/internal/vmstats"
 )
 
 // openForwards starts the port forwards.

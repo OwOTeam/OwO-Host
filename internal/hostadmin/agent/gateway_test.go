@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"owovm/internal/hostadmin"
+	"owohost/internal/hostadmin"
 )
 
 // oldScriptHost lays out what wireguard-manager.sh left on the production host: wg0 with NAT, an

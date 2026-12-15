@@ -7,13 +7,18 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  const base = process.env.OWOVM_TEST_URL ?? "http://127.0.0.1:8780";
+  const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(base);
   await page.getByRole("heading", { name: "宿主机概览" }).waitFor();
   await page.getByText("实时更新", { exact: true }).waitFor();
   await page.getByText(/尚未配置 VMware 数据源/).waitFor();
+  // The header links to the project on GitHub, in a new tab; on a phone only the mark shows.
+  const repo = page.getByRole("link", { name: /OwOTeam\/OwO-Host/ });
+  assert.equal(await repo.getAttribute("href"), "https://github.com/OwOTeam/OwO-Host");
+  assert.equal(await repo.getAttribute("target"), "_blank");
+  assert.match(await repo.getAttribute("rel"), /noopener/);
   // The host line names the release and kernel, not just linux / amd64.
   const { host } = await (await page.request.get(base + "/api/v1/host")).json();
   const meta = await page.locator(".overview > .meta").innerText();

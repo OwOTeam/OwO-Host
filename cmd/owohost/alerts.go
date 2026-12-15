@@ -2,22 +2,22 @@ package main
 
 import (
 	"log/slog"
-	"os"
 	"slices"
 	"time"
 
-	"owovm/internal/alert"
-	"owovm/internal/diskhealth"
-	"owovm/internal/inventory"
-	"owovm/internal/journal"
-	"owovm/internal/monitor"
-	"owovm/internal/update"
+	"owohost/internal/alert"
+	"owohost/internal/ctl"
+	"owohost/internal/diskhealth"
+	"owohost/internal/inventory"
+	"owohost/internal/journal"
+	"owohost/internal/monitor"
+	"owohost/internal/update"
 )
 
-// alertChannels reads webhook addresses from OWOVM_ALERT_WEBHOOKS, never from a flag: robot
+// alertChannels reads webhook addresses from OWOHOST_ALERT_WEBHOOKS, never from a flag: robot
 // addresses contain their key, and a command line is visible to every local user.
 func alertChannels() []alert.Channel {
-	channels, problems := alert.ParseChannels(os.Getenv("OWOVM_ALERT_WEBHOOKS"))
+	channels, problems := alert.ParseChannels(ctl.Setting("ALERT_WEBHOOKS"))
 	for _, err := range problems {
 		slog.Warn("alert webhook ignored", "reason", err)
 	}
