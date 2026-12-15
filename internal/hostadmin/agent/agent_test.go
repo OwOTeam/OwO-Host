@@ -476,3 +476,21 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 		t.Fatalf("%v", users)
 	}
 }
+
+func TestSMBIOSIsParsedBeforeItLeaves(t *testing.T) {
+	a, _, p := newAgent(t)
+	a.Paths.SMBIOS = filepath.Join(filepath.Dir(p.Passwd), "DMI")
+	if code, _ := call(t, a, "GET", "/v1/smbios", ""); code != 500 {
+		t.Fatalf("missing table: %d", code)
+	}
+	// A system record (type 1) whose serial number is string 4.
+	table := []byte{1, 0x1B, 0, 0, 1, 2, 0, 4}
+	table = append(table, make([]byte, 0x1B-8)...)
+	table = append(table, "Dell Inc.\x00OptiPlex 7010\x00\x00SN-SECRET\x00\x00"...)
+	os.WriteFile(a.Paths.SMBIOS, table, 0o400)
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/v1/smbios", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "OptiPlex 7010") || strings.Contains(w.Body.String(), "SN-SECRET") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}

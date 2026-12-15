@@ -82,7 +82,75 @@
 .device-group small.warn {
   display: block;
 }
+/* Hardware summary: three short cards, then memory across the full width. */
+.hardware {
+  display: grid;
+  gap: var(--s3);
+}
+.hardware-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--s4);
+  align-items: start;
+}
+.hardware-memory {
+  grid-column: 1 / -1;
+}
+.hardware-card h3 {
+  font-size: var(--fs-m);
+  font-weight: 600;
+}
+.hardware-card .card-body {
+  display: grid;
+  gap: var(--s3);
+}
+.hardware-card dl div {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--s3);
+  padding-block: var(--s1);
+}
+.hardware-card dd {
+  font: var(--fs)/1.6 var(--body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.hardware .empty {
+  justify-items: start;
+  text-align: start;
+  padding: var(--s1) 0;
+}
+.hardware .hint {
+  color: var(--muted);
+}
+.hardware-gpus,
+.hardware-modules {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.hardware-gpus li {
+  display: grid;
+  padding-block: var(--s1);
+  overflow-wrap: anywhere;
+}
+.hardware-modules li {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(9rem, 1.2fr) minmax(9rem, 1.4fr) minmax(0, 2fr);
+  gap: var(--s4);
+  padding-block: var(--s2);
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.hardware-modules strong {
+  font-weight: 600;
+}
 @media (max-width: 649px) {
+  .hardware-modules li {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
+  }
   .tabs button {
     padding: 0 var(--s3);
   }

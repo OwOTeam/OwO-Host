@@ -16,18 +16,23 @@ import (
 	traffic "github.com/shirou/gopsutil/v4/net"
 )
 
+// Identity is the host as the overview names it. System is the release, such as "Ubuntu 24.04.1
+// LTS"; it is empty when the system does not say, and the page falls back to OS.
 type Identity struct {
-	Name  string `json:"name"`
-	OS    string `json:"os"`
-	Arch  string `json:"arch"`
-	Cores int    `json:"cores"`
-	Boot  uint64 `json:"boot"`
+	Name   string `json:"name"`
+	OS     string `json:"os"`
+	System string `json:"system"`
+	Kernel string `json:"kernel"`
+	Arch   string `json:"arch"`
+	Cores  int    `json:"cores"`
+	Boot   uint64 `json:"boot"`
 }
 
 func Identify(ctx context.Context) Identity {
 	name, _ := os.Hostname()
 	boot, _ := system.BootTimeWithContext(ctx)
-	return Identity{name, runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), boot}
+	release, kernel := release(ctx)
+	return Identity{name, runtime.GOOS, release, kernel, runtime.GOARCH, runtime.NumCPU(), boot}
 }
 
 type Memory struct {

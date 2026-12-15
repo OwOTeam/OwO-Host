@@ -65,3 +65,46 @@ func TestSysfsHotplug(t *testing.T) {
 		t.Fatal("device still present")
 	}
 }
+
+func TestSysfsMarksGraphicsCards(t *testing.T) {
+	root := t.TempDir()
+	for id, class := range map[string]string{"0000:01:00.0": "0x030000", "0000:00:1f.3": "0x040380"} {
+		dir := filepath.Join(root, "pci", "devices", id)
+		if e := os.MkdirAll(dir, 0755); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(filepath.Join(dir, "class"), []byte(class+"\n"), 0644); e != nil {
+			t.Fatal(e)
+		}
+	}
+	rows, e := scanFS(context.Background(), os.DirFS(root), "pci", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	kinds := map[string]string{}
+	for _, r := range rows {
+		kinds[r.ID] = r.Kind
+	}
+	if kinds["0000:01:00.0"] != "display" || kinds["0000:00:1f.3"] != "" {
+		t.Fatal(kinds)
+	}
+}
+
+func TestReadHardwareWithoutRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads the whole table")
+	}
+	h := ReadHardware(t.Context(), nil)
+	if _, err := os.Stat(SMBIOSTable); err == nil && h.Memory.Status != "denied" {
+		t.Fatalf("status %q, want denied", h.Memory.Status)
+	}
+	if h.CPU.Threads == 0 || h.Memory.Total == 0 {
+		t.Fatalf("no processor or memory: %+v", h)
+	}
+	helped := ReadHardware(t.Context(), func(context.Context) (Firmware, error) {
+		return Firmware{Slots: 2, Modules: []Module{{Bytes: 8 << 30, Type: "DDR4"}}}, nil
+	})
+	if _, err := os.Stat(SMBIOSTable); err == nil && (helped.Memory.Status != "ready" || len(helped.Memory.Modules) != 1) {
+		t.Fatalf("helper not used: %+v", helped.Memory)
+	}
+}

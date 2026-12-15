@@ -17,3 +17,24 @@ func TestRate(t *testing.T) {
 		}
 	}
 }
+
+func TestOSRelease(t *testing.T) {
+	cases := map[string]string{
+		"NAME=\"Debian GNU/Linux\"\nPRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nVERSION_ID=\"12\"\n": "Debian GNU/Linux 12 (bookworm)",
+		"# comment\nNAME='Rocky Linux'\nVERSION='9.4 (Blue Onyx)'\n":                                     "Rocky Linux 9.4 (Blue Onyx)",
+		"NAME=Alpine\n": "Alpine",
+		"":              "",
+	}
+	for text, want := range cases {
+		if got := osRelease(text); got != want {
+			t.Errorf("osRelease(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestIdentifyNamesTheRelease(t *testing.T) {
+	id := Identify(t.Context())
+	if id.OS == "linux" && (id.System == "" || id.Kernel == "") {
+		t.Fatalf("no release or kernel on Linux: %+v", id)
+	}
+}

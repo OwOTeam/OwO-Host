@@ -46,6 +46,9 @@ func enumerate(ctx context.Context, bus string) ([]Device, error) {
 			row.Name = property(windows.SPDRP_DEVICEDESC)
 		}
 		row.Manufacturer = property(windows.SPDRP_MFG)
+		if property(windows.SPDRP_CLASS) == "Display" {
+			row.Kind = "display"
+		}
 		parts := strings.Split(id, `\`)
 		if len(parts) > 1 {
 			for _, part := range strings.Split(strings.ToUpper(parts[1]), "&") {

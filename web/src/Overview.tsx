@@ -36,7 +36,15 @@ interface Volume {
   } | null;
 }
 interface HostView {
-  host: { name: string; os: string; arch: string; boot: number; cores: number };
+  host: {
+    name: string;
+    os: string;
+    system: string;
+    kernel: string;
+    arch: string;
+    boot: number;
+    cores: number;
+  };
   history: Point[];
   interfaces: Link[] | null;
   storage: { at: string; partial: boolean; volumes: Volume[] } | null;
@@ -204,7 +212,10 @@ export function Overview() {
       </PageHeader>
       {host && (
         <p className="meta">
-          {host.name} · {host.os} / {host.arch}
+          {host.name} · {host.system || host.os}
+          {host.kernel &&
+            " · " + (host.os === "windows" ? t.osBuild : t.kernel) + " " + host.kernel}
+          {" · " + host.arch}
           {age != null &&
             " · " +
               t.uptime +

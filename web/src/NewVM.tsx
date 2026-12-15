@@ -70,7 +70,6 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const { images } = useImages();
   const { places } = usePlaces();
   const place = places?.find((p) => (plan.location ? p.volume === plan.location : p.default));
-  const folder = place?.dir ?? caps.vmDir;
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   useEffect(() => {
@@ -146,8 +145,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
             {field(
               "name",
               t.wizName,
-              <input id="name" value={plan.name} maxLength={60} autoComplete="off" onChange={(e) => set("name", e.target.value)} {...describe("name", true)} />,
-              fmt(t.wizLocation, { path: folder + (folder.includes("\\") ? "\\" : "/") + (plan.name || "…") }),
+              <input id="name" value={plan.name} maxLength={60} autoComplete="off" onChange={(e) => set("name", e.target.value)} {...describe("name")} />,
             )}
             {field(
               "guest",

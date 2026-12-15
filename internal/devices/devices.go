@@ -17,6 +17,7 @@ type Device struct {
 	Manufacturer string `json:"manufacturer,omitempty"`
 	VendorID     string `json:"vendorId,omitempty"`
 	ProductID    string `json:"productId,omitempty"`
+	Kind         string `json:"kind,omitempty"` // "display" for graphics cards
 	Permission   bool   `json:"permission,omitempty"`
 }
 type Group struct {

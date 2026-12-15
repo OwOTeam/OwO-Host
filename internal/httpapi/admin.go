@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"owovm/internal/auth"
+	"owovm/internal/devices"
 	"owovm/internal/journal"
 	"runtime"
 	"strings"
@@ -98,6 +100,19 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 	for _, route := range adminRoutes {
 		mux.HandleFunc(route.method+" /api/v1/admin"+route.path, a.forward(route))
 	}
+}
+
+// Firmware asks the helper for the firmware table it reads as root, for the device page.
+func (a *Admin) Firmware(ctx context.Context) (devices.Firmware, error) {
+	var f devices.Firmware
+	status, body, err := a.call(ctx, "GET", "/smbios", nil)
+	if err != nil {
+		return f, err
+	}
+	if status != http.StatusOK {
+		return f, fmt.Errorf("admin helper answered %d", status)
+	}
+	return f, json.Unmarshal(body, &f)
 }
 
 func (a *Admin) call(ctx context.Context, method, path string, body []byte) (int, []byte, error) {

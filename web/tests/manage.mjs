@@ -127,6 +127,9 @@ try {
   await page.getByRole("button", { name: "下一步" }).click();
   await page.getByRole("alert").filter({ hasText: "名称不能为空" }).waitFor();
   await page.getByLabel("名称").fill("Build Box");
+  // Where the files go is chosen on the next step, so the name says nothing about it.
+  assert.equal(await page.getByText(/文件位置/).count(), 0);
+  assert.equal(await page.getByLabel("名称").getAttribute("aria-describedby"), null);
   await accessible("wizard 1");
   // Windows 11 needs a TPM the panel cannot add, and the page says so before anything is made.
   await page.getByLabel("客户机系统").selectOption("windows11-64");

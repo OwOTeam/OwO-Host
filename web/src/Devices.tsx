@@ -1,16 +1,18 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { clock } from "./format";
 import { t } from "./i18n";
+import { HardwareSummary } from "./Hardware";
 import { Connection, Notice, PageHeader } from "./ui";
 import "./devices.css";
 
-interface Device {
+export interface Device {
   id: string;
   bus: string;
   name?: string;
   manufacturer?: string;
   vendorId?: string;
   productId?: string;
+  kind?: "display";
   permission?: boolean;
 }
 type Status =
@@ -154,6 +156,13 @@ export function Devices() {
           {snapshot && " · " + t.lastList}
         </Notice>
       )}
+      <HardwareSummary
+        gpus={
+          snapshot && snapshot.pci.status !== "loading"
+            ? snapshot.pci.rows.filter((d) => d.kind === "display")
+            : undefined
+        }
+      />
       <label className="search">
         <span className="label-text">{t.searchDevices}</span>
         <input

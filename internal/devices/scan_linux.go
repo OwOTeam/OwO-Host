@@ -102,6 +102,9 @@ func scanFS(ctx context.Context, root fs.FS, bus string, labels names) ([]Device
 			row.VendorID = hexID(attr("vendor"))
 			row.ProductID = hexID(attr("device"))
 			row.Name = attr("label")
+			if strings.HasPrefix(attr("class"), "0x03") { // PCI base class 03: display controller
+				row.Kind = "display"
+			}
 			if width, _ := strconv.Atoi(attr("current_link_width")); width > 0 {
 				row.Bus = "PCIe"
 			}

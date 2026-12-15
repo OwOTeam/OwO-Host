@@ -14,6 +14,13 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/devices");
+  // Hardware summary from this machine: the processor model, and memory either listed or explained.
+  const hardware = await (await page.request.get(base + "/api/v1/hardware")).json();
+  const card = (name) => page.getByRole("region", { name, exact: true });
+  await page.getByRole("heading", { name: "硬件概况" }).waitFor();
+  if (hardware.cpu.model) await card("处理器").getByText(hardware.cpu.model).waitFor();
+  if (hardware.memory.status === "denied")
+    await card("内存").getByText("sudo owovmctl admin on").waitFor();
   const usb = page.getByRole("tabpanel", { name: "USB 设备", exact: true });
   const pci = page.getByRole("tabpanel", { name: "PCI / PCIe 设备" });
   const tab = (name) => page.getByRole("tab", { name: new RegExp("^" + name) });
@@ -37,8 +44,29 @@ try {
     await usb.getByText("此环境未提供该总线").waitFor();
   else assert.equal(await usb.locator("li").count(), data.usb.rows.length);
   // Serve controlled SSE events to the same built page.
+  const hardwareFixture = {
+    schemaVersion: 1,
+    system: { manufacturer: "Micro-Star International Co., Ltd.", product: "MS-7D98" },
+    board: { manufacturer: "ASUSTeK COMPUTER INC.", product: "PRIME B760M-A WIFI D4", version: "Rev 1.xx" },
+    bios: { vendor: "American Megatrends Inc.", version: "1662", date: "03/14/2024" },
+    cpu: { model: "13th Gen Intel(R) Core(TM) i5-13500", sockets: 1, cores: 14, threads: 20, maxMHz: 4800, baseMHz: 2500 },
+    memory: {
+      total: 66_571_993_088,
+      slots: 4,
+      status: "ready",
+      modules: [
+        { slot: "Controller0-ChannelA-DIMM1", bytes: 2 ** 35, type: "DDR5", formFactor: "DIMM", speed: 5600, configuredSpeed: 4800, manufacturer: "Kingston", partNumber: "KF556C40-32-LONG-PART-NUMBER" },
+        { slot: "Controller1-ChannelA-DIMM1", bytes: 2 ** 35, type: "DDR5", formFactor: "DIMM", speed: 5600, configuredSpeed: 4800, manufacturer: "Kingston", partNumber: "KF556C40-32" },
+      ],
+    },
+  };
   const connected = Promise.withResolvers();
   fixture.on("request", async (req, res) => {
+    if (req.url === "/api/v1/hardware") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(hardwareFixture));
+      return;
+    }
     if (req.url === "/api/v1/devices/events") {
       connected.resolve(res);
       res.writeHead(200, { "content-type": "text/event-stream" });
@@ -73,14 +101,32 @@ try {
     updatedAt: new Date().toISOString(),
     rows: [],
   };
-  const send = (group) =>
+  const send = (group, pci = empty) =>
     writer.write(
       "data: " +
-        JSON.stringify({ schemaVersion: 1, usb: group, pci: empty }) +
+        JSON.stringify({ schemaVersion: 1, usb: group, pci }) +
         "\n\n",
     );
   send(empty);
   await usb.getByText("未发现设备").waitFor();
+  await card("显卡").getByText("未发现显卡").waitFor();
+  send(empty, {
+    ...empty,
+    rows: [
+      { id: "0000:01:00.0", bus: "PCIe", kind: "display", name: "GA104 [GeForce RTX 3070]", manufacturer: "NVIDIA Corporation" },
+      { id: "0000:00:1f.3", bus: "PCI", name: "Audio controller" },
+    ],
+  });
+  await card("显卡").getByText("GA104 [GeForce RTX 3070]").waitFor();
+  assert.equal(await card("显卡").getByText("Audio controller").count(), 0);
+  await card("主板").getByText("ASUSTeK COMPUTER INC. PRIME B760M-A WIFI D4 Rev 1.xx").waitFor();
+  await card("处理器").getByText("14 核 20 线程").waitFor();
+  await card("处理器").getByText("基准 2.5 GHz · 最高 4.8 GHz").waitFor();
+  await card("内存").getByText("64 GiB（系统识别 62 GiB）").waitFor();
+  await card("内存").getByText("已用 2 / 共 4").waitFor();
+  await card("内存").getByText("DDR5 DIMM", { exact: true }).waitFor();
+  assert.equal(await card("内存").getByRole("listitem").count(), 2);
+  await card("内存").getByText("5600 MT/s，当前 4800 MT/s").first().waitFor();
   const group = {
     ...empty,
     rows: [

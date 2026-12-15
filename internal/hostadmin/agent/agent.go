@@ -37,6 +37,7 @@ type Paths struct {
 	Sysctl     string // where IP forwarding is turned on for good
 	IPForward  string // the running kernel's setting
 	FwUnit     string // the systemd unit that loads the firewall at boot
+	SMBIOS     string // the firmware table, read for the device page's memory modules
 }
 
 // DefaultPaths are the real locations on a Debian host.
@@ -50,6 +51,7 @@ func DefaultPaths(state string) Paths {
 		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
 		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
 		FwUnit: "/etc/systemd/system/owovm-firewall.service",
+		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 	}
 }
 
@@ -118,6 +120,8 @@ func (a *Agent) Handler() http.Handler {
 	if runtime.GOOS != "linux" {
 		return mux
 	}
+
+	read("GET /v1/smbios", a.smbios)
 
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)

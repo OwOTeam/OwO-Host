@@ -14,6 +14,10 @@ try {
   await page.getByRole("heading", { name: "宿主机概览" }).waitFor();
   await page.getByText("实时更新", { exact: true }).waitFor();
   await page.getByText(/尚未配置 VMware 数据源/).waitFor();
+  // The host line names the release and kernel, not just linux / amd64.
+  const { host } = await (await page.request.get(base + "/api/v1/host")).json();
+  const meta = await page.locator(".overview > .meta").innerText();
+  assert(host.system && meta.includes(host.system) && meta.includes(host.kernel), meta);
   const readings = page.locator(".panel").first().locator(".heading small");
   const first = await readings.innerText();
   await page.waitForFunction(

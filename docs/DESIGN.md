@@ -10,10 +10,11 @@ OwO! VM 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器查�
 |002|服务显式选择来源；默认未配置；真实请求使用厂商媒体类型；名称取配置路径末段，保留原始状态|internal/vmware|客户端契约测试|
 |003|每 5 秒共享采样；单 VM 故障隔离；断线保留上次成功清单和时间；恢复自动更新|internal/inventory|快照测试、断线恢复冒烟|
 |004|嵌入式网页显示来源、连接状态、VM 和电源状态，支持空、加载、过期、局部失败|web、cmd/owovm|双主题、窄屏、键盘与 axe 检查|
-|005|主机身份、CPU、内存，2 秒采样和 5 分钟趋势|host、monitor|与操作系统工具交叉核对|
+|005|主机身份（发行版与内核或版本号）、CPU、内存，2 秒采样和 5 分钟趋势|host、monitor|与操作系统工具交叉核对|
 |006|本地卷容量每 15 秒刷新；网卡地址、状态与收发速率每 2 秒刷新|host|磁盘、传输和计数重置测试|
 |007|独立采集与 SSE 分发；多浏览器共享快照，重连补齐|monitor、httpapi|断线和多订阅测试|
 |008|USB、PCI/PCIe 按系统报告枚举，约 5 秒刷新，标记缺失字段与权限|devices|两平台枚举与 USB 热插拔|
+|049|设备页的硬件概况：主板与 BIOS、处理器型号与频率、显卡、内存容量与每条内存的类型和频率|devices、httpapi、admin-agent、Hardware|SMBIOS 解析单元测试、接口与浏览器测试；两平台与 `dmidecode` 核对|
 |009|Windows/Linux 发布物与真机兼容记录|构建、发布|逐平台安装、冷启动、vmrest 契约核验|
 |010|展开单台 VM 查看网卡、VMnet、MAC 和客户机 IP；各项可独立刷新结果|vmware、httpapi、VMNetwork|接口契约与浏览器测试|
 
@@ -35,6 +36,8 @@ NFR-01 可移植性以双平台构建和独立运行验收区分；NFR-02 可靠
 
 后台每 2 秒读取 CPU、内存和各网卡计数，每 15 秒单独读取本地卷。采集使用 gopsutil；网卡地址来自 Go 标准库。网速取两次计数之差除以实际间隔。首轮采样、网卡重连或计数下降时重新建立基线。内存占用按总量减去可用量计算。
  
+主机身份在启动时读取一次：Linux 取 `/etc/os-release` 的 `PRETTY_NAME`（如 “Debian GNU/Linux 12 (bookworm)”）和内核版本；Windows 取注册表里的产品名和版本（如 “Microsoft Windows 11 Pro 23H2”）和版本号。概览在主机名后依次显示发行版、内核或版本号、架构；读不到发行版时退回 `linux` 或 `windows`。
+
 首页先读取 `GET /api/v1/host`，再订阅 `GET /api/v1/host/events`。每次事件携带最新状态和最近 5 分钟的趋势。断线重连也能拿到完整窗口。所有标签页共享后台采样。服务重启后重新积累历史。
 
 ## 设备页
@@ -44,6 +47,22 @@ NFR-01 可移植性以双平台构建和独立运行验收区分；NFR-02 可靠
 两个总线各自每 5 秒采集一次。单次读取超过 4 秒就显示超时；同一总线上会等本次系统调用结束再继续。所有页面共享采集结果。快照接口为 `GET /api/v1/devices`，实时接口为 `GET /api/v1/devices/events`。
  
 设备缺名时仍显示实例或端口标识。单个属性受限时保留该行；整个总线读取失败时保留上次清单和时间。首次读取被拒绝、总线不可用、清单为空分别显示。
+
+### 硬件概况（FR-049）
+
+设备页顶部先显示硬件概况，再是总线清单。四张卡片：主板（型号、整机、BIOS 版本与日期）、处理器（型号、颗数、核心与线程、基准和最高频率）、显卡、内存（容量、插槽占用、类型、频率和每条内存的插槽、容量、厂商与型号）。窄屏排成一列，内存卡总是占满一行。
+
+|数据|来源|
+|---|---|
+|主板、整机、BIOS、内存条、处理器基准频率|SMBIOS 表。Windows 用 `GetSystemFirmwareTable`，不需要管理员；Linux 读 `/sys/firmware/dmi/tables/DMI`，只有 root 能读|
+|Linux 上没有 root 时的主板、整机、BIOS|`/sys/class/dmi/id` 里所有用户可读的字段|
+|处理器型号、核心、线程、最高频率|系统报告（gopsutil）。最高频率是内核的 `cpuinfo_max_freq` 或 Windows 的处理器电源信息；Linux 的 acpi-cpufreq 不报睿频，此时它等于基准频率。两个频率相同时只显示一个|
+|显卡|PCI 清单里的显示控制器（Linux 类代码 `0x03`，Windows 设备类 `Display`），随总线清单刷新|
+|内存容量|系统识别的总量；有内存条信息时同时显示已装容量|
+
+Linux 上面板以普通用户运行，读不到整张表时向 root 辅助服务（`sudo owovmctl admin on`，见 v0.7）要。辅助服务只返回解析后的上述字段，序列号和 UUID 不出辅助服务。辅助服务没开时，主板和 BIOS 照常显示，内存卡说明需要 root 并给出命令。厂商留下的占位文字（如 “To Be Filled By O.E.M.”、“Default string”）当作没有。
+
+`GET /api/v1/hardware` 返回 `schemaVersion, system, board, bios, cpu, memory`；`memory.status` 为 `ready`、`denied`（需要 root）或 `unavailable`（固件没有提供）。硬件概况只在打开页面时读一次。
 
 ## v0.2：在宿主机上管理虚拟机
 
@@ -497,6 +516,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |接口|作用|
 |---|---|
 |`GET /api/v1/admin`|平台是否支持、辅助服务是否在运行|
+|辅助服务 `GET /v1/smbios`|面板自己读不到固件表时调用，只读；返回解析后的主板、BIOS、处理器和内存条，不经 `/api/v1/admin` 转发|
 |`GET /api/v1/admin/wireguard`|是否安装、版本、接口、用户和运行状态|
 |`POST …/wireguard/install`|安装|
 |`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes","gateway"}`；`gateway` 为 `{"lanCidr","lanGateway","guardPorts"}`，可省略|

@@ -276,8 +276,10 @@ func run() error {
 		}
 		httpapi.RegisterSystem(mux, system)
 	}
+	var admin *httpapi.Admin
 	if gate != nil {
-		httpapi.RegisterAdmin(mux, httpapi.NewAdmin(gate, record, *adminSocket))
+		admin = httpapi.NewAdmin(gate, record, *adminSocket)
+		httpapi.RegisterAdmin(mux, admin)
 	}
 	// Port forwards and dynamic DNS reach beyond this host, so they too exist only behind a password.
 	var forwards *forward.Manager
@@ -296,7 +298,11 @@ func run() error {
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
-	httpapi.RegisterDevices(mux, deviceMonitor)
+	var firmware devices.FirmwareReader
+	if admin != nil {
+		firmware = admin.Firmware
+	}
+	httpapi.RegisterDevices(mux, deviceMonitor, firmware)
 	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
