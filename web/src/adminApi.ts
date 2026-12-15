@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { change, json, type Send } from "./Elevate";
 import { t } from "./i18n";
 
@@ -90,10 +90,14 @@ export function useAdminFeatures(enabled: boolean) {
 
 export type Load<T> = { data: T | null; state: "loading" | "ready" | "off" | "error"; reload: () => Promise<void> };
 
-/** Reads one of the helper's lists. "off" means the helper is not running. */
-export function useAdmin<T>(path: string): Load<T> {
+/**
+ * Reads one of the helper's lists. "off" means the helper is not running. With every set, it reads
+ * again at that interval while the tab is visible; a failed refresh keeps what is shown.
+ */
+export function useAdmin<T>(path: string, every = 0): Load<T> {
   const [data, setData] = useState<T | null>(null);
   const [state, setState] = useState<Load<T>["state"]>("loading");
+  const shown = useRef(false);
   const reload = useCallback(async () => {
     try {
       const response = await fetch("/api/v1/admin" + path);
@@ -101,12 +105,18 @@ export function useAdmin<T>(path: string): Load<T> {
       if (response.ok) {
         setData(body);
         setState("ready");
-      } else setState(body.error === "agentOff" ? "off" : "error");
+        shown.current = true;
+      } else if (!shown.current || body.error === "agentOff") setState(body.error === "agentOff" ? "off" : "error");
     } catch {
-      setState("error");
+      if (!shown.current) setState("error");
     }
   }, [path]);
   useEffect(() => void reload(), [reload]);
+  useEffect(() => {
+    if (!every) return;
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void reload(), every);
+    return () => clearInterval(timer);
+  }, [every, reload]);
   return { data, state, reload };
 }
 

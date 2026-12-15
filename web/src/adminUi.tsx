@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { Message } from "./Elevate";
 import { t } from "./i18n";
 import { CopyButton, download, Notice } from "./ui";
@@ -37,24 +37,12 @@ export interface OnceFile {
  * Content the server returns only once, such as a private key or a client configuration. It stays
  * until the administrator closes it, with a download and a copy button for each file.
  */
-export function OnceResult({
-  title,
-  files,
-  children,
-  onClose,
-  once = true,
-}: {
-  title: string;
-  files: OnceFile[];
-  children?: ReactNode;
-  onClose: () => void;
-  once?: boolean; // false for content that can be fetched again
-}) {
+export function OnceResult({ title, files, children, onClose }: { title: string; files: OnceFile[]; children?: ReactNode; onClose: () => void }) {
   const id = useId();
   return (
     <section className="adm-once" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
-      {once && <p className="warn">{t.admOnceWarn}</p>}
+      <p className="warn">{t.admOnceWarn}</p>
       {children}
       {files.map((f) => (
         <div className="adm-file" key={f.name}>
@@ -75,9 +63,47 @@ export function OnceResult({
       ))}
       <div className="buttons">
         <button type="button" onClick={onClose}>
-          {once ? t.admOnceClose : t.close}
+          {t.admOnceClose}
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * A modal window for details and forms. Escape and the close button call onClose. The browser keeps
+ * focus inside; the window is gone from the page before it could hand focus back, so it returns
+ * focus to the control that opened it itself.
+ */
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    const opener = document.activeElement as HTMLElement | null;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="adm-modal"
+      aria-labelledby={id}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="adm-modal-head">
+        <h3 id={id}>{title}</h3>
+        <button type="button" onClick={onClose}>
+          {t.close}
+        </button>
+      </div>
+      <div className="adm-modal-body">{children}</div>
+    </dialog>
   );
 }

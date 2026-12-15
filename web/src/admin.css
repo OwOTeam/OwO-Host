@@ -383,3 +383,55 @@ dialog.acc-dialog.wide {
   color: var(--muted);
   font-size: var(--fs-s);
 }
+/* Modal windows: the confirmation's glass, wider, and the body scrolls when taller than the window.
+   Not the confirm class itself: its rules for labels and buttons would reshape the forms inside. */
+dialog.adm-modal {
+  color: var(--text);
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--large);
+  box-shadow: var(--glass-shadow);
+  overflow-wrap: anywhere;
+  width: min(44rem, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+dialog.adm-modal::backdrop {
+  background: var(--scrim);
+}
+dialog.adm-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.adm-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s4) var(--s6);
+  border-bottom: 1px solid var(--line);
+}
+.adm-modal-head h3 {
+  margin: 0;
+  font-size: var(--fs-m);
+}
+.adm-modal-body {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s4) var(--s6) var(--s6);
+  overflow: auto;
+  min-height: 0;
+}
+.adm-modal-body p {
+  margin: 0;
+}
+@media (max-width: 649px) {
+  .adm-modal-head,
+  .adm-modal-body {
+    padding-inline: var(--s4);
+  }
+}

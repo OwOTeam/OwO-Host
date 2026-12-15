@@ -302,64 +302,14 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "吊销" }).click();
   await page.getByRole("row", { name: /#1/ }).getByText("已吊销").waitFor();
 
-  // WireGuard: install, create an interface, add a user and get its configuration once, disable it.
-  await nav.getByRole("link", { name: "WireGuard" }).click();
-  await page.getByRole("button", { name: "安装 WireGuard" }).click();
-  // The old script's interface: taken over after showing what was read, then managed like any other.
-  state.interfaces.push({ name: "home", managed: false, dns: [], routes: [], extra: [], gateway: null, active: true, enabled: true, peers: [] });
-  await page.reload();
-  const home = page.locator("section", { has: page.getByRole("heading", { name: /^home/ }) });
-  await home.getByRole("button", { name: "接管这个接口" }).click();
-  await home.getByText("不会导入：stray").waitFor();
-  assert.equal(await home.getByLabel("对外地址").inputValue(), "home-proxy.example.org");
-  assert.equal(await home.getByLabel("客户端路由").inputValue(), "10.66.66.0/24, 192.168.0.0/24");
-  await accessible("adopt");
-  await home.getByRole("button", { name: "接管", exact: true }).click();
-  await home.getByText("TCP 22、3389 只允许局域网和隧道访问").waitFor();
-  assert.deepEqual(sent.at(-1).body, { endpoint: "home-proxy.example.org", dns: ["192.168.0.1"], routes: ["10.66.66.0/24", "192.168.0.0/24"] });
-  await home.getByRole("row", { name: /iphone/ }).getByText("在线").waitFor();
-  await home.getByRole("row", { name: /laptop/ }).getByText("已停用").waitFor();
-  await home.getByRole("row", { name: /iphone/ }).getByRole("button", { name: "配置与二维码" }).click();
-  await home.getByRole("img", { name: "iphone 的客户端配置二维码" }).waitFor();
-  await home.getByText("PrivateKey = kept").waitFor();
-  assert.equal(await home.getByText("只显示这一次").count(), 0, "a configuration can be fetched again");
-  await home.getByRole("row", { name: /iphone/ }).getByRole("button", { name: "更换密钥" }).click();
-  await page.getByRole("dialog", { name: "更换 iphone 的密钥？" }).getByRole("button", { name: "更换密钥" }).click();
-  await home.getByText("PrivateKey = rotated").waitFor();
-  await home.getByRole("button", { name: "关闭" }).click();
-  await home.getByRole("button", { name: "修改设置" }).click();
-  await home.getByLabel("端口").fill("51888");
-  await home.getByRole("button", { name: "保存" }).click();
-  await home.getByText("已改为端口 51888").waitFor();
-  assert.equal(sent.at(-1).body.listenPort, 51888);
-  await home.getByText("诊断与日志").click();
-  await home.getByText("防火墙放行了 WireGuard 的 UDP 端口").waitFor();
-  await home.getByText("ip link add home type wireguard").waitFor();
-  await accessible("adopted");
-  await page.getByRole("heading", { name: "新建接口" }).waitFor();
-  await page.getByLabel("对外地址").fill("vpn.example.com");
-  await page.getByRole("button", { name: "新建并启动" }).click();
-  const wg0 = page.locator("section", { has: page.getByRole("heading", { name: /^wg0/ }) });
-  await wg0.getByText("运行中").first().waitFor();
-  await wg0.getByLabel("名称").fill("我的手机");
-  await wg0.getByRole("button", { name: "添加用户" }).click();
-  await wg0.getByText("我的手机 的客户端配置").waitFor();
-  await wg0.getByText("PrivateKey = secret").waitFor();
-  await accessible("wireguard");
-  await wg0.getByRole("img", { name: "我的手机 的客户端配置二维码" }).waitFor();
-  await wg0.getByRole("button", { name: "关闭", exact: true }).click();
-  await wg0.getByRole("row", { name: /我的手机/ }).getByRole("button", { name: "停用" }).click();
-  await wg0.getByRole("row", { name: /我的手机/ }).getByText("已停用").waitFor();
-  await wg0.getByRole("button", { name: "停止" }).click();
-  await wg0.getByText("已停止").waitFor();
-  assert.deepEqual(sent.at(-1).body, { action: "stop" });
+  // WireGuard has its own test: tests/wireguard.mjs.
 
   // The helper off: the page says how to turn it on.
   state.off = true;
   await page.reload();
   await page.getByText("sudo owovmctl admin on").waitFor();
   await accessible("off");
-  console.log("Host access: accounts, SSH modes, groups, certificates, WireGuard, password prompt and axe passed");
+  console.log("Host access: accounts, SSH modes, groups, certificates, password prompt and axe passed");
 } finally {
   await browser.close();
   panel.kill();

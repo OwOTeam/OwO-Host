@@ -1,11 +1,57 @@
-/* WireGuard：接管、诊断、二维码 */
-.wg-extra,
-.wg-logs {
+/* WireGuard. Each interface card stacks four layers, each with its own inset:
+   heading (name, state, service) → overview → management toolbar → users. */
+.wg-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
   margin: 0;
-  max-height: 14rem;
+}
+.wg-autostart {
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-weight: 400;
+}
+.wg-service {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.wg-overview {
+  display: grid;
+  gap: var(--s4);
+  padding-block: var(--s1);
+}
+/* The shared toolbar spaces filters apart; buttons sit closer, and deleting goes to the far end. */
+.wg-tools {
+  gap: var(--s2);
+  background: var(--surface-2);
+}
+.wg-push {
+  margin-left: auto;
+}
+.wg-feedback {
+  padding-inline: var(--s6);
+}
+.wg-feedback:has(> [role="status"]:not(:empty)) {
+  padding-block: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.wg-extra summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--primary);
+  cursor: pointer;
+}
+.wg-extra pre,
+.wg-logs,
+.wg-config-file pre {
+  margin: 0;
+  max-height: 16rem;
   overflow: auto;
   padding: var(--s3);
-  font: var(--fs-s) / 1.5 var(--mono);
+  font: var(--fs-s) / 1.6 var(--mono);
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -21,16 +67,72 @@
 .wg-adopt h3 {
   margin: 0;
 }
-.wg-diagnose summary {
-  cursor: pointer;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  color: var(--primary);
+
+/* Users: a heading row with the count and the add button, then the table. */
+.wg-peers {
+  border-top: 1px solid var(--line);
 }
-.wg-diagnose[open] {
-  display: grid;
-  gap: var(--s3);
+.wg-peers-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+}
+.wg-peers-head h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-m);
+}
+.wg-peers-head small {
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.wg-none {
+  padding: 0 var(--s6) var(--s4);
+}
+.wg-peer-name {
+  font-weight: 600;
+}
+/* Fixed columns for the short facts; the name and the actions share the rest. Only header cells
+   set widths, so the stacked rows on phones are not affected. */
+/* table.ops gives its first column a time's width; here the name takes what is left. The doubled
+   class outranks that rule, which style.css (loaded last) would otherwise win. */
+.wg-table.wg-table th:first-child {
+  width: auto;
+}
+.wg-table th:nth-child(2) {
+  width: 8rem;
+}
+.wg-table th:nth-child(3) {
+  width: 10.5rem;
+}
+.wg-table th:nth-child(4) {
+  width: 9.5rem;
+}
+.wg-table th:nth-child(5) {
+  width: 24.5rem;
+}
+.wg-table td.num {
+  white-space: nowrap;
+}
+.wg-actions div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+/* Windows. */
+.wg-modal-actions {
+  justify-content: flex-end;
+  margin: 0;
 }
 .wg-checks {
   display: grid;
@@ -48,29 +150,71 @@
 .wg-checks code {
   margin: 0;
 }
-/* QR codes need a light background and quiet zone in both themes to scan. */
+.wg-subhead {
+  margin: 0;
+  font-size: var(--fs);
+  color: var(--muted);
+}
+.wg-config {
+  display: grid;
+  gap: var(--s4);
+}
+.wg-config.has-qr {
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: start;
+}
+/* QR codes need a light background and a quiet zone in both themes to scan. */
 .wg-qr {
-  width: min(16rem, 100%);
+  width: 100%;
   height: auto;
   padding: var(--s3);
   background: #fff;
+  border: 1px solid var(--line);
   border-radius: var(--small);
 }
-.wg-peer-actions div {
+.wg-config-file {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+.wg-config-head {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--s2);
 }
-@media (max-width: 649px) {
-  .wg-peer-actions div {
-    justify-content: flex-start;
+.wg-config-head code {
+  margin: 0;
+}
+.wg-config-head span {
+  display: inline-flex;
+  gap: var(--s2);
+}
+
+@media (max-width: 1279px) {
+  .wg-table th:nth-child(5) {
+    width: 13.5rem;
   }
 }
-/* Four actions per user need room; only the header sets it, so stacked rows on phones are not affected. */
-.wg-peers th:last-child {
-  width: 38%;
-}
-.wg-peers td.num {
-  white-space: nowrap;
+@media (max-width: 649px) {
+  .wg-feedback,
+  .wg-peers-head {
+    padding-inline: var(--s3);
+  }
+  .wg-none {
+    padding-inline: var(--s3);
+  }
+  .wg-push {
+    margin-left: 0;
+  }
+  .wg-actions div {
+    justify-content: flex-start;
+  }
+  .wg-config.has-qr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wg-qr {
+    max-width: 16rem;
+  }
 }

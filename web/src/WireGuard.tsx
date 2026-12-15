@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { adminChange, useAdmin } from "./adminApi";
-import { AdminState, OnceResult, ResultLine, type OnceFile } from "./adminUi";
+import { AdminState, Modal, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
-import { CopyButton, Dot, Notice, PageHeader } from "./ui";
+import { CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
 import "./wireguard.css";
 
@@ -77,7 +77,8 @@ const list = (s: string) => s.split(/[\s,，]+/).filter(Boolean);
 const path = (iface: string) => `/wireguard/interfaces/${encodeURIComponent(iface)}`;
 
 export function WireGuard() {
-  const load = useAdmin<View>("/wireguard");
+  // Handshakes and traffic change all the time; the list follows them.
+  const load = useAdmin<View>("/wireguard", 5000);
   const { send, dialog } = useElevation();
   return (
     <main id="wireguard" tabIndex={-1}>
@@ -148,8 +149,7 @@ function Install({ view, send, reload }: { view: View; send: Send; reload: Reloa
 function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: Reload }) {
   const [message, setMessage] = useState(none);
   const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState<"" | "settings" | "diagnose" | "remove">("");
   const titleId = `wg-${iface.name}`;
 
   async function service(action: string) {
@@ -173,37 +173,17 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
   }
 
   return (
-    <section className="card" aria-labelledby={titleId}>
+    <section className="card wg-iface" aria-labelledby={titleId}>
       <div className="listHead">
-        <h2 id={titleId}>
+        <h2 id={titleId} className="wg-title">
           {iface.name}
-          <span className={"pill adm-pill " + (iface.active ? "on" : "")}>
+          <span className={"pill " + (iface.active ? "on" : "")}>
             <Dot />
             {iface.active ? t.wgActive : t.wgStopped}
           </span>
+          <small className="wg-autostart">{iface.enabled ? t.wgAutostartOn : t.wgAutostartOff}</small>
         </h2>
-        <span className="result">{iface.enabled ? t.wgAutostartOn : t.wgAutostartOff}</span>
-      </div>
-      <div className="card-body adm-stack">
-        {iface.managed ? (
-          editing ? (
-            <Settings
-              iface={iface}
-              send={send}
-              onDone={async (text) => {
-                setEditing(false);
-                setMessage({ text, failed: false });
-                await reload();
-              }}
-              onCancel={() => setEditing(false)}
-            />
-          ) : (
-            <Facts iface={iface} />
-          )
-        ) : (
-          <Adopt name={iface.name} send={send} reload={reload} />
-        )}
-        <div className="buttons">
+        <div className="wg-service" role="group" aria-label={t.wgServiceGroup}>
           {iface.active ? (
             <>
               <button type="button" disabled={busy} onClick={() => void service("restart")}>
@@ -218,40 +198,56 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
               {t.wgStart}
             </button>
           )}
-          <button type="button" disabled={busy} onClick={() => void service(iface.enabled ? "disable" : "enable")}>
-            {iface.enabled ? t.wgAutostartDisable : t.wgAutostartEnable}
-          </button>
-          {iface.managed && !editing && (
-            <button type="button" onClick={() => setEditing(true)}>
-              {t.wgEdit}
-            </button>
-          )}
-          {iface.managed && (
-            <button type="button" disabled={busy} onClick={() => void repair()}>
-              {t.wgRepair}
-            </button>
-          )}
-          {iface.managed && (
-            <button type="button" className="caution" onClick={() => setRemoving(true)}>
-              {t.wgDelete}
-            </button>
-          )}
         </div>
-        <ResultLine message={message} />
-        <Diagnose name={iface.name} />
       </div>
+      <div className="card-body">{iface.managed ? <Facts iface={iface} /> : <Adopt name={iface.name} send={send} reload={reload} />}</div>
+      <div className="toolbar wg-tools" role="group" aria-label={t.wgManageGroup}>
+        {iface.managed && (
+          <button type="button" onClick={() => setOpen("settings")}>
+            {t.wgEdit}
+          </button>
+        )}
+        <button type="button" onClick={() => setOpen("diagnose")}>
+          {t.wgDiagnose}
+        </button>
+        {iface.managed && (
+          <button type="button" disabled={busy} onClick={() => void repair()}>
+            {t.wgRepair}
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => void service(iface.enabled ? "disable" : "enable")}>
+          {iface.enabled ? t.wgAutostartDisable : t.wgAutostartEnable}
+        </button>
+        {iface.managed && (
+          <button type="button" className="caution wg-push" onClick={() => setOpen("remove")}>
+            {t.wgDelete}
+          </button>
+        )}
+      </div>
+      <Feedback message={message} />
       <Peers iface={iface} send={send} reload={reload} />
-      {iface.managed && <AddPeer iface={iface} send={send} reload={reload} />}
-      {removing && (
+      {open === "settings" && (
+        <Settings
+          iface={iface}
+          send={send}
+          onClose={async (text) => {
+            setOpen("");
+            if (text) setMessage({ text, failed: false });
+            await reload();
+          }}
+        />
+      )}
+      {open === "diagnose" && <Diagnose name={iface.name} onClose={() => setOpen("")} />}
+      {open === "remove" && (
         <Confirm
           title={fmt(t.wgDeleteTitle, { name: iface.name })}
           name={iface.name}
           label={t.wgDelete}
           onYes={() => {
-            setRemoving(false);
+            setOpen("");
             void remove();
           }}
-          onNo={() => setRemoving(false)}
+          onNo={() => setOpen("")}
         >
           <p>{t.wgDeleteBody}</p>
           {iface.gateway && <p>{t.wgDeleteGateway}</p>}
@@ -261,49 +257,60 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
   );
 }
 
+/** The result of the last action, under the part it came from; takes no room while empty. */
+function Feedback({ message }: { message: Message }) {
+  return (
+    <div className="wg-feedback">
+      <ResultLine message={message} />
+    </div>
+  );
+}
+
 function Facts({ iface }: { iface: Iface }) {
   return (
-    <dl className="adm-facts">
-      <div>
-        <dt>{t.wgAddress}</dt>
-        <dd>
-          <code>{iface.address}</code>
-        </dd>
-      </div>
-      <div>
-        <dt>{t.wgPort}</dt>
-        <dd>{iface.listenPort}</dd>
-      </div>
-      <div>
-        <dt>{t.wgEndpoint}</dt>
-        <dd>
-          <code>{iface.endpoint || "—"}</code>
-        </dd>
-      </div>
-      <div>
-        <dt>{t.wgRoutes}</dt>
-        <dd>
-          <code>{iface.routes.join(", ")}</code>
-        </dd>
-      </div>
-      {iface.dns.length > 0 && (
+    <div className="wg-overview">
+      <dl className="adm-facts">
         <div>
-          <dt>{t.wgDns}</dt>
+          <dt>{t.wgAddress}</dt>
           <dd>
-            <code>{iface.dns.join(", ")}</code>
+            <code>{iface.address}</code>
           </dd>
         </div>
-      )}
-      {iface.gateway && <GatewayFacts gateway={iface.gateway} />}
-      <div className="adm-wide">
-        <dt>{t.wgPublicKey}</dt>
-        <dd className="adm-key">
-          <code>{iface.publicKey}</code>
-          <CopyButton text={iface.publicKey ?? ""} label={fmt(t.wgCopyKey, { name: iface.name })} />
-        </dd>
-      </div>
+        <div>
+          <dt>{t.wgPort}</dt>
+          <dd>{iface.listenPort}</dd>
+        </div>
+        <div>
+          <dt>{t.wgEndpoint}</dt>
+          <dd>
+            <code>{iface.endpoint || "—"}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.wgRoutes}</dt>
+          <dd>
+            <code>{iface.routes.join(", ")}</code>
+          </dd>
+        </div>
+        {iface.dns.length > 0 && (
+          <div>
+            <dt>{t.wgDns}</dt>
+            <dd>
+              <code>{iface.dns.join(", ")}</code>
+            </dd>
+          </div>
+        )}
+        {iface.gateway && <GatewayFacts gateway={iface.gateway} />}
+        <div className="adm-wide">
+          <dt>{t.wgPublicKey}</dt>
+          <dd className="adm-key">
+            <code>{iface.publicKey}</code>
+            <CopyButton text={iface.publicKey ?? ""} label={fmt(t.wgCopyKey, { name: iface.name })} />
+          </dd>
+        </div>
+      </dl>
       {iface.extra.length > 0 && <ExtraLines lines={iface.extra} />}
-    </dl>
+    </div>
   );
 }
 
@@ -325,65 +332,69 @@ function GatewayFacts({ gateway }: { gateway: Gateway }) {
   );
 }
 
+/** Settings the panel keeps as written, such as PostUp; long, so folded away. */
 function ExtraLines({ lines }: { lines: string[] }) {
   return (
-    <div className="adm-wide">
-      <dt>{t.wgExtra}</dt>
-      <dd>
-        <pre className="wg-extra" tabIndex={0} aria-label={t.wgExtra}>
-          {lines.join("\n")}
-        </pre>
-      </dd>
-    </div>
+    <details className="wg-extra">
+      <summary>{fmt(t.wgExtraCount, { n: lines.length })}</summary>
+      <pre tabIndex={0} aria-label={t.wgExtra}>
+        {lines.join("\n")}
+      </pre>
+    </details>
   );
 }
 
-/** Edit what clients are told and the port. */
-function Settings({ iface, send, onDone, onCancel }: { iface: Iface; send: Send; onDone: (text: string) => Promise<void>; onCancel: () => void }) {
+/** Edit what clients are told and the port, in a window. onClose gets a message after a save. */
+function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose: (text: string) => Promise<void> }) {
   const [form, setForm] = useState({ endpoint: iface.endpoint ?? "", listenPort: iface.listenPort ?? 51820, dns: iface.dns.join(", "), routes: iface.routes.join(", ") });
   const [message, setMessage] = useState(none);
+  const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
   const prefix = `wg-${iface.name}-set-`;
   async function submit(event: FormEvent) {
     event.preventDefault();
+    setBusy(true);
     const body = { endpoint: form.endpoint.trim(), listenPort: form.listenPort, dns: list(form.dns), routes: list(form.routes) };
     const result = await adminChange(send, path(iface.name), "PUT", body);
+    setBusy(false);
     if (!result.ok) return setMessage(result.message);
-    await onDone(form.listenPort !== iface.listenPort ? fmt(t.wgPortChanged, { port: form.listenPort }) : t.wgSaved);
+    await onClose(form.listenPort !== iface.listenPort ? fmt(t.wgPortChanged, { port: form.listenPort }) : t.wgSaved);
   }
   return (
-    <form className="form-grid" onSubmit={submit}>
-      <h3 className="form-intro">{t.wgEdit}</h3>
-      <div className="field">
-        <label htmlFor={prefix + "endpoint"}>{t.wgEndpoint}</label>
-        <input id={prefix + "endpoint"} required spellCheck={false} autoCapitalize="off" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} />
-      </div>
-      <div className="field">
-        <label htmlFor={prefix + "port"}>{t.wgPort}</label>
-        <input id={prefix + "port"} type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} aria-describedby={prefix + "port-hint"} />
-        <small id={prefix + "port-hint"}>{t.wgPortHint}</small>
-      </div>
-      <div className="field">
-        <label htmlFor={prefix + "routes"}>{t.wgRoutes}</label>
-        <input id={prefix + "routes"} spellCheck={false} value={form.routes} onChange={(e) => set("routes", e.target.value)} />
-      </div>
-      <div className="field">
-        <label htmlFor={prefix + "dns"}>{t.wgDns}</label>
-        <input id={prefix + "dns"} spellCheck={false} value={form.dns} onChange={(e) => set("dns", e.target.value)} />
-      </div>
-      <p className="result wide">{t.wgSettingsHint}</p>
-      <div className="buttons wide">
-        <button className="primary">{t.wgSave}</button>
-        <button type="button" onClick={onCancel}>
-          {t.cancel}
-        </button>
-      </div>
-      <ResultLine message={message} />
-    </form>
+    <Modal title={fmt(t.wgEditTitle, { name: iface.name })} onClose={() => void onClose("")}>
+      <form className="form-grid" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor={prefix + "endpoint"}>{t.wgEndpoint}</label>
+          <input id={prefix + "endpoint"} required spellCheck={false} autoCapitalize="off" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={prefix + "port"}>{t.wgPort}</label>
+          <input id={prefix + "port"} type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} aria-describedby={prefix + "port-hint"} />
+          <small id={prefix + "port-hint"}>{t.wgPortHint}</small>
+        </div>
+        <div className="field">
+          <label htmlFor={prefix + "routes"}>{t.wgRoutes}</label>
+          <input id={prefix + "routes"} spellCheck={false} value={form.routes} onChange={(e) => set("routes", e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={prefix + "dns"}>{t.wgDns}</label>
+          <input id={prefix + "dns"} spellCheck={false} value={form.dns} onChange={(e) => set("dns", e.target.value)} />
+        </div>
+        <p className="result wide">{t.wgSettingsHint}</p>
+        <div className="buttons wide wg-modal-actions">
+          <button type="button" onClick={() => void onClose("")}>
+            {t.cancel}
+          </button>
+          <button className="primary" disabled={busy}>
+            {t.wgSave}
+          </button>
+        </div>
+        <ResultLine message={message} />
+      </form>
+    </Modal>
   );
 }
 
-/** Takes over an interface written by hand, after showing what the panel read from it. */
 function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reload }) {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -443,8 +454,8 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
               <dd>{preview.listenPort}</dd>
             </div>
             {preview.gateway && <GatewayFacts gateway={preview.gateway} />}
-            {preview.extra.length > 0 && <ExtraLines lines={preview.extra} />}
           </dl>
+          {preview.extra.length > 0 && <ExtraLines lines={preview.extra} />}
           <table className="ops adm-table">
             <caption className="sr-only">{fmt(t.wgAdoptPeers, { name })}</caption>
             <thead>
@@ -515,20 +526,21 @@ const checkLabels: Record<string, string> = {
   endpoint: t.wgCheckEndpoint,
 };
 
-/** What the old script's diagnose and logs showed, on request. */
-function Diagnose({ name }: { name: string }) {
+/** What the old script's diagnose and logs showed, in a window. */
+function Diagnose({ name, onClose }: { name: string; onClose: () => void }) {
   const [result, setResult] = useState<{ checks: Check[]; logs: string } | null>(null);
   const [failed, setFailed] = useState(false);
-  async function run(event: React.SyntheticEvent<HTMLDetailsElement>) {
-    if (!event.currentTarget.open) return;
-    setFailed(false);
-    const response = await fetch("/api/v1/admin" + path(name) + "/diagnose").catch(() => null);
-    if (!response?.ok) return setFailed(true);
-    setResult(await response.json());
-  }
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/admin" + path(name) + "/diagnose")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((body) => active && setResult(body), () => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, [name]);
   return (
-    <details className="wg-diagnose" onToggle={(e) => void run(e)}>
-      <summary>{t.wgDiagnose}</summary>
+    <Modal title={fmt(t.wgDiagnoseTitle, { name })} onClose={onClose}>
       {failed && <p className="warn">{t.apiError}</p>}
       {!result && !failed && <p className="result">{t.admLoading}</p>}
       {result && (
@@ -545,12 +557,13 @@ function Diagnose({ name }: { name: string }) {
               </li>
             ))}
           </ul>
+          <h4 className="wg-subhead">{t.wgLogs}</h4>
           <pre className="wg-logs" tabIndex={0} aria-label={t.wgLogs}>
             {result.logs || t.wgNoLogs}
           </pre>
         </>
       )}
-    </details>
+    </Modal>
   );
 }
 
@@ -558,147 +571,200 @@ function online(p: Peer) {
   return !!p.lastHandshake && Date.now() - new Date(p.lastHandshake).getTime() < onlineWindow;
 }
 
+type PeerDialog = { kind: "config"; shown: ClientConfig } | { kind: "add" } | { kind: "remove" | "rotate" | "disable"; peer: Peer } | null;
+
 function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Reload }) {
   const [message, setMessage] = useState(none);
-  const [removing, setRemoving] = useState<Peer | null>(null);
-  const [rotating, setRotating] = useState<Peer | null>(null);
-  const [shown, setShown] = useState<ClientConfig | null>(null);
+  const [dialog, setDialog] = useState<PeerDialog>(null);
   const base = path(iface.name) + "/peers/";
+  const onlineCount = iface.peers.filter((p) => !p.disabled && online(p)).length;
+  const headId = `wg-${iface.name}-peers`;
 
-  async function toggle(p: Peer) {
-    const result = await adminChange(send, base + p.id, "PUT", { disabled: !p.disabled }, p.disabled ? t.wgPeerEnabled : t.wgPeerDisabled);
+  async function setDisabled(p: Peer, disabled: boolean) {
+    const result = await adminChange(send, base + p.id, "PUT", { disabled }, fmt(disabled ? t.wgPeerDisabledName : t.wgPeerEnabledName, { name: p.name ?? "" }));
     setMessage(result.message);
     await reload();
   }
   async function remove(p: Peer) {
-    const result = await adminChange(send, base + p.id, "DELETE", {}, t.wgPeerDeleted);
+    const result = await adminChange(send, base + p.id, "DELETE", {}, fmt(t.wgPeerDeletedName, { name: p.name ?? "" }));
     setMessage(result.message);
     await reload();
   }
   async function show(p: Peer, action: "config" | "rotate") {
     const result = await adminChange(send, base + p.id + "/" + action, "POST");
     setMessage(result.ok ? { text: action === "rotate" ? fmt(t.wgRotated, { name: p.name ?? "" }) : "", failed: false } : result.message);
-    if (result.ok) setShown(result.body);
+    if (result.ok) setDialog({ kind: "config", shown: result.body });
     if (action === "rotate") await reload();
   }
+  const ask = (kind: "remove" | "rotate" | "disable", peer: Peer) => setDialog({ kind, peer });
 
-  if (iface.peers.length === 0) return <p className="card-body adm-empty">{t.wgNoPeers}</p>;
   return (
-    <>
-      <table className="ops adm-table wg-peers">
-        <caption className="sr-only">{fmt(t.wgPeersOf, { name: iface.name })}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t.wgPeer}</th>
-            <th scope="col">{t.wgAddress}</th>
-            <th scope="col">{t.wgState}</th>
-            <th scope="col" className="num">
-              {t.wgTraffic}
-            </th>
-            {iface.managed && (
-              <th scope="col">
-                <span className="sr-only">{t.actions}</span>
+    <div className="wg-peers" role="region" aria-labelledby={headId}>
+      <div className="wg-peers-head">
+        <h3 id={headId}>
+          {t.wgPeers}
+          <small>{fmt(t.wgPeerCount, { n: iface.peers.length, online: onlineCount })}</small>
+        </h3>
+        {iface.managed && (
+          <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>
+            {t.wgAddPeer}
+          </button>
+        )}
+      </div>
+      {iface.peers.length === 0 ? (
+        <p className="adm-empty wg-none">{t.wgNoPeers}</p>
+      ) : (
+        <table className="ops adm-table wg-table">
+          <caption className="sr-only">{fmt(t.wgPeersOf, { name: iface.name })}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.wgPeer}</th>
+              <th scope="col">{t.wgAddress}</th>
+              <th scope="col">{t.wgState}</th>
+              <th scope="col" className="num">
+                {t.wgTraffic}
               </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {iface.peers.map((p) => (
-            <tr key={p.id ?? p.publicKey}>
-              <td data-label={t.wgPeer}>
-                {p.name ?? <code>{p.publicKey}</code>}
-                {p.endpoint && <small className="adm-sub">{p.endpoint}</small>}
-              </td>
-              <td data-label={t.wgAddress}>
-                <code>{p.address}</code>
-              </td>
-              <td data-label={t.wgState}>
-                <span className={"pill " + (p.disabled ? "hold" : online(p) ? "on" : "")}>
-                  <Dot />
-                  {p.disabled ? t.wgPeerOff : online(p) ? t.wgPeerOnline : p.lastHandshake ? t.wgPeerOffline : t.wgPeerNever}
-                </span>
-                {p.lastHandshake && !p.disabled && <small className="adm-sub">{fmt(t.wgHandshake, { at: when.format(new Date(p.lastHandshake)) })}</small>}
-              </td>
-              <td data-label={t.wgTraffic} className="num">
-                {fmt(t.wgTrafficValue, { rx: bytes(p.received), tx: bytes(p.sent) })}
-              </td>
               {iface.managed && (
-                <td className="wg-peer-actions">
-                  <div>
-                  <button type="button" onClick={() => void show(p, "config")}>
-                    {t.wgShowConfig}
-                  </button>
-                  <button type="button" onClick={() => void toggle(p)}>
-                    {p.disabled ? t.wgPeerEnable : t.wgPeerDisable}
-                  </button>
-                  <button type="button" onClick={() => setRotating(p)}>
-                    {t.wgRotate}
-                  </button>
-                  <button type="button" className="caution" onClick={() => setRemoving(p)}>
-                    {t.admDelete}
-                  </button>
-                  </div>
-                </td>
+                <th scope="col">
+                  <span className="sr-only">{t.actions}</span>
+                </th>
               )}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="card-body adm-tight adm-stack">
-        <ResultLine message={message} />
-        {shown && <ConfigCard iface={iface.name} shown={shown} onClose={() => setShown(null)} />}
-      </div>
-      {removing && (
+          </thead>
+          <tbody>
+            {iface.peers.map((p) => (
+              <tr key={p.id ?? p.publicKey}>
+                <td data-label={t.wgPeer}>
+                  <strong className="wg-peer-name">{p.name ?? <code>{p.publicKey}</code>}</strong>
+                  {p.endpoint && <small className="adm-sub">{p.endpoint}</small>}
+                </td>
+                <td data-label={t.wgAddress}>
+                  <code>{p.address}</code>
+                </td>
+                <td data-label={t.wgState}>
+                  <span className={"pill " + (p.disabled ? "hold" : online(p) ? "on" : "")}>
+                    <Dot />
+                    {p.disabled ? t.wgPeerOff : online(p) ? t.wgPeerOnline : p.lastHandshake ? t.wgPeerOffline : t.wgPeerNever}
+                  </span>
+                  {p.lastHandshake && !p.disabled && <small className="adm-sub">{fmt(t.wgHandshake, { at: when.format(new Date(p.lastHandshake)) })}</small>}
+                </td>
+                <td data-label={t.wgTraffic} className="num">
+                  {fmt(t.wgTrafficValue, { rx: bytes(p.received), tx: bytes(p.sent) })}
+                </td>
+                {iface.managed && (
+                  <td className="wg-actions">
+                    <div>
+                      <button type="button" onClick={() => void show(p, "config")}>
+                        {t.wgShowConfig}
+                      </button>
+                      {p.disabled ? (
+                        <button type="button" onClick={() => void setDisabled(p, false)}>
+                          {t.wgPeerEnable}
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => ask("disable", p)}>
+                          {t.wgPeerDisable}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => ask("rotate", p)}>
+                        {t.wgRotate}
+                      </button>
+                      <button type="button" className="caution" onClick={() => ask("remove", p)}>
+                        {t.admDelete}
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <Feedback message={message} />
+      {dialog?.kind === "config" && <ConfigWindow iface={iface.name} shown={dialog.shown} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "add" && <AddPeer iface={iface} send={send} reload={reload} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "disable" && (
         <Confirm
-          title={fmt(t.wgPeerDeleteTitle, { name: removing.name ?? "" })}
+          title={fmt(t.wgDisableTitle, { name: dialog.peer.name ?? "" })}
+          label={t.wgPeerDisable}
+          onYes={() => {
+            const p = dialog.peer;
+            setDialog(null);
+            void setDisabled(p, true);
+          }}
+          onNo={() => setDialog(null)}
+        >
+          <p>{t.wgDisableBody}</p>
+        </Confirm>
+      )}
+      {dialog?.kind === "remove" && (
+        <Confirm
+          title={fmt(t.wgPeerDeleteTitle, { name: dialog.peer.name ?? "" })}
           label={t.admDelete}
           onYes={() => {
-            const p = removing;
-            setRemoving(null);
+            const p = dialog.peer;
+            setDialog(null);
             void remove(p);
           }}
-          onNo={() => setRemoving(null)}
+          onNo={() => setDialog(null)}
         >
           <p>{t.wgPeerDeleteBody}</p>
         </Confirm>
       )}
-      {rotating && (
+      {dialog?.kind === "rotate" && (
         <Confirm
-          title={fmt(t.wgRotateTitle, { name: rotating.name ?? "" })}
+          title={fmt(t.wgRotateTitle, { name: dialog.peer.name ?? "" })}
           label={t.wgRotate}
           onYes={() => {
-            const p = rotating;
-            setRotating(null);
+            const p = dialog.peer;
+            setDialog(null);
             void show(p, "rotate");
           }}
-          onNo={() => setRotating(null)}
+          onNo={() => setDialog(null)}
         >
           <p>{t.wgRotateBody}</p>
         </Confirm>
       )}
-    </>
+    </div>
   );
 }
 
-/** A client configuration with its QR code; it can be fetched again later. */
-function ConfigCard({ iface, shown, onClose }: { iface: string; shown: ClientConfig; onClose: () => void }) {
-  const file: OnceFile = { name: `${iface}-${shown.name.replace(/[^\p{L}\p{N}._-]+/gu, "_")}.conf`, label: t.wgClientConfig, text: shown.config };
+/** A client's configuration with its QR code, in a window; it can be fetched again later. */
+function ConfigWindow({ iface, shown, onClose }: { iface: string; shown: ClientConfig; onClose: () => void }) {
+  const file = `${iface}-${shown.name.replace(/[^\p{L}\p{N}._-]+/gu, "_")}.conf`;
   return (
-    <OnceResult title={fmt(t.wgConfigFor, { name: shown.name })} files={[file]} onClose={onClose} once={false}>
+    <Modal title={fmt(t.wgConfigFor, { name: shown.name })} onClose={onClose}>
       <p>{shown.hasKey ? t.wgConfigHint : t.wgConfigOwnKey}</p>
-      {shown.qr && <img className="wg-qr" src={"data:image/svg+xml;base64," + btoa(shown.qr)} alt={fmt(t.wgQrAlt, { name: shown.name })} />}
-    </OnceResult>
+      <div className={"wg-config" + (shown.qr ? " has-qr" : "")}>
+        {shown.qr && <img className="wg-qr" src={"data:image/svg+xml;base64," + btoa(shown.qr)} alt={fmt(t.wgQrAlt, { name: shown.name })} />}
+        <div className="wg-config-file">
+          <div className="wg-config-head">
+            <code>{file}</code>
+            <span>
+              <button type="button" className="copy" onClick={() => download(file, shown.config, "application/octet-stream")}>
+                {t.admDownload}
+              </button>
+              <CopyButton text={shown.config} label={`${t.copy} ${t.wgClientConfig}`} />
+            </span>
+          </div>
+          <pre tabIndex={0} aria-label={t.wgClientConfig}>
+            {shown.config}
+          </pre>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
-function AddPeer({ iface, send, reload }: { iface: Iface; send: Send; reload: Reload }) {
+/** Adds a user in a window; on success the same window shows the new configuration. */
+function AddPeer({ iface, send, reload, onClose }: { iface: Iface; send: Send; reload: Reload; onClose: () => void }) {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const [shown, setShown] = useState<ClientConfig | null>(null);
-  const prefix = `wg-${iface.name}-`;
+  const prefix = `wg-${iface.name}-add-`;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -706,20 +772,15 @@ function AddPeer({ iface, send, reload }: { iface: Iface; send: Send; reload: Re
     const body = { name: name.trim(), address: address.trim(), publicKey: publicKey.trim() };
     const result = await adminChange(send, path(iface.name) + "/peers", "POST", body);
     setBusy(false);
-    setMessage(result.ok ? { text: fmt(t.wgPeerAdded, { name: body.name, address: result.body.address }), failed: false } : result.message);
-    if (!result.ok) return;
+    if (!result.ok) return setMessage(result.message);
     setShown(result.body);
-    setName("");
-    setAddress("");
-    setPublicKey("");
     await reload();
   }
 
+  if (shown) return <ConfigWindow iface={iface.name} shown={shown} onClose={onClose} />;
   return (
-    <div className="card-body adm-stack">
-      {shown && <ConfigCard iface={iface.name} shown={shown} onClose={() => setShown(null)} />}
+    <Modal title={fmt(t.wgAddPeerTo, { name: iface.name })} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <h3 className="form-intro">{t.wgAddPeer}</h3>
         <div className="field">
           <label htmlFor={prefix + "name"}>{t.wgPeerName}</label>
           <input id={prefix + "name"} required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={t.wgPeerNameExample} />
@@ -734,14 +795,17 @@ function AddPeer({ iface, send, reload }: { iface: Iface; send: Send; reload: Re
           <input id={prefix + "key"} spellCheck={false} autoCapitalize="off" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} aria-describedby={prefix + "key-hint"} />
           <small id={prefix + "key-hint"}>{t.wgPeerKeyHint}</small>
         </div>
-        <div className="buttons wide">
+        <div className="buttons wide wg-modal-actions">
+          <button type="button" onClick={onClose}>
+            {t.cancel}
+          </button>
           <button className="primary" disabled={busy}>
             {t.wgAddPeer}
           </button>
         </div>
         <ResultLine message={message} />
       </form>
-    </div>
+    </Modal>
   );
 }
 
