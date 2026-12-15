@@ -116,13 +116,17 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// useradd -M leaves no home; say so instead of mkdir's own words.
+	if _, err := a.asUser(r.Context(), u, "", "test", "-d", u.Home); err != nil {
+		return nil, hostadmin.Fail(http.StatusConflict, "noHome")
+	}
 	next := file + ".owovm-new"
 	steps := []struct {
 		input string
 		args  []string
 	}{
 		{"", []string{"mkdir", "-p", "-m", "700", path.Dir(file)}},
-		{text, []string{"tee", next}},
+		{text, []string{"dd", "of=" + next, "status=none"}}, // writes nothing back, unlike tee
 		{"", []string{"chmod", "600", next}},
 		{"", []string{"mv", "-f", next, file}},
 	}

@@ -426,12 +426,13 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	}
 	file := "/home/alice/.ssh/authorized_keys"
 	want := []string{
+		"runuser -u alice -- test -d /home/alice",
 		"runuser -u alice -- mkdir -p -m 700 /home/alice/.ssh",
-		"runuser -u alice -- tee " + file + ".owovm-new",
+		"runuser -u alice -- dd of=" + file + ".owovm-new status=none",
 		"runuser -u alice -- chmod 600 " + file + ".owovm-new",
 		"runuser -u alice -- mv -f " + file + ".owovm-new " + file,
 	}
-	if !slices.Equal(f.calls, want) || f.inputs[1] != "# laptop\n"+line+"\n" {
+	if !slices.Equal(f.calls, want) || f.inputs[2] != "# laptop\n"+line+"\n" {
 		t.Fatalf("%v %q", f.calls, f.inputs)
 	}
 
@@ -453,6 +454,13 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	}
 	if len(f.calls) != 0 {
 		t.Fatalf("nothing may run: %v", f.calls)
+	}
+
+	// A user made without a home gets a clear refusal, and nothing else runs.
+	f.calls = nil
+	f.fail["runuser -u alice -- test -d /home/alice"] = ""
+	if _, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", `{"keys":""}`); answer["error"] != "noHome" || len(f.calls) != 1 {
+		t.Fatalf("%v %v", answer, f.calls)
 	}
 
 	// Reading also runs as the user; a missing file is no keys.
