@@ -136,4 +136,4 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |---|---|---|
 |M37 防火墙，已完成（替身）|FR-046|规则模型、nftables 与 Windows 渲染、试用与自动恢复、页面|
 |M38 Windows 管理员服务，已完成（未上机）|FR-046|`owovmctl admin on` 安装 OwOVMAdmin、套接字访问控制|
-|M39 真机验收|FR-045、046|测试虚拟机：WireGuard 接管后客户端仍能连上；默认拒绝后面板与 SSH 仍可访问、不确认 90 秒后自动恢复、重启后规则仍在。Windows 开发机：服务安装、规则写入防火墙组、恢复|
+|M39 真机验收，Linux 部分已在生产宿主机完成（见[验收记录](WORKSTATION-VALIDATION.md#wireguard-接管与防火墙2026-12-15生产宿主机)）|FR-045、046|测试虚拟机：WireGuard 接管后客户端仍能连上；默认拒绝后面板与 SSH 仍可访问、不确认 90 秒后自动恢复、重启后规则仍在。Windows 开发机：服务安装、规则写入防火墙组、恢复|

@@ -138,3 +138,19 @@ Debian 13 宿主机（无桌面），Workstation 26（vmrest 1.3.1，unix 套接
 | 没有主目录 | 通过：`useradd -M` 的用户读为空，写返回 `noHome` |
 
 发现并已修复：写临时文件原用 `tee`，失败时它回显的公钥会进入错误详情和日志，改为 `dd of=… status=none`；没有主目录时原来报 `mkdir` 的原话，改为先 `test -d` 并返回 `noHome`。另：OpenSSH 10 默认的 `PerSourcePenalties` 会在同一来源多次登录失败后暂时断开连接，验收中两项因此误报，关掉它后复测通过。在生产机上连续试错同样会被暂时拒绝，这是 sshd 的防护，不是面板的问题。
+
+## WireGuard 接管与防火墙（2026-12-15，生产宿主机）
+
+按用户决定直接在生产宿主机上验收（Debian 13.8，内核 6.12，wireguard-tools 1.0.20210914，iptables 1.8.11 nf_tables）。程序 `v0.6.1-dev.ef3f9d9`，操作以面板用户身份经辅助服务的 Unix 套接字发送，所以这些操作不在面板的操作记录里。没有重启宿主机：上面运行着生产虚拟机。
+
+| 项目 | 结果 |
+|---|---|
+| 部署 | 通过：面板 60 秒内恢复；`owovmctl admin on` 重启了辅助服务；两台虚拟机一直在运行。备份在 `/var/backups/owovm/20261215-225608/` 和 `…/20261215-230002/`（含 `wireguard-manager.sh` 和原来的 WireGuard 文件） |
+| 接管预览 | 第一次没有读到局域网设置（旧脚本的 `home-manager.env` 读不到），修复后改从防护脚本读，得到 192.168.0.0/24、网关 192.168.0.1、防护端口 22 和 3389；5 个用户的名称、地址和私钥都从客户端文件导入 |
+| 接管 wg0 | 通过：5 个用户的公钥、地址和收发计数不变，接口没有重启（日志里最后一次启动仍是 12 月 11 日）；诊断六项都正常（运行、IPv4 转发、UDP 51820 放行、SSH/RDP 防护、端口监听、对外地址解析）。原文件打包在 `/var/lib/owovm-admin/backups/adopt-wg0-20261215-220016.tar.gz` |
+| 再次下载配置 | 通过：与旧脚本生成的客户端配置格式一致（地址、DNS、对外地址、路由、保活），二维码生成 |
+| 默认拒绝试用 | 通过：保留入口为 ICMP、面板 8780、SSH 2045、WireGuard 51820、DHCP 68、DHCPv6 546；试用期间从局域网访问面板、新建 SSH、ping 都正常；“局域网放行 9090”加“拒绝 192.168.0.5 访问 9090”时本机访问 Cockpit 被拒，说明拒绝优先 |
+| 自动恢复 | 通过：不确认，90 秒后换回原规则，Cockpit 恢复；没有创建开机服务 |
+| 保留 | 通过：确认后 `owovm-firewall.service` 启用，`ExecStart=/usr/sbin/nft -f /var/lib/owovm-admin/firewall.nft`；最后改回“默认放行、无规则”并保留 |
+
+未验：手机或电脑经 WireGuard 新建连接并访问局域网（需要用户的设备）；重启后由 `owovm-firewall.service` 加载规则（要重启宿主机，或运行 `sudo systemctl restart owovm-firewall`）；辅助服务在试用期间重启时恢复原规则（只有单元测试）；Windows 部分。
