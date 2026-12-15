@@ -1,27 +1,29 @@
 import { useState } from "react";
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
-import { t } from "./i18n";
+import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
+import { notify, Outcome, type Report } from "./toast";
 import "./manage.css";
 
 /** The one place a VM can be deleted from: stopped, not protected, name typed. */
 export function VMDelete({ vm, stale }: { vm: Machine; stale: boolean }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [report, setReport] = useState<Report>({ text: "", failed: false });
   const reason = vm.protected ? t.deleteProtected : vm.power !== "poweredOff" ? t.deleteNeedsOff : stale ? t.stalePower : "";
   async function remove() {
     setAsking(false);
     setBusy(true);
-    setError("");
+    setReport({ text: "", failed: false });
     const result = await call("DELETE", "/api/v1/vms/" + encodeURIComponent(vm.id), { confirm: vm.name });
     if (result.ok) {
+      notify(fmt(t.deletedVM, { name: vm.name }));
       location.assign("/vms");
       return;
     }
     setBusy(false);
-    setError(manageError(result.error));
+    setReport({ text: manageError(result.error), failed: true });
   }
   return (
     <section className="vm-power risk vm-delete" aria-labelledby={"del-" + vm.id}>
@@ -33,9 +35,7 @@ export function VMDelete({ vm, stale }: { vm: Machine; stale: boolean }) {
         </button>
       </div>
       {reason && <small>{reason}</small>}
-      <div role="status" className="result warn">
-        {error}
-      </div>
+      <Outcome report={report} />
       {asking && (
         <Confirm title={t.deleteVM + " · " + vm.name} name={vm.name} label={t.deleteVM} onYes={() => void remove()} onNo={() => setAsking(false)}>
           <p>{t.deleteBody}</p>

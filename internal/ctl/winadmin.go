@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"owovm/internal/services"
 )
 
 // AdminServiceName is the Windows service that changes Windows Firewall for the panel.
@@ -65,3 +67,16 @@ func (w *winTask) AdminEnabled() bool {
 	out, err := w.run.Output("sc.exe", "qc", AdminServiceName)
 	return err == nil && strings.Contains(out, "AUTO_START")
 }
+
+// AllowedServices are the Windows services the panel may start and stop. The list lives in the
+// helper's folder, which only administrators may open.
+func (w *winTask) AllowedServices() ([]string, error) { return services.Allowed(w.adminState()) }
+
+func (w *winTask) SetAllowedServices(names []string) error {
+	if w.elevated == nil || !w.elevated() {
+		return errors.New("需要管理员权限：请在“以管理员身份运行”的终端里执行")
+	}
+	return services.SetAllowed(w.adminState(), names)
+}
+
+func (w *winTask) adminState() string { return filepath.Join(w.programData, "OwOVM", "admin-state") }

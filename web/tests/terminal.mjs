@@ -160,7 +160,7 @@ try {
   const confirm = page.getByRole("dialog");
   await confirm.getByText("这是最后一把公钥").waitFor();
   await confirm.getByRole("button", { name: "删除" }).click();
-  await authorized.getByText("已删除，原文件备份为 authorized_keys.owovm.bak。").waitFor();
+  await page.locator(".toasts").getByText("已删除，原文件备份为 authorized_keys.owovm.bak。").waitFor();
   assert(existsSync(keyFile + ".owovm.bak"));
   await authorized.getByText("文件里还没有公钥。").waitFor();
 
@@ -170,7 +170,7 @@ try {
   await saved.getByLabel("主机").fill("192.0.2.10");
   await saved.getByLabel("用户名").fill("admin");
   await saved.getByRole("button", { name: "保存连接" }).click();
-  await saved.getByText("连接已保存。").waitFor();
+  await page.locator(".toasts").getByText("连接已保存。").waitFor();
   await saved.getByRole("cell", { name: "admin@192.0.2.10:22" }).waitFor();
   await accessible("connections");
   await nav.getByRole("link", { name: "终端" }).click();

@@ -7,6 +7,7 @@ import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
 import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
+import { Outcome, type Report } from "./toast";
 
 interface SettingsInfo {
   passwordSet: boolean;
@@ -70,7 +71,7 @@ function PasswordCard({ info }: { info: SettingsInfo }) {
   const [repeat, setRepeat] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const min = info.minPassword;
 
   // Say what is wrong before sending, only once the field has something in it.
@@ -83,7 +84,7 @@ function PasswordCard({ info }: { info: SettingsInfo }) {
     event.preventDefault();
     if (!ready || busy) return;
     setBusy(true);
-    setMessage({ text: t.setSaving, failed: false });
+    setMessage({ text: t.setSaving, failed: false, busy: true });
     try {
       const response = await fetch("/api/v1/settings/password", {
         method: "POST",
@@ -176,9 +177,7 @@ function PasswordCard({ info }: { info: SettingsInfo }) {
                 {busy ? t.setSaving : t.setSave}
               </button>
             </div>
-            <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-              {message.text}
-            </div>
+            <Outcome report={message} className="result wide" />
           </form>
         )}
       </div>

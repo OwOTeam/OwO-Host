@@ -3,6 +3,7 @@ import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
+import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
 type Task = "upgrade" | "installTools" | "defragment" | "shrink";
@@ -20,12 +21,12 @@ export function VMMaintain({ vm, stale }: { vm: Machine; stale: boolean }) {
   const id = useId();
   const [running, setRunning] = useState<Task | null>(null);
   const [asking, setAsking] = useState<(typeof tasks)[number] | null>(null);
-  const [note, setNote] = useState({ text: "", failed: false });
+  const [note, setNote] = useState<Report>({ text: "", failed: false });
 
   async function run(task: (typeof tasks)[number]) {
     setAsking(null);
     setRunning(task.id);
-    setNote({ text: fmt(t.maintRunning, { action: task.label }), failed: false });
+    setNote({ text: fmt(t.maintRunning, { action: task.label }), failed: false, busy: true });
     const result = await call("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/maintenance", {
       action: task.id,
       confirm: task.confirm && vm.protected ? vm.name : "",
@@ -63,9 +64,7 @@ export function VMMaintain({ vm, stale }: { vm: Machine; stale: boolean }) {
           </li>
         ))}
       </ul>
-      <div role="status" className={note.failed ? "result warn maint-result" : "result maint-result"}>
-        {note.text}
-      </div>
+      <Outcome report={note} className="result maint-result" />
       {asking && (
         <Confirm
           title={asking.label + " · " + vm.name}

@@ -5,6 +5,11 @@ import { t } from "./i18n";
 /** Error codes of the host access helper, as messages. */
 export const adminMessages: Record<string, string> = {
   agentOff: t.admOff,
+  agentOld: t.admOldBody,
+  notAllowed: t.svErrNotAllowed,
+  actionFailed: t.svErrAction,
+  servicesFailed: t.svErrList,
+  eventsFailed: t.hlEventsFailed,
   invalid: t.admErrInvalid,
   name: t.admErrName,
   exists: t.admErrExists,

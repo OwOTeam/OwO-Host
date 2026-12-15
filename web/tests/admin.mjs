@@ -252,7 +252,7 @@ try {
   const dialog = page.getByRole("dialog", { name: "再次输入管理员密码" });
   await dialog.getByLabel("管理员密码").fill(password);
   await dialog.getByRole("button", { name: "确认" }).click();
-  await users.getByText("已新建用户 bob").waitFor();
+  await page.locator(".toasts").getByText("已新建用户 bob").waitFor();
   assert.deepEqual(sent.at(-1), { method: "POST", path: "/accounts/users", body: { name: "bob", password: "a long password", groups: ["dev"], ssh: "key" } });
   assert.equal(await users.getByLabel("密码（可选）").inputValue(), "", "the password does not stay in the page");
 
@@ -261,7 +261,7 @@ try {
   await users.getByText(/sshd 不接受新的设置.*Bad configuration option/).waitFor();
   await users.getByLabel("alice 的 SSH 登录方式").selectOption("deny");
   await page.getByRole("dialog", { name: "禁止 alice 通过 SSH 登录？" }).getByRole("button", { name: "禁止 SSH 登录" }).click();
-  await users.getByText("已把 alice 的 SSH 登录改为“禁止 SSH 登录”").waitFor();
+  await page.locator(".toasts").getByText("已把 alice 的 SSH 登录改为“禁止 SSH 登录”").waitFor();
   assert.equal(await users.getByLabel("alice 的 SSH 登录方式").inputValue(), "deny");
 
   // Passwords and keys: every user, the panel's own included; root is never listed.
@@ -271,7 +271,7 @@ try {
   await pass.getByLabel("新密码").fill("another long one");
   await pass.getByLabel("再输一次").fill("another long one");
   await pass.getByRole("button", { name: "保存" }).click();
-  await users.getByText("已设置 alice 的密码").waitFor();
+  await page.locator(".toasts").getByText("已设置 alice 的密码").waitFor();
   assert.deepEqual(sent.at(-1), { method: "PUT", path: "/accounts/users/alice/password", body: { password: "another long one" } });
   await users.getByRole("button", { name: "重设 alice 的密码" }).waitFor();
 
@@ -286,7 +286,7 @@ try {
   await keys.getByText("有一行不是有效的公钥，行号（2）").waitFor();
   await keys.getByLabel("公钥", { exact: true }).fill(key);
   await keys.getByRole("button", { name: "保存" }).click();
-  await users.getByText("已保存 alice 的公钥，共 1 把").waitFor();
+  await page.locator(".toasts").getByText("已保存 alice 的公钥，共 1 把").waitFor();
   assert.equal(await keys.count(), 0, "the dialog closes once saved");
   await users.getByRole("row", { name: /alice/ }).getByText("1 把").waitFor();
 
@@ -310,10 +310,10 @@ try {
   const groups = page.locator("section", { has: page.getByRole("heading", { name: "用户组", exact: true }) });
   await groups.getByLabel("选择要加入或移出 ops 的用户").selectOption("bob");
   await groups.getByRole("button", { name: "把 bob 加入 ops" }).click();
-  await groups.getByText("已把 bob 加入 ops").waitFor();
+  await page.locator(".toasts").getByText("已把 bob 加入 ops").waitFor();
   await groups.getByLabel("选择要加入或移出 dev 的用户").selectOption("alice");
   await groups.getByRole("button", { name: "把 alice 移出 dev" }).click();
-  await groups.getByText("已把 alice 移出 dev").waitFor();
+  await page.locator(".toasts").getByText("已把 alice 移出 dev").waitFor();
 
   // Deleting a user needs the name typed.
   await users.getByRole("row", { name: /bob/ }).getByRole("button", { name: "删除" }).click();
@@ -322,7 +322,7 @@ try {
   await remove.getByLabel(/同时删除主目录/).check();
   await remove.getByRole("textbox").fill("bob");
   await remove.getByRole("button", { name: "删除" }).click();
-  await users.getByText("已删除用户 bob").waitFor();
+  await page.locator(".toasts").getByText("已删除用户 bob").waitFor();
   assert.deepEqual(sent.at(-1).body, { removeHome: true });
 
   // SSH certificates: create the CA, then issue with a passphrase that is required.

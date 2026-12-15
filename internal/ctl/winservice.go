@@ -43,6 +43,7 @@ type winTask struct {
 
 	elevated     func() bool // run as administrator; the firewall service needs it
 	programFiles string      // %ProgramFiles%, where the service's program goes
+	programData  string      // %ProgramData%, where the service keeps its records
 }
 
 func (w *winTask) p(parts ...string) string {

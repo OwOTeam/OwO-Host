@@ -9,10 +9,14 @@ import (
 
 	"owovm/internal/cloudflare"
 	"owovm/internal/ddns"
+	"owovm/internal/diskhealth"
 	"owovm/internal/forward"
+	"owovm/internal/groups"
 	"owovm/internal/host"
+	"owovm/internal/hostadmin"
 	"owovm/internal/httpapi"
 	"owovm/internal/journal"
+	"owovm/internal/vmstats"
 )
 
 // openForwards starts the port forwards.
@@ -42,6 +46,45 @@ func openDDNS(dir string, record *journal.Journal) (*ddns.Service, error) {
 		return ddns.Open(opts)
 	}
 	return s, err
+}
+
+// openGroups reads the folders machines are sorted into. They are a convenience, so damage does not
+// keep the panel from starting.
+func openGroups(dir string) (*groups.Store, error) {
+	s, err := groups.Open(dir)
+	if err != nil && setAside(dir, "groups.json", err) {
+		return groups.Open(dir)
+	}
+	return s, err
+}
+
+// vmDiskIO asks the privileged helper for the disk counters of the VM processes.
+func vmDiskIO(helper *hostadmin.Client) func(context.Context) (map[int]vmstats.Bytes, string) {
+	return func(ctx context.Context) (map[int]vmstats.Bytes, string) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var out map[int]vmstats.Bytes
+		return out, helperCode(helper.Get(ctx, "/vmio", &out))
+	}
+}
+
+func readDrives(helper *hostadmin.Client) func(context.Context) (diskhealth.Report, string) {
+	return func(ctx context.Context) (diskhealth.Report, string) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		var out diskhealth.Report
+		return out, helperCode(helper.Get(ctx, "/disks", &out))
+	}
+}
+
+func helperCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	if e := hostadmin.AsError(err); e != nil {
+		return e.Code
+	}
+	return "failed"
 }
 
 // setAside keeps a damaged settings file for inspection, so the panel can start without it.

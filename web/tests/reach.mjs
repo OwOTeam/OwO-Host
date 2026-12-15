@@ -169,7 +169,7 @@ try {
   await details.waitFor({ state: "detached" });
 
   await row.getByRole("button", { name: "停用 NAS" }).click();
-  await page.getByText("已停用 NAS，端口已释放。").waitFor();
+  await page.locator(".toasts").getByText("已停用 NAS，端口已释放。").waitFor();
   await new Promise((done, failed) => {
     const probe = createServer().once("error", failed).listen(freePort, "127.0.0.1", () => probe.close(done));
   });
@@ -205,7 +205,7 @@ try {
 
   await page.getByRole("row", { name: /NAS/ }).getByRole("button", { name: "删除 NAS" }).click();
   await page.getByRole("dialog", { name: "删除转发 NAS？" }).getByRole("button", { name: "删除" }).click();
-  await page.getByText("已删除 NAS。").waitFor();
+  await page.locator(".toasts").getByText("已删除 NAS。").waitFor();
   await page.getByText("还没有转发").waitFor();
 
   // Dynamic DNS: the token is tried first and never stays in the page.
@@ -214,7 +214,7 @@ try {
   await accessible("ddns-token");
   await page.getByLabel("API 令牌", { exact: true }).fill("bad-token-0123456789");
   await page.getByRole("button", { name: "验证并保存" }).click();
-  await page.getByText(/Cloudflare 不接受这个令牌.*9109/).waitFor();
+  await page.locator("main").getByText(/Cloudflare 不接受这个令牌.*9109/).waitFor();
   await page.getByLabel("API 令牌", { exact: true }).fill("good-token-0123456789");
   await page.getByRole("button", { name: "验证并保存" }).click();
   await page.getByText("还没有域名记录").waitFor();
@@ -224,7 +224,7 @@ try {
   await record.getByLabel("名称").fill("home");
   await record.getByText("完整域名：home.example.com").waitFor();
   await record.getByRole("button", { name: "添加记录" }).click();
-  await record.getByText("home.example.com 已指向这台主机的公网地址。").waitFor();
+  await page.locator(".toasts").getByText("home.example.com 已指向这台主机的公网地址。").waitFor();
   await page.getByRole("row", { name: /home\.example\.com/ }).getByText("已同步").waitFor();
 
   // A name already in use is taken over only after a yes.
@@ -241,16 +241,16 @@ try {
   assert.deepEqual(dns.sent.at(-1).body, { zoneId: "z1", name: "www", type: "A", proxied: true, overwrite: true });
 
   await page.getByRole("button", { name: "立即检查" }).click();
-  await page.getByText("检查完成，1 条记录没有更新。").waitFor();
+  await page.locator(".toasts").getByText("检查完成，1 条记录没有更新。").waitFor();
   await page.getByText(/令牌缺少权限.*Authentication error/).waitFor();
   await accessible("ddns");
   await page.getByRole("button", { name: "停用 www.example.com A" }).click();
-  await page.getByText("已停止更新 www.example.com").waitFor();
+  await page.locator(".toasts").getByText("已停止更新 www.example.com").waitFor();
   await page.getByRole("button", { name: "移除 www.example.com A" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "移除" }).click();
-  await page.getByText("已移除 www.example.com。").waitFor();
+  await page.locator(".toasts").getByText("已移除 www.example.com。").waitFor();
   await page.getByLabel("检查间隔").selectOption("30");
-  await page.getByText("已更改检查间隔。").waitFor();
+  await page.locator(".toasts").getByText("已更改检查间隔。").waitFor();
   assert.equal(dns.intervalMinutes, 30);
   await page.getByRole("button", { name: "移除令牌" }).click();
   await page.getByRole("dialog", { name: "移除 Cloudflare 令牌？" }).getByRole("button", { name: "移除令牌" }).click();

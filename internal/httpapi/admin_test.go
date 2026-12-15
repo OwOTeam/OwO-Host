@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"owovm/internal/auth"
+	"owovm/internal/hostadmin"
 	"owovm/internal/journal"
 	"path/filepath"
 	"runtime"
@@ -56,7 +57,7 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	record := journal.Open("")
 	mux := http.NewServeMux()
 	RegisterSettings(mux, gate, false, func(string) error { return nil }, record)
-	RegisterAdmin(mux, NewAdmin(gate, record, socket))
+	RegisterAdmin(mux, NewAdmin(gate, record, hostadmin.NewClient(socket)))
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)

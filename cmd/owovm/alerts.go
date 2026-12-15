@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"owovm/internal/alert"
+	"owovm/internal/diskhealth"
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
 	"owovm/internal/monitor"
@@ -24,7 +25,7 @@ func alertChannels() []alert.Channel {
 }
 
 // alertInputs gathers what the rules look at from the panel's own monitors.
-func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *journal.Journal, updater *update.Updater, protected []string) func(time.Time) alert.Inputs {
+func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string) func(time.Time) alert.Inputs {
 	return func(now time.Time) alert.Inputs {
 		snap := machines.Snapshot()
 		in := alert.Inputs{
@@ -43,6 +44,7 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 				}
 			}
 		}
+		in.Drives = alertDrives(drives)
 		for _, e := range record.Recent("", 500) {
 			switch {
 			case e.Kind == "power" && e.Result == "ok" && e.At.After(in.PowerDone[e.VMID]):
@@ -56,4 +58,37 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 		}
 		return in
 	}
+}
+
+// driveTroubles words the problems worth a message. Replaced sectors alone are only shown on the
+// page, and the temperature has a rule of its own.
+var driveTroubles = map[string]string{
+	diskhealth.ProblemFailing:       "硬盘自检预报故障",
+	diskhealth.ProblemPending:       "有读不出的扇区",
+	diskhealth.ProblemUncorrectable: "有无法修复的扇区",
+	diskhealth.ProblemMedia:         "有数据错误",
+	diskhealth.ProblemSpare:         "备用块不足",
+	diskhealth.ProblemWear:          "写入量已超过设计寿命",
+}
+
+// alertDrives is nil until the privileged helper has answered, so nothing is judged without a reading.
+func alertDrives(m *diskhealth.Monitor) []alert.Drive {
+	if m == nil {
+		return nil
+	}
+	view := m.View()
+	if view.At.IsZero() || !view.Installed {
+		return nil
+	}
+	out := []alert.Drive{}
+	for _, d := range view.Disks {
+		drive := alert.Drive{Device: d.Device, Model: d.Model, Failing: d.Level == diskhealth.Critical, Temperature: d.Temperature, TooHot: d.TooHot}
+		for _, p := range d.Problems {
+			if text := driveTroubles[p]; text != "" {
+				drive.Troubles = append(drive.Troubles, text)
+			}
+		}
+		out = append(out, drive)
+	}
+	return out
 }

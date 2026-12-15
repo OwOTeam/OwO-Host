@@ -55,12 +55,19 @@ const adminActions: Record<string, string> = {
   caCreate: t.opCaCreate,
   certIssue: t.opCertIssue,
   certRevoke: t.opCertRevoke,
+  service: t.opService,
 };
 const forwardActions: Record<string, string> = {
   add: t.opForwardAdd,
   delete: t.opForwardDelete,
   enable: t.opForwardEnable,
   disable: t.opForwardDisable,
+};
+const groupActions: Record<string, string> = {
+  create: t.opGroupNew,
+  rename: t.opGroupRename,
+  delete: t.opGroupRemove,
+  move: t.opGroupMove,
 };
 const ddnsActions: Record<string, string> = {
   token: t.opDdnsToken,
@@ -74,8 +81,8 @@ const ddnsActions: Record<string, string> = {
 };
 /** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
 function actionLabel(e: Entry) {
-  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns") {
-    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions }[e.kind];
+  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns" || e.kind === "group") {
+    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions, group: groupActions }[e.kind];
     const label = actions[e.action ?? ""] ?? e.action ?? "";
     return e.detail ? label + " · " + e.detail : label;
   }

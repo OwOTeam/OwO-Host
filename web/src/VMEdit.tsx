@@ -5,6 +5,7 @@ import { fmt, t } from "./i18n";
 import { call, manageError, useImages, useManage, type Capabilities, type ImageInfo } from "./manageApi";
 import { networkLabels } from "./NewVM";
 import { Notice, PageHeader } from "./ui";
+import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
 export interface Config {
@@ -191,7 +192,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
   useEffect(() => setDraft(fresh(config, vm.name)), [config, vm.name]);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const { images } = useImages();
   const library = images ?? [];
   const locked = vm.power !== "poweredOff";
@@ -220,7 +221,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
   async function apply() {
     setAsking(false);
     setBusy(true);
-    setMessage({ text: t.editApplying, failed: false });
+    setMessage({ text: t.editApplying, failed: false, busy: true });
     const result = await call("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/config", { confirm: vm.protected ? vm.name : "", changes });
     setBusy(false);
     if (result.ok) {
@@ -454,7 +455,7 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
           <button type="button" disabled={!changes.length || busy} onClick={() => setDraft(fresh(config, vm.name))}>{t.editDiscard}</button>
           <button type="submit" className="primary" disabled={locked || busy || !changes.length || invalid}>{t.editApply}</button>
         </div>
-        <div role="status" className={message.failed ? "result warn" : "result"}>{message.text}</div>
+        <Outcome report={message} className="result" />
       </div>
       {asking && (
         <Confirm title={t.editApply + " · " + vm.name} name={vm.protected ? vm.name : undefined} label={t.editApply} onYes={() => void apply()} onNo={() => setAsking(false)}>

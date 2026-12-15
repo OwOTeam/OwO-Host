@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
+import { notify } from "./toast";
 import { fmt, t } from "./i18n";
 
 interface Address {
@@ -47,6 +48,7 @@ export function ListenTrial() {
     try {
       const response = await fetch("/api/v1/settings/listen/" + kind, { method: "POST" });
       if (!response.ok) return setMessage(t.apiError);
+      notify(kind === "confirm" ? t.listenKept : t.listenTakenBack);
       setInfo(null);
     } catch {
       setMessage(t.apiError);

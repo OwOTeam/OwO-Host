@@ -1,16 +1,14 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"owovm/internal/auth"
 	"owovm/internal/devices"
+	"owovm/internal/hostadmin"
 	"owovm/internal/journal"
 	"runtime"
 	"strings"
@@ -23,14 +21,11 @@ import (
 type Admin struct {
 	Gate   *auth.Gate
 	Record *journal.Journal
-	client *http.Client
+	client *hostadmin.Client
 }
 
-func NewAdmin(gate *auth.Gate, record *journal.Journal, socket string) *Admin {
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}
-	return &Admin{Gate: gate, Record: record, client: &http.Client{Transport: &http.Transport{DialContext: dial}}}
+func NewAdmin(gate *auth.Gate, record *journal.Journal, client *hostadmin.Client) *Admin {
+	return &Admin{Gate: gate, Record: record, client: client}
 }
 
 // adminRoute is one operation. action names it in the journal; an empty action is a read.
@@ -73,6 +68,10 @@ var adminRoutes = []adminRoute{
 	{"PUT", "/firewall", "fwChange", 0},
 	{"POST", "/firewall/confirm", "fwConfirm", 0},
 	{"POST", "/firewall/revert", "fwRevert", 0},
+	{"GET", "/events", "", 0},
+	{"GET", "/services", "", 0},
+	{"GET", "/services/{name}/logs", "", 0},
+	{"POST", "/services/{name}", "service", 0},
 }
 
 func RegisterAdmin(mux *http.ServeMux, a *Admin) {
@@ -81,15 +80,15 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall"}
+			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services"}
 		case "windows":
-			features = []string{"firewall"}
+			features = []string{"firewall", "disks", "events", "services"}
 		}
 		running := false
 		if len(features) > 0 {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			status, body, err := a.call(ctx, "GET", "/status", nil)
+			status, body, err := a.client.Do(ctx, "GET", "/status", nil)
 			var answer struct{ Features []string }
 			if running = err == nil && status == http.StatusOK; running && json.Unmarshal(body, &answer) == nil && answer.Features != nil {
 				features = answer.Features
@@ -105,28 +104,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 // Firmware asks the helper for the firmware table it reads as root, for the device page.
 func (a *Admin) Firmware(ctx context.Context) (devices.Firmware, error) {
 	var f devices.Firmware
-	status, body, err := a.call(ctx, "GET", "/smbios", nil)
-	if err != nil {
-		return f, err
-	}
-	if status != http.StatusOK {
-		return f, fmt.Errorf("admin helper answered %d", status)
-	}
-	return f, json.Unmarshal(body, &f)
-}
-
-func (a *Admin) call(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://owovm-admin/v1"+path, bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
-	}
-	res, err := a.client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	return res.StatusCode, data, err
+	return f, a.client.Get(ctx, "/smbios", &f)
 }
 
 func (a *Admin) forward(route adminRoute) http.HandlerFunc {
@@ -153,10 +131,10 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/admin")
-		status, answer, err := a.call(ctx, r.Method, path, body)
+		status, answer, err := a.client.Do(ctx, r.Method, path, body)
 		if err != nil {
 			slog.Warn("admin helper unreachable", "error", err)
-			status, answer = http.StatusServiceUnavailable, []byte(`{"error":"agentOff"}`)
+			status, answer = http.StatusServiceUnavailable, []byte(`{"error":"`+hostadmin.CodeOff+`"}`)
 		}
 		if change {
 			a.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: outcome(status, answer)})

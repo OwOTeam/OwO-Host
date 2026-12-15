@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { fmt, t } from "./i18n";
 import { Notice } from "./ui";
+import { Outcome, type Report } from "./toast";
 
 interface Settings {
   enabled: boolean;
@@ -68,7 +69,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
   const [editable, setEditable] = useState(false);
   const [form, setForm] = useState<Form>(blank);
   const [busy, setBusy] = useState<"" | "save" | "test">("");
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const [loadFailed, setLoadFailed] = useState(false);
   const [preset, setPreset] = useState("");
 
@@ -106,7 +107,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
 
   async function send(kind: "save" | "test") {
     setBusy(kind);
-    setMessage({ text: kind === "save" ? t.mailSaving : t.mailTesting, failed: false });
+    setMessage({ text: kind === "save" ? t.mailSaving : t.mailTesting, failed: false, busy: true });
     try {
       const response = await fetch(
         kind === "save" ? "/api/v1/alerts/email" : "/api/v1/alerts/email/test",
@@ -238,9 +239,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
                 {busy === "test" ? t.mailTesting : t.mailTest}
               </button>
             </div>
-            <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-              {message.text}
-            </div>
+            <Outcome report={message} className="result wide" />
           </form>
         )}
       </div>

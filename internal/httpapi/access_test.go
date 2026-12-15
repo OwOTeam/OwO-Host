@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 	"owovm/internal/alert"
 	"owovm/internal/auth"
+	"owovm/internal/groups"
 	"owovm/internal/inventory"
 	"owovm/internal/journal"
 	"owovm/internal/notes"
@@ -49,7 +50,12 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	record := journal.Open("")
 	memo, _ := notes.Open("")
 	mux := http.NewServeMux()
-	Register(mux, monitor, operations, memo, true)
+	folders, err := groups.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	Register(mux, monitor, operations, memo, folders, true)
+	RegisterGroups(mux, monitor, folders, record)
 	RegisterPower(mux, monitor, operations, record)
 	RegisterOperations(mux, record)
 	RegisterNotes(mux, monitor, memo)

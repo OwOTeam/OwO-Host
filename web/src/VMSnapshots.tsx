@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
+import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
 interface Entry {
@@ -60,12 +61,13 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
 
   const steady = vm.power === "poweredOn" || vm.power === "poweredOff";
   const busy = posting || running;
-  let message = { text: refused, failed: !!refused };
-  if (!refused && task && watched.current) {
-    if (task.running) message = { text: task.action === "snapshot" && vm.power === "poweredOn" ? t.snapRunningWait : t.snapWorking, failed: false };
-    else if (task.error) message = { text: task.name + " · " + manageError(task.error), failed: true };
-    else message = { text: fmt(finished[task.action], { name: task.name }), failed: false };
-  }
+  // Kept between renders: a new object would be reported as a new outcome.
+  const message = useMemo<Report>(() => {
+    if (refused || !task || !watched.current) return { text: refused, failed: !!refused };
+    if (task.running) return { text: task.action === "snapshot" && vm.power === "poweredOn" ? t.snapRunningWait : t.snapWorking, failed: false, busy: true };
+    if (task.error) return { text: task.name + " · " + manageError(task.error), failed: true };
+    return { text: fmt(finished[task.action], { name: task.name }), failed: false };
+  }, [refused, task, vm.power]);
   async function run(url: string, body: object) {
     setPosting(true);
     setRefused("");
@@ -94,7 +96,7 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
   const nameBad = name.trim() === "" || name.trim().length > 60 || name.trim().startsWith("-");
 
   return (
-    <section className="card vm-snapshots" aria-labelledby={"snap-" + vm.id}>
+    <section id="snapshots" className="card vm-snapshots" aria-labelledby={"snap-" + vm.id}>
       <div className="listHead">
         <h2 id={"snap-" + vm.id}>{t.snapshots}</h2>
       </div>
@@ -108,9 +110,7 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
         </button>
         {!steady && <small>{t.snapNeedSteady}</small>}
       </form>
-      <div role="status" className={"pad " + (message.failed ? "result warn" : "result")}>
-        {message.text}
-      </div>
+      <Outcome report={message} className="pad result" />
       {error && !list ? (
         <p className="notice pad" role="status">
           {manageError(error)}

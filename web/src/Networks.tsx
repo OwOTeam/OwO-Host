@@ -3,6 +3,7 @@ import { Confirm } from "./Confirm";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
 import { Clip, Notice, PageHeader } from "./ui";
+import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
 interface Forward {
@@ -91,7 +92,7 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
   const [guestPort, setGuestPort] = useState("");
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState({ text: "", failed: false });
+  const [note, setNote] = useState<Report>({ text: "", failed: false });
   const [removing, setRemoving] = useState<Forward | null>(null);
   const route = (p: string, n: number | string) => `/api/v1/networks/${net.name}/forwards/${p}/${n}`;
 
@@ -192,9 +193,7 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
             {t.netAdd}
           </button>
         </div>
-        <div role="status" className={note.failed ? "result warn wide" : "result wide"}>
-          {note.text}
-        </div>
+        <Outcome report={note} className="result wide" />
       </form>
       {removing && (
         <Confirm

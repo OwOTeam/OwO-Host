@@ -63,6 +63,8 @@ var Sections = []Section{
 		{Name: "autoapply", Usage: "owovmctl autoapply on|off|status", Summary: "让面板里的“下载并更新”无需密码完成", Platforms: []string{"linux"}, Admin: true},
 		{Name: "admin", Usage: "owovmctl admin on|off|status", Summary: "开启面板的主机访问管理：Linux 上是 WireGuard、用户与组、SSH 和防火墙，Windows 上是防火墙",
 			Details: "开启后有一个特权服务只接受面板用户的连接，只做这几页上的操作。Windows 上要在“以管理员身份运行”的终端里执行，面板升级后再运行一次。关闭不撤销已做的修改。", Admin: true},
+		{Name: "services", Usage: "owovmctl services list|add <服务>|rm <服务>", Summary: "决定面板能启停哪些系统服务，默认一个都不能",
+			Details: "名单只能在宿主机上改，网页里不能。面板自己的服务不能加入。先用 owovmctl admin on 开启主机访问管理。", Examples: []string{"sudo owovmctl services add nginx"}, Admin: true},
 		{Name: "upgrade", Usage: "owovmctl upgrade <owovm 程序>", Summary: "用本地的程序文件替换面板", Admin: true},
 		{Name: "rollback", Usage: "owovmctl rollback", Summary: "换回升级前的程序；再运行一次换回来", Admin: true},
 	}},

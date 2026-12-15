@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -518,5 +520,34 @@ func TestAutoApplyCommand(t *testing.T) {
 	a.svc = f
 	if err := a.run(ctx, []string{"autoapply", "on"}); err == nil || !strings.Contains(err.Error(), "Windows") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// listService remembers the services the panel may control.
+type listService struct {
+	ctl.Service
+	names []string
+}
+
+func (l *listService) AllowedServices() ([]string, error) { return slices.Clone(l.names), nil }
+func (l *listService) SetAllowedServices(names []string) error {
+	l.names = names
+	return nil
+}
+
+func TestServicesList(t *testing.T) {
+	var out strings.Builder
+	s := &listService{}
+	a := &app{svc: s, out: &out}
+	for _, args := range [][]string{{"add", "nginx"}, {"add", "owovm-guests"}, {"add", "-x"}, {"rm", "ssh"}, {"list"}, {"add"}} {
+		if err := a.services(args); err != nil {
+			fmt.Fprintln(&out, "refused", args)
+		}
+	}
+	if len(s.names) != 1 || !strings.HasPrefix(s.names[0], "nginx") || strings.Count(out.String(), "refused") != 4 {
+		t.Fatalf("%v\n%s", s.names, out.String())
+	}
+	if err := a.services([]string{"rm", "nginx"}); err != nil || len(s.names) != 0 {
+		t.Fatalf("%v %v", err, s.names)
 	}
 }

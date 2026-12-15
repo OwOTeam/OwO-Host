@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
+import { Outcome, type Report } from "./toast";
 
 export type Action = "on" | "shutdown" | "restart" | "suspend" | "off" | "pause" | "unpause";
 
@@ -61,15 +62,12 @@ export function usePower(
   const [pending, setPending] = useState<Action | null>(null);
   const [typed, setTyped] = useState("");
   const [running, setRunning] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({
-    text: "",
-    failed: false,
-  });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const dialog = useRef<HTMLDialogElement>(null);
 
   async function run(action: Action, confirm = "") {
     setRunning(true);
-    setMessage({ text: labels[action] + " · " + t.powerRunning, failed: false });
+    setMessage({ text: labels[action] + " · " + t.powerRunning, failed: false, busy: true });
     try {
       const response = await fetch(
         "/api/v1/vms/" + encodeURIComponent(vm.id) + "/power",
@@ -152,9 +150,7 @@ export function QuickAction({ power, stale }: { power: Power; stale: boolean }) 
         <ActionButton power={power} action={power.quick} disabled={stale} />
       )}
       {stale && <small className="hint">{t.stalePower}</small>}
-      <div role="status" className={power.message.failed ? "result warn" : "result"}>
-        {power.message.text}
-      </div>
+      <Outcome report={power.message} className="result" />
     </>
   );
 }

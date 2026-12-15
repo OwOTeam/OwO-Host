@@ -3,6 +3,7 @@ package vmstats
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,7 @@ func newProcfs(root string) *procfs {
 	return &procfs{root: root, tick: 100, pids: map[string]string{}}
 }
 
-func (p *procfs) CPUTime(path string) (Reading, error) {
+func (p *procfs) Read(path string) (Reading, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if pid, ok := p.pids[path]; ok {
@@ -70,7 +71,8 @@ func (p *procfs) find(path string) (string, bool) {
 	return "", false
 }
 
-// read parses utime, stime and starttime from /proc/<pid>/stat.
+// read parses utime, stime and starttime from /proc/<pid>/stat and the memory in use from statm. The
+// process is set-user-ID, so its disk counters (io) are closed to everyone but root.
 func (p *procfs) read(pid string) (Reading, error) {
 	raw, err := os.ReadFile(filepath.Join(p.root, pid, "stat"))
 	if err != nil {
@@ -87,5 +89,41 @@ func (p *procfs) read(pid string) (Reading, error) {
 	if e1 != nil || e2 != nil {
 		return Reading{}, ErrUnavailable
 	}
-	return Reading{float64(user+system) / p.tick, pid + ":" + fields[19]}, nil
+	r := Reading{Seconds: float64(user+system) / p.tick, Instance: pid + ":" + fields[19]}
+	r.PID, _ = strconv.Atoi(pid)
+	if raw, err := os.ReadFile(filepath.Join(p.root, pid, "statm")); err == nil {
+		if f := strings.Fields(string(raw)); len(f) > 1 {
+			pages, _ := strconv.ParseUint(f[1], 10, 64)
+			r.Memory = pages * uint64(os.Getpagesize())
+		}
+	}
+	return r, nil
+}
+
+// packets reads the virtual switch's ports, one file per connected adapter:
+// "connected hub8.2 mac 00:0c:29:… ladrf … flags … read 12 written 34 queued 12 dropped.down 0 …".
+// The VM reads what it receives and writes what it sends. The switch counts packets, not bytes.
+func (p *procfs) packets() map[string]Packets {
+	out := map[string]Packets{}
+	files, _ := filepath.Glob(filepath.Join(p.root, "vmnet", "userif*"))
+	for _, name := range files {
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(raw))
+		value := func(key string) string {
+			if i := slices.Index(fields, key); i >= 0 && i+1 < len(fields) {
+				return fields[i+1]
+			}
+			return ""
+		}
+		received, e1 := strconv.ParseUint(value("read"), 10, 64)
+		sent, e2 := strconv.ParseUint(value("written"), 10, 64)
+		if mac := strings.ToLower(value("mac")); mac != "" && e1 == nil && e2 == nil {
+			sum := out[mac]
+			out[mac] = Packets{sum.Received + received, sum.Sent + sent}
+		}
+	}
+	return out
 }

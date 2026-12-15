@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { t } from "./i18n";
+import type { Report } from "./toast";
 
 const errors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
@@ -89,7 +90,7 @@ export function useElevation(): { send: (request: () => Promise<Response>) => Pr
   return { send, dialog };
 }
 
-export type Message = { text: string; failed: boolean };
+export type Message = Report;
 export type Send = (request: () => Promise<Response>) => Promise<Response>;
 export const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 

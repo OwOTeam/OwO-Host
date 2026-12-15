@@ -145,12 +145,12 @@ try {
   install = { status: 400, json: { error: "badSignature" } };
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("签名不符，已拒绝安装，没有改动任何文件。").waitFor();
+  await page.locator(".toasts").getByText("签名不符，已拒绝安装，没有改动任何文件。").waitFor();
   assert.deepEqual(posts, ['{"version":"v1.1.0"}']);
   install = { status: 409, json: { error: "stale" } };
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
-  await page.getByText("最新版本已变化").waitFor();
+  await page.locator(".toasts").getByText("最新版本已变化").waitFor();
 
   // A read-only program file leaves a verified download and the command to finish it.
   install = { status: 200, json: { result: "staged" } };
@@ -173,7 +173,7 @@ try {
   const restartDialog = page.getByRole("alertdialog");
   await restartDialog.getByText("系统服务正在安装").waitFor();
   status = { ...newer, autoApply: true, result: { tag: "v1.1.0", ok: false, error: "badSignature", at: new Date().toISOString() } };
-  await page.getByText("系统服务没能安装：签名不符，已拒绝安装，没有改动任何文件。").waitFor({ timeout: 8000 });
+  await page.locator(".toasts").getByText("系统服务没能安装：签名不符，已拒绝安装，没有改动任何文件。").waitFor({ timeout: 8000 });
   assert.equal(await page.getByRole("button", { name: "下载并更新" }).isEnabled(), true, "after a refusal you can try again");
   status = newer;
   await page.getByRole("button", { name: "下载并更新" }).click();
@@ -245,14 +245,14 @@ try {
   await checkButton.focus();
   await checkButton.press("Enter");
   await page.getByRole("button", { name: "正在检查……" }).waitFor();
-  await page.getByText(/检查完成（\d\d:\d\d:\d\d）/).waitFor();
+  await page.locator(".toasts").getByText(/检查完成（\d\d:\d\d:\d\d）/).waitFor();
   await page.getByText("已是最新版本").waitFor();
   assert(posts.includes("check"));
   assert.equal(await page.evaluate(() => document.activeElement?.closest(".update-check") !== null), true, "focus stays on the button");
   // Clicking again within 15 seconds says how long to wait and counts down.
   check = { result: "throttled", retryIn: 4 };
   await checkButton.click();
-  await page.getByText("刚检查过。为避免频繁请求 GitHub，4 秒后可以再查。").waitFor();
+  await page.locator(".toasts").getByText("刚检查过。为避免频繁请求 GitHub，4 秒后可以再查。").waitFor();
   const waiting = page.getByRole("button", { name: /秒后可再查/ });
   await waiting.waitFor();
   assert.equal(await waiting.getAttribute("aria-disabled"), "true");
@@ -264,8 +264,9 @@ try {
   await page.getByRole("button", { name: "立即检查" }).waitFor({ timeout: 6000 });
   // A failed check says why next to the button.
   check = { result: "offline" };
+  await page.locator(".toasts").getByRole("button", { name: "关闭通知" }).first().click();
   await page.getByRole("button", { name: "立即检查" }).click();
-  await page.getByText("检查失败：无法连接 GitHub").waitFor();
+  await page.locator(".toasts").getByText("检查失败：无法连接 GitHub").waitFor();
   check = { result: "checked" };
   await accessible("checked");
   status = { ...idle, enabled: false, checkedAt: null };

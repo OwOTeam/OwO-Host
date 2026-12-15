@@ -3,6 +3,7 @@ import { clock } from "./format";
 import { fmt, t } from "./i18n";
 import { Markdown } from "./Markdown";
 import { Connection, Notice, PageHeader } from "./ui";
+import { Outcome, type Report } from "./toast";
 
 export interface UpdateStatus {
   current: string;
@@ -96,12 +97,12 @@ const day = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
 export function Update() {
   const { status, refresh } = useUpdate();
   const [checking, setChecking] = useState(false);
-  const [checkNote, setCheckNote] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [checkNote, setCheckNote] = useState<Report>({ text: "", failed: false });
   const [retryUntil, setRetryUntil] = useState(0);
   const [now, setNow] = useState(Date.now);
   const [fresh, setFresh] = useState(false);
   const [working, setWorking] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const [staged, setStaged] = useState(false);
   const [restart, setRestart] = useState<{ tag: string; restartIn?: number } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -148,7 +149,7 @@ export function Update() {
 
   async function install(tag: string) {
     setWorking(true);
-    setMessage({ text: t.updInstalling, failed: false });
+    setMessage({ text: t.updInstalling, failed: false, busy: true });
     try {
       const response = await fetch("/api/v1/update/install", {
         method: "POST",
@@ -210,9 +211,7 @@ export function Update() {
             {checking && <span className="spinner" aria-hidden="true" />}
             {checking ? t.updChecking : wait ? fmt(t.updCheckWait, { n: wait }) : t.updCheckNow}
           </button>
-          <p role="status" className={checkNote.failed ? "result warn" : "result"}>
-            {checkNote.text}
-          </p>
+          <Outcome report={checkNote} className="result" />
         </div>
       </PageHeader>
       <Connection tone={tone}>{line}</Connection>
@@ -275,9 +274,7 @@ export function Update() {
           </div>
         </section>
       )}
-      <div role="status" className={message.failed ? "result warn" : "result"}>
-        {message.text}
-      </div>
+      <Outcome report={message} className="result" />
       <dialog
         ref={dialog}
         className="confirm"

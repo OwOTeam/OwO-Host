@@ -11,7 +11,8 @@ import {
 } from "./Inventory";
 import { OperationTable, useOperations } from "./Operations";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
-import { VMCpu } from "./VMCpu";
+import { ScopeTag } from "./scope";
+import { VMUsage } from "./VMUsage";
 import { VMNetwork } from "./VMNetwork";
 import { VMNote } from "./VMNote";
 import { useManage } from "./manageApi";
@@ -46,6 +47,7 @@ function Detail({
     <>
       <PageHeader title={vm.name}>
         <span className="identity">
+          <ScopeTag scope="vm" />
           <span className={"pill " + (moving ? "hold" : (stateTone[vm.power] ?? ""))}>
             <Dot />
             {moving ? moving.label : (stateLabels[vm.power] ?? vm.power)}
@@ -95,7 +97,7 @@ function Detail({
         </dl>
       </section>
       {vm.partial && <Notice>{t.partialRow}</Notice>}
-      {vm.power === "poweredOn" && <VMCpu id={vm.id} />}
+      <VMUsage vm={vm} />
       {operable && <RiskActions power={power} stale={stale} />}
       <VMNetwork key={vm.id + vm.power} id={vm.id} />
       {manageable && <VMHardware vm={vm} />}

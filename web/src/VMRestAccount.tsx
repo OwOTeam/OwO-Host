@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
 import { fmt, t } from "./i18n";
+import { Outcome, type Report } from "./toast";
 
 interface Account {
   available: boolean;
@@ -36,7 +37,7 @@ export function VMRestAccountCard() {
   const [password, setPassword] = useState("");
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const { send, dialog } = useElevation();
   const id = useId();
   const load = useCallback(async () => {
@@ -60,7 +61,7 @@ export function VMRestAccountCard() {
   async function save(overwrite: boolean) {
     setAsking(false);
     setBusy(true);
-    setMessage({ text: t.vmrestSaving, failed: false });
+    setMessage({ text: t.vmrestSaving, failed: false, busy: true });
     try {
       const response = await send(() =>
         fetch("/api/v1/settings/vmrest", { method: "POST", body: JSON.stringify({ action, username: user.trim(), password, overwrite }) }),
@@ -135,9 +136,7 @@ export function VMRestAccountCard() {
             {action === "create" ? t.vmrestCreateButton : t.vmrestUseButton}
           </button>
         </div>
-        <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-          {message.text}
-        </div>
+        <Outcome report={message} className="result wide" />
       </form>
       {asking && (
         <Confirm title={t.vmrestReplaceTitle} label={t.vmrestCreateButton} onYes={() => void save(true)} onNo={() => setAsking(false)}>

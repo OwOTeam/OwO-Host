@@ -5,6 +5,7 @@ import { Connections } from "./Connections";
 import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
 import { Forwards } from "./Forwards";
+import { Health } from "./Health";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
@@ -23,10 +24,13 @@ import { useManage } from "./manageApi";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
 import { Overview } from "./Overview";
+import { Processes } from "./Processes";
 import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
+import { Toasts } from "./toast";
 import "./style.css";
+import "./toast.css";
 
 // The terminal brings its own renderer; load it only when that page opens.
 const Terminal = lazy(() => import("./Terminal").then((m) => ({ default: m.Terminal })));
@@ -58,6 +62,26 @@ const pages = [
     skip: t.skipAlerts,
     target: "#alerts",
     Page: Alerts,
+  },
+  {
+    group: t.navMonitor,
+    icon: "health",
+    path: "/health",
+    title: t.health,
+    skip: t.skipHealth,
+    target: "#health",
+    Page: Health,
+    feature: "password",
+  },
+  {
+    group: t.navMonitor,
+    icon: "processes",
+    path: "/processes",
+    title: t.processes,
+    skip: t.skipProcesses,
+    target: "#processes",
+    Page: Processes,
+    feature: "password",
   },
   {
     group: t.navVirtual,
@@ -357,7 +381,7 @@ function App() {
   const terminal = useTerminalEnabled(!!session && !locked);
   // Host access needs the password: without one the panel has no session to ask again.
   const admin = useAdminFeatures(!!session?.authenticated);
-  // "password" pages, forwards and dynamic DNS, work on every system without the helper.
+  // "password" pages, such as forwards, dynamic DNS and system health, show on every system, with or without the helper.
   const features: string[] = [...admin, ...(terminal ? ["terminal"] : []), ...(session?.authenticated ? ["password"] : [])];
   const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
   const shown = !locked && !!session;
@@ -467,6 +491,7 @@ function App() {
           </div>
         </div>
       </div>
+      <Toasts />
     </>
   );
 }

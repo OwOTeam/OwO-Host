@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { useElevation } from "./Elevate";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
+import { Outcome, type Report } from "./toast";
 
 export interface Place {
   volume: string;
@@ -64,7 +65,7 @@ const errors: Record<string, string> = {
 export function PlacesCard() {
   const { places, reload } = usePlaces();
   const [edit, setEdit] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const { send, dialog } = useElevation();
   const id = useId();
   if (!places) return null;
@@ -127,9 +128,7 @@ export function PlacesCard() {
           );
         })}
       </ul>
-      <div role="status" className={message.failed ? "result warn card-body" : "result card-body"}>
-        {message.text}
-      </div>
+      <Outcome report={message} className="result card-body" />
       {dialog}
     </section>
   );

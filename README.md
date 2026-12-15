@@ -15,6 +15,8 @@
 |---|---|---|
 | 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要 |
 | 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出 |
+| 系统健康 | `/health` | 硬盘健康和温度，最近的系统严重错误，没有正常关机的次数 |
+| 进程与服务 | `/processes` | 占用最高的进程；系统服务的状态，名单内的可以启停 |
 | 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new` |
 | 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
@@ -477,12 +479,13 @@ npm --prefix web run build
 | 测试 | 需要的服务 |
 |---|---|
 | `web/tests/overview.mjs` | 默认模式的面板（不加 `-source`）在 8780 |
-| `web/tests/browser.mjs`、`vm-network.mjs`、`vm-cpu.mjs`、`devices.mjs`、`shell.mjs` | cycle 模拟器和 `-source mock` 的面板在 8780 |
+| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs` | cycle 模拟器和 `-source mock` 的面板在 8780 |
 | `web/tests/update.mjs`、`cli.mjs` | 同上，建议加 `-update-check=false` |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
 | `web/tests/firewall.mjs` | 自己启动带密码的面板，特权服务由页面内的替身代替，不改动本机防火墙 |
 | `web/tests/admin.mjs` | 只在 Linux 上运行；自己启动带密码的面板，root 服务由页面内的替身代替，不改动本机账户、sshd 和 WireGuard |
+| `web/tests/usage.mjs`、`health.mjs`、`reach.mjs` | 自己启动和停止面板，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 | `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 

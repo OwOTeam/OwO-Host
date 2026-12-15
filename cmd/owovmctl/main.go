@@ -99,6 +99,8 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.autoApply(rest)
 	case "admin":
 		return a.admin(rest)
+	case "services":
+		return a.services(rest)
 	case "update":
 		return a.updateProgram(ctx, rest)
 	case "status":

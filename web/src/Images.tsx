@@ -6,6 +6,7 @@ import { t, fmt } from "./i18n";
 import { manageError, useImages, useManage, type ImageInfo } from "./manageApi";
 import { call } from "./manageApi";
 import { Notice, PageHeader } from "./ui";
+import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
 const stamp = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short", hour12: false });
@@ -67,7 +68,7 @@ export function Images() {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState<{ name: string; done: number; total: number } | null>(null);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const [removing, setRemoving] = useState<ImageInfo | null>(null);
 
   async function send(file: File) {
@@ -148,9 +149,7 @@ export function Images() {
                 </small>
               </div>
             )}
-            <div role="status" className={message.failed ? "result warn" : "result"}>
-              {message.text}
-            </div>
+            <Outcome report={message} className="result" />
           </div>
         </section>
       )}

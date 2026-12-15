@@ -4,7 +4,9 @@ import { Donut, levelOf, Trend } from "./charts";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { useInventory } from "./Inventory";
+import { ScopeTag } from "./scope";
 import { Connection, Dot, PageHeader } from "./ui";
+import { VMComparison } from "./VMUsage";
 import "./overview.css";
 
 interface Rate {
@@ -49,6 +51,7 @@ interface HostView {
   interfaces: Link[] | null;
   storage: { at: string; partial: boolean; volumes: Volume[] } | null;
 }
+const rate = (n: number) => bytes(n) + "/s";
 function memoryUse(p?: Point) {
   return p?.memory?.total
     ? 100 * (1 - p.memory.available / p.memory.total)
@@ -175,8 +178,8 @@ export function Overview() {
     links.find((n) => n.name === choice) ??
     links.find((n) => n.up && !n.loopback && n.addresses?.length) ??
     links[0];
-  const rate = (p: Point) => (selected ? p.rates[selected.name] : undefined);
-  const traffic = point && rate(point);
+  const flow = (p: Point) => (selected ? p.rates[selected.name] : undefined);
+  const traffic = point && flow(point);
   const mem = point?.memory;
   const cpu = point?.cpu;
   const storage = view?.storage;
@@ -189,7 +192,7 @@ export function Overview() {
       : null;
   const netMax = Math.max(
     1,
-    ...points.flatMap((p) => [rate(p)?.rx ?? 0, rate(p)?.tx ?? 0]),
+    ...points.flatMap((p) => [flow(p)?.rx ?? 0, flow(p)?.tx ?? 0]),
   );
   const memoryPercent = memoryUse(point);
   const issues: string[] = [];
@@ -206,9 +209,10 @@ export function Overview() {
   return (
     <main className="overview" id="overview" tabIndex={-1}>
       <PageHeader title={t.overview}>
-        <Connection tone={offline ? "warn" : "ok"}>
-          {offline ? t.reconnecting : point ? t.live : t.collecting}
-        </Connection>
+        <span className="heading-tags">
+          <ScopeTag scope="host" />
+          <Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>
+        </span>
       </PageHeader>
       {host && (
         <p className="meta">
@@ -234,6 +238,7 @@ export function Overview() {
         </section>
       )}
       <VMwareSummary inventory={inventory} />
+      <VMComparison vms={inventory.snapshot?.vms ?? []} />
       <div className="meters">
         {[
           [
@@ -356,7 +361,7 @@ export function Overview() {
                 return (
                   <div key={key} className={"flow " + key}>
                     <Trend
-                      network
+                      format={rate}
                       max={netMax}
                       title={label}
                       heading={
@@ -367,7 +372,7 @@ export function Overview() {
                         </h3>
                       }
                       points={points}
-                      values={points.map((p) => rate(p)?.[key])}
+                      values={points.map((p) => flow(p)?.[key])}
                     />
                   </div>
                 );

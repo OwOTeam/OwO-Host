@@ -47,6 +47,15 @@ type Volume struct {
 	Percent float64
 }
 
+// Drive is what a physical drive says about itself.
+type Drive struct {
+	Device, Model string
+	Failing       bool     // it predicts its own failure, or has no spare blocks left
+	Troubles      []string // readable signs of trouble, without the temperature
+	Temperature   *int     // nil while it sleeps or does not say
+	TooHot        int
+}
+
 type LoginFailure struct {
 	At     time.Time
 	Client string
@@ -59,6 +68,7 @@ type Inputs struct {
 	InventoryStatus string
 	InventoryKnown  bool // a clean inventory has been read at least once
 	Volumes         []Volume
+	Drives          []Drive // nil while nothing could be read
 	LoginFailures   []LoginFailure
 	// PowerDone is when the panel last carried out a power action on each VM successfully.
 	PowerDone map[string]time.Time
@@ -73,6 +83,7 @@ const (
 	inventoryGrace = 2 * time.Minute
 	diskFire       = 90.0
 	diskResolve    = 85.0
+	coolDown       = 5 // degrees below the limit before a hot drive counts as cool
 	loginBurst     = 5
 	loginWindow    = 10 * time.Minute
 	loginQuiet     = 30 * time.Minute
@@ -127,6 +138,7 @@ func (e *Engine) Evaluate(in Inputs) []Event {
 	e.vms(in, fire, resolve)
 	e.inventory(in, fire, resolve)
 	e.disks(in, fire, resolve)
+	e.drives(in, fire, resolve)
 	e.logins(in, fire, resolve)
 	e.update(in, fire, resolve)
 	return out
@@ -208,6 +220,43 @@ func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
 	for key := range e.active {
 		if strings.HasPrefix(key, "disk:") && !present[key] {
 			delete(e.active, key)
+		}
+	}
+}
+
+func (e *Engine) drives(in Inputs, fire fireFunc, resolve resolveFunc) {
+	if in.Drives == nil {
+		return
+	}
+	present := map[string]bool{}
+	for _, d := range in.Drives {
+		name := strings.TrimSpace(d.Device + " " + d.Model)
+		failing, trouble, hot := "smart-failing:"+d.Device, "smart-trouble:"+d.Device, "smart-hot:"+d.Device
+		present[failing], present[trouble], present[hot] = true, true, true
+		switch {
+		case d.Failing:
+			delete(e.active, trouble) // the worse message replaces it
+			fire(failing, Critical, "硬盘 "+d.Device+" 可能很快损坏", name+"："+strings.Join(d.Troubles, "，")+"。请尽快备份上面的数据并更换。")
+		case len(d.Troubles) > 0:
+			resolve(failing, name+" 不再预报故障")
+			fire(trouble, Warning, "硬盘 "+d.Device+" 有损坏迹象", name+"："+strings.Join(d.Troubles, "，")+"。请确认备份，并留意数字是否继续增加。")
+		default:
+			resolve(failing, name+" 不再预报故障")
+			resolve(trouble, name+" 已恢复正常")
+		}
+		if d.Temperature == nil {
+			continue
+		}
+		switch t := *d.Temperature; {
+		case t >= d.TooHot:
+			fire(hot, Warning, "硬盘 "+d.Device+" 温度过高", fmt.Sprintf("%s：%d ℃，建议低于 %d ℃。请检查风扇和通风。", name, t, d.TooHot))
+		case t <= d.TooHot-coolDown:
+			resolve(hot, fmt.Sprintf("%s 已降到 %d ℃", name, t))
+		}
+	}
+	for key := range e.active {
+		if strings.HasPrefix(key, "smart-") && !present[key] {
+			delete(e.active, key) // the drive was taken out
 		}
 	}
 }

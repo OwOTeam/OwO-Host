@@ -1,0 +1,131 @@
+/* System health, processes and services. Tokens only. */
+.drives {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: var(--s4);
+  margin: 0;
+  padding: var(--s4) var(--s6);
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.drives > li {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.drive-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.drive-head > div {
+  min-width: 0;
+}
+.drive-head small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.drive-head .pill {
+  flex-shrink: 0;
+}
+.drive-problems {
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s2) var(--s6);
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: var(--small);
+}
+.drive-problems.mild {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+dl.drive-facts {
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+}
+.sys-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sys-events li {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.sys-events .pill {
+  justify-self: start;
+}
+.sys-events p {
+  overflow-wrap: anywhere;
+}
+.sys-events small {
+  text-align: right;
+}
+.diag-tabs button[aria-selected="true"] {
+  position: relative;
+  color: var(--primary);
+  background: var(--accent-bg);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+.diag-hint {
+  color: var(--muted);
+}
+.ps-table thead th:first-child {
+  width: 34%;
+}
+.sv-table thead th:first-child {
+  width: auto;
+}
+.sv-table .sv-state {
+  width: 8rem;
+}
+.sv-table .sv-start {
+  width: 7rem;
+}
+.sv-table .sv-actions {
+  width: 17rem;
+}
+.sv-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.sv-log {
+  margin: 0;
+  max-height: 20rem;
+  overflow: auto;
+  padding: var(--s3);
+  font: var(--fs-s) / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+@container (max-width: 70rem) {
+  .sv-table .sv-buttons {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 649px) {
+  .drives,
+  .sys-events li {
+    padding-inline: var(--s3);
+  }
+  .sys-events li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sys-events small {
+    text-align: left;
+  }
+}

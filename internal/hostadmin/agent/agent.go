@@ -38,11 +38,19 @@ type Paths struct {
 	IPForward  string // the running kernel's setting
 	FwUnit     string // the systemd unit that loads the firewall at boot
 	SMBIOS     string // the firmware table, read for the device page's memory modules
+	Proc       string // the process table
+	Smartctl   string // the program that asks drives about their health
 }
 
 // DefaultPaths are the real locations on a Debian host.
 func DefaultPaths(state string) Paths {
+	smartctl := "smartctl"
+	if runtime.GOOS == "windows" {
+		// Only where an ordinary user cannot put another program of that name.
+		smartctl = filepath.Join(os.Getenv("ProgramFiles"), "smartmontools", "bin", "smartctl.exe")
+	}
 	return Paths{
+		Proc: "/proc", Smartctl: smartctl,
 		State: state, WireGuard: "/etc/wireguard",
 		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow",
 		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
@@ -87,23 +95,26 @@ type Agent struct {
 	Trial     time.Duration // how long a firewall change waits for confirmation; TrialPeriod when 0
 	firewall  fwBackend     // nftables on Linux, Windows Firewall on Windows
 	trial     *fwTrial      // a firewall change that is not confirmed yet
-	mu        sync.Mutex    // one change at a time
+	windows   bool
+	services  serviceManager
+	mu        sync.Mutex // one change at a time
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
-	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}}
+	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices()}
 	if runtime.GOOS == "windows" {
+		a.windows = true
 		a.firewall = windowsFirewall{}
 	}
 	return a
 }
 
-// features are the pages this helper serves: Windows has only the firewall.
+// features are the pages this helper serves.
 func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
-		return []string{"firewall"}
+		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"wireguard", "accounts", "certs", "firewall"}
+	return []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -117,12 +128,19 @@ func (a *Agent) Handler() http.Handler {
 	write("PUT /v1/firewall", a.changeFirewall)
 	write("POST /v1/firewall/confirm", a.confirmFirewall)
 	write("POST /v1/firewall/revert", a.revertFirewall)
+
+	read("GET /v1/disks", a.disks)
+	read("GET /v1/events", a.events)
+	read("GET /v1/services", a.serviceList)
+	read("GET /v1/services/{name}/logs", a.serviceLogs)
+	write("POST /v1/services/{name}", a.controlService)
 	if runtime.GOOS != "linux" {
 		return mux
 	}
 
 	read("GET /v1/smbios", a.smbios)
 
+	read("GET /v1/vmio", a.vmio)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)
 	write("POST /v1/wireguard/interfaces", a.createInterface)

@@ -1,5 +1,5 @@
 import { useState, type PointerEvent, type ReactNode } from "react";
-import { bytes, clock, percent } from "./format";
+import { clock, percent } from "./format";
 import { t } from "./i18n";
 import "./charts.css";
 
@@ -9,14 +9,15 @@ export function Trend({
   points,
   values,
   max = 100,
-  network = false,
+  format = percent,
   heading,
 }: {
   title: string;
   points: { at: string }[];
   values: (number | null | undefined)[];
   max?: number;
-  network?: boolean;
+  /** How a value reads, with its unit. */
+  format?: (value: number) => string;
   /** Replaces the title when the caller shows the current value itself; title stays the accessible name. */
   heading?: ReactNode;
 }) {
@@ -24,7 +25,7 @@ export function Trend({
   const last = points.at(-1);
   const end = last ? Date.parse(last.at) : 0;
   const show = (v: number | null | undefined) =>
-    v == null ? "—" : network ? bytes(v) + "/s" : percent(v);
+    v == null ? "—" : format(v);
   let move = true;
   const segments: string[] = [];
   const areas: string[] = [];
@@ -89,7 +90,7 @@ export function Trend({
       <div>
         <small>−5 min</small>
         <small>
-          {t.scaleMax} {network ? bytes(max) + "/s" : "100%"}
+          {t.scaleMax} {format === percent ? "100%" : format(max)}
         </small>
         <small>{t.now}</small>
       </div>
@@ -100,10 +101,11 @@ const circle = 2 * Math.PI * 34;
 export function levelOf(value: number) {
   return value >= 90 ? "full" : value >= 75 ? "high" : "";
 }
-export function Donut({ percent }: { percent: number }) {
+/** plain keeps the one colour for shares that are no warning however high they are. */
+export function Donut({ percent, plain = false }: { percent: number; plain?: boolean }) {
   const value = Math.min(100, Math.max(0, percent));
   return (
-    <svg className={"donut " + levelOf(value)} viewBox="0 0 88 88" aria-hidden="true">
+    <svg className={"donut " + (plain ? "" : levelOf(value))} viewBox="0 0 88 88" aria-hidden="true">
       <circle className="donut-track" cx="44" cy="44" r="34" />
       <circle
         className="donut-value"

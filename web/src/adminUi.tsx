@@ -3,6 +3,7 @@ import type { Message } from "./Elevate";
 import { t } from "./i18n";
 import { CopyButton, download, Notice } from "./ui";
 import type { Load } from "./adminApi";
+import { Outcome } from "./toast";
 
 /** Loading, helper-off and error states shared by the host access pages; children show once ready. */
 export function AdminState<T>({ load, children }: { load: Load<T>; children: (data: T) => ReactNode }) {
@@ -18,13 +19,21 @@ export function AdminState<T>({ load, children }: { load: Load<T>; children: (da
   return <>{children(load.data)}</>;
 }
 
-/** The line under a form that says how the last change went. */
-export function ResultLine({ message }: { message: Message }) {
+/** The card in place of something only the privileged helper can read, while it cannot. */
+export function HelperMissing({ code }: { code: string }) {
+  const off = code === "agentOff";
   return (
-    <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-      {message.text}
+    <div className="card-body adm-stack">
+      <p>{off ? t.admOffBody : code === "agentOld" ? t.admOldBody : t.apiError}</p>
+      {(off || code === "agentOld") && <code className="command">sudo owovmctl admin on</code>}
+      {(off || code === "agentOld") && <small>{t.admWindows}</small>}
     </div>
   );
+}
+
+/** How the last change of a form went. */
+export function ResultLine({ message }: { message: Message }) {
+  return <Outcome report={message} className="result wide" />;
 }
 
 export interface OnceFile {

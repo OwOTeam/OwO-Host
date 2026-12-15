@@ -174,7 +174,7 @@ try {
 
   const before = received.length;
   await page.getByRole("button", { name: "发送测试", exact: true }).click();
-  await page.getByText("测试消息已发送").waitFor();
+  await page.locator(".toasts").getByText("测试消息已发送").waitFor();
   assert(received.slice(before).some((r) => r.body.includes("这是一条测试消息")));
   await accessible("settings");
 
@@ -214,7 +214,7 @@ try {
   // Try it before saving: the test uses what is on the screen.
   const mailsBefore = mails.length;
   await mail.getByRole("button", { name: "发送测试邮件" }).click();
-  await mail.getByText("测试邮件已发送到 admin@example.com、ops@example.com、third@example.com").waitFor();
+  await page.locator(".toasts").getByText("测试邮件已发送到 admin@example.com、ops@example.com、third@example.com").waitFor();
   assert.equal(mails.length, mailsBefore + 1);
   assert.equal(subjectOf(mails.at(-1)), "[OwO! VM] 测试邮件");
   assert.deepEqual(mails.at(-1).to, ["admin@example.com", "ops@example.com", "third@example.com"]);
@@ -230,7 +230,7 @@ try {
 
   await mail.getByLabel("启用邮件通知").check();
   await mail.getByRole("button", { name: "保存设置" }).click();
-  await mail.getByText("已保存，之后的告警会发到：admin@example.com、ops@example.com、third@example.com").waitFor();
+  await page.locator(".toasts").getByText("已保存，之后的告警会发到：admin@example.com、ops@example.com、third@example.com").waitFor();
   await page.locator("table.channels").getByText("邮件 · 127.0.0.1").waitFor();
 
   // It survives a reload, and a password is stored but never shown again.
@@ -238,7 +238,7 @@ try {
   await mail.getByLabel("用户名").fill("me");
   await mail.getByLabel("密码或授权码").fill("hunter2-secret");
   await mail.getByRole("button", { name: "保存设置" }).click();
-  await mail.getByText("已保存，之后的告警会发到").waitFor();
+  await page.locator(".toasts").getByText("已保存，之后的告警会发到").waitFor();
   await page.reload();
   assert.equal(await page.getByLabel("SMTP 服务器").inputValue(), "127.0.0.1");
   assert.equal(await page.getByLabel("用户名").inputValue(), "me");
@@ -251,7 +251,7 @@ try {
   await page.getByLabel("用户名").fill("");
   await page.getByLabel("加密方式").selectOption("none");
   await page.getByRole("button", { name: "保存设置" }).click();
-  await page.getByText("已保存，之后的告警会发到").waitFor();
+  await page.locator(".toasts").getByText("已保存，之后的告警会发到").waitFor();
   await page.reload();
   assert.equal(await page.getByLabel("清除已保存的密码").count(), 0, "no password is left to clear");
 
@@ -302,7 +302,7 @@ try {
   await card.getByLabel("显示密码").uncheck();
   await card.getByLabel("当前密码").fill(password);
   await save.click();
-  await card.getByText("密码已更改，其他设备上的登录已退出。").waitFor();
+  await page.locator(".toasts").getByText("密码已更改，其他设备上的登录已退出。").waitFor();
   assert.equal(await card.getByLabel("当前密码").inputValue(), "", "the fields are cleared");
   assert.equal(await otherStatus(), 401, "other browsers are signed out");
   assert.equal(await page.evaluate(async () => (await fetch("/api/v1/alerts")).status), 200, "this one stays signed in");

@@ -240,7 +240,7 @@ try {
   await settings.getByLabel("端口").fill("51888");
   await settings.getByRole("button", { name: "保存" }).click();
   await settings.waitFor({ state: "detached" });
-  await home.getByText("已改为端口 51888").waitFor();
+  await page.locator(".toasts").getByText("已改为端口 51888").waitFor();
   await home.getByRole("button", { name: "诊断与日志" }).click();
   const diag = page.getByRole("dialog", { name: "home 的诊断与日志" });
   await diag.getByText("防火墙放行了 WireGuard 的 UDP 端口").waitFor();

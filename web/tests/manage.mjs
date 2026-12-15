@@ -77,12 +77,12 @@ try {
   await page.getByRole("navigation", { name: "页面导航" }).getByRole("link", { name: "系统镜像" }).waitFor();
   const iso = (name, size = 2048) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.alloc(size, 1) });
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("debian.iso"));
-  await page.getByRole("status").filter({ hasText: "debian.iso 已上传" }).waitFor();
+  await page.locator(".toasts").getByText("debian.iso 已上传").waitFor();
   await page.getByRole("row").filter({ hasText: "debian.iso" }).waitFor();
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("debian.iso"));
-  await page.getByRole("status").filter({ hasText: "同名对象已存在" }).waitFor();
+  await page.locator(".toasts").getByText("同名对象已存在").waitFor();
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("notes.txt"));
-  await page.getByRole("status").filter({ hasText: "名称不可用" }).waitFor();
+  await page.locator(".toasts").getByText("名称不可用").waitFor();
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("ubuntu 24.04.iso", 4096));
   await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor();
   // Totals follow the list; the share is measured against the volume that holds the folder.
@@ -106,7 +106,7 @@ try {
   assert.equal(await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).count(), 1);
   await page.getByRole("button", { name: "删除 ubuntu 24.04.iso" }).click();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "ubuntu 24.04.iso 已删除" }).waitFor();
+  await page.locator(".toasts").getByText("ubuntu 24.04.iso 已删除").waitFor();
   await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor({ state: "detached" });
   assert.equal(await page.getByRole("row").filter({ hasText: "debian.iso" }).count(), 1);
 
@@ -232,17 +232,17 @@ try {
 
   await page.getByLabel("快照名称").fill("clean install");
   await page.getByRole("button", { name: "创建快照" }).click();
-  await page.getByRole("status").filter({ hasText: "同名对象已存在" }).waitFor();
+  await page.locator(".toasts").getByText("同名对象已存在").waitFor();
   await page.getByLabel("快照名称").fill("before upgrade");
   await page.getByRole("button", { name: "创建快照" }).click();
-  await page.getByRole("status").filter({ hasText: "快照“before upgrade”已创建" }).waitFor();
+  await page.locator(".toasts").getByText("快照“before upgrade”已创建").waitFor();
   await page.locator(".snap-name", { hasText: "before upgrade" }).waitFor();
   await page.getByRole("button", { name: "恢复 clean install" }).click();
   await dialog.getByText("此后的更改会丢失").waitFor();
   await dialog.getByRole("button", { name: "取消" }).click();
   await page.getByRole("button", { name: "恢复 clean install" }).click();
   await dialog.getByRole("button", { name: "恢复", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "已恢复到“clean install”" }).waitFor();
+  await page.locator(".toasts").getByText("已恢复到“clean install”").waitFor();
   hold = true;
   await page.getByRole("button", { name: "删除快照 after updates" }).click();
   await dialog.getByRole("button", { name: "删除快照", exact: true }).click();
@@ -253,7 +253,7 @@ try {
   assert(await page.getByRole("button", { name: "恢复 clean install" }).isDisabled());
   await accessible("deleting a snapshot");
   hold = false;
-  await page.getByRole("status").filter({ hasText: "快照“after updates”已删除" }).waitFor();
+  await page.locator(".toasts").getByText("快照“after updates”已删除").waitFor();
   assert.deepEqual(calls, [
     'snapshots {"name":"clean install"}', 'snapshots {"name":"before upgrade"}',
     'revert {"name":"clean install","confirm":""}', 'delete {"name":"after updates","confirm":""}',
@@ -281,7 +281,7 @@ try {
   await cloneCard.getByLabel("从快照").selectOption("clean install");
   await cloneCard.getByRole("button", { name: "开始克隆" }).click();
   await cloneCard.getByText(/正在克隆 Windows Studio-copy/).waitFor();
-  await cloneCard.getByText("已克隆为 Windows Studio-copy。").waitFor({ timeout: 10000 });
+  await page.locator(".toasts").getByText("已克隆为 Windows Studio-copy。").waitFor({ timeout: 10000 });
   const { location, ...cloned } = JSON.parse(calls.at(-1).slice("clone ".length));
   assert.deepEqual(cloned, { name: "Windows Studio-copy", linked: true, snapshot: "clean install" });
   assert(location === "" || places.some((p) => p.volume === location), "the copy goes to a listed disk: " + location);
@@ -296,14 +296,14 @@ try {
   const maint = page.locator("section", { has: page.getByRole("heading", { name: "维护" }) });
   assert(await maint.getByRole("button", { name: "安装 VMware Tools" }).isDisabled(), "tools go into a running guest");
   await maint.getByRole("button", { name: "整理磁盘碎片" }).click();
-  await maint.getByText("整理磁盘碎片 · 完成。").waitFor();
+  await page.locator(".toasts").getByText("整理磁盘碎片 · 完成。").waitFor();
   await maint.getByRole("button", { name: "升级硬件兼容性" }).click();
   await dialog.getByText("升级后不能降回").waitFor();
   await dialog.getByRole("button", { name: "取消" }).click();
   assert.equal(calls.at(-1), 'maintain {"action":"defragment","confirm":""}');
   await maint.getByRole("button", { name: "升级硬件兼容性" }).click();
   await dialog.getByRole("button", { name: "升级硬件兼容性" }).click();
-  await maint.getByText("升级硬件兼容性 · 完成。").waitFor();
+  await page.locator(".toasts").getByText("升级硬件兼容性 · 完成。").waitFor();
   assert.equal(calls.at(-1), 'maintain {"action":"upgrade","confirm":""}');
   await accessible("maintenance");
 
@@ -345,7 +345,7 @@ try {
   assert(await dialog.getByRole("button", { name: "恢复", exact: true }).isDisabled());
   await dialog.getByRole("textbox").fill("Atlas Linux");
   await dialog.getByRole("button", { name: "恢复", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "已恢复到" }).waitFor();
+  await page.locator(".toasts").getByText("已恢复到").waitFor();
   assert.equal(calls.at(-1), 'revert {"name":"clean install","confirm":"Atlas Linux"}');
 
   // --- Hardware editor ---
@@ -390,7 +390,7 @@ try {
   await dialog.getByText("移除 ethernet0").waitFor();
   await dialog.getByText("名称：Windows Studio → Studio 2").waitFor();
   await dialog.getByRole("button", { name: "应用更改" }).click();
-  await page.getByRole("status").filter({ hasText: "配置已更新" }).waitFor();
+  await page.locator(".toasts").getByText("配置已更新").waitFor();
   assert.deepEqual(applied, {
     confirm: "",
     changes: [
@@ -431,12 +431,12 @@ try {
   await page.unroute("**/api/v1/networks/vmnet8/forwards/tcp/8080");
   await nat.getByLabel("说明").fill("web");
   await nat.getByRole("button", { name: "添加转发" }).click();
-  await nat.getByText("已添加 tcp/8080 的转发。").waitFor();
+  await page.locator(".toasts").getByText("已添加 tcp/8080 的转发。").waitFor();
   await nat.getByText("192.168.80.20:80").waitFor();
   await accessible("networks");
   await nat.getByRole("button", { name: "删除 tcp/8080" }).click();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
-  await nat.getByText("已删除。").waitFor();
+  await page.locator(".toasts").getByText("已删除。").waitFor();
   assert.equal(await nat.getByText("192.168.80.20:80").count(), 0);
 
   // Settings: each disk has a folder; a folder off the disk is refused, a good one is kept.
@@ -457,7 +457,7 @@ try {
   const mine = path.join(data, "my-machines");
   await field.fill(mine);
   await row.getByRole("button", { name: "保存 " + main.volume + " 的文件夹" }).click();
-  await card.getByText("已保存 " + main.volume + " 的文件夹。").waitFor();
+  await page.locator(".toasts").getByText("已保存 " + main.volume + " 的文件夹。").waitFor();
   await row.getByText("手动指定").waitFor();
   await accessible("places");
   await row.getByRole("button", { name: "恢复 " + main.volume + " 的默认文件夹" }).click();

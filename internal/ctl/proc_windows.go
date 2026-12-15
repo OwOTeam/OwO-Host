@@ -36,7 +36,7 @@ func NewServiceAt(root string) Service {
 		run: execRunner{}, root: root, user: name, self: self,
 		protect: dpapi(true), unprotect: dpapi(false),
 		alive: supervisorAlive, kill: killProcess, start: startInJob(), wait: time.Sleep, version: binaryVersion,
-		elevated: func() bool { return windows.GetCurrentProcessToken().IsElevated() }, programFiles: os.Getenv("ProgramFiles"),
+		elevated: func() bool { return windows.GetCurrentProcessToken().IsElevated() }, programFiles: os.Getenv("ProgramFiles"), programData: os.Getenv("ProgramData"),
 	}
 }
 

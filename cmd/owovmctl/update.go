@@ -6,7 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"owovm/internal/services"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -192,5 +195,51 @@ func (a *app) admin(args []string) error {
 	} else {
 		fmt.Fprintln(a.out, "已关闭。面板不能再修改这台主机，已做的修改保留。")
 	}
+	return nil
+}
+
+// services keeps the list of system services the panel may start and stop. Only root can change it,
+// so a panel that was broken into cannot widen its own reach.
+func (a *app) services(args []string) error {
+	s, ok := a.svc.(interface {
+		AllowedServices() ([]string, error)
+		SetAllowedServices([]string) error
+	})
+	if !ok {
+		return errors.New("当前系统不支持服务管理")
+	}
+	names, err := s.AllowedServices()
+	if errors.Is(err, os.ErrPermission) {
+		return errors.New("没有权限读取名单，Linux 上请加 sudo，Windows 上请用管理员终端")
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 0 || (args[0] == "list" && len(args) == 1):
+		if len(names) == 0 {
+			fmt.Fprintln(a.out, "名单是空的，面板只能查看服务。用 owovmctl services add <服务> 允许面板启停它。")
+			return nil
+		}
+		fmt.Fprintln(a.out, strings.Join(names, "\n"))
+		return nil
+	case len(args) != 2 || (args[0] != "add" && args[0] != "rm"):
+		return fmt.Errorf("%w：owovmctl services list|add <服务>|rm <服务>", errUsage)
+	}
+	name, err := services.Name(args[1], runtime.GOOS)
+	if err != nil {
+		return fmt.Errorf("%q 不能加入名单：名称不正确，或是面板自己的服务", args[1])
+	}
+	if args[0] == "add" {
+		names = append(names, name)
+	} else if i := slices.Index(names, name); i >= 0 {
+		names = slices.Delete(names, i, i+1)
+	} else {
+		return fmt.Errorf("名单里没有 %s", name)
+	}
+	if err := s.SetAllowedServices(names); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, name, yesNo(args[0] == "add", "已加入名单，面板现在可以启动、停止和重启它。", "已移出名单，面板只能查看它。"))
 	return nil
 }

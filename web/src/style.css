@@ -48,6 +48,11 @@
   --ansi-15: light-dark(#14283f, #ffffff);
   --danger-bg: light-dark(#fdeceb, #46231f);
   --on-danger: light-dark(#fff, #3a0b08);
+  /* Virtual machines' own figures; the host's keep the brand colour. */
+  --vm: light-dark(#6d3fc4, #cbb2ff);
+  --vm-bg: light-dark(#f2ecfd, #32274f);
+  --vm-line: light-dark(#cfbdf0, #5a4a86);
+  --vm-glow: light-dark(rgb(109 63 196 / 0.16), rgb(190 150 255 / 0.14));
   /* Materials: navigation and controls float on glass; content stays solid. */
   --glass: light-dark(rgb(255 255 255 / 0.7), rgb(22 34 51 / 0.7));
   --glass-thick: light-dark(rgb(255 255 255 / 0.88), rgb(22 34 51 / 0.9));
@@ -776,6 +781,39 @@ button.copy {
   color: var(--warn);
   border-color: transparent;
 }
+.pill.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: transparent;
+}
+/* Whose figures a page or card shows (scope.tsx). */
+.scope-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: var(--label);
+  padding: 0 var(--s3);
+  border-radius: var(--small);
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--accent-bg);
+}
+.scope-tag.vm {
+  color: var(--vm);
+  background: var(--vm-bg);
+}
+.scope-tag .icon {
+  width: 14px;
+  height: 14px;
+}
+.heading-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
 .empty {
   display: grid;
   gap: var(--s3);
@@ -965,35 +1003,15 @@ td.actions .result.warn {
   background: var(--hover);
 }
 .vm-power,
-.vm-network,
-.vm-cpu {
+.vm-network {
   font: var(--fs-m)/1.5 var(--body);
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--small);
 }
-td.detail .vm-power,
-td.detail .vm-cpu {
+td.detail .vm-power {
   margin-bottom: var(--s3);
-}
-.vm-cpu .heading {
-  margin-bottom: var(--s3);
-}
-.vm-cpu-body {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s6);
-}
-@media (max-width: 649px) {
-  .vm-cpu-body {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-  }
-  .vm-cpu-body .trend {
-    width: 100%;
-  }
 }
 .vm-power.risk {
   border-color: var(--danger);
@@ -1793,3 +1811,131 @@ main.login {
   color: var(--muted);
 }
 
+
+/* The list of machines: groups, the quick menu and the handle for dragging. */
+.vm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.vm-actions .result:empty {
+  display: none;
+}
+.vm-actions .result {
+  flex-basis: 100%;
+}
+button.vm-more .icon {
+  stroke-width: 3;
+}
+button.vm-more {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+}
+.vm-menu {
+  position: fixed;
+  inset: auto;
+  min-width: 13rem;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: var(--s1);
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--glass-shadow);
+}
+.vm-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--s1) var(--s3);
+  color: var(--text);
+  font-weight: 400;
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: var(--small);
+}
+.vm-menu [role="menuitem"]:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--hover);
+}
+.vm-menu [role="menuitem"]:focus-visible {
+  outline-offset: -3px;
+}
+.vm-menu .risk:enabled {
+  color: var(--danger);
+}
+.vm-menu hr {
+  margin: var(--s1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.vm-move {
+  display: grid;
+  gap: var(--s4);
+}
+.vm-move .buttons {
+  justify-content: flex-end;
+  margin: 0;
+}
+.vm-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 28px;
+  margin-left: calc(-1 * var(--s4));
+  color: var(--muted);
+  cursor: grab;
+}
+.vm-grip .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+@media (pointer: coarse) {
+  .vm-grip {
+    display: none;
+  }
+}
+tr.vm-group-head > th {
+  padding: var(--s1) var(--s6);
+  background: var(--surface-2);
+}
+.vm-group-head th > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+}
+.vm-group-head strong {
+  overflow-wrap: anywhere;
+}
+.vm-group-head .icon {
+  color: var(--muted);
+}
+.vm-group-tools {
+  display: inline-flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.vm-group-empty td {
+  padding: var(--s4) var(--s6);
+  color: var(--muted);
+}
+.vm-group.takes .vm-group-head > th {
+  outline: 2px dashed var(--line-strong);
+  outline-offset: -4px;
+}
+.vm-group.drop-here .vm-group-head > th {
+  background: var(--accent-bg);
+  outline-color: var(--primary);
+}

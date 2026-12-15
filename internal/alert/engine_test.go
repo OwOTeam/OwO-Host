@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,5 +209,48 @@ func TestActiveIsOrderedBySeverity(t *testing.T) {
 	}
 	if len(order) != 3 || order[0] != Critical || order[1] != Warning || order[2] != Info {
 		t.Fatalf("%v", order)
+	}
+}
+
+func TestDrives(t *testing.T) {
+	e := NewEngine()
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	eval := func(drives ...Drive) string {
+		now = now.Add(5 * time.Second)
+		var out []string
+		for _, ev := range e.Evaluate(Inputs{Now: now, Drives: drives}) {
+			out = append(out, ev.Kind+" "+ev.Key+" "+string(ev.Severity))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ", ")
+	}
+	heat := func(t int) *int { return &t }
+	good := Drive{Device: "/dev/sda", Temperature: heat(40), TooHot: 55}
+	if got := eval(good); got != "" {
+		t.Fatal(got)
+	}
+	hot := good
+	hot.Temperature = heat(55)
+	if got := eval(hot); got != "firing smart-hot:/dev/sda warning" {
+		t.Fatal(got)
+	}
+	hot.Temperature = heat(52)
+	if got := eval(hot) + eval(); got != "" { // not cool enough; then no reading at all
+		t.Fatal(got)
+	}
+	if got := eval(good); got != "resolved smart-hot:/dev/sda warning" {
+		t.Fatal(got)
+	}
+	worn := good
+	worn.Troubles = []string{"有读不出的扇区"}
+	if got := eval(worn) + eval(worn); got != "firing smart-trouble:/dev/sda warning" {
+		t.Fatal(got)
+	}
+	worn.Failing = true
+	if got := eval(worn); got != "firing smart-failing:/dev/sda critical" || len(e.Active()) != 1 {
+		t.Fatal(got)
+	}
+	if got := eval(Drive{Device: "/dev/sdb"}); got != "" || len(e.Active()) != 0 {
+		t.Fatalf("a drive that was replaced takes its alerts along: %s %v", got, e.Active())
 	}
 }

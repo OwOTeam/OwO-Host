@@ -96,7 +96,7 @@ try {
   await vmrest.getByLabel("密码", { exact: true }).fill("Probe-pw1x");
   await vmrest.getByRole("button", { name: "保存" }).click();
   await elevate();
-  await vmrest.getByRole("status").getByText("已连接 vmrest").waitFor();
+  await page.locator(".toasts").getByText("已连接 vmrest").waitFor();
   assert.equal(await vmrest.getByLabel("密码", { exact: true }).inputValue(), "", "the password is not kept in the page");
   await accessible("settings");
 

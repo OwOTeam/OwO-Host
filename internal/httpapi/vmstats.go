@@ -1,23 +1,23 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"owovm/internal/vmstats"
 )
 
-// RegisterVMStats serves the recent CPU use of one VM.
+// RegisterVMStats serves what each VM uses on the host: the newest sample of all, and five minutes
+// of one.
 func RegisterVMStats(mux *http.ServeMux, sampler *vmstats.Sampler) {
-	mux.HandleFunc("GET /api/v1/vms/{id}/cpu", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "application/json")
+	mux.HandleFunc("GET /api/v1/vms/usage", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "machines": sampler.Latest()})
+	})
+	mux.HandleFunc("GET /api/v1/vms/{id}/usage", func(w http.ResponseWriter, r *http.Request) {
 		series, ok := sampler.Series(r.PathValue("id"))
 		if !ok {
-			w.WriteHeader(http.StatusNotFound)
-			json.NewEncoder(w).Encode(map[string]string{"error": "notFound"})
+			reply(w, http.StatusNotFound, map[string]string{"error": "notFound"})
 			return
 		}
-		json.NewEncoder(w).Encode(struct {
+		reply(w, http.StatusOK, struct {
 			SchemaVersion int `json:"schemaVersion"`
 			vmstats.Series
 		}{1, series})

@@ -1,0 +1,142 @@
+/* What virtual machines use. Everything about a VM carries the --vm colour and the tag, so these
+   charts are never taken for the host's, which keep the brand blue. */
+.vm-usage {
+  --primary: var(--vm);
+  --accent-bg: var(--vm-bg);
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s4) var(--s6);
+  background: var(--surface);
+  border: 1px solid var(--vm-line);
+  border-top: 4px solid var(--vm);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.vm-usage.compact {
+  margin-bottom: var(--s3);
+  padding: var(--s3) var(--s4);
+  box-shadow: none;
+}
+.vm-usage h2 {
+  font-size: var(--fs-m);
+  font-weight: 600;
+}
+.vm-usage .meters > div {
+  background: var(--vm-bg);
+  border-color: transparent;
+  box-shadow: none;
+}
+.vm-usage .meters > .high {
+  border-color: var(--alert);
+}
+.vm-usage .meters > .full {
+  border-color: var(--danger);
+}
+.vm-usage .meters h3 {
+  color: var(--muted);
+  font-size: var(--fs);
+  font-weight: 600;
+}
+.vm-usage .donut-track {
+  stroke: var(--surface);
+}
+.vm-usage .mark {
+  background: var(--surface);
+}
+.vm-usage-none {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3);
+  color: var(--muted);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+}
+.vm-usage-none h3 {
+  font-size: var(--fs);
+}
+.vm-space {
+  display: grid;
+  gap: var(--s2);
+}
+.vm-space h3 {
+  font-size: var(--fs);
+  color: var(--muted);
+}
+.vm-space h3 strong {
+  color: var(--text);
+}
+.vm-space-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 100px;
+}
+.vm-space-bar span {
+  min-width: 3px;
+}
+.vm-space .disks {
+  background: var(--vm);
+}
+.vm-space .snapshots {
+  background: var(--alert);
+}
+.vm-space .memory {
+  background: var(--good);
+}
+.vm-space .other {
+  background: var(--line-strong);
+}
+.vm-space ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vm-space li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.vm-space-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+section.vm-compare {
+  border-color: var(--vm-line);
+  border-top: 4px solid var(--vm);
+}
+.vm-compare td a {
+  color: var(--vm);
+  font-weight: 600;
+}
+.vm-bar {
+  display: grid;
+  gap: var(--s1);
+  max-width: 12rem;
+}
+.vm-bar-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--vm-bg);
+  border-radius: 100px;
+}
+.vm-bar-track span {
+  display: block;
+  height: 100%;
+  background: var(--vm);
+  border-radius: 100px;
+}
+/* The whole page of a VM glows in its colour instead of the host's. */
+:root:has(#vm-detail, #vm-edit) {
+  --canvas-tint: radial-gradient(70rem 45rem at 85% -15%, var(--vm-glow), transparent 70%);
+}
+@media (max-width: 649px) {
+  .vm-usage {
+    padding: var(--s3);
+  }
+}

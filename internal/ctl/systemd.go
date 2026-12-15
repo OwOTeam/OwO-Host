@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"owovm/deploy"
+	"owovm/internal/services"
 	"owovm/internal/update"
 )
 
@@ -390,4 +391,14 @@ func replaceProgram(current, next string) error {
 		return err
 	}
 	return nil
+}
+
+// adminState is the helper's own folder, which only root may write.
+func (s *systemd) adminState() string { return s.path("/var/lib/owovm-admin") }
+
+// AllowedServices are the system services the panel may start and stop.
+func (s *systemd) AllowedServices() ([]string, error) { return services.Allowed(s.adminState()) }
+
+func (s *systemd) SetAllowedServices(names []string) error {
+	return services.SetAllowed(s.adminState(), names)
 }

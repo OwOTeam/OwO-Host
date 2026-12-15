@@ -16,8 +16,10 @@ import (
 	"owovm/internal/connections"
 	"owovm/internal/ddns"
 	"owovm/internal/devices"
+	"owovm/internal/diskhealth"
 	"owovm/internal/forward"
 	"owovm/internal/host"
+	"owovm/internal/hostadmin"
 	"owovm/internal/httpapi"
 	"owovm/internal/images"
 	"owovm/internal/inventory"
@@ -214,7 +216,11 @@ func run() error {
 		httpapi.RegisterPlaces(mux, gate, folders, record)
 		httpapi.RegisterNetworks(mux, client, record)
 	}
-	httpapi.Register(mux, m, operations, memo, gate != nil)
+	folders, err := openGroups(*dataDir)
+	if err != nil {
+		return fmt.Errorf("read machine groups: %w", err)
+	}
+	httpapi.Register(mux, m, operations, memo, folders, gate != nil)
 	httpapi.RegisterOperations(mux, record)
 	restart := make(chan struct{}, 1)
 	restartPanel := func() {
@@ -227,13 +233,21 @@ func run() error {
 	httpapi.RegisterUpdate(mux, updater, gate != nil, record, restartPanel)
 	if gate != nil {
 		httpapi.RegisterNotes(mux, m, memo)
+		httpapi.RegisterGroups(mux, m, folders, record)
 	}
 	httpapi.RegisterNetwork(mux, m, client)
-	cpuSampler := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m))
-	httpapi.RegisterVMStats(mux, cpuSampler)
+	helper := hostadmin.NewClient(*adminSocket)
+	usage := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m), vmstats.Options{DiskIO: vmDiskIO(helper), Packets: vmstats.PacketSource()})
+	httpapi.RegisterVMStats(mux, usage)
+	// What drives and processes say about the host is for signed-in administrators.
+	var drives *diskhealth.Monitor
+	if gate != nil {
+		drives = diskhealth.NewMonitor(readDrives(helper))
+		httpapi.RegisterHealth(mux, drives, usage.PIDs)
+	}
 	hostIdentity := host.Identify(ctx)
 	hostMonitor := monitor.New(hostIdentity)
-	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, protected))
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, drives, protected))
 	httpapi.RegisterAlerts(mux, alerts, gate != nil)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
 	if err != nil {
@@ -278,7 +292,7 @@ func run() error {
 	}
 	var admin *httpapi.Admin
 	if gate != nil {
-		admin = httpapi.NewAdmin(gate, record, *adminSocket)
+		admin = httpapi.NewAdmin(gate, record, helper)
 		httpapi.RegisterAdmin(mux, admin)
 	}
 	// Port forwards and dynamic DNS reach beyond this host, so they too exist only behind a password.
@@ -303,7 +317,7 @@ func run() error {
 		firmware = admin.Firmware
 	}
 	httpapi.RegisterDevices(mux, deviceMonitor, firmware)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -320,7 +334,10 @@ func run() error {
 		system.ScheduleRevert()
 	}
 	go alerts.Run(ctx)
-	go cpuSampler.Run(ctx)
+	go usage.Run(ctx)
+	if drives != nil {
+		go drives.Run(ctx)
+	}
 	if terminals != nil {
 		go terminals.Run(ctx)
 	}

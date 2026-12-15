@@ -3,15 +3,16 @@ import type { AlertView } from "./Alerts";
 import { clock } from "./format";
 import { t } from "./i18n";
 import { Dot } from "./ui";
+import { Outcome, type Report } from "./toast";
 
 /** Webhook channels and their last delivery. They come from the panel's environment, not from this page. */
 export function AlertChannels({ view, refresh }: { view: AlertView | null; refresh: () => Promise<void> }) {
   const [testing, setTesting] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>({ text: "", failed: false });
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
 
   async function sendTest() {
     setTesting(true);
-    setMessage({ text: t.alertsTesting, failed: false });
+    setMessage({ text: t.alertsTesting, failed: false, busy: true });
     try {
       const response = await fetch("/api/v1/alerts/test", { method: "POST" });
       if (!response.ok) {
@@ -76,9 +77,7 @@ export function AlertChannels({ view, refresh }: { view: AlertView | null; refre
           </tbody>
         </table>
       )}
-      <div role="status" className={message.failed ? "result warn alerts-result" : "result alerts-result"}>
-        {message.text}
-      </div>
+      <Outcome report={message} className="result alerts-result" />
     </section>
   );
 }

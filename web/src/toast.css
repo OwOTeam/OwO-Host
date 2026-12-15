@@ -1,0 +1,89 @@
+/* Messages in the corner. toast.tsx measures the header and the visible part of the page; the
+   fallbacks apply before that. */
+.toasts {
+  --edge: var(--s4);
+  position: fixed;
+  inset: auto;
+  top: calc(var(--toast-top, var(--head)) + var(--edge));
+  right: calc(var(--toast-right, 0px) + max(var(--edge), env(safe-area-inset-right)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  width: min(24rem, calc(var(--toast-width, 100vw) - 2 * max(var(--edge), env(safe-area-inset-right))));
+  max-height: calc(var(--toast-height, 100vh) - 2 * var(--edge));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  color: var(--text);
+  background: none;
+  border: 0;
+  /* The empty part between and around messages must not swallow clicks. */
+  pointer-events: none;
+}
+.toast {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s3);
+  padding: var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--good);
+  border-radius: var(--small);
+  box-shadow: var(--glass-shadow);
+  pointer-events: auto;
+}
+.toast.failed {
+  border-left-color: var(--danger);
+}
+.toast > .icon {
+  margin-top: 2px;
+  color: var(--good);
+}
+.toast.failed > .icon {
+  color: var(--danger);
+}
+.toast p {
+  max-height: 8lh;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+/* Small to look at, 40px to hit. */
+.toast button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.toast button::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.toast button .icon {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 649px) {
+  .toasts {
+    --edge: var(--s2);
+    width: calc(var(--toast-width, 100vw) - 2 * max(var(--edge), env(safe-area-inset-right)));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: toast-in var(--fast) var(--ease);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s2)));
+  }
+}

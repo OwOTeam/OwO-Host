@@ -12,6 +12,9 @@ import (
 
 func NewSource() Source { return &windowsSource{pids: map[string]uint32{}} }
 
+// PacketSource is nil: Windows only counts whole virtual networks, which VMs share.
+func PacketSource() func() map[string]Packets { return nil }
+
 // windowsSource finds a VM's process by asking Windows which process holds the VM's
 // files open. Reading a process command line needs more rights than this service has.
 type windowsSource struct {
@@ -19,17 +22,17 @@ type windowsSource struct {
 	pids map[string]uint32
 }
 
-func (w *windowsSource) CPUTime(path string) (Reading, error) {
+func (w *windowsSource) Read(path string) (Reading, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if pid, ok := w.pids[path]; ok {
-		if r, err := vmxTime(pid); err == nil {
+		if r, err := vmxUsage(pid); err == nil {
 			return r, nil
 		}
 		delete(w.pids, path)
 	}
 	for _, pid := range filesHeldBy(path) {
-		if r, err := vmxTime(pid); err == nil {
+		if r, err := vmxUsage(pid); err == nil {
 			w.pids[path] = pid
 			return r, nil
 		}
@@ -37,8 +40,8 @@ func (w *windowsSource) CPUTime(path string) (Reading, error) {
 	return Reading{}, ErrNotRunning
 }
 
-// vmxTime reads kernel plus user time of a vmware-vmx process.
-func vmxTime(pid uint32) (Reading, error) {
+// vmxUsage reads processor time, memory and disk counters of a vmware-vmx process.
+func vmxUsage(pid uint32) (Reading, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
 		return Reading{}, err
@@ -61,7 +64,34 @@ func vmxTime(pid uint32) (Reading, error) {
 		float64(uint64(user.HighDateTime)<<32|uint64(user.LowDateTime))
 	instance := strconv.FormatUint(uint64(pid), 10) + ":" +
 		strconv.FormatInt(created.Nanoseconds(), 10)
-	return Reading{total / 1e7, instance}, nil
+	r := Reading{Seconds: total / 1e7, Instance: instance, PID: int(pid)}
+	// A value that cannot be read stays empty; processor time alone is still worth showing.
+	var memory processMemory
+	memory.Size = uint32(unsafe.Sizeof(memory))
+	if ok, _, _ := kernel32.NewProc("K32GetProcessMemoryInfo").Call(uintptr(h), uintptr(unsafe.Pointer(&memory)), uintptr(memory.Size)); ok != 0 {
+		r.Memory = uint64(memory.WorkingSet)
+	}
+	var counters windows.IO_COUNTERS
+	if ok, _, _ := kernel32.NewProc("GetProcessIoCounters").Call(uintptr(h), uintptr(unsafe.Pointer(&counters))); ok != 0 {
+		r.Disk = &Bytes{counters.ReadTransferCount, counters.WriteTransferCount}
+	}
+	return r, nil
+}
+
+var kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+
+// processMemory mirrors PROCESS_MEMORY_COUNTERS.
+type processMemory struct {
+	Size              uint32
+	PageFaults        uint32
+	PeakWorkingSet    uintptr
+	WorkingSet        uintptr
+	PeakPagedPool     uintptr
+	PagedPool         uintptr
+	PeakNonPagedPool  uintptr
+	NonPagedPool      uintptr
+	PagefileUsage     uintptr
+	PeakPagefileUsage uintptr
 }
 
 var restartManager = windows.NewLazySystemDLL("rstrtmgr.dll")

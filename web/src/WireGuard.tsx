@@ -112,7 +112,7 @@ function Install({ view, send, reload }: { view: View; send: Send; reload: Reloa
   const [message, setMessage] = useState(none);
   async function install() {
     setBusy(true);
-    setMessage({ text: t.wgInstalling, failed: false });
+    setMessage({ text: t.wgInstalling, failed: false, busy: true });
     const result = await adminChange(send, "/wireguard/install", "POST");
     setBusy(false);
     setMessage(result.message);

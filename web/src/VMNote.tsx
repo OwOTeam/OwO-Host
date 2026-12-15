@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t } from "./i18n";
+import { Outcome, type Report } from "./toast";
 
 const LIMIT = 200;
 const errors: Record<string, string> = {
@@ -19,11 +20,11 @@ export function VMNote({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [report, setReport] = useState<Report>({ text: "", failed: false });
   const text = draft ?? note;
   async function save() {
     setBusy(true);
-    setMessage("");
+    setReport({ text: "", failed: false });
     try {
       const response = await fetch(
         "/api/v1/vms/" + encodeURIComponent(id) + "/note",
@@ -31,13 +32,13 @@ export function VMNote({
       );
       if (response.ok) {
         setDraft(null);
-        setMessage(t.noteSaved);
+        setReport({ text: t.noteSaved, failed: false });
       } else {
         const result = await response.json();
-        setMessage(errors[result.error] ?? t.noteFailed);
+        setReport({ text: errors[result.error] ?? t.noteFailed, failed: true });
       }
     } catch {
-      setMessage(t.apiError);
+      setReport({ text: t.apiError, failed: true });
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ export function VMNote({
             <small>
               {text.length} / {LIMIT}
             </small>
-            <span role="status">{message}</span>
+            <Outcome report={report} />
           </div>
         </>
       ) : (

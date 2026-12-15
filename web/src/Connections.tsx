@@ -3,6 +3,7 @@ import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
 import { CopyButton, download, Notice, PageHeader, TerminalOff } from "./ui";
+import { Outcome } from "./toast";
 import "./connections.css";
 
 interface Connection {
@@ -239,9 +240,7 @@ function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; p
             </button>
           )}
         </div>
-        <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-          {message.text}
-        </div>
+        <Outcome report={message} className="result wide" />
       </form>
       {removing && (
         <Confirm
@@ -345,9 +344,7 @@ function AuthorizedKeys({ keys, send, reload }: { keys: Keys; send: Send; reload
         <div className="buttons wide">
           <button className="primary">{t.keysAddLine}</button>
         </div>
-        <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-          {message.text}
-        </div>
+        <Outcome report={message} className="result wide" />
       </form>
       {removing && (
         <Confirm
@@ -384,7 +381,7 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
   async function generate(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setMessage({ text: t.keysGenerating, failed: false });
+    setMessage({ text: t.keysGenerating, failed: false, busy: true });
     const body = { name: name.trim(), type: kind, authorize, download: save, passphrase: save ? passphrase : "" };
     const result = await change(send, "/api/v1/keys", json("POST", body), keyErrors, "");
     setBusy(false);
@@ -396,7 +393,7 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
       notes.push(t.keysDownloaded);
     }
     if (result.body.authorized === "failed") notes.push(t.keysAuthorizeFailed);
-    setMessage({ text: notes.join(" "), failed: result.body.authorized === "failed" });
+    setMessage({ text: notes.join(" "), failed: result.body.authorized === "failed", stay: !!result.body.privateKey });
     setName("");
     setPassphrase("");
     await reload();
@@ -482,9 +479,7 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
             {busy ? t.keysGenerating : t.keysGenerate}
           </button>
         </div>
-        <div role="status" className={message.failed ? "result warn wide" : "result wide"}>
-          {message.text}
-        </div>
+        <Outcome report={message} className="result wide" />
       </form>
       {removing && (
         <Confirm
