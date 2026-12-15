@@ -67,9 +67,10 @@ export function Clip({ text, className, href }: { text: string; className?: stri
   useEffect(() => {
     const layer = tip.current!;
     const hide = () => layer.matches(":popover-open") && layer.hidePopover();
-    // Escape closes only the layer, not a dialog it sits in.
+    // Escape closes only the layer, not a dialog it sits in. The listener goes away on the toggle
+    // event, which comes later, so a second Escape before then must reach the dialog.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || !layer.matches(":popover-open")) return;
       event.preventDefault();
       event.stopPropagation();
       hide();
