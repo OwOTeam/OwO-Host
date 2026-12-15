@@ -14,8 +14,9 @@ import (
 	"time"
 )
 
-// Interface is a WireGuard interface the panel created. The helper keeps it as JSON and writes the
-// wg-quick file from it, so disabled peers stay here and only enabled ones reach the file.
+// Interface is a WireGuard interface the panel manages: created by it or adopted. The helper keeps
+// it as JSON and writes the wg-quick file from it, so disabled peers stay here and only enabled
+// ones reach the file.
 type Interface struct {
 	Name       string         `json:"name"`
 	Address    netip.Prefix   `json:"address"` // the server's address with the network's length, 10.8.0.1/24
@@ -25,6 +26,8 @@ type Interface struct {
 	Routes     []netip.Prefix `json:"routes"` // what clients send through the tunnel
 	PrivateKey string         `json:"privateKey"`
 	PublicKey  string         `json:"publicKey"`
+	Extra      []string       `json:"extra,omitempty"` // other [Interface] lines, as written: PostUp, MTU…
+	Gateway    *Gateway       `json:"gateway,omitempty"`
 	Peers      []Peer         `json:"peers"`
 }
 
@@ -33,7 +36,8 @@ type Peer struct {
 	ID           string     `json:"id"`
 	Name         string     `json:"name"`
 	PublicKey    string     `json:"publicKey"`
-	PresharedKey string     `json:"presharedKey"`
+	PresharedKey string     `json:"presharedKey,omitempty"` // users adopted from a hand-written file may have none
+	PrivateKey   string     `json:"privateKey,omitempty"`   // the client's key when the server made it
 	Address      netip.Addr `json:"address"`
 	Disabled     bool       `json:"disabled"`
 	Created      time.Time  `json:"created"`
@@ -41,12 +45,13 @@ type Peer struct {
 
 // NewInterface is what the page sends to create an interface.
 type NewInterface struct {
-	Name       string   `json:"name"`
-	Address    string   `json:"address"`
-	ListenPort int      `json:"listenPort"`
-	Endpoint   string   `json:"endpoint"`
-	DNS        []string `json:"dns"`
-	Routes     []string `json:"routes"`
+	Name       string      `json:"name"`
+	Address    string      `json:"address"`
+	ListenPort int         `json:"listenPort"`
+	Endpoint   string      `json:"endpoint"`
+	DNS        []string    `json:"dns"`
+	Routes     []string    `json:"routes"`
+	Gateway    *NewGateway `json:"gateway"`
 }
 
 var (
@@ -76,35 +81,55 @@ func (n NewInterface) Check(taken []int) (Interface, error) {
 	if slices.Contains(taken, n.ListenPort) {
 		return Interface{}, Fail(http.StatusConflict, "portTaken")
 	}
-	endpoint := strings.TrimSpace(n.Endpoint)
-	if _, err := netip.ParseAddr(endpoint); err != nil && (len(endpoint) > 253 || !hostName.MatchString(endpoint)) {
-		return Interface{}, invalid("endpoint")
+	i := Interface{Name: n.Name, Address: address, ListenPort: n.ListenPort, Peers: []Peer{}}
+	if n.Gateway != nil {
+		g, err := n.Gateway.check()
+		if err != nil {
+			return Interface{}, err
+		}
+		i.Gateway = &g
 	}
-	i := Interface{Name: n.Name, Address: address, ListenPort: n.ListenPort, Endpoint: endpoint, Peers: []Peer{}}
-	for _, d := range n.DNS {
+	return i, i.SetClientSettings(n.Endpoint, n.DNS, n.Routes)
+}
+
+// SetClientSettings checks and sets what goes into client configurations. Empty routes mean the
+// tunnel's network, plus the LAN for a gateway; empty DNS means the LAN's gateway, if any.
+func (i *Interface) SetClientSettings(endpoint string, dns, routes []string) error {
+	endpoint = strings.TrimSpace(endpoint)
+	if _, err := netip.ParseAddr(endpoint); err != nil && (len(endpoint) > 253 || !hostName.MatchString(endpoint)) {
+		return invalid("endpoint")
+	}
+	i.Endpoint, i.DNS, i.Routes = endpoint, nil, nil
+	for _, d := range dns {
 		if d = strings.TrimSpace(d); d == "" {
 			continue
 		}
 		a, err := netip.ParseAddr(d)
 		if err != nil {
-			return Interface{}, invalid("dns")
+			return invalid("dns")
 		}
 		i.DNS = append(i.DNS, a)
 	}
-	for _, r := range n.Routes {
+	for _, r := range routes {
 		if r = strings.TrimSpace(r); r == "" {
 			continue
 		}
 		p, err := netip.ParsePrefix(r)
 		if err != nil || p != p.Masked() {
-			return Interface{}, invalid("routes")
+			return invalid("routes")
 		}
 		i.Routes = append(i.Routes, p)
 	}
 	if len(i.Routes) == 0 {
-		i.Routes = []netip.Prefix{address.Masked()}
+		i.Routes = []netip.Prefix{i.Address.Masked()}
+		if i.Gateway != nil {
+			i.Routes = append(i.Routes, i.Gateway.LANCIDR)
+		}
 	}
-	return i, nil
+	if len(i.DNS) == 0 && i.Gateway != nil {
+		i.DNS = []netip.Addr{i.Gateway.LANGateway}
+	}
+	return nil
 }
 
 func broadcast(p netip.Prefix) netip.Addr {
@@ -173,11 +198,18 @@ func (i Interface) ServerConfig() string {
 	var b strings.Builder
 	b.WriteString("# Written by OwO! VM from its own records; edits here are replaced. Use the panel.\n")
 	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.Address, i.ListenPort, i.PrivateKey)
+	for _, line := range i.Extra {
+		b.WriteString(line + "\n")
+	}
 	for _, p := range i.Peers {
 		if p.Disabled {
 			continue
 		}
-		fmt.Fprintf(&b, "\n# %s\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = %s/32\n", p.Name, p.PublicKey, p.PresharedKey, p.Address)
+		fmt.Fprintf(&b, "\n[Peer]\n# client:%s\nPublicKey = %s\n", p.Name, p.PublicKey)
+		if p.PresharedKey != "" {
+			fmt.Fprintf(&b, "PresharedKey = %s\n", p.PresharedKey)
+		}
+		fmt.Fprintf(&b, "AllowedIPs = %s/32\n", p.Address)
 	}
 	return b.String()
 }
@@ -193,8 +225,11 @@ func (i Interface) ClientConfig(p Peer, privateKey string) string {
 	if a, err := netip.ParseAddr(endpoint); err == nil && a.Is6() {
 		endpoint = "[" + endpoint + "]"
 	}
-	fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = %s:%d\nAllowedIPs = %s\nPersistentKeepalive = 25\n",
-		i.PublicKey, p.PresharedKey, endpoint, i.ListenPort, joinAddrs(i.Routes))
+	fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\n", i.PublicKey)
+	if p.PresharedKey != "" {
+		fmt.Fprintf(&b, "PresharedKey = %s\n", p.PresharedKey)
+	}
+	fmt.Fprintf(&b, "Endpoint = %s:%d\nAllowedIPs = %s\nPersistentKeepalive = 25\n", endpoint, i.ListenPort, joinAddrs(i.Routes))
 	return b.String()
 }
 

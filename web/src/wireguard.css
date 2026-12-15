@@ -1,0 +1,76 @@
+/* WireGuard：接管、诊断、二维码 */
+.wg-extra,
+.wg-logs {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  padding: var(--s3);
+  font: var(--fs-s) / 1.5 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.wg-adopt {
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.wg-adopt h3 {
+  margin: 0;
+}
+.wg-diagnose summary {
+  cursor: pointer;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  color: var(--primary);
+}
+.wg-diagnose[open] {
+  display: grid;
+  gap: var(--s3);
+}
+.wg-checks {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wg-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.wg-checks code {
+  margin: 0;
+}
+/* QR codes need a light background and quiet zone in both themes to scan. */
+.wg-qr {
+  width: min(16rem, 100%);
+  height: auto;
+  padding: var(--s3);
+  background: #fff;
+  border-radius: var(--small);
+}
+.wg-peer-actions div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+@media (max-width: 649px) {
+  .wg-peer-actions div {
+    justify-content: flex-start;
+  }
+}
+/* Four actions per user need room; only the header sets it, so stacked rows on phones are not affected. */
+.wg-peers th:last-child {
+  width: 38%;
+}
+.wg-peers td.num {
+  white-space: nowrap;
+}

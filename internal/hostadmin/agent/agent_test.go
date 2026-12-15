@@ -363,11 +363,12 @@ func TestWireGuardInterfaceAndPeers(t *testing.T) {
 
 func TestInstallUsesAptOnlyWhenNeeded(t *testing.T) {
 	a, f, _ := newAgent(t)
+	f.has["qrencode"] = true
 	if _, answer := call(t, a, "POST", "/v1/wireguard/install", ""); answer["result"] != "installed" || f.ran("apt-get") {
 		t.Fatalf("%v", answer)
 	}
 	f.has["wg"] = false
-	if code, _ := call(t, a, "POST", "/v1/wireguard/install", ""); code != 200 || !f.ran("apt-get install -y --no-install-recommends wireguard-tools") {
+	if code, _ := call(t, a, "POST", "/v1/wireguard/install", ""); code != 200 || !f.ran("apt-get install -y --no-install-recommends wireguard-tools iptables qrencode") {
 		t.Fatalf("%v", f.calls)
 	}
 	f.has["apt-get"] = false

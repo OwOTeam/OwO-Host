@@ -37,12 +37,24 @@ export interface OnceFile {
  * Content the server returns only once, such as a private key or a client configuration. It stays
  * until the administrator closes it, with a download and a copy button for each file.
  */
-export function OnceResult({ title, files, children, onClose }: { title: string; files: OnceFile[]; children?: ReactNode; onClose: () => void }) {
+export function OnceResult({
+  title,
+  files,
+  children,
+  onClose,
+  once = true,
+}: {
+  title: string;
+  files: OnceFile[];
+  children?: ReactNode;
+  onClose: () => void;
+  once?: boolean; // false for content that can be fetched again
+}) {
   const id = useId();
   return (
     <section className="adm-once" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
-      <p className="warn">{t.admOnceWarn}</p>
+      {once && <p className="warn">{t.admOnceWarn}</p>}
       {children}
       {files.map((f) => (
         <div className="adm-file" key={f.name}>
@@ -63,7 +75,7 @@ export function OnceResult({ title, files, children, onClose }: { title: string;
       ))}
       <div className="buttons">
         <button type="button" onClick={onClose}>
-          {t.admOnceClose}
+          {once ? t.admOnceClose : t.close}
         </button>
       </div>
     </section>

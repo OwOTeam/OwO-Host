@@ -44,6 +44,15 @@ const state = {
   installed: false,
   interfaces: [],
 };
+// A hand-written interface as the old wireguard-manager.sh left it, and what the panel reads from it.
+const homePeer = (name, address, disabled, hasKey) => ({ name, address, disabled, hasKey });
+const homePreview = {
+  address: "10.66.66.1/24", listenPort: 51820, endpoint: "home-proxy.example.org", dns: ["192.168.0.1"], routes: ["10.66.66.0/24", "192.168.0.0/24"],
+  extra: ["PostUp = iptables -A FORWARD -i home -j ACCEPT", "PostDown = iptables -D FORWARD -i home -j ACCEPT"],
+  gateway: { lanCidr: "192.168.0.0/24", lanGateway: "192.168.0.1", guardPorts: [22, 3389] }, guard: true, skipped: ["stray"],
+  peers: [homePeer("iphone", "10.66.66.2", false, true), homePeer("laptop", "10.66.66.4", true, true)],
+};
+const qrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>';
 const sent = [];
 const fake = async (route) => {
   const request = route.request();
@@ -57,7 +66,9 @@ const fake = async (route) => {
     if (p === "/accounts") return ok({ users: state.users, groups: state.groups, sshd: { installed: true, includes: true } });
     if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop" }] : [] });
     if (p === "/certs") return ok({ ca: state.ca, certs: state.certs });
-    if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
+    if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
+    if (p === "/wireguard/interfaces/home/adopt") return ok(homePreview);
+    if (p.endsWith("/diagnose")) return ok({ checks: [{ id: "running", ok: true }, { id: "forwarding", ok: true }, { id: "udpOpen", ok: false, detail: "51820" }], logs: "wg-quick: [#] ip link add home type wireguard" });
   }
   sent.push({ method, path: p, body });
   if (method === "POST" && p === "/accounts/users") {
@@ -110,14 +121,28 @@ const fake = async (route) => {
     return ok({ result: "ok" });
   }
   if (p === "/wireguard/interfaces") {
-    state.interfaces.push({ name: body.name, managed: true, address: body.address, listenPort: body.listenPort, endpoint: body.endpoint, dns: body.dns, routes: body.routes.length ? body.routes : ["10.8.0.0/24"], publicKey: "c2VydmVyIHB1YmxpYyBrZXkgYmFzZTY0IGVuY29kZWQ=", active: true, enabled: true, peers: [] });
+    state.interfaces.push({ name: body.name, managed: true, address: body.address, listenPort: body.listenPort, endpoint: body.endpoint, dns: body.dns, routes: body.routes.length ? body.routes : ["10.8.0.0/24"], publicKey: "c2VydmVyIHB1YmxpYyBrZXkgYmFzZTY0IGVuY29kZWQ=", extra: [], gateway: null, active: true, enabled: true, peers: [] });
     return ok({ name: body.name });
+  }
+  if (p === "/wireguard/interfaces/home/adopt") {
+    const i = state.interfaces.find((i) => i.name === "home");
+    Object.assign(i, { managed: true, address: homePreview.address, listenPort: 51820, endpoint: body.endpoint, dns: body.dns, routes: body.routes, publicKey: "aG9tZQ==", extra: homePreview.extra, gateway: homePreview.gateway });
+    i.peers = homePreview.peers.map((x, n) => ({ id: "H" + n, name: x.name, publicKey: "k" + n, address: x.address, disabled: x.disabled, hasKey: true, lastHandshake: n ? null : new Date().toISOString(), received: 2048, sent: 4096 }));
+    return ok({ name: "home", backup: "/var/lib/owovm-admin/backups/adopt-home.tar.gz", peers: 2 });
+  }
+  if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)\/peers\/(\w+)\/(config|rotate)$/))) {
+    const x = state.interfaces.find((i) => i.name === m[1]).peers.find((x) => x.id === m[2]);
+    return ok({ name: x.name, config: "[Interface]\nPrivateKey = " + (m[3] === "rotate" ? "rotated" : "kept") + "\nAddress = " + x.address + "/32\n", hasKey: true, qr: qrSvg });
+  }
+  if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)$/)) && method === "PUT") {
+    Object.assign(state.interfaces.find((i) => i.name === m[1]), { endpoint: body.endpoint, listenPort: body.listenPort, dns: body.dns, routes: body.routes });
+    return ok({ name: m[1] });
   }
   if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)\/peers$/))) {
     const i = state.interfaces.find((i) => i.name === m[1]);
     const peer = { id: "P" + (i.peers.length + 1), name: body.name, publicKey: "cGVlcg==", address: "10.8.0." + (i.peers.length + 2), disabled: false, lastHandshake: null, received: 0, sent: 0 };
     i.peers.push(peer);
-    return ok({ id: peer.id, name: peer.name, address: peer.address, config: "[Interface]\nPrivateKey = secret\nAddress = " + peer.address + "/32\n" });
+    return ok({ id: peer.id, name: peer.name, address: peer.address, hasKey: true, qr: qrSvg, config: "[Interface]\nPrivateKey = secret\nAddress = " + peer.address + "/32\n" });
   }
   if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)\/peers\/(\w+)$/)) && method === "PUT") {
     state.interfaces.find((i) => i.name === m[1]).peers.find((x) => x.id === m[2]).disabled = body.disabled;
@@ -280,6 +305,37 @@ try {
   // WireGuard: install, create an interface, add a user and get its configuration once, disable it.
   await nav.getByRole("link", { name: "WireGuard" }).click();
   await page.getByRole("button", { name: "安装 WireGuard" }).click();
+  // The old script's interface: taken over after showing what was read, then managed like any other.
+  state.interfaces.push({ name: "home", managed: false, dns: [], routes: [], extra: [], gateway: null, active: true, enabled: true, peers: [] });
+  await page.reload();
+  const home = page.locator("section", { has: page.getByRole("heading", { name: /^home/ }) });
+  await home.getByRole("button", { name: "接管这个接口" }).click();
+  await home.getByText("不会导入：stray").waitFor();
+  assert.equal(await home.getByLabel("对外地址").inputValue(), "home-proxy.example.org");
+  assert.equal(await home.getByLabel("客户端路由").inputValue(), "10.66.66.0/24, 192.168.0.0/24");
+  await accessible("adopt");
+  await home.getByRole("button", { name: "接管", exact: true }).click();
+  await home.getByText("TCP 22、3389 只允许局域网和隧道访问").waitFor();
+  assert.deepEqual(sent.at(-1).body, { endpoint: "home-proxy.example.org", dns: ["192.168.0.1"], routes: ["10.66.66.0/24", "192.168.0.0/24"] });
+  await home.getByRole("row", { name: /iphone/ }).getByText("在线").waitFor();
+  await home.getByRole("row", { name: /laptop/ }).getByText("已停用").waitFor();
+  await home.getByRole("row", { name: /iphone/ }).getByRole("button", { name: "配置与二维码" }).click();
+  await home.getByRole("img", { name: "iphone 的客户端配置二维码" }).waitFor();
+  await home.getByText("PrivateKey = kept").waitFor();
+  assert.equal(await home.getByText("只显示这一次").count(), 0, "a configuration can be fetched again");
+  await home.getByRole("row", { name: /iphone/ }).getByRole("button", { name: "更换密钥" }).click();
+  await page.getByRole("dialog", { name: "更换 iphone 的密钥？" }).getByRole("button", { name: "更换密钥" }).click();
+  await home.getByText("PrivateKey = rotated").waitFor();
+  await home.getByRole("button", { name: "关闭" }).click();
+  await home.getByRole("button", { name: "修改设置" }).click();
+  await home.getByLabel("端口").fill("51888");
+  await home.getByRole("button", { name: "保存" }).click();
+  await home.getByText("已改为端口 51888").waitFor();
+  assert.equal(sent.at(-1).body.listenPort, 51888);
+  await home.getByText("诊断与日志").click();
+  await home.getByText("防火墙放行了 WireGuard 的 UDP 端口").waitFor();
+  await home.getByText("ip link add home type wireguard").waitFor();
+  await accessible("adopted");
   await page.getByRole("heading", { name: "新建接口" }).waitFor();
   await page.getByLabel("对外地址").fill("vpn.example.com");
   await page.getByRole("button", { name: "新建并启动" }).click();
@@ -290,7 +346,8 @@ try {
   await wg0.getByText("我的手机 的客户端配置").waitFor();
   await wg0.getByText("PrivateKey = secret").waitFor();
   await accessible("wireguard");
-  await wg0.getByRole("button", { name: "我已保存，关闭" }).click();
+  await wg0.getByRole("img", { name: "我的手机 的客户端配置二维码" }).waitFor();
+  await wg0.getByRole("button", { name: "关闭", exact: true }).click();
   await wg0.getByRole("row", { name: /我的手机/ }).getByRole("button", { name: "停用" }).click();
   await wg0.getByRole("row", { name: /我的手机/ }).getByText("已停用").waitFor();
   await wg0.getByRole("button", { name: "停止" }).click();

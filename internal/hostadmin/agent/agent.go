@@ -30,6 +30,11 @@ type Paths struct {
 	DropIn     string // the file the panel owns in sshd_config.d
 	CAPublic   string // TrustedUserCAKeys
 	Revoked    string // RevokedKeys
+	WGClients  string // the old wireguard-manager.sh's client folder, read when adopting
+	GuardFile  string // the SSH/RDP guard script for a gateway interface
+	GuardUnit  string // its systemd unit
+	Sysctl     string // where IP forwarding is turned on for good
+	IPForward  string // the running kernel's setting
 }
 
 // DefaultPaths are the real locations on a Debian host.
@@ -39,6 +44,9 @@ func DefaultPaths(state string) Paths {
 		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow",
 		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
 		CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
+		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
+		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
+		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
 	}
 }
 
@@ -92,6 +100,13 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/wireguard/interfaces/{name}/peers", a.addPeer)
 	write("PUT /v1/wireguard/interfaces/{name}/peers/{id}", a.updatePeer)
 	write("DELETE /v1/wireguard/interfaces/{name}/peers/{id}", a.deletePeer)
+	write("POST /v1/wireguard/interfaces/{name}/peers/{id}/config", a.peerConfig)
+	write("POST /v1/wireguard/interfaces/{name}/peers/{id}/rotate", a.rotatePeer)
+	write("PUT /v1/wireguard/interfaces/{name}", a.updateInterface)
+	read("GET /v1/wireguard/interfaces/{name}/adopt", a.adoptPreview)
+	write("POST /v1/wireguard/interfaces/{name}/adopt", a.adopt)
+	read("GET /v1/wireguard/interfaces/{name}/diagnose", a.diagnose)
+	write("POST /v1/wireguard/interfaces/{name}/repair", a.repair)
 
 	read("GET /v1/accounts", a.accounts)
 	write("POST /v1/accounts/users", a.createUser)

@@ -402,9 +402,10 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
-|042|WireGuard：安装 `wireguard-tools`；新建、删除接口；添加、停用、启用、删除用户（对端），新用户的客户端配置只下载一次；接口的启动、停止、重启、开机自启；显示握手和流量|hostadmin、agent、httpapi、WireGuard|渲染与解析单元测试、替身命令测试、浏览器测试|
+|042|WireGuard：安装 `wireguard-tools`；新建、删除接口；添加、停用、启用、删除、轮换用户（对端），随时下载客户端配置和二维码；接口的启动、停止、重启、开机自启；改对外地址和端口；显示握手、在线和流量|hostadmin、agent、httpapi、WireGuard|渲染与解析单元测试、替身命令测试、浏览器测试|
 |043|主机账户：新建、删除用户；为任一普通用户（含面板用户）设置密码、管理登录公钥；新建、删除用户组，在组里加入、移出用户；逐个用户设置能否 SSH 登录和登录方式|hostadmin、agent、httpapi、Accounts|替身命令测试、`sshd -t` 失败回滚测试、浏览器测试|
 |044|SSH 证书：建用户 CA；为用户签发证书，私钥必须设密码后才导出；列出、吊销|agent、httpapi、SSHCerts|证书用 CA 验证、无密码打不开私钥、吊销文件测试|
+|045|接管手工配置的接口（含旧脚本 `wireguard-manager.sh` 的文件布局）和局域网网关模式：NAT 转发、IP 转发、SSH/RDP 防护；诊断、日志、修复；改动前自动备份|hostadmin、agent、WireGuard|解析与等价比较单元测试、替身命令测试、浏览器测试、生产机接管|
 
 ### 权限：root 辅助服务
 
@@ -428,12 +429,36 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |安装|有 `apt-get` 时安装 `wireguard-tools`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
 |新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30）；端口 1–65535，不和其他接口重复；对外地址（域名或 IP）写进客户端配置；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
-|添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对，客户端配置（含私钥）只在这一次返回，之后无法再取；每个用户一把预共享密钥|
+|添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对；服务端生成的私钥存在辅助服务的状态里（root 0600），之后可再次下载配置或显示二维码，每次都要再输管理员密码并留记录；新用户各有一把预共享密钥|
 |停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线|
 |删除接口|先 `disable --now`，再删配置和状态|
 |运行状态|`wg show <接口> dump`，只返回公钥、地址、最近握手和收发字节，私钥和预共享密钥不出辅助服务|
 
-暂不做：NAT 和 IP 转发（要访问宿主机后面的网络，需自己开 `net.ipv4.ip_forward` 并配防火墙）、IPv6 地址、二维码。
+|轮换|换一对新密钥，地址不变，旧配置立即失效|
+|改设置|对外地址、DNS、客户端路由只影响之后下载的客户端配置；改端口会重启接口并同步防护规则，路由器的端口转发要自己改|
+
+暂不做：IPv6 地址、在网页里恢复备份（备份文件在 `/var/lib/owovm-admin/backups`，需要时在宿主机上手工恢复）。
+
+### 局域网网关与接管（FR-045）
+
+取代原来手工运行的 `wireguard-manager.sh`。新建接口时可选“局域网网关”，接管时自动识别：
+
+|功能|做法|
+|---|---|
+|NAT 转发|`PostUp`/`PostDown` 用 iptables 放行 `FORWARD` 并对隧道网段做 `MASQUERADE` 到局域网网卡；网卡用 `ip route get <局域网网关>` 识别|
+|IP 转发|写 `/etc/sysctl.d/99-wireguard.conf` 并 `sysctl -w net.ipv4.ip_forward=1`|
+|SSH/RDP 防护|systemd 单元 `wg-home-firewall.service` 运行 `/usr/local/sbin/wg-home-firewall.sh`：链 `WG-HOME-GUARD` 只允许局域网和隧道网段访问 SSH、RDP 端口，并放行 WireGuard 的 UDP 端口。沿用旧脚本的名称，接管时不中断；之后由面板改写|
+|诊断|IP 转发、UDP 端口放行规则、防护链、端口是否在监听、对外地址能否解析；附 `journalctl -u wg-quick@<接口>` 最近 80 行|
+|修复|重新开启 IP 转发、写防护规则、`enable` 并重启接口|
+|备份|每次改写配置前把原文件复制到 `/var/lib/owovm-admin/backups/`，每个接口保留最近 20 份；接管时另打一个完整的 tar 包|
+
+接管手工配置的接口：
+
+1. 预览（只读）：解析 `/etc/wireguard/<接口>.conf`。`Address`、`ListenPort`、`PrivateKey` 之外的接口设置（`PostUp`、`PostDown`、`MTU`、`DNS` 等）原样保留。用户名取 `# client:名称` 注释。有 `SaveConfig = true`、多个地址、用户的 `AllowedIPs` 不是网段内单个地址时拒绝接管并说明原因。
+2. 旧脚本的文件：读 `/etc/wireguard/home-manager.env`（局域网网段、网关、SSH/RDP 端口、对外地址）和 `/root/wireguard-clients/`：`<名称>.conf` 里的客户端私钥、DNS 和路由导入后可以再次下载；`<名称>.disabled.peer` 导入为停用的用户。
+3. 页面预填对外地址、DNS、客户端路由，确认后接管。
+4. 写入前比较新旧配置的实际效果（接口设置和每个用户的公钥、预共享密钥、地址），不完全相同就不写。相同时只换文件并 `wg syncconf`，已连接的客户端不断线。
+5. 接管后旧脚本不再需要；面板记下自己写入的内容，文件被别处改过时停止修改并要求重新接管。`/root/wireguard-clients/` 和 `home-manager.env` 留在原处作为备份，不再读取。
 
 ### 账户与 SSH 登录
 
@@ -461,7 +486,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |CA|Ed25519，私钥在 `/var/lib/owovm-admin/user_ca`（root 0600），永不离开辅助服务；公钥写到 `/etc/ssh/owovm_user_ca.pub`，sshd 设置里加 `TrustedUserCAKeys` 和 `RevokedKeys /etc/ssh/owovm_revoked_keys`（文件总是先建好：它不存在时 sshd 会拒绝所有公钥登录）|
 |签发|只给普通用户签；用户名就是唯一的 principal；有效期 1–365 天，生效时间提前 5 分钟以容忍时钟误差；带常用的 pty、转发权限；KeyId 为 `owovm:<用户>:<序号>`|
-|导出|每次签发新生成 Ed25519 密钥对，私钥**必须**用 10–128 字的密码加密（OpenSSH 格式）后才返回；私钥、公钥和证书只在这一次返回，辅助服务不保留私钥|
+|导出|每次签发新生成 Ed25519 密钥对，私钥**必须**用 10–128 字的密码加密（OpenSSH 格式）后才返回；私钥、公钥和证书只在这一次返回，辅助服务不保留私钥（与 WireGuard 不同：SSH 私钥能直接登录宿主机）|
 |吊销|吊销后把该证书的公钥写进 `RevokedKeys`，sshd 每次认证都读这个文件，不需要重启；删除用户时吊销其全部证书|
 |记录|序号、用户、指纹、有效期、是否吊销存于 `/var/lib/owovm-admin/certs.json`|
 
@@ -474,10 +499,14 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET /api/v1/admin`|平台是否支持、辅助服务是否在运行|
 |`GET /api/v1/admin/wireguard`|是否安装、版本、接口、用户和运行状态|
 |`POST …/wireguard/install`|安装|
-|`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes"}`|
+|`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes","gateway"}`；`gateway` 为 `{"lanCidr","lanGateway","guardPorts"}`，可省略|
 |`POST …/interfaces/{接口}/service`|`{"action":"start"|"stop"|"restart"|"enable"|"disable"}`|
 |`POST …/interfaces/{接口}/peers`|`{"name","address?","publicKey?"}`，返回用户和一次性的 `config`|
 |`PUT`、`DELETE …/interfaces/{接口}/peers/{id}`|`{"disabled"}`；删除|
+|`POST …/peers/{id}/config`、`…/peers/{id}/rotate`|下载配置（附二维码 SVG）；轮换密钥。都算修改，要再次输入密码并记录|
+|`PUT …/interfaces/{接口}`|`{"endpoint","listenPort","dns","routes"}`|
+|`GET`、`POST …/interfaces/{接口}/adopt`|接管预览；接管 `{"endpoint","dns","routes"}`|
+|`GET …/interfaces/{接口}/diagnose`、`POST …/repair`|诊断与日志；修复|
 |`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式）、组、sshd 状态|
 |`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome"}`|
 |`PUT …/users/{名称}/ssh`|`{"mode":"system"|"deny"|"key"|"password"|"any"|"both"}`|
@@ -489,7 +518,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### 页面
 
-侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。一次性内容（客户端配置、私钥和证书）显示在结果卡片里，有下载和复制按钮，关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
+侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
 
 ## 部署与管理工具 owovmctl
 

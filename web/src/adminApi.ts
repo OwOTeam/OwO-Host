@@ -44,6 +44,16 @@ export const adminMessages: Record<string, string> = {
   stopFailed: t.wgErrService,
   serviceFailed: t.wgErrService,
   syncFailed: t.wgErrSync,
+  changedOutside: t.wgErrChangedOutside,
+  cannotAdopt: t.wgErrCannotAdopt,
+  notEquivalent: t.wgErrNotEquivalent,
+  gatewayTaken: t.wgErrGatewayTaken,
+  lanDevice: t.wgErrLanDevice,
+  lan: t.wgErrLan,
+  forwardFailed: t.wgErrForward,
+  guardFailed: t.wgErrGuard,
+  backupFailed: t.wgErrBackup,
+  qrFailed: t.wgErrQr,
   failed: t.apiError,
 };
 

@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -22,21 +24,30 @@ type peerView struct {
 	Name     string     `json:"name,omitempty"`
 	Address  string     `json:"address"`
 	Disabled bool       `json:"disabled"`
+	HasKey   bool       `json:"hasKey"` // the server knows the client's private key, so the full configuration can be downloaded
 	Created  *time.Time `json:"created,omitempty"`
 }
 
+type gatewayView struct {
+	LANCIDR    string `json:"lanCidr"`
+	LANGateway string `json:"lanGateway"`
+	GuardPorts []int  `json:"guardPorts"`
+}
+
 type interfaceView struct {
-	Name       string     `json:"name"`
-	Managed    bool       `json:"managed"` // created by the panel, so its users can be changed
-	Address    string     `json:"address,omitempty"`
-	ListenPort int        `json:"listenPort,omitempty"`
-	Endpoint   string     `json:"endpoint,omitempty"`
-	DNS        []string   `json:"dns"`
-	Routes     []string   `json:"routes"`
-	PublicKey  string     `json:"publicKey,omitempty"`
-	Active     bool       `json:"active"`
-	Enabled    bool       `json:"enabled"`
-	Peers      []peerView `json:"peers"`
+	Name       string       `json:"name"`
+	Managed    bool         `json:"managed"` // created or adopted by the panel, so its users can be changed
+	Address    string       `json:"address,omitempty"`
+	ListenPort int          `json:"listenPort,omitempty"`
+	Endpoint   string       `json:"endpoint,omitempty"`
+	DNS        []string     `json:"dns"`
+	Routes     []string     `json:"routes"`
+	PublicKey  string       `json:"publicKey,omitempty"`
+	Extra      []string     `json:"extra"`
+	Gateway    *gatewayView `json:"gateway"`
+	Active     bool         `json:"active"`
+	Enabled    bool         `json:"enabled"`
+	Peers      []peerView   `json:"peers"`
 }
 
 func strs[T interface{ String() string }](items []T) []string {
@@ -49,9 +60,10 @@ func strs[T interface{ String() string }](items []T) []string {
 
 func unit(name string) string { return "wg-quick@" + name }
 
-func (a *Agent) wgDir() string { return filepath.Join(a.Paths.State, "wireguard") }
+func (a *Agent) wgDir() string               { return filepath.Join(a.Paths.State, "wireguard") }
+func (a *Agent) confPath(name string) string { return filepath.Join(a.Paths.WireGuard, name+".conf") }
 
-// managed returns the interfaces the panel created, by name.
+// managed returns the interfaces the panel created or adopted.
 func (a *Agent) managed() ([]hostadmin.Interface, error) {
 	files, err := filepath.Glob(filepath.Join(a.wgDir(), "*.json"))
 	if err != nil {
@@ -74,7 +86,7 @@ func (a *Agent) loadInterface(name string) (hostadmin.Interface, error) {
 		return i, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
 	if _, err := os.Stat(filepath.Join(a.wgDir(), name+".json")); err != nil {
-		if _, err := os.Stat(filepath.Join(a.Paths.WireGuard, name+".conf")); err == nil {
+		if _, err := os.Stat(a.confPath(name)); err == nil {
 			return i, hostadmin.Fail(http.StatusForbidden, "notManaged")
 		}
 		return i, hostadmin.Fail(http.StatusNotFound, "notFound")
@@ -89,7 +101,7 @@ func (a *Agent) systemctl(ctx context.Context, args ...string) string {
 
 func (a *Agent) wireGuard(r *http.Request) (any, error) {
 	installed := a.Run.Has("wg") && a.Run.Has("wg-quick")
-	view := map[string]any{"installed": installed, "canInstall": a.Run.Has("apt-get"), "interfaces": []interfaceView{}}
+	view := map[string]any{"installed": installed, "canInstall": a.Run.Has("apt-get"), "qr": a.Run.Has("qrencode"), "interfaces": []interfaceView{}}
 	if !installed {
 		return view, nil
 	}
@@ -100,19 +112,23 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var list []interfaceView
+	list := []interfaceView{}
 	for _, i := range managed {
-		list = append(list, interfaceView{
+		v := interfaceView{
 			Name: i.Name, Managed: true, Address: i.Address.String(), ListenPort: i.ListenPort, Endpoint: i.Endpoint,
-			DNS: strs(i.DNS), Routes: strs(i.Routes), PublicKey: i.PublicKey, Peers: []peerView{},
-		})
+			DNS: strs(i.DNS), Routes: strs(i.Routes), PublicKey: i.PublicKey, Extra: append([]string{}, i.Extra...), Peers: []peerView{},
+		}
+		if g := i.Gateway; g != nil {
+			v.Gateway = &gatewayView{LANCIDR: g.LANCIDR.String(), LANGateway: g.LANGateway.String(), GuardPorts: g.GuardPorts}
+		}
+		list = append(list, v)
 	}
-	// Interfaces written by hand are listed too; only their service can be changed.
+	// Interfaces written by hand are listed too, until they are adopted only their service changes.
 	confs, _ := filepath.Glob(filepath.Join(a.Paths.WireGuard, "*.conf"))
 	for _, c := range confs {
 		name := strings.TrimSuffix(filepath.Base(c), ".conf")
 		if hostadmin.ValidInterface(name) && !slices.ContainsFunc(list, func(v interfaceView) bool { return v.Name == name }) {
-			list = append(list, interfaceView{Name: name, DNS: []string{}, Routes: []string{}, Peers: []peerView{}})
+			list = append(list, interfaceView{Name: name, DNS: []string{}, Routes: []string{}, Extra: []string{}, Peers: []peerView{}})
 		}
 	}
 	for n := range list {
@@ -134,7 +150,7 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 			i := managed[slices.IndexFunc(managed, func(i hostadmin.Interface) bool { return i.Name == v.Name })]
 			for _, p := range i.Peers {
 				created := p.Created
-				v.Peers = append(v.Peers, peerView{PeerStatus: status(p.PublicKey), ID: p.ID, Name: p.Name, Address: p.Address.String(), Disabled: p.Disabled, Created: &created})
+				v.Peers = append(v.Peers, peerView{PeerStatus: status(p.PublicKey), ID: p.ID, Name: p.Name, Address: p.Address.String(), Disabled: p.Disabled, HasKey: p.PrivateKey != "", Created: &created})
 			}
 			continue
 		}
@@ -147,7 +163,7 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 }
 
 func (a *Agent) installWireGuard(r *http.Request) (any, error) {
-	if a.Run.Has("wg") && a.Run.Has("wg-quick") {
+	if a.Run.Has("wg") && a.Run.Has("wg-quick") && a.Run.Has("qrencode") {
 		return map[string]string{"result": "installed"}, nil
 	}
 	if !a.Run.Has("apt-get") {
@@ -156,7 +172,8 @@ func (a *Agent) installWireGuard(r *http.Request) (any, error) {
 	if _, err := a.run(r.Context(), 5*time.Minute, "", "installFailed", "apt-get", "update"); err != nil {
 		return nil, err
 	}
-	if _, err := a.run(r.Context(), 10*time.Minute, "", "installFailed", "apt-get", "install", "-y", "--no-install-recommends", "wireguard-tools"); err != nil {
+	// iptables for the gateway's forwarding and guard, qrencode for the configurations' QR codes.
+	if _, err := a.run(r.Context(), 10*time.Minute, "", "installFailed", "apt-get", "install", "-y", "--no-install-recommends", "wireguard-tools", "iptables", "qrencode"); err != nil {
 		return nil, err
 	}
 	return map[string]string{"result": "ok"}, nil
@@ -169,13 +186,37 @@ func (a *Agent) requireWireGuard() error {
 	return nil
 }
 
-// apply saves the interface and writes its wg-quick file. A running interface takes the change
-// with wg syncconf, which leaves the sessions of unchanged peers alone.
+func sum(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
+}
+
+// apply writes the interface's wg-quick file and saves it. The file is refused if someone edited
+// it since the panel last wrote it, and the old one is kept in the backups. A running interface
+// takes the change with wg syncconf, which leaves the sessions of unchanged peers alone.
 func (a *Agent) apply(ctx context.Context, i hostadmin.Interface) error {
+	conf := a.confPath(i.Name)
+	written := filepath.Join("wireguard", i.Name+".written")
+	var recorded string
+	if err := a.loadJSON(written, &recorded); err != nil {
+		return err
+	}
+	if current, err := os.ReadFile(conf); err == nil {
+		if recorded != "" && sum(current) != recorded {
+			return hostadmin.Fail(http.StatusConflict, "changedOutside")
+		}
+		if err := a.backup(i.Name, current); err != nil {
+			return err
+		}
+	}
+	text := []byte(i.ServerConfig())
 	if err := a.saveJSON(filepath.Join("wireguard", i.Name+".json"), i); err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(a.Paths.WireGuard, i.Name+".conf"), []byte(i.ServerConfig()), 0o600); err != nil {
+	if err := writeFile(conf, text, 0o600); err != nil {
+		return err
+	}
+	if err := a.saveJSON(written, sum(text)); err != nil {
 		return err
 	}
 	if a.systemctl(ctx, "is-active", unit(i.Name)) != "active" {
@@ -194,6 +235,22 @@ func (a *Agent) apply(ctx context.Context, i hostadmin.Interface) error {
 	return err
 }
 
+const keepBackups = 20
+
+// backup keeps a copy of a file about to be replaced; only the newest copies of each interface stay.
+func (a *Agent) backup(name string, data []byte) error {
+	dir := filepath.Join(a.Paths.State, "backups")
+	if err := writeFile(filepath.Join(dir, name+"-"+a.Now().UTC().Format("20060102-150405.000")+".conf"), data, 0o600); err != nil {
+		return err
+	}
+	old, _ := filepath.Glob(filepath.Join(dir, name+"-*.conf"))
+	slices.Sort(old)
+	for _, f := range old[:max(0, len(old)-keepBackups)] {
+		os.Remove(f)
+	}
+	return nil
+}
+
 func (a *Agent) createInterface(r *http.Request) (any, error) {
 	if err := a.requireWireGuard(); err != nil {
 		return nil, err
@@ -202,7 +259,7 @@ func (a *Agent) createInterface(r *http.Request) (any, error) {
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(filepath.Join(a.Paths.WireGuard, body.Name+".conf")); hostadmin.ValidInterface(body.Name) && err == nil {
+	if _, err := os.Stat(a.confPath(body.Name)); hostadmin.ValidInterface(body.Name) && err == nil {
 		return nil, hostadmin.Fail(http.StatusConflict, "exists")
 	}
 	managed, err := a.managed()
@@ -217,11 +274,28 @@ func (a *Agent) createInterface(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if i.Gateway != nil {
+		// One guard per host: it is a single set of rules for SSH and RDP.
+		if slices.ContainsFunc(managed, func(m hostadmin.Interface) bool { return m.Gateway != nil }) {
+			return nil, hostadmin.Fail(http.StatusConflict, "gatewayTaken")
+		}
+		out, _ := a.Run.Run(r.Context(), "", "ip", "route", "get", i.Gateway.LANGateway.String())
+		device := hostadmin.RouteDevice(out)
+		if device == "" {
+			return nil, hostadmin.Fail(http.StatusConflict, "lanDevice")
+		}
+		i.Extra = hostadmin.NATLines(i.Name, i.Address, device)
+	}
 	if i.PrivateKey, i.PublicKey, err = hostadmin.GenerateKey(); err != nil {
 		return nil, err
 	}
 	if err := a.apply(r.Context(), i); err != nil {
 		return nil, err
+	}
+	if i.Gateway != nil {
+		if err := a.setUpGateway(r.Context(), i); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := a.run(r.Context(), time.Minute, "", "startFailed", "systemctl", "enable", "--now", unit(i.Name)); err != nil {
 		return nil, err
@@ -238,7 +312,15 @@ func (a *Agent) deleteInterface(r *http.Request) (any, error) {
 	if _, err := a.run(r.Context(), time.Minute, "", "stopFailed", "systemctl", "disable", "--now", unit(i.Name)); err != nil {
 		return nil, err
 	}
-	for _, p := range []string{filepath.Join(a.Paths.WireGuard, i.Name+".conf"), filepath.Join(a.wgDir(), i.Name+".json")} {
+	if i.Gateway != nil {
+		a.removeGuard(r.Context(), i)
+	}
+	if current, err := os.ReadFile(a.confPath(i.Name)); err == nil {
+		if err := a.backup(i.Name, current); err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range []string{a.confPath(i.Name), filepath.Join(a.wgDir(), i.Name+".json"), filepath.Join(a.wgDir(), i.Name+".written")} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -257,13 +339,57 @@ func (a *Agent) serviceAction(r *http.Request) (any, error) {
 	if !slices.Contains(serviceActions, body.Action) {
 		return nil, hostadmin.Fail(http.StatusBadRequest, "invalid")
 	}
-	if _, err := os.Stat(filepath.Join(a.Paths.WireGuard, name+".conf")); !hostadmin.ValidInterface(name) || err != nil {
+	if _, err := os.Stat(a.confPath(name)); !hostadmin.ValidInterface(name) || err != nil {
 		return nil, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
 	if _, err := a.run(r.Context(), time.Minute, "", "serviceFailed", "systemctl", body.Action, unit(name)); err != nil {
 		return nil, err
 	}
 	return map[string]string{"result": "ok"}, nil
+}
+
+// updateInterface changes what clients are told and the port. The port reaches a running interface
+// through syncconf; a gateway's guard opens the new port and closes the old one.
+func (a *Agent) updateInterface(r *http.Request) (any, error) {
+	i, err := a.loadInterface(r.PathValue("name"))
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Endpoint    string
+		ListenPort  int
+		DNS, Routes []string
+	}
+	if err := decode(r, &body); err != nil {
+		return nil, err
+	}
+	if err := i.SetClientSettings(body.Endpoint, body.DNS, body.Routes); err != nil {
+		return nil, err
+	}
+	old := i.ListenPort
+	if body.ListenPort != old {
+		if body.ListenPort < 1 || body.ListenPort > 65535 {
+			return nil, hostadmin.Fail(http.StatusBadRequest, "port")
+		}
+		managed, err := a.managed()
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(managed, func(m hostadmin.Interface) bool { return m.Name != i.Name && m.ListenPort == body.ListenPort }) {
+			return nil, hostadmin.Fail(http.StatusConflict, "portTaken")
+		}
+		i.ListenPort = body.ListenPort
+	}
+	if err := a.apply(r.Context(), i); err != nil {
+		return nil, err
+	}
+	if i.Gateway != nil && i.ListenPort != old {
+		a.closePort(r.Context(), old)
+		if err := a.writeGuard(r.Context(), i); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]string{"name": i.Name}, nil
 }
 
 func (a *Agent) addPeer(r *http.Request) (any, error) {
@@ -289,13 +415,12 @@ func (a *Agent) addPeer(r *http.Request) (any, error) {
 	} else if p.Address, err = netip.ParseAddr(body.Address); err != nil || !i.AddressFree(p.Address) {
 		return nil, hostadmin.Fail(http.StatusBadRequest, "address")
 	}
-	private := ""
 	if body.PublicKey = strings.TrimSpace(body.PublicKey); body.PublicKey != "" {
 		if !hostadmin.ValidKey(body.PublicKey) {
 			return nil, hostadmin.Fail(http.StatusBadRequest, "publicKey")
 		}
 		p.PublicKey = body.PublicKey
-	} else if private, p.PublicKey, err = hostadmin.GenerateKey(); err != nil {
+	} else if p.PrivateKey, p.PublicKey, err = hostadmin.GenerateKey(); err != nil {
 		return nil, err
 	}
 	if slices.ContainsFunc(i.Peers, func(q hostadmin.Peer) bool { return q.PublicKey == p.PublicKey }) {
@@ -305,14 +430,26 @@ func (a *Agent) addPeer(r *http.Request) (any, error) {
 	if err := a.apply(r.Context(), i); err != nil {
 		return nil, err
 	}
-	// The client's private key is in this reply only; the helper does not keep it.
-	answer := map[string]any{"id": p.ID, "name": p.Name, "address": p.Address.String()}
-	if private != "" {
-		answer["config"] = i.ClientConfig(p, private)
-	} else {
-		answer["config"] = i.ClientConfig(p, "<客户端私钥>")
-	}
+	answer := a.clientConfig(r.Context(), i, p)
+	answer["id"], answer["name"], answer["address"] = p.ID, p.Name, p.Address.String()
 	return answer, nil
+}
+
+// clientConfig is a peer's configuration and, when qrencode is installed, its QR code as SVG. A
+// peer that brought its own key gets a placeholder where the private key goes.
+func (a *Agent) clientConfig(ctx context.Context, i hostadmin.Interface, p hostadmin.Peer) map[string]any {
+	private := p.PrivateKey
+	if private == "" {
+		private = "<客户端私钥>"
+	}
+	config := i.ClientConfig(p, private)
+	answer := map[string]any{"config": config, "hasKey": p.PrivateKey != ""}
+	if p.PrivateKey != "" && a.Run.Has("qrencode") {
+		if svg, err := a.run(ctx, 10*time.Second, config, "qrFailed", "qrencode", "-t", "SVG", "-o", "-"); err == nil {
+			answer["qr"] = svg
+		}
+	}
+	return answer
 }
 
 func (a *Agent) findPeer(r *http.Request) (hostadmin.Interface, int, error) {
@@ -325,6 +462,35 @@ func (a *Agent) findPeer(r *http.Request) (hostadmin.Interface, int, error) {
 		return i, 0, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
 	return i, n, nil
+}
+
+func (a *Agent) peerConfig(r *http.Request) (any, error) {
+	i, n, err := a.findPeer(r)
+	if err != nil {
+		return nil, err
+	}
+	answer := a.clientConfig(r.Context(), i, i.Peers[n])
+	answer["name"] = i.Peers[n].Name
+	return answer, nil
+}
+
+// rotatePeer gives a user new keys at the same address; the old configuration stops working.
+func (a *Agent) rotatePeer(r *http.Request) (any, error) {
+	i, n, err := a.findPeer(r)
+	if err != nil {
+		return nil, err
+	}
+	p := &i.Peers[n]
+	if p.PrivateKey, p.PublicKey, err = hostadmin.GenerateKey(); err != nil {
+		return nil, err
+	}
+	p.PresharedKey = hostadmin.GeneratePresharedKey()
+	if err := a.apply(r.Context(), i); err != nil {
+		return nil, err
+	}
+	answer := a.clientConfig(r.Context(), i, *p)
+	answer["name"] = p.Name
+	return answer, nil
 }
 
 func (a *Agent) updatePeer(r *http.Request) (any, error) {
