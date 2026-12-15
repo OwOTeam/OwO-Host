@@ -37,6 +37,8 @@ const adminActions: Record<string, string> = {
   userCreate: t.opUserCreate,
   userDelete: t.opUserDelete,
   userSSH: t.opUserSSH,
+  userPassword: t.opUserPassword,
+  userKeys: t.opUserKeys,
   groupCreate: t.opGroupCreate,
   groupDelete: t.opGroupDelete,
   groupMember: t.opGroupMember,

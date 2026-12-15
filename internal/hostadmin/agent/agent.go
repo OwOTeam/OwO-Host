@@ -64,7 +64,7 @@ func (Exec) Has(name string) bool {
 	return err == nil
 }
 
-// Agent serves the operations. Self is the panel's own user, which it never changes.
+// Agent serves the operations. Self is the panel's own user: it is never deleted or locked out.
 type Agent struct {
 	Paths Paths
 	Run   Runner
@@ -97,6 +97,9 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/accounts/users", a.createUser)
 	write("DELETE /v1/accounts/users/{name}", a.deleteUser)
 	write("PUT /v1/accounts/users/{name}/ssh", a.setSSH)
+	write("PUT /v1/accounts/users/{name}/password", a.setPassword)
+	read("GET /v1/accounts/users/{name}/keys", a.userKeys)
+	write("PUT /v1/accounts/users/{name}/keys", a.setKeys)
 	write("POST /v1/accounts/groups", a.createGroup)
 	write("DELETE /v1/accounts/groups/{name}", a.deleteGroup)
 	write("POST /v1/accounts/groups/{name}/members", a.setMember)

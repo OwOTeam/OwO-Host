@@ -29,8 +29,8 @@ const base = "http://127.0.0.1:8824";
 const state = {
   off: false,
   users: [
-    { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner"], hasPassword: true, ssh: "system", self: true },
-    { name: "alice", uid: 1001, gid: 1001, home: "/home/alice", shell: "/bin/bash", groups: ["alice", "dev"], hasPassword: false, ssh: "system", self: false },
+    { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner"], hasPassword: true, ssh: "system", keys: 1, self: true },
+    { name: "alice", uid: 1001, gid: 1001, home: "/home/alice", shell: "/bin/bash", groups: ["alice", "dev"], hasPassword: false, ssh: "system", keys: 0, self: false },
   ],
   groups: [
     { name: "vmowner", gid: 1000, members: [] },
@@ -38,6 +38,7 @@ const state = {
     { name: "dev", gid: 1002, members: ["alice"] },
     { name: "ops", gid: 1004, members: [] },
   ],
+  aliceKeys: "",
   ca: { exists: false },
   certs: [],
   installed: false,
@@ -54,16 +55,27 @@ const fake = async (route) => {
   if (state.off) return route.fulfill({ status: 503, json: { error: "agentOff" } });
   if (method === "GET") {
     if (p === "/accounts") return ok({ users: state.users, groups: state.groups, sshd: { installed: true, includes: true } });
+    if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop" }] : [] });
     if (p === "/certs") return ok({ ca: state.ca, certs: state.certs });
     if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
   }
   sent.push({ method, path: p, body });
   if (method === "POST" && p === "/accounts/users") {
     if (body.name === "alice") return route.fulfill({ status: 409, json: { error: "exists" } });
-    state.users.push({ name: body.name, uid: 1003, gid: 1003, home: "/home/" + body.name, shell: "/bin/bash", groups: [body.name, ...body.groups], hasPassword: !!body.password, ssh: body.ssh, self: false });
+    state.users.push({ name: body.name, uid: 1003, gid: 1003, home: "/home/" + body.name, shell: "/bin/bash", groups: [body.name, ...body.groups], hasPassword: !!body.password, ssh: body.ssh, keys: 0, self: false });
     return ok({ name: body.name });
   }
   let m;
+  if ((m = p.match(/^\/accounts\/users\/(\w+)\/password$/))) {
+    state.users.find((u) => u.name === m[1]).hasPassword = true;
+    return ok({ name: m[1] });
+  }
+  if ((m = p.match(/^\/accounts\/users\/(\w+)\/keys$/))) {
+    if (body.keys.includes("not a key")) return route.fulfill({ status: 400, json: { error: "keys", detail: "2" } });
+    state.aliceKeys = body.keys;
+    state.users.find((u) => u.name === m[1]).keys = 1;
+    return ok({ name: m[1], keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop" }] });
+  }
   if ((m = p.match(/^\/accounts\/users\/(\w+)\/ssh$/))) {
     if (body.mode === "password") return route.fulfill({ status: 502, json: { error: "sshdInvalid", detail: "line 4: Bad configuration option" } });
     state.users.find((u) => u.name === m[1]).ssh = body.mode;
@@ -196,6 +208,31 @@ try {
   await page.getByRole("dialog", { name: "禁止 alice 通过 SSH 登录？" }).getByRole("button", { name: "禁止 SSH 登录" }).click();
   await users.getByText("已把 alice 的 SSH 登录改为“禁止 SSH 登录”").waitFor();
   assert.equal(await users.getByLabel("alice 的 SSH 登录方式").inputValue(), "deny");
+
+  // Passwords and keys: every user, the panel's own included; root is never listed.
+  await users.getByRole("button", { name: "重设 vmowner 的密码" }).waitFor();
+  await users.getByRole("button", { name: "设置 alice 的密码" }).click();
+  const pass = page.getByRole("dialog", { name: "设置 alice 的密码" });
+  await pass.getByLabel("新密码").fill("another long one");
+  await pass.getByLabel("再输一次").fill("another long one");
+  await pass.getByRole("button", { name: "保存" }).click();
+  await users.getByText("已设置 alice 的密码").waitFor();
+  assert.deepEqual(sent.at(-1), { method: "PUT", path: "/accounts/users/alice/password", body: { password: "another long one" } });
+  await users.getByRole("button", { name: "重设 alice 的密码" }).waitFor();
+
+  const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl alice@laptop";
+  await users.getByRole("button", { name: "管理 alice 的登录公钥" }).click();
+  const keys = page.getByRole("dialog", { name: "alice 的登录公钥" });
+  await keys.getByText("还没有公钥。").waitFor();
+  await accessible("accounts keys dialog");
+  await keys.getByLabel("公钥", { exact: true }).fill(key + "\nnot a key");
+  await keys.getByRole("button", { name: "保存" }).click();
+  await keys.getByText("有一行不是有效的公钥，行号（2）").waitFor();
+  await keys.getByLabel("公钥", { exact: true }).fill(key);
+  await keys.getByRole("button", { name: "保存" }).click();
+  await users.getByText("已保存 alice 的公钥，共 1 把").waitFor();
+  assert.equal(await keys.count(), 0, "the dialog closes once saved");
+  await users.getByRole("row", { name: /alice/ }).getByText("1 把").waitFor();
 
   // Groups: add and remove members.
   const groups = page.locator("section", { has: page.getByRole("heading", { name: "用户组", exact: true }) });

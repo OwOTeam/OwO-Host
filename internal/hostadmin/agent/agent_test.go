@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net"
@@ -380,5 +382,88 @@ func TestPeerListenerRefusesOtherUsers(t *testing.T) {
 		if l.allow(uid) != want {
 			t.Errorf("uid %d", uid)
 		}
+	}
+}
+
+func TestPasswordsChangeForEveryOrdinaryUserOnStdin(t *testing.T) {
+	a, f, _ := newAgent(t)
+	for _, name := range []string{"alice", "vmowner"} { // the panel's own user too
+		f.calls, f.inputs = nil, nil
+		if code, answer := call(t, a, "PUT", "/v1/accounts/users/"+name+"/password", `{"password":"correct horse 2"}`); code != 200 {
+			t.Fatalf("%s: %d %v", name, code, answer)
+		}
+		if len(f.calls) != 1 || f.calls[0] != "chpasswd" || f.inputs[0] != name+":correct horse 2\n" {
+			t.Fatalf("%v %q", f.calls, f.inputs)
+		}
+	}
+	f.calls = nil
+	for path, want := range map[string]string{
+		"/v1/accounts/users/root/password":   "protected",
+		"/v1/accounts/users/nobody/password": "notFound",
+	} {
+		if _, answer := call(t, a, "PUT", path, `{"password":"correct horse 2"}`); answer["error"] != want {
+			t.Errorf("%s: %v", path, answer)
+		}
+	}
+	if _, answer := call(t, a, "PUT", "/v1/accounts/users/alice/password", `{"password":"short"}`); answer["error"] != "password" {
+		t.Fatalf("%v", answer)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("nothing may run: %v", f.calls)
+	}
+}
+
+func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
+	a, f, _ := newAgent(t)
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	key, _ := ssh.NewPublicKey(pub)
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " alice@laptop"
+	body, _ := json.Marshal(map[string]string{"keys": "# laptop\r\n" + line + "\r\n"})
+	code, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", string(body))
+	if code != 200 || len(answer["keys"].([]any)) != 1 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	file := "/home/alice/.ssh/authorized_keys"
+	want := []string{
+		"runuser -u alice -- mkdir -p -m 700 /home/alice/.ssh",
+		"runuser -u alice -- tee " + file + ".owovm-new",
+		"runuser -u alice -- chmod 600 " + file + ".owovm-new",
+		"runuser -u alice -- mv -f " + file + ".owovm-new " + file,
+	}
+	if !slices.Equal(f.calls, want) || f.inputs[1] != "# laptop\n"+line+"\n" {
+		t.Fatalf("%v %q", f.calls, f.inputs)
+	}
+
+	f.calls = nil
+	for body, want := range map[string]string{
+		`{"keys":"ssh-ed25519 AAAA\n"}`:                     "keys",
+		`{"keys":"` + line + `\nnot a key"}`:                "keys",
+		`{"keys":"` + strings.Repeat(line+`\n`, 101) + `"}`: "tooManyKeys",
+	} {
+		if _, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", body); answer["error"] != want {
+			t.Errorf("%.40s: %v", body, answer)
+		}
+	}
+	if _, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", `{"keys":"`+line+`\nnot a key"}`); answer["detail"] != "2" {
+		t.Errorf("the bad line is named: %v", answer)
+	}
+	if _, answer := call(t, a, "PUT", "/v1/accounts/users/root/keys", `{"keys":""}`); answer["error"] != "protected" {
+		t.Fatalf("%v", answer)
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("nothing may run: %v", f.calls)
+	}
+
+	// Reading also runs as the user; a missing file is no keys.
+	f.answers["runuser -u alice -- cat "+file] = line + "\n"
+	f.fail["runuser -u vmowner -- cat /home/vmowner/.ssh/authorized_keys"] = "cat: /home/vmowner/.ssh/authorized_keys: No such file or directory"
+	_, answer = call(t, a, "GET", "/v1/accounts/users/alice/keys", "")
+	if answer["text"] != line+"\n" || answer["keys"].([]any)[0].(map[string]any)["comment"] != "alice@laptop" {
+		t.Fatalf("%v", answer)
+	}
+	_, list := call(t, a, "GET", "/v1/accounts", "")
+	users := list["users"].([]any)
+	if users[0].(map[string]any)["keys"] != 0.0 || users[1].(map[string]any)["keys"] != 1.0 {
+		t.Fatalf("%v", users)
 	}
 }

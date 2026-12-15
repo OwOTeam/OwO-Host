@@ -403,7 +403,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
 |042|WireGuard：安装 `wireguard-tools`；新建、删除接口；添加、停用、启用、删除用户（对端），新用户的客户端配置只下载一次；接口的启动、停止、重启、开机自启；显示握手和流量|hostadmin、agent、httpapi、WireGuard|渲染与解析单元测试、替身命令测试、浏览器测试|
-|043|主机账户：新建、删除用户；新建、删除用户组，在组里加入、移出用户；逐个用户设置能否 SSH 登录和登录方式|hostadmin、agent、httpapi、Accounts|替身命令测试、`sshd -t` 失败回滚测试、浏览器测试|
+|043|主机账户：新建、删除用户；为任一普通用户（含面板用户）设置密码、管理登录公钥；新建、删除用户组，在组里加入、移出用户；逐个用户设置能否 SSH 登录和登录方式|hostadmin、agent、httpapi、Accounts|替身命令测试、`sshd -t` 失败回滚测试、浏览器测试|
 |044|SSH 证书：建用户 CA；为用户签发证书，私钥必须设密码后才导出；列出、吊销|agent、httpapi、SSHCerts|证书用 CA 验证、无密码打不开私钥、吊销文件测试|
 
 ### 权限：root 辅助服务
@@ -414,7 +414,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |通道|只监听 Unix 套接字 `/run/owovm-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
 |白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
-|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户、`sudo` 等系统组和面板自己的运行用户不能改|
+|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
 |面板一侧|接口都要登录，写操作还要再次输入管理员密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
 |串行|辅助服务同一时间只执行一个写操作|
 
@@ -441,6 +441,8 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |新建用户|`useradd --create-home --user-group --shell /bin/bash [--groups …]`；名称 `^[a-z_][a-z0-9_-]{0,31}$`；可选密码 10–128 字，经 `chpasswd` 的标准输入传入；可同时设 SSH 登录方式|
 |删除用户|输入名称确认；`userdel`，可选一并删除主目录；同时吊销此用户的全部证书并移除 SSH 设置（否则以后同名的新用户会继承）|
+|设置密码|10–128 字，经 `chpasswd` 的标准输入传入；已建立的连接不断开|
+|登录公钥|整体替换 `<主目录>/.ssh/authorized_keys`。每个非空、非 `#` 的行必须是一把公钥（可带选项），最多 100 把；不合格时指出行号，什么也不写。读写都用 `runuser -u <用户> --` 以该用户身份执行（`cat`；`mkdir -p -m 700`、`tee` 写到旁边的临时文件、`chmod 600`、`mv -f` 换上），用户在主目录里放的链接因此碰不到别人的文件|
 |用户组|`groupadd`、`groupdel`、`gpasswd -a/-d`；有用户把它当主组时 `groupdel` 会拒绝，原样提示|
 
 每个用户的 SSH 登录方式：沿用系统设置、禁止 SSH、只用密钥、只用密码、密钥或密码、密钥加密码（两步都要）。证书登录算“密钥”。
@@ -476,16 +478,18 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`POST …/interfaces/{接口}/service`|`{"action":"start"|"stop"|"restart"|"enable"|"disable"}`|
 |`POST …/interfaces/{接口}/peers`|`{"name","address?","publicKey?"}`，返回用户和一次性的 `config`|
 |`PUT`、`DELETE …/interfaces/{接口}/peers/{id}`|`{"disabled"}`；删除|
-|`GET /api/v1/admin/accounts`|用户（组、是否有密码、SSH 方式）、组、sshd 状态|
+|`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式）、组、sshd 状态|
 |`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome"}`|
 |`PUT …/users/{名称}/ssh`|`{"mode":"system"|"deny"|"key"|"password"|"any"|"both"}`|
+|`PUT …/users/{名称}/password`|`{"password"}`|
+|`GET`、`PUT …/users/{名称}/keys`|公钥文件原文和每把公钥的类型、指纹、备注；`{"keys":"文件全文"}`|
 |`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true|false}`|
 |`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
 |`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销|
 
 ### 页面
 
-侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。一次性内容（客户端配置、私钥和证书）显示在结果卡片里，有下载和复制按钮，关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。
+侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。一次性内容（客户端配置、私钥和证书）显示在结果卡片里，有下载和复制按钮，关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
 
 ## 部署与管理工具 owovmctl
 

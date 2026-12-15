@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { adminChange, useAdmin } from "./adminApi";
 import { AdminState, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
@@ -15,6 +15,7 @@ interface User {
   groups: string[];
   hasPassword: boolean;
   ssh: string;
+  keys: number | null;
   self: boolean;
 }
 interface Group {
@@ -67,6 +68,8 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
   const [removing, setRemoving] = useState<User | null>(null);
   const [removeHome, setRemoveHome] = useState(false);
   const [denying, setDenying] = useState<User | null>(null);
+  const [passwordFor, setPasswordFor] = useState<User | null>(null);
+  const [keysFor, setKeysFor] = useState<User | null>(null);
   const sshReady = view.sshd.installed && view.sshd.includes;
 
   async function setSSH(u: User, mode: string) {
@@ -81,21 +84,37 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
   }
 
   return (
-    <section className="card" aria-labelledby="acc-users">
+    <section className="card acc-users" aria-labelledby="acc-users">
       <div className="listHead">
         <h2 id="acc-users">{t.accUsers}</h2>
       </div>
       {view.users.length === 0 ? (
         <p className="card-body adm-empty">{t.accNoUsers}</p>
       ) : (
-        <table className="ops adm-table">
+        <table className="ops acc-table">
           <thead>
             <tr>
-              <th scope="col">{t.accUser}</th>
+              <th scope="col" className="acc-name">
+                {t.accName}
+              </th>
+              <th scope="col" className="acc-uid">
+                {t.accUidCol}
+              </th>
+              <th scope="col" className="acc-type">
+                {t.accType}
+              </th>
+              <th scope="col">{t.accHome}</th>
               <th scope="col">{t.accGroups}</th>
-              <th scope="col">{t.accPassword}</th>
-              <th scope="col">{t.accSSH}</th>
-              <th scope="col">
+              <th scope="col" className="acc-password">
+                {t.accPassword}
+              </th>
+              <th scope="col" className="acc-keys">
+                {t.accKeys}
+              </th>
+              <th scope="col" className="acc-ssh">
+                {t.accSSH}
+              </th>
+              <th scope="col" className="acc-actions">
                 <span className="sr-only">{t.actions}</span>
               </th>
             </tr>
@@ -103,13 +122,33 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
           <tbody>
             {view.users.map((u) => (
               <tr key={u.name}>
-                <td data-label={t.accUser}>
+                <td className="acc-name">
                   <strong>{u.name}</strong>
-                  {u.self && <span className="badge adm-badge">{t.accSelf}</span>}
-                  <small className="adm-sub">{fmt(t.accUid, { uid: u.uid, home: u.home })}</small>
+                </td>
+                <td data-label={t.accUidCol} className="acc-num">
+                  {u.uid}
+                </td>
+                <td data-label={t.accType}>{u.self ? <span className="badge adm-badge">{t.accSelf}</span> : t.accTypeUser}</td>
+                <td data-label={t.accHome} className="acc-path">
+                  {u.home}
                 </td>
                 <td data-label={t.accGroups}>{u.groups.join("、") || "—"}</td>
-                <td data-label={t.accPassword}>{u.hasPassword ? t.accHasPassword : t.accNoPassword}</td>
+                <td data-label={t.accPassword}>
+                  <span className="acc-cred">
+                    {u.hasPassword ? t.accHasPassword : t.accNoPassword}
+                    <button type="button" aria-label={fmt(u.hasPassword ? t.accResetPasswordFor : t.accSetPasswordFor, { name: u.name })} onClick={() => setPasswordFor(u)}>
+                      {u.hasPassword ? t.accResetPassword : t.accSetPassword}
+                    </button>
+                  </span>
+                </td>
+                <td data-label={t.accKeys}>
+                  <span className="acc-cred">
+                    {u.keys === null ? t.accKeysUnread : fmt(t.accKeyCount, { count: u.keys })}
+                    <button type="button" aria-label={fmt(t.accKeysFor, { name: u.name })} onClick={() => setKeysFor(u)}>
+                      {t.accKeysButton}
+                    </button>
+                  </span>
+                </td>
                 <td data-label={t.accSSH}>
                   <select
                     aria-label={fmt(t.accSSHFor, { name: u.name })}
@@ -129,7 +168,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                   </select>
                   {!u.hasPassword && (u.ssh === "password" || u.ssh === "both") && <small className="adm-sub adm-alert">{t.accNeedsPassword}</small>}
                 </td>
-                <td className="adm-actions">
+                <td className="adm-actions acc-actions">
                   {!u.self && (
                     <button
                       type="button"
@@ -172,6 +211,30 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
           </p>
         </Confirm>
       )}
+      {passwordFor && (
+        <PasswordDialog
+          user={passwordFor}
+          send={send}
+          onDone={async (text) => {
+            setPasswordFor(null);
+            if (!text) return;
+            setMessage({ text, failed: false });
+            await reload();
+          }}
+        />
+      )}
+      {keysFor && (
+        <KeysDialog
+          user={keysFor}
+          send={send}
+          onDone={async (text) => {
+            setKeysFor(null);
+            if (!text) return;
+            setMessage({ text, failed: false });
+            await reload();
+          }}
+        />
+      )}
       {denying && (
         <Confirm
           title={fmt(t.accDenyTitle, { name: denying.name })}
@@ -187,6 +250,139 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
         </Confirm>
       )}
     </section>
+  );
+}
+
+/** A modal form: opens on mount, closes with Escape or Cancel, and gives focus back to the trigger. */
+function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog ref={ref} className={wide ? "confirm acc-dialog wide" : "confirm acc-dialog"} aria-labelledby={id} onClose={onClose}>
+      <h3 id={id}>{title}</h3>
+      {children}
+    </dialog>
+  );
+}
+
+/** onDone gets the success message, or nothing when cancelled. */
+type Done = (text?: string) => void;
+
+function PasswordDialog({ user, send, onDone }: { user: User; send: Send; onDone: Done }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(none);
+  const mismatch = password !== again;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const done = fmt(t.accPasswordSet, { name: user.name });
+    const result = await adminChange(send, `/accounts/users/${user.name}/password`, "PUT", { password }, done);
+    setBusy(false);
+    if (result.ok) onDone(done);
+    else setMessage(result.message);
+  }
+
+  return (
+    <Modal title={fmt(t.accPasswordTitle, { name: user.name })} onClose={() => onDone()}>
+      <form className="acc-dialog-form" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="acc-new-pass">{t.accNewPassword}</label>
+          <input id="acc-new-pass" type="password" required autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="acc-new-pass-hint" />
+          <small id="acc-new-pass-hint">{t.accPasswordBody}</small>
+        </div>
+        <div className="field">
+          <label htmlFor="acc-new-again">{t.admRepeat}</label>
+          <input id="acc-new-again" type="password" required autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} aria-invalid={mismatch && again !== ""} aria-describedby="acc-new-again-hint" />
+          <small id="acc-new-again-hint" className={mismatch && again !== "" ? "warn" : ""}>
+            {mismatch && again !== "" ? t.admMismatch : " "}
+          </small>
+        </div>
+        <ResultLine message={message} />
+        <div className="buttons">
+          <button type="button" onClick={() => onDone()}>
+            {t.cancel}
+          </button>
+          <button className="primary" disabled={busy || mismatch}>
+            {t.accSave}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface Key {
+  type: string;
+  fingerprint: string;
+  comment: string;
+}
+
+function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Done }) {
+  const load = useAdmin<{ text: string; keys: Key[] | null }>(`/accounts/users/${user.name}/keys`);
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(none);
+  const value = text ?? load.data?.text ?? "";
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const result = await adminChange(send, `/accounts/users/${user.name}/keys`, "PUT", { keys: value });
+    setBusy(false);
+    if (result.ok) onDone(fmt(t.accKeysSaved, { name: user.name, count: (result.body.keys as Key[]).length }));
+    else setMessage(result.message);
+  }
+
+  return (
+    <Modal title={fmt(t.accKeysTitle, { name: user.name })} wide onClose={() => onDone()}>
+      <AdminState load={load}>
+        {(data) => (
+          <form className="acc-dialog-form" onSubmit={submit}>
+            {user.ssh === "password" && <p className="warn">{t.accKeysPasswordOnly}</p>}
+            <div className="acc-key-list">
+              <h4>{t.accKeysNow}</h4>
+              {data.keys === null ? (
+                <p className="warn">{t.accKeysHand}</p>
+              ) : data.keys.length === 0 ? (
+                <p className="adm-empty">{t.accKeysNone}</p>
+              ) : (
+                <ul>
+                  {data.keys.map((k) => (
+                    <li key={k.fingerprint}>
+                      <span className="acc-key-type">{k.type}</span>
+                      <code>{k.fingerprint}</code>
+                      {k.comment && <span className="acc-key-comment">{k.comment}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="acc-keys-text">{t.accKeys}</label>
+              <textarea id="acc-keys-text" rows={8} spellCheck={false} autoCapitalize="off" value={value} onChange={(e) => setText(e.target.value)} aria-describedby="acc-keys-hint" />
+              <small id="acc-keys-hint">{fmt(t.accKeysHint, { file: `${user.home}/.ssh/authorized_keys` })}</small>
+            </div>
+            <ResultLine message={message} />
+            <div className="buttons">
+              <button type="button" onClick={() => onDone()}>
+                {t.cancel}
+              </button>
+              <button className="primary" disabled={busy}>
+                {t.accSave}
+              </button>
+            </div>
+          </form>
+        )}
+      </AdminState>
+    </Modal>
   );
 }
 

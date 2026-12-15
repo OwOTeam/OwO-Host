@@ -200,3 +200,186 @@ td.adm-actions button + button {
     margin-left: 0;
   }
 }
+
+/* Users: one column per fact on wide screens, name, home and groups sharing what is left; each user becomes a card when the section is narrow. */
+.acc-users {
+  container-type: inline-size;
+}
+/* The shared table fixes the first column at 11rem; here the name shares the flexible width. */
+.acc-users table.acc-table th.acc-name {
+  width: auto;
+}
+.acc-table th.acc-uid {
+  width: 4.5rem;
+}
+.acc-table th.acc-type {
+  width: 6rem;
+}
+.acc-table th.acc-password {
+  width: 10rem;
+}
+.acc-table th.acc-keys {
+  width: 8rem;
+}
+.acc-table th.acc-ssh {
+  width: 11rem;
+}
+.acc-table th.acc-actions {
+  width: 6rem;
+}
+.acc-table td.acc-num {
+  font-variant-numeric: tabular-nums;
+}
+.acc-table td.acc-path {
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+}
+.acc-table .adm-badge {
+  margin-left: 0;
+  white-space: nowrap;
+}
+.acc-table select {
+  width: 100%;
+  margin: 0;
+}
+/* A status and the button that changes it, side by side. */
+.acc-cred {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+@container (max-width: 70rem) {
+  .acc-users .acc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .acc-users .acc-table tbody,
+  .acc-users .acc-table tr {
+    display: block;
+  }
+  .acc-users .acc-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--s3) var(--s6);
+    padding: var(--s4) var(--s6);
+    border-top: 1px solid var(--line);
+  }
+  .acc-users .acc-table td,
+  .acc-users .acc-table td:first-child {
+    display: block;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--fs);
+  }
+  .acc-users .acc-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-s);
+  }
+  .acc-users .acc-table td.acc-name {
+    grid-column: 1 / -1;
+    font-size: var(--fs-m);
+  }
+  .acc-users .acc-table td.acc-actions:empty {
+    display: none;
+  }
+  .acc-users .acc-table td.acc-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    text-align: left;
+  }
+}
+@container (max-width: 30rem) {
+  .acc-users .acc-table tr {
+    padding: var(--s3);
+  }
+}
+
+/* Password and key dialogs */
+dialog.acc-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+dialog.acc-dialog.wide {
+  width: min(720px, calc(100vw - 32px));
+  max-width: min(720px, calc(100vw - 32px));
+}
+.acc-dialog-form {
+  display: grid;
+  gap: var(--s4);
+}
+.acc-dialog-form .field {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+.acc-dialog-form .field input,
+.acc-dialog-form .field textarea {
+  width: 100%;
+  min-width: 0;
+}
+.acc-dialog-form textarea {
+  font: var(--fs-s) / 1.5 var(--mono);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.acc-dialog-form p,
+.acc-dialog-form .buttons {
+  margin: 0;
+}
+.acc-dialog-form .buttons {
+  justify-content: flex-end;
+}
+.acc-dialog-form .result:empty {
+  display: none;
+}
+.acc-key-list {
+  display: grid;
+  gap: var(--s2);
+}
+.acc-key-list h4 {
+  margin: 0;
+  font-size: var(--fs);
+  font-weight: 600;
+}
+.acc-key-list ul {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acc-key-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  background: var(--surface-2);
+}
+.acc-key-list code {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.acc-key-type,
+.acc-key-comment {
+  color: var(--muted);
+  font-size: var(--fs-s);
+}

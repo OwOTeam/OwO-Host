@@ -16,7 +16,8 @@ type userView struct {
 	Groups      []string `json:"groups"`
 	HasPassword bool     `json:"hasPassword"`
 	SSH         string   `json:"ssh"`
-	Self        bool     `json:"self"` // the panel's own user: listed, never changed
+	Keys        *int     `json:"keys"` // lines in authorized_keys; null when it cannot be read
+	Self        bool     `json:"self"` // the panel's own user: only its password and keys change
 }
 
 // sshState is the panel's record of each user's login mode; the drop-in file is written from it.
@@ -70,6 +71,7 @@ func ordinaryUser(f accountsFile, name string) (hostadmin.Account, error) {
 }
 
 // changeableUser also refuses the panel's own user, so the panel cannot delete it or lock it out.
+// Its password and keys may still change: neither locks the panel out.
 func (a *Agent) changeableUser(f accountsFile, name string) (hostadmin.Account, error) {
 	u, err := ordinaryUser(f, name)
 	if err == nil && u.Name == a.Self {
@@ -113,6 +115,12 @@ func (a *Agent) accounts(r *http.Request) (any, error) {
 		v := userView{Account: u, Groups: []string{}, HasPassword: withPassword[u.Name], SSH: hostadmin.SSHSystem, Self: u.Name == a.Self}
 		if mode, ok := ssh.Users[u.Name]; ok {
 			v.SSH = mode
+		}
+		if text, err := a.readKeys(r.Context(), u); err == nil {
+			if keys, err := parseKeys(text); err == nil {
+				n := len(keys)
+				v.Keys = &n
+			}
 		}
 		for _, g := range f.groups {
 			if g.GID == u.GID || slices.Contains(g.Members, u.Name) {
