@@ -201,110 +201,93 @@ td.adm-actions button + button {
   }
 }
 
-/* Users: one column per fact on wide screens, name, home and groups sharing what is left; each user becomes a card when the section is narrow. */
-.acc-users {
-  container-type: inline-size;
+/* Certificates: serial and user share the width; date, state and the button keep theirs. */
+.cert-table td {
+  white-space: nowrap;
 }
-/* The shared table fixes the first column at 11rem; here the name shares the flexible width. */
-.acc-users table.acc-table th.acc-name {
+table.cert-table th:first-child {
+  width: auto;
+}
+.cert-table th.cert-date {
+  width: 9rem;
+}
+.cert-table th.cert-state {
+  width: 6.5rem;
+}
+.cert-table th.cert-actions {
+  width: 6rem;
+}
+
+/* Users and groups: one column per fact, every cell one line high. Long names, homes and member
+   lists end in an ellipsis and show in full on hover or focus (Clip); narrow sections show cards
+   (.row-cards). Fixed columns are sized to hold their widest content, such as a status and its button. */
+/* The shared table fixes the first column at 11rem; here the name shares the flexible width. The
+   doubled class outranks that rule. */
+.acc-table.acc-table th.acc-name {
   width: auto;
 }
 .acc-table th.acc-uid {
-  width: 4.5rem;
+  width: 5rem;
 }
 .acc-table th.acc-type {
-  width: 6rem;
+  width: 6.5rem;
 }
-.acc-table th.acc-password {
-  width: 10rem;
-}
+.acc-table th.acc-password,
 .acc-table th.acc-keys {
-  width: 8rem;
+  width: 10.5rem;
 }
 .acc-table th.acc-ssh {
   width: 11rem;
 }
+.acc-table th.acc-change {
+  width: 17rem;
+}
 .acc-table th.acc-actions {
-  width: 6rem;
+  width: 6.5rem;
+}
+.acc-table td {
+  white-space: nowrap;
+}
+.acc-table td.acc-name .clip {
+  font-weight: 600;
 }
 .acc-table td.acc-num {
   font-variant-numeric: tabular-nums;
 }
-.acc-table td.acc-path {
+.acc-table .acc-path {
   font-family: var(--mono);
   font-size: var(--fs-s);
 }
 .acc-table .adm-badge {
   margin-left: 0;
-  white-space: nowrap;
 }
 .acc-table select {
   width: 100%;
   margin: 0;
 }
-/* A status and the button that changes it, side by side. */
+/* A status or choice and the button that acts on it, side by side on one line. */
 .acc-cred {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s1) var(--s3);
+  gap: var(--s3);
+  max-width: 100%;
 }
-@container (max-width: 70rem) {
-  .acc-users .acc-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .acc-users .acc-table tbody,
-  .acc-users .acc-table tr {
-    display: block;
-  }
-  .acc-users .acc-table tr {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-    gap: var(--s3) var(--s6);
-    padding: var(--s4) var(--s6);
-    border-top: 1px solid var(--line);
-  }
-  .acc-users .acc-table td,
-  .acc-users .acc-table td:first-child {
-    display: block;
-    width: auto;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    font-size: var(--fs);
-  }
-  .acc-users .acc-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--muted);
-    font-size: var(--fs-s);
-  }
-  .acc-users .acc-table td.acc-name {
-    grid-column: 1 / -1;
-    font-size: var(--fs-m);
-  }
-  .acc-users .acc-table td.acc-actions:empty {
-    display: none;
-  }
-  .acc-users .acc-table td.acc-actions {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    text-align: left;
-  }
+.acc-cred select {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
 }
-@container (max-width: 30rem) {
-  .acc-users .acc-table tr {
-    padding: var(--s3);
-  }
+.acc-cred button {
+  flex: none;
 }
-
+/* The member choice fills its column, the same width on every row. */
+.acc-pick {
+  display: flex;
+  width: 100%;
+}
+.acc-pick select {
+  flex: 1 1 0;
+}
 /* Password and key dialogs */
 dialog.acc-dialog {
   width: min(440px, calc(100vw - 32px));
@@ -365,21 +348,28 @@ dialog.acc-dialog.wide {
 }
 .acc-key-list li {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--s1) var(--s3);
+  gap: var(--s3);
+  min-width: 0;
   padding: var(--s2) var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--small);
   background: var(--surface-2);
+  white-space: nowrap;
 }
-.acc-key-list code {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.acc-key-type {
+  flex: none;
+}
+.acc-key-print {
+  flex: 0 1 auto;
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+}
+.acc-key-comment {
+  flex: 1 1 4rem;
 }
 .acc-key-type,
-.acc-key-comment {
+.acc-key-list .acc-key-comment {
   color: var(--muted);
   font-size: var(--fs-s);
 }

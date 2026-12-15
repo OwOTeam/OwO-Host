@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { wrappedCells } from "./oneline.mjs";
 
 const bin = (name) =>
   fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
@@ -28,7 +29,7 @@ const servers = [
   ]),
 ];
 const base = "http://127.0.0.1:8812";
-const routes = ["/", "/devices", "/alerts", "/vms", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update"];
+const routes = ["/", "/devices", "/alerts", "/vms", "/networks", "/connections", "/settings", "/cli", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update"];
 const widths = [390, 768, 1100, 1440, 2000];
 
 /** Runs in the page: every rule the frame promises, as a list of broken ones. */
@@ -87,6 +88,8 @@ try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       for (const problem of await page.evaluate(measure)) found.push(`${label} @${width}: ${problem}`);
+      // Tables show as tables from 768px; below that rows stack and wrap by design.
+      if (width >= 768) for (const problem of await page.evaluate(wrappedCells)) found.push(`${label} @${width}: ${problem}`);
     }
   };
 
@@ -104,7 +107,7 @@ try {
     await check(route);
   }
   assert.deepEqual(found, [], "layout problems:\n" + found.join("\n"));
-  console.log(`Frame padding, centring, block spacing, card overflow and form fields passed on ${routes.length + 1} pages at ${widths.length} widths`);
+  console.log(`Frame padding, centring, block spacing, card overflow, form fields and one-line table cells passed on ${routes.length + 1} pages at ${widths.length} widths`);
 } finally {
   await browser.close();
   for (const server of servers) server.kill();

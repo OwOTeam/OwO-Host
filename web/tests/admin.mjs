@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { wrappedCells } from "./oneline.mjs";
 
 if (process.platform !== "linux") {
   console.log("Host access: skipped, Linux only");
@@ -31,12 +32,15 @@ const state = {
   users: [
     { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner"], hasPassword: true, ssh: "system", keys: 1, self: true },
     { name: "alice", uid: 1001, gid: 1001, home: "/home/alice", shell: "/bin/bash", groups: ["alice", "dev"], hasPassword: false, ssh: "system", keys: 0, self: false },
+    // Long enough to be cut in every column: the cells must stay one line and show it all on hover.
+    { name: "svc_nightly_backup_archiver", uid: 1005, gid: 1005, home: "/srv/backup/service-accounts/svc_nightly_backup_archiver/home", shell: "/bin/bash", groups: ["svc_nightly_backup_archiver", "dev", "ops"], hasPassword: true, ssh: "key", keys: 12, self: false },
   ],
   groups: [
     { name: "vmowner", gid: 1000, members: [] },
     { name: "alice", gid: 1001, members: [] },
-    { name: "dev", gid: 1002, members: ["alice"] },
-    { name: "ops", gid: 1004, members: [] },
+    { name: "dev", gid: 1002, members: ["alice", "svc_nightly_backup_archiver"] },
+    { name: "ops", gid: 1004, members: ["svc_nightly_backup_archiver"] },
+    { name: "svc_nightly_backup_archiver", gid: 1005, members: [] },
   ],
   aliceKeys: "",
   ca: { exists: false },
@@ -64,7 +68,7 @@ const fake = async (route) => {
   if (state.off) return route.fulfill({ status: 503, json: { error: "agentOff" } });
   if (method === "GET") {
     if (p === "/accounts") return ok({ users: state.users, groups: state.groups, sshd: { installed: true, includes: true } });
-    if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop" }] : [] });
+    if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:qgSBOCuomBqPJiotOxsxJnitgBs6elEEPfJ7uRsuXsQ", comment: "alice@laptop" }] : [] });
     if (p === "/certs") return ok({ ca: state.ca, certs: state.certs });
     if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
     if (p === "/wireguard/interfaces/home/adopt") return ok(homePreview);
@@ -85,7 +89,7 @@ const fake = async (route) => {
     if (body.keys.includes("not a key")) return route.fulfill({ status: 400, json: { error: "keys", detail: "2" } });
     state.aliceKeys = body.keys;
     state.users.find((u) => u.name === m[1]).keys = 1;
-    return ok({ name: m[1], keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop" }] });
+    return ok({ name: m[1], keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:qgSBOCuomBqPJiotOxsxJnitgBs6elEEPfJ7uRsuXsQ", comment: "alice@laptop" }] });
   }
   if ((m = p.match(/^\/accounts\/users\/(\w+)\/ssh$/))) {
     if (body.mode === "password") return route.fulfill({ status: 502, json: { error: "sshdInvalid", detail: "line 4: Bad configuration option" } });
@@ -186,12 +190,14 @@ try {
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "主机账户" }).waitFor();
 
-  const accessible = async (label) => {
+  // oneLine: the page's tables keep every cell one line high (see oneline.mjs).
+  const accessible = async (label, { oneLine = false } = {}) => {
     for (const theme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: theme });
-      for (const width of [320, 390, 768, 1024, 1440]) {
+      for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
         await page.setViewportSize({ width, height: 900 });
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} overflows at ${width} (${theme})`);
+        if (oneLine) assert.deepEqual(await page.evaluate(wrappedCells), [], `${label} at ${width}`);
       }
       await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
       const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
@@ -209,7 +215,31 @@ try {
   const users = page.locator("section", { has: page.getByRole("heading", { name: "用户", exact: true }) });
   assert(await users.getByLabel("vmowner 的 SSH 登录方式").isDisabled(), "the panel user is locked");
   assert.equal(await users.getByRole("row", { name: /vmowner/ }).getByRole("button", { name: "删除" }).count(), 0);
-  await accessible("accounts");
+  await accessible("accounts", { oneLine: true });
+
+  // Cut text: an ellipsis, focusable, and the whole text above it on hover or focus until Escape.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const longHome = "/srv/backup/service-accounts/svc_nightly_backup_archiver/home";
+  const homeCell = users.locator(".clip", { hasText: longHome });
+  assert.equal(await homeCell.getAttribute("tabindex"), "0", "a cut value can be focused");
+  assert.equal(await users.locator(".clip", { hasText: "/home/alice" }).getAttribute("tabindex"), null, "a value that fits is not a tab stop");
+  const layer = page.locator(".clip-tip:popover-open");
+  await homeCell.hover();
+  await layer.waitFor();
+  assert.equal(await layer.textContent(), longHome);
+  const [tip, cell] = await Promise.all([layer.boundingBox(), homeCell.boundingBox()]);
+  assert(tip.y + tip.height <= cell.y && tip.x >= 0 && tip.x + tip.width <= 1440, "the layer sits above the text, inside the window");
+  await layer.hover(); // moving onto the layer keeps it open
+  await page.waitForTimeout(300);
+  assert.equal(await layer.count(), 1);
+  await page.keyboard.press("Escape");
+  assert.equal(await layer.count(), 0, "Escape closes it");
+  await homeCell.focus();
+  await layer.waitFor();
+  await homeCell.blur();
+  assert.equal(await layer.count(), 0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   await users.getByLabel("用户", { exact: true }).fill("bob");
   await users.getByLabel("密码（可选）").fill("a long password");
   await users.getByLabel("再输一次").fill("a long passwor");
@@ -249,7 +279,8 @@ try {
   await users.getByRole("button", { name: "管理 alice 的登录公钥" }).click();
   const keys = page.getByRole("dialog", { name: "alice 的登录公钥" });
   await keys.getByText("还没有公钥。").waitFor();
-  await accessible("accounts keys dialog");
+  await accessible("accounts keys dialog", { oneLine: true });
+
   await keys.getByLabel("公钥", { exact: true }).fill(key + "\nnot a key");
   await keys.getByRole("button", { name: "保存" }).click();
   await keys.getByText("有一行不是有效的公钥，行号（2）").waitFor();
@@ -259,11 +290,28 @@ try {
   assert.equal(await keys.count(), 0, "the dialog closes once saved");
   await users.getByRole("row", { name: /alice/ }).getByText("1 把").waitFor();
 
+  // The saved key, one line in the dialog. On a phone the fingerprint is cut: Escape closes its layer
+  // first and leaves the dialog open, then closes the dialog.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await users.getByRole("button", { name: "管理 alice 的登录公钥" }).click();
+  const print = keys.locator(".clip", { hasText: "SHA256:qgSB" });
+  await print.waitFor();
+  assert.deepEqual(await page.evaluate(wrappedCells), []);
+  await print.focus();
+  await page.locator(".clip-tip:popover-open").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".clip-tip:popover-open").count(), 0);
+  assert(await keys.isVisible(), "the dialog stays open");
+  await page.keyboard.press("Escape");
+  await keys.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   // Groups: add and remove members.
   const groups = page.locator("section", { has: page.getByRole("heading", { name: "用户组", exact: true }) });
-  await groups.getByLabel("选择要加入 ops 的用户").selectOption("bob");
-  await groups.getByRole("row", { name: /ops/ }).getByRole("button", { name: "加入" }).click();
+  await groups.getByLabel("选择要加入或移出 ops 的用户").selectOption("bob");
+  await groups.getByRole("button", { name: "把 bob 加入 ops" }).click();
   await groups.getByText("已把 bob 加入 ops").waitFor();
+  await groups.getByLabel("选择要加入或移出 dev 的用户").selectOption("alice");
   await groups.getByRole("button", { name: "把 alice 移出 dev" }).click();
   await groups.getByText("已把 alice 移出 dev").waitFor();
 
@@ -296,7 +344,7 @@ try {
   await once.getByRole("button", { name: "下载" }).first().click();
   assert.equal((await download).suggestedFilename(), "id_ed25519_alice");
   await once.getByText("id_ed25519_alice-cert.pub").waitFor();
-  await accessible("certificates");
+  await accessible("certificates", { oneLine: true });
   await once.getByRole("button", { name: "我已保存，关闭" }).click();
   await page.getByRole("row", { name: /#1/ }).getByRole("button", { name: "吊销" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "吊销" }).click();

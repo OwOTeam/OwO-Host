@@ -3,7 +3,7 @@ import { clock, mebibytes } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { call, manageError, useManage } from "./manageApi";
-import { Connection, Dot, Notice, PageHeader } from "./ui";
+import { Clip, Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMCpu } from "./VMCpu";
 import { VMNetwork } from "./VMNetwork";
 import {
@@ -122,26 +122,26 @@ function Row({
     <Fragment>
       <tr className={"row" + (open ? " open" : "")}>
         <th scope="row">
-          <button
-            className="vm-toggle"
-            type="button"
-            aria-expanded={open}
-            aria-label={vm.name + " · " + t.vmDetail}
-            onClick={onToggle}
-          >
-            <Icon name="chevron" />
-          </button>
-          <a className="vm-name" href={"/vms/" + encodeURIComponent(vm.id)}>
-            {vm.name}
-          </a>
-          {vm.protected && (
-            <span className="badge lock">
-              <Icon name="lock" />
-              {t.protected}
-            </span>
-          )}
-          <code>{vm.path}</code>
-          {vm.note && <p className="note-line">{vm.note}</p>}
+          <div className="vm-title">
+            <button
+              className="vm-toggle"
+              type="button"
+              aria-expanded={open}
+              aria-label={vm.name + " · " + t.vmDetail}
+              onClick={onToggle}
+            >
+              <Icon name="chevron" />
+            </button>
+            <Clip text={vm.name} href={"/vms/" + encodeURIComponent(vm.id)} className="vm-name" />
+            {vm.protected && (
+              <span className="badge lock">
+                <Icon name="lock" />
+                {t.protected}
+              </span>
+            )}
+          </div>
+          <Clip text={vm.path} className="code" />
+          {vm.note && <Clip text={vm.note} className="note-line" />}
           {vm.partial && <small className="warn">{t.partialRow}</small>}
         </th>
         <td data-label={t.power}>

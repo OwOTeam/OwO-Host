@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
-import { Notice, PageHeader } from "./ui";
+import { Clip, Notice, PageHeader } from "./ui";
 import "./manage.css";
 
 interface Forward {
@@ -65,7 +65,7 @@ export function Networks() {
                       {n.name}
                     </th>
                     <td data-label={t.netType}>{types[n.type] ?? n.type}</td>
-                    <td data-label={t.netSubnet}>{n.subnet ? <code>{n.subnet + " / " + n.mask}</code> : "—"}</td>
+                    <td data-label={t.netSubnet}>{n.subnet ? <Clip text={n.subnet + " / " + n.mask} className="code" /> : "—"}</td>
                     <td data-label={t.netDHCP}>{n.dhcp ? t.optOn : t.optOff}</td>
                   </tr>
                 ))}

@@ -4,7 +4,7 @@ import { AdminState, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
-import { Notice, PageHeader } from "./ui";
+import { Clip, Notice, PageHeader } from "./ui";
 import "./admin.css";
 
 interface User {
@@ -84,7 +84,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
   }
 
   return (
-    <section className="card acc-users" aria-labelledby="acc-users">
+    <section className="card row-cards acc-users" aria-labelledby="acc-users">
       <div className="listHead">
         <h2 id="acc-users">{t.accUsers}</h2>
       </div>
@@ -122,17 +122,19 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
           <tbody>
             {view.users.map((u) => (
               <tr key={u.name}>
-                <td className="acc-name">
-                  <strong>{u.name}</strong>
+                <td className="acc-name row-title">
+                  <Clip text={u.name} />
                 </td>
                 <td data-label={t.accUidCol} className="acc-num">
                   {u.uid}
                 </td>
                 <td data-label={t.accType}>{u.self ? <span className="badge adm-badge">{t.accSelf}</span> : t.accTypeUser}</td>
-                <td data-label={t.accHome} className="acc-path">
-                  {u.home}
+                <td data-label={t.accHome}>
+                  <Clip text={u.home} className="acc-path" />
                 </td>
-                <td data-label={t.accGroups}>{u.groups.join("、") || "—"}</td>
+                <td data-label={t.accGroups}>
+                  <Clip text={u.groups.join("、") || "—"} />
+                </td>
                 <td data-label={t.accPassword}>
                   <span className="acc-cred">
                     {u.hasPassword ? t.accHasPassword : t.accNoPassword}
@@ -168,7 +170,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                   </select>
                   {!u.hasPassword && (u.ssh === "password" || u.ssh === "both") && <small className="adm-sub adm-alert">{t.accNeedsPassword}</small>}
                 </td>
-                <td className="adm-actions acc-actions">
+                <td className="adm-actions acc-actions row-actions">
                   {!u.self && (
                     <button
                       type="button"
@@ -358,8 +360,8 @@ function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Do
                   {data.keys.map((k) => (
                     <li key={k.fingerprint}>
                       <span className="acc-key-type">{k.type}</span>
-                      <code>{k.fingerprint}</code>
-                      {k.comment && <span className="acc-key-comment">{k.comment}</span>}
+                      <Clip text={k.fingerprint} className="acc-key-print" />
+                      {k.comment && <Clip text={k.comment} className="acc-key-comment" />}
                     </li>
                   ))}
                 </ul>
@@ -467,10 +469,10 @@ function NewUser({ view, send, reload }: { view: View; send: Send; reload: Reloa
 function Groups({ view, send, reload }: { view: View; send: Send; reload: Reload }) {
   const [message, setMessage] = useState(none);
   const [name, setName] = useState("");
-  const [adding, setAdding] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<Group | null>(null);
-  // Only other users can join: a group that is someone's primary group already holds them.
-  const candidates = (g: Group) => view.users.filter((u) => !u.self && !u.groups.includes(g.name));
+  // The panel's own user is never changed, and a user's primary group already holds them.
+  const choices = (g: Group) => view.users.filter((u) => !u.self && u.gid !== g.gid);
 
   async function member(g: Group, user: string, join: boolean) {
     const result = await adminChange(send, `/accounts/groups/${g.name}/members`, "POST", { user, member: join }, fmt(join ? t.accJoined : t.accLeft, { user, group: g.name }));
@@ -493,7 +495,7 @@ function Groups({ view, send, reload }: { view: View; send: Send; reload: Reload
   }
 
   return (
-    <section className="card" aria-labelledby="acc-groups">
+    <section className="card row-cards acc-groups" aria-labelledby="acc-groups">
       <div className="listHead">
         <h2 id="acc-groups">{t.accGroupList}</h2>
       </div>
@@ -501,62 +503,59 @@ function Groups({ view, send, reload }: { view: View; send: Send; reload: Reload
       {view.groups.length === 0 ? (
         <p className="card-body adm-empty">{t.accNoGroups}</p>
       ) : (
-        <table className="ops adm-table">
+        <table className="ops acc-table">
           <thead>
             <tr>
-              <th scope="col">{t.accGroup}</th>
+              <th scope="col" className="acc-name">
+                {t.accGroup}
+              </th>
+              <th scope="col" className="acc-uid">
+                {t.accGidCol}
+              </th>
               <th scope="col">{t.accMembers}</th>
-              <th scope="col">{t.accAddMember}</th>
-              <th scope="col">
+              <th scope="col" className="acc-change">
+                {t.accChangeMember}
+              </th>
+              <th scope="col" className="acc-actions">
                 <span className="sr-only">{t.actions}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {view.groups.map((g) => {
-              const options = candidates(g);
-              const pick = options.some((u) => u.name === adding[g.name]) ? adding[g.name] : (options[0]?.name ?? "");
+              const options = choices(g);
+              const pick = options.find((u) => u.name === picked[g.name]) ?? options[0];
+              const inGroup = !!pick && g.members.includes(pick.name);
               return (
                 <tr key={g.name}>
-                  <td data-label={t.accGroup}>
-                    <strong>{g.name}</strong>
-                    <small className="adm-sub">{fmt(t.accGid, { gid: g.gid })}</small>
+                  <td className="acc-name row-title">
+                    <Clip text={g.name} />
+                  </td>
+                  <td data-label={t.accGidCol} className="acc-num">
+                    {g.gid}
                   </td>
                   <td data-label={t.accMembers}>
-                    {g.members.length === 0 ? (
-                      "—"
-                    ) : (
-                      <ul className="adm-members">
-                        {g.members.map((m) => (
-                          <li key={m}>
-                            <span>{m}</span>
-                            <button type="button" className="copy" aria-label={fmt(t.accRemoveFrom, { user: m, group: g.name })} onClick={() => void member(g, m, false)}>
-                              {t.accRemove}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <Clip text={g.members.join("、") || "—"} />
                   </td>
-                  <td data-label={t.accAddMember}>
-                    {options.length === 0 ? (
-                      "—"
-                    ) : (
-                      <div className="adm-inline">
-                        <select aria-label={fmt(t.accAddTo, { group: g.name })} value={pick} onChange={(e) => setAdding({ ...adding, [g.name]: e.target.value })}>
+                  <td data-label={t.accChangeMember}>
+                    {pick ? (
+                      <span className="acc-cred acc-pick">
+                        <select aria-label={fmt(t.accMemberPick, { group: g.name })} value={pick.name} onChange={(e) => setPicked({ ...picked, [g.name]: e.target.value })}>
                           {options.map((u) => (
                             <option key={u.name} value={u.name}>
-                              {u.name}
+                              {g.members.includes(u.name) ? fmt(t.accInGroup, { user: u.name }) : u.name}
                             </option>
                           ))}
                         </select>
-                        <button type="button" onClick={() => void member(g, pick, true)}>
-                          {t.accAdd}
+                        <button type="button" aria-label={fmt(inGroup ? t.accRemoveFrom : t.accAddInto, { user: pick.name, group: g.name })} onClick={() => void member(g, pick.name, !inGroup)}>
+                          {inGroup ? t.accRemove : t.accAdd}
                         </button>
-                      </div>
+                      </span>
+                    ) : (
+                      "—"
                     )}
                   </td>
-                  <td className="adm-actions">
+                  <td className="adm-actions acc-actions row-actions">
                     {/* A user's primary group goes with the user. */}
                     {!view.users.some((u) => u.gid === g.gid) && (
                       <button type="button" className="caution" onClick={() => setRemoving(g)}>

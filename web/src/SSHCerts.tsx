@@ -4,7 +4,7 @@ import { AdminState, OnceResult, ResultLine, type OnceFile } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
-import { CopyButton, Dot, PageHeader } from "./ui";
+import { Clip, CopyButton, Dot, PageHeader } from "./ui";
 import "./admin.css";
 
 interface Cert {
@@ -221,14 +221,18 @@ function Issued({ certs, send, reload }: { certs: Cert[]; send: Send; reload: Re
       {certs.length === 0 ? (
         <p className="card-body adm-empty">{t.certNone}</p>
       ) : (
-        <table className="ops adm-table">
+        <table className="ops cert-table">
           <thead>
             <tr>
               <th scope="col">{t.certSerial}</th>
               <th scope="col">{t.accUser}</th>
-              <th scope="col">{t.certValidUntil}</th>
-              <th scope="col">{t.wgState}</th>
-              <th scope="col">
+              <th scope="col" className="cert-date">
+                {t.certValidUntil}
+              </th>
+              <th scope="col" className="cert-state">
+                {t.wgState}
+              </th>
+              <th scope="col" className="cert-actions">
                 <span className="sr-only">{t.actions}</span>
               </th>
             </tr>
@@ -240,11 +244,11 @@ function Issued({ certs, send, reload }: { certs: Cert[]; send: Send; reload: Re
                 <tr key={c.serial}>
                   <td data-label={t.certSerial}>
                     <span className="adm-serial">#{c.serial}</span>
-                    <small className="adm-sub">
-                      <code>{c.fingerprint}</code>
-                    </small>
+                    <Clip text={c.fingerprint} className="code" />
                   </td>
-                  <td data-label={t.accUser}>{c.user}</td>
+                  <td data-label={t.accUser}>
+                    <Clip text={c.user} />
+                  </td>
                   <td data-label={t.certValidUntil}>
                     <time dateTime={c.validBefore}>{day.format(new Date(c.validBefore))}</time>
                   </td>

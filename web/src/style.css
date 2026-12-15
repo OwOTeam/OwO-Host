@@ -165,6 +165,99 @@ code {
   border-radius: 100%;
   background: currentColor;
 }
+/* One line of text; the full text shows in .clip-tip when it does not fit (ui.tsx Clip). */
+.clip {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Tables whose cells stay one line: below 70rem of their section (.row-cards) each row becomes a
+   card, labels above values, the title cell (.row-title) and the actions (.row-actions) across it. */
+.row-cards {
+  container-type: inline-size;
+}
+@container (max-width: 70rem) {
+  .row-cards table.ops thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .row-cards table.ops tbody {
+    display: block;
+  }
+  .row-cards table.ops tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--s3) var(--s6);
+    padding: var(--s4) var(--s6);
+    border-top: 1px solid var(--line);
+  }
+  .row-cards table.ops td,
+  .row-cards table.ops td:first-child {
+    display: block;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--fs);
+    text-align: left;
+  }
+  .row-cards table.ops td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-s);
+  }
+  .row-cards table.ops td.row-title {
+    grid-column: 1 / -1;
+    font-size: var(--fs-m);
+  }
+  .row-cards table.ops td.row-actions:empty {
+    display: none;
+  }
+  .row-cards table.ops td.row-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+}
+@container (max-width: 30rem) {
+  .row-cards table.ops tr {
+    padding: var(--s3);
+  }
+}
+/* A clipped path, address or fingerprint looks like the shared code style. */
+.clip.code {
+  margin-top: var(--s1);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+}
+.clip.code:first-child {
+  margin-top: 0;
+}
+.clip-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(36rem, calc(100vw - 16px));
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  box-shadow: var(--glass-shadow);
+  font-size: var(--fs);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -820,6 +913,7 @@ td.actions .result.warn {
 }
 /* Row expander: a compact icon button; the VM name next to it links to the detail page. */
 .vm-toggle {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 28px;
@@ -831,18 +925,25 @@ td.actions .result.warn {
   border: 0;
   vertical-align: middle;
 }
+/* Expander, name and lock on one line; a long name ends in an ellipsis (Clip). */
+.vm-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.vm-title .badge {
+  flex: none;
+}
 .vm-name {
   font-weight: 600;
   color: var(--primary);
   text-decoration: none;
-  overflow-wrap: anywhere;
-  vertical-align: middle;
 }
 .vm-name:hover {
   text-decoration: underline;
 }
 /* Path, note and warnings line up with the name, not with the expander. */
-.vm-toggle ~ :is(code, .note-line, small.warn) {
+.vm-title ~ :is(.clip, small.warn) {
   display: block;
   margin-left: calc(28px + var(--s1));
 }

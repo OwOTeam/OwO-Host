@@ -105,7 +105,7 @@ export function CLIGuide() {
                 <h2 id="cli-settings-title">{t.cliSettings}</h2>
                 <small>{t.cliSettingsHint}</small>
               </div>
-              <table className="ops cli-settings">
+              <table className="ops cli-settings prose">
                 <thead>
                   <tr>
                     <th scope="col">{t.cliKey}</th>

@@ -100,6 +100,16 @@
 .wg-peer-name {
   font-weight: 600;
 }
+/* Every peer cell stays one line; long values end in an ellipsis (Clip), narrow sections show cards. */
+.wg-table td,
+.wg-adopt td {
+  white-space: nowrap;
+}
+.wg-sub {
+  margin-top: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
 /* Fixed columns for the short facts; the name and the actions share the rest. Only header cells
    set widths, so the stacked rows on phones are not affected. */
 /* table.ops gives its first column a time's width; here the name takes what is left. The doubled
@@ -114,7 +124,7 @@
   width: 10.5rem;
 }
 .wg-table th:nth-child(4) {
-  width: 9.5rem;
+  width: 11rem;
 }
 .wg-table th:nth-child(5) {
   width: 24.5rem;
@@ -192,11 +202,6 @@
   gap: var(--s2);
 }
 
-@media (max-width: 1279px) {
-  .wg-table th:nth-child(5) {
-    width: 13.5rem;
-  }
-}
 @media (max-width: 649px) {
   .wg-feedback,
   .wg-peers-head {
@@ -216,5 +221,10 @@
   }
   .wg-qr {
     max-width: 16rem;
+  }
+}
+@container (max-width: 70rem) {
+  .wg-actions div {
+    justify-content: flex-start;
   }
 }

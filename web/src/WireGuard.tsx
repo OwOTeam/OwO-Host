@@ -5,7 +5,7 @@ import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
-import { CopyButton, Dot, download, Notice, PageHeader } from "./ui";
+import { Clip, CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
 import "./wireguard.css";
 
@@ -456,7 +456,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
             {preview.gateway && <GatewayFacts gateway={preview.gateway} />}
           </dl>
           {preview.extra.length > 0 && <ExtraLines lines={preview.extra} />}
-          <table className="ops adm-table">
+          <table className="ops adm-table wg-adopt">
             <caption className="sr-only">{fmt(t.wgAdoptPeers, { name })}</caption>
             <thead>
               <tr>
@@ -469,9 +469,11 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
             <tbody>
               {preview.peers.map((p) => (
                 <tr key={p.name}>
-                  <td data-label={t.wgPeer}>{p.name}</td>
+                  <td data-label={t.wgPeer}>
+                    <Clip text={p.name} />
+                  </td>
                   <td data-label={t.wgAddress}>
-                    <code>{p.address}</code>
+                    <Clip text={p.address} className="code" />
                   </td>
                   <td data-label={t.wgState}>{p.disabled ? t.wgPeerOff : t.wgPeerOn}</td>
                   <td data-label={t.wgClientConfig}>{p.hasKey ? t.wgAdoptHasKey : t.wgAdoptNoKey}</td>
@@ -599,7 +601,7 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
   const ask = (kind: "remove" | "rotate" | "disable", peer: Peer) => setDialog({ kind, peer });
 
   return (
-    <div className="wg-peers" role="region" aria-labelledby={headId}>
+    <div className="wg-peers row-cards" role="region" aria-labelledby={headId}>
       <div className="wg-peers-head">
         <h3 id={headId}>
           {t.wgPeers}
@@ -634,25 +636,25 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
           <tbody>
             {iface.peers.map((p) => (
               <tr key={p.id ?? p.publicKey}>
-                <td data-label={t.wgPeer}>
-                  <strong className="wg-peer-name">{p.name ?? <code>{p.publicKey}</code>}</strong>
-                  {p.endpoint && <small className="adm-sub">{p.endpoint}</small>}
+                <td data-label={t.wgPeer} className="row-title">
+                  <Clip text={p.name ?? p.publicKey} className={p.name ? "wg-peer-name" : "wg-peer-name code"} />
+                  {p.endpoint && <Clip text={p.endpoint} className="code" />}
                 </td>
                 <td data-label={t.wgAddress}>
-                  <code>{p.address}</code>
+                  <Clip text={p.address} className="code" />
                 </td>
                 <td data-label={t.wgState}>
                   <span className={"pill " + (p.disabled ? "hold" : online(p) ? "on" : "")}>
                     <Dot />
                     {p.disabled ? t.wgPeerOff : online(p) ? t.wgPeerOnline : p.lastHandshake ? t.wgPeerOffline : t.wgPeerNever}
                   </span>
-                  {p.lastHandshake && !p.disabled && <small className="adm-sub">{fmt(t.wgHandshake, { at: when.format(new Date(p.lastHandshake)) })}</small>}
+                  {p.lastHandshake && !p.disabled && <Clip text={fmt(t.wgHandshake, { at: when.format(new Date(p.lastHandshake)) })} className="wg-sub" />}
                 </td>
                 <td data-label={t.wgTraffic} className="num">
-                  {fmt(t.wgTrafficValue, { rx: bytes(p.received), tx: bytes(p.sent) })}
+                  <Clip text={fmt(t.wgTrafficValue, { rx: bytes(p.received), tx: bytes(p.sent) })} />
                 </td>
                 {iface.managed && (
-                  <td className="wg-actions">
+                  <td className="wg-actions row-actions">
                     <div>
                       <button type="button" onClick={() => void show(p, "config")}>
                         {t.wgShowConfig}

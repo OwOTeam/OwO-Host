@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { t } from "./i18n";
 
 export type Tone = "ok" | "warn" | "idle";
@@ -38,6 +38,105 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
       <h1>{title}</h1>
       {children}
     </div>
+  );
+}
+
+/**
+ * Text kept to one line. When it does not fit, it ends in an ellipsis and can be focused; hovering
+ * or focusing it shows the whole text in a layer above the page, which stays while the pointer is on
+ * it and closes with Escape. The text itself stays whole in the page, so screen readers read all of
+ * it; the layer gets a copy only while it is open.
+ * With href it is the link itself, which is already focusable.
+ */
+export function Clip({ text, className, href }: { text: string; className?: string; href?: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const timer = useRef(0);
+  const [cut, setCut] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => setCut(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+
+  // While the layer is open, Escape and any scroll close it, so it never floats away from its text.
+  useEffect(() => {
+    const layer = tip.current!;
+    const hide = () => layer.matches(":popover-open") && layer.hidePopover();
+    // Escape closes only the layer, not a dialog it sits in.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    };
+    const listen = (on: boolean) => {
+      const method = on ? "addEventListener" : "removeEventListener";
+      window[method]("keydown", onKey as EventListener, true);
+      window[method]("scroll", hide, true);
+    };
+    const onToggle = (event: Event) => {
+      const opened = (event as ToggleEvent).newState === "open";
+      listen(opened);
+      if (!opened) layer.textContent = ""; // closed, it is empty, so the text is not in the page twice
+    };
+    layer.addEventListener("toggle", onToggle);
+    return () => {
+      layer.removeEventListener("toggle", onToggle);
+      listen(false);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  function close() {
+    window.clearTimeout(timer.current);
+    if (tip.current?.matches(":popover-open")) tip.current.hidePopover();
+  }
+  function open() {
+    window.clearTimeout(timer.current);
+    const anchor = ref.current;
+    const layer = tip.current;
+    if (!cut || !anchor || !layer || layer.matches(":popover-open")) return;
+    layer.style.fontFamily = getComputedStyle(anchor).fontFamily;
+    layer.textContent = text;
+    layer.showPopover();
+    // Above the text when there is room, else below; always inside the window.
+    const a = anchor.getBoundingClientRect();
+    const gap = 6;
+    const top = a.top - layer.offsetHeight - gap >= gap ? a.top - layer.offsetHeight - gap : a.bottom + gap;
+    layer.style.top = `${top}px`;
+    layer.style.left = `${Math.max(gap, Math.min(a.left, innerWidth - layer.offsetWidth - gap))}px`;
+  }
+  // A short delay lets the pointer move from the text onto the layer without it closing.
+  const closeSoon = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(close, 150);
+  };
+
+  const shared = {
+    className: className ? "clip " + className : "clip",
+    onMouseEnter: open,
+    onMouseLeave: closeSoon,
+    onFocus: open,
+    onBlur: close,
+  };
+  return (
+    <>
+      {href ? (
+        <a ref={ref as RefObject<HTMLAnchorElement>} href={href} {...shared}>
+          {text}
+        </a>
+      ) : (
+        <span ref={ref} tabIndex={cut ? 0 : undefined} {...shared}>
+          {text}
+        </span>
+      )}
+      <span ref={tip} popover="manual" className="clip-tip" aria-hidden="true" onMouseEnter={open} onMouseLeave={closeSoon} />
+    </>
   );
 }
 
