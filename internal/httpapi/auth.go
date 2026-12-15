@@ -50,6 +50,15 @@ func sessionToken(r *http.Request) string {
 	return cookie.Value
 }
 
+// elevated reports whether the password was entered again lately; if not, it replies so the page asks.
+func elevated(gate *auth.Gate, w http.ResponseWriter, r *http.Request) bool {
+	if gate.Elevated(sessionToken(r)) {
+		return true
+	}
+	reply(w, http.StatusForbidden, map[string]string{"error": "elevationRequired"})
+	return false
+}
+
 func clientAddress(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return host

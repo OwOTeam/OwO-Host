@@ -1,0 +1,151 @@
+/* 端口转发与动态域名。Tokens only. */
+.fwd-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+code.fwd-address {
+  margin: 0 0 var(--s1);
+  color: var(--text);
+}
+.fwd-col-active {
+  width: 6rem;
+}
+.fwd-col-traffic {
+  width: 9rem;
+}
+.fwd-col-actions {
+  width: 11rem;
+}
+.fwd-line {
+  display: block;
+  white-space: nowrap;
+}
+.fwd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.fwd-clients caption {
+  padding-bottom: var(--s2);
+  text-align: start;
+  font-weight: 600;
+}
+/* Addresses and domain names need more room than the journal's time column the shared table assumes. */
+table.fwd-clients thead th:first-child {
+  width: 40%;
+}
+table.ddns-table thead th:first-child {
+  width: 26%;
+}
+dl.fwd-facts {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+.fwd-check {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fwd-check li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+.ddns-col-type {
+  width: 5.5rem;
+}
+.ddns-col-time {
+  width: 8rem;
+}
+.ddns-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s6);
+}
+.ddns-steps a {
+  color: var(--primary);
+}
+.ddns-token {
+  display: grid;
+  gap: var(--s1);
+  max-width: 36rem;
+}
+.ddns-token input {
+  width: 100%;
+  min-width: 0;
+}
+.ddns-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+/* Six columns need room: in a narrow section each row becomes a card with labelled facts. */
+.reach-list {
+  container-type: inline-size;
+}
+@container (max-width: 60rem) {
+  .reach-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .reach-table > tbody,
+  table.reach-table > tbody > tr,
+  table.reach-table > tbody > tr > :is(th, td) {
+    display: block;
+  }
+  table.reach-table > tbody > tr:not(.reach-detail) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--s3) var(--s6);
+    padding: var(--s4) var(--s6);
+    border-top: 1px solid var(--line);
+  }
+  table.reach-table > tbody > tr:not(.reach-detail) > :is(th, td) {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    box-shadow: none;
+  }
+  table.reach-table > tbody > tr > .reach-title,
+  table.reach-table > tbody > tr > .actions {
+    grid-column: 1 / -1;
+  }
+  .reach-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-s);
+  }
+  .reach-table .fwd-actions {
+    justify-content: flex-start;
+  }
+}
+@container (max-width: 30rem) {
+  table.reach-table > tbody > tr:not(.reach-detail) {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    padding: var(--s3);
+  }
+  table.reach-table > tbody > tr > .reach-wide {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 649px) {
+  .fwd-clients td.num {
+    text-align: left;
+  }
+  table.fwd-clients td[data-label] {
+    margin: 0;
+  }
+}

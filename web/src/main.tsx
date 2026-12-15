@@ -2,7 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import { CLIGuide } from "./CLIGuide";
 import { Connections } from "./Connections";
+import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
+import { Forwards } from "./Forwards";
 import { Icon } from "./Icon";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
@@ -134,6 +136,26 @@ const pages = [
     target: "#firewall",
     Page: Firewall,
     feature: "firewall",
+  },
+  {
+    group: t.navAccess,
+    icon: "forward",
+    path: "/forwards",
+    title: t.forwards,
+    skip: t.skipForwards,
+    target: "#forwards",
+    Page: Forwards,
+    feature: "password",
+  },
+  {
+    group: t.navAccess,
+    icon: "globe",
+    path: "/ddns",
+    title: t.ddns,
+    skip: t.skipDdns,
+    target: "#ddns",
+    Page: DDNS,
+    feature: "password",
   },
   {
     group: t.navSystem,
@@ -335,8 +357,9 @@ function App() {
   const terminal = useTerminalEnabled(!!session && !locked);
   // Host access needs the password: without one the panel has no session to ask again.
   const admin = useAdminFeatures(!!session?.authenticated);
-  const enabled = (feature: string) => (feature === "terminal" ? terminal : admin.includes(feature));
-  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || enabled(page.feature)));
+  // "password" pages, forwards and dynamic DNS, work on every system without the helper.
+  const features: string[] = [...admin, ...(terminal ? ["terminal"] : []), ...(session?.authenticated ? ["password"] : [])];
+  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();

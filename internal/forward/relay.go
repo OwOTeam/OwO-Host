@@ -1,0 +1,398 @@
+package forward
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	maxConnections = 512 // per rule, at the same time
+	dialTimeout    = 10 * time.Second
+	probeTimeout   = 3 * time.Second
+	udpAnswer      = 500 * time.Millisecond // how long a UDP probe waits for a refusal
+	udpIdle        = 2 * time.Minute
+	copyBuffer     = 32 << 10
+	maxDatagram    = 64 << 10
+)
+
+// totals count since the rule was added. Up goes to the target, down comes back.
+type totals struct {
+	up, down, connections, failed, refused, lastActive atomic.Int64
+}
+
+// conn is one client: a TCP connection, or the UDP packets from one address.
+type conn struct {
+	client   string
+	since    time.Time
+	up, down atomic.Int64
+}
+
+// relay runs one enabled rule until its context ends.
+type relay struct {
+	rule    Rule
+	totals  *totals
+	now     func() time.Time
+	retry   time.Duration // between attempts to listen
+	recheck time.Duration // between probes of a target that does not answer
+	done    chan struct{}
+
+	mu         sync.Mutex
+	listenCode string
+	listening  time.Time // zero while not listening
+	targetCode string
+	targetAt   time.Time // zero before the first check
+	conns      map[*conn]struct{}
+}
+
+// listener is an open port: serve returns once it is closed.
+type listener interface {
+	serve(ctx context.Context, r *relay)
+	Close() error
+}
+
+// open takes the rule's port, or returns the code of what is in the way.
+func open(rule Rule) (listener, string) {
+	if rule.Protocol == "udp" {
+		pc, err := net.ListenPacket(rule.network(), rule.listen())
+		if err != nil {
+			return nil, listenCode(err)
+		}
+		return udpListener{pc.(*net.UDPConn)}, ""
+	}
+	ln, err := net.Listen(rule.network(), rule.listen())
+	if err != nil {
+		return nil, listenCode(err)
+	}
+	return tcpListener{ln}, ""
+}
+
+func listenCode(err error) string {
+	switch {
+	case errors.Is(err, errInUse):
+		return CodePortInUse
+	case errors.Is(err, errAccess):
+		return CodePrivilege
+	case errors.Is(err, errNoAddress):
+		return CodeNoAddress
+	}
+	return CodeListenFailed
+}
+
+func targetCode(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, errRefused):
+		return CodeClosed
+	}
+	return CodeUnreachable
+}
+
+// probe tries the target once.
+func probe(ctx context.Context, rule Rule) string {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	var d net.Dialer
+	c, err := d.DialContext(ctx, rule.Protocol, rule.target())
+	if err != nil {
+		return targetCode(err)
+	}
+	defer c.Close()
+	if rule.Protocol == "tcp" {
+		return ""
+	}
+	// Only a refusal tells something about a UDP port; most services ignore an empty packet.
+	c.SetDeadline(time.Now().Add(udpAnswer))
+	if _, _, err := c.(*net.UDPConn).WriteMsgUDP(nil, nil, nil); err != nil {
+		return targetCode(err)
+	}
+	switch _, err := c.Read(make([]byte, 1)); {
+	case err == nil:
+		return ""
+	case errors.Is(err, errRefused):
+		return CodeClosed
+	}
+	return CodeUnknown
+}
+
+// run listens, and tries again while the port cannot be had. first is the already open port, or nil;
+// the caller has set the listening state for it.
+func (r *relay) run(ctx context.Context, first listener) {
+	defer close(r.done)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { r.watchTarget(ctx) })
+	for l := first; ; {
+		if l != nil {
+			stop := context.AfterFunc(ctx, func() { l.Close() })
+			l.serve(ctx, r)
+			stop()
+			l.Close()
+		}
+		if !wait(ctx, r.retry) {
+			return
+		}
+		var code string
+		l, code = open(r.rule)
+		r.setListening(code)
+	}
+}
+
+// watchTarget checks the target once, then only while it does not answer: regular checks of a
+// working service would fill its log. Real connections report how they went themselves.
+func (r *relay) watchTarget(ctx context.Context) {
+	r.probeTarget(ctx)
+	for wait(ctx, r.recheck) {
+		r.mu.Lock()
+		code := r.targetCode
+		r.mu.Unlock()
+		if code != "" && code != CodeUnknown {
+			r.probeTarget(ctx)
+		}
+	}
+}
+
+// probeTarget keeps what the probe found, unless a real connection told more while it ran.
+func (r *relay) probeTarget(ctx context.Context) string {
+	started := r.now()
+	code := probe(ctx, r.rule)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.targetAt.Before(started) {
+		r.targetCode, r.targetAt = code, r.now()
+	}
+	return code
+}
+
+// wait reports false when ctx ended first.
+func wait(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func (r *relay) setListening(code string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.listenCode, r.listening = code, time.Time{}
+	if code == "" {
+		r.listening = r.now()
+	}
+}
+
+func (r *relay) setTarget(code string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.targetCode, r.targetAt = code, r.now()
+}
+
+// enter registers a client, or returns nil when there are too many.
+func (r *relay) enter(client string) *conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.conns) >= maxConnections {
+		r.totals.refused.Add(1)
+		return nil
+	}
+	c := &conn{client: client, since: r.now()}
+	r.conns[c] = struct{}{}
+	r.totals.connections.Add(1)
+	r.totals.lastActive.Store(r.now().Unix())
+	return c
+}
+
+func (r *relay) leave(c *conn) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.conns, c)
+}
+
+func (r *relay) countUp(c *conn, n int) {
+	c.up.Add(int64(n))
+	r.totals.up.Add(int64(n))
+	r.totals.lastActive.Store(r.now().Unix())
+}
+
+func (r *relay) countDown(c *conn, n int) {
+	c.down.Add(int64(n))
+	r.totals.down.Add(int64(n))
+	r.totals.lastActive.Store(r.now().Unix())
+}
+
+// dial connects a client to the target and remembers whether that worked.
+func (r *relay) dial(ctx context.Context) (net.Conn, error) {
+	d := net.Dialer{Timeout: dialTimeout}
+	c, err := d.DialContext(ctx, r.rule.Protocol, r.rule.target())
+	if ctx.Err() != nil {
+		return c, err
+	}
+	if err != nil {
+		r.totals.failed.Add(1)
+	}
+	if err != nil || r.rule.Protocol == "tcp" {
+		r.setTarget(targetCode(err))
+	}
+	return c, err
+}
+
+type tcpListener struct{ net.Listener }
+
+func (l tcpListener) serve(ctx context.Context, r *relay) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for {
+		client, err := l.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil {
+			wait(ctx, 100*time.Millisecond) // out of file handles, for example
+			continue
+		}
+		c := r.enter(client.RemoteAddr().String())
+		if c == nil {
+			client.Close()
+			continue
+		}
+		wg.Go(func() {
+			defer r.leave(c)
+			defer client.Close()
+			target, err := r.dial(ctx)
+			if err != nil {
+				return
+			}
+			defer target.Close()
+			// Ending the rule ends its connections.
+			stop := context.AfterFunc(ctx, func() { client.Close(); target.Close() })
+			defer stop()
+			var back sync.WaitGroup
+			back.Go(func() { pipe(client, target, func(n int) { r.countDown(c, n) }) })
+			pipe(target, client, func(n int) { r.countUp(c, n) })
+			back.Wait()
+		})
+	}
+}
+
+// pipe copies until src ends, then tells dst that nothing more comes; the other direction goes on.
+// A connection that broke, rather than ended, takes both directions down.
+func pipe(dst, src net.Conn, count func(int)) {
+	buf := make([]byte, copyBuffer)
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			if _, e := dst.Write(buf[:n]); e != nil {
+				src.Close()
+				dst.Close()
+				return
+			}
+			count(n)
+		}
+		if err == nil {
+			continue
+		}
+		if half, ok := dst.(*net.TCPConn); ok && errors.Is(err, io.EOF) {
+			half.CloseWrite()
+			return
+		}
+		src.Close()
+		dst.Close()
+		return
+	}
+}
+
+type udpListener struct{ *net.UDPConn }
+
+type udpSession struct {
+	*conn
+	target net.Conn
+	active atomic.Int64 // UnixNano of the last packet either way
+}
+
+// serve gives every client address its own socket to the target, so answers find their way back.
+func (l udpListener) serve(ctx context.Context, r *relay) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	var mu sync.Mutex
+	sessions := map[netip.AddrPort]*udpSession{}
+	buf := make([]byte, maxDatagram)
+	for {
+		n, from, err := l.ReadFromUDPAddrPort(buf)
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil {
+			wait(ctx, 10*time.Millisecond) // Windows reports a client that went away here
+			continue
+		}
+		mu.Lock()
+		s := sessions[from]
+		mu.Unlock()
+		if s == nil {
+			c := r.enter(netip.AddrPortFrom(from.Addr().Unmap(), from.Port()).String())
+			if c == nil {
+				continue
+			}
+			target, err := r.dial(ctx)
+			if err != nil {
+				r.leave(c)
+				continue
+			}
+			s = &udpSession{conn: c, target: target}
+			s.active.Store(r.now().UnixNano())
+			mu.Lock()
+			sessions[from] = s
+			mu.Unlock()
+			stop := context.AfterFunc(ctx, func() { target.Close() })
+			wg.Go(func() {
+				defer stop()
+				l.answers(r, s, from)
+				mu.Lock()
+				delete(sessions, from)
+				mu.Unlock()
+				target.Close()
+				r.leave(c)
+			})
+		}
+		s.active.Store(r.now().UnixNano())
+		if _, err := s.target.Write(buf[:n]); err == nil {
+			r.countUp(s.conn, n)
+		}
+	}
+}
+
+// answers returns the target's packets to the client until both are silent for udpIdle.
+func (l udpListener) answers(r *relay, s *udpSession, to netip.AddrPort) {
+	buf := make([]byte, maxDatagram)
+	for {
+		s.target.SetReadDeadline(time.Unix(0, s.active.Load()).Add(udpIdle))
+		n, err := s.target.Read(buf)
+		var timeout net.Error
+		switch {
+		case err == nil:
+			s.active.Store(r.now().UnixNano())
+			r.setTarget("")
+			if _, err := l.WriteToUDPAddrPort(buf[:n], to); err == nil {
+				r.countDown(s.conn, n)
+			}
+		case errors.Is(err, errRefused):
+			r.totals.failed.Add(1)
+			r.setTarget(CodeClosed)
+			return
+		case errors.As(err, &timeout) && timeout.Timeout() && r.now().Sub(time.Unix(0, s.active.Load())) < udpIdle:
+			// The client sent something meanwhile.
+		default:
+			return
+		}
+	}
+}

@@ -3,6 +3,8 @@ import { labels } from "./VMPower";
 import { t } from "./i18n";
 import { manageMessages } from "./manageApi";
 import { adminMessages } from "./adminApi";
+import { ddnsMessages } from "./DDNS";
+import { forwardMessages } from "./Forwards";
 import { Dot, Notice, PageHeader } from "./ui";
 
 export interface Entry {
@@ -54,10 +56,27 @@ const adminActions: Record<string, string> = {
   certIssue: t.opCertIssue,
   certRevoke: t.opCertRevoke,
 };
+const forwardActions: Record<string, string> = {
+  add: t.opForwardAdd,
+  delete: t.opForwardDelete,
+  enable: t.opForwardEnable,
+  disable: t.opForwardDisable,
+};
+const ddnsActions: Record<string, string> = {
+  token: t.opDdnsToken,
+  forgetToken: t.opDdnsForget,
+  interval: t.opDdnsInterval,
+  add: t.opDdnsAdd,
+  delete: t.opDdnsDelete,
+  enable: t.opDdnsEnable,
+  disable: t.opDdnsDisable,
+  update: t.opDdnsUpdate,
+};
 /** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
 function actionLabel(e: Entry) {
-  if (e.kind === "admin") {
-    const label = adminActions[e.action ?? ""] ?? e.action ?? "";
+  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns") {
+    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions }[e.kind];
+    const label = actions[e.action ?? ""] ?? e.action ?? "";
     return e.detail ? label + " · " + e.detail : label;
   }
   if (e.kind === "login") return e.action === "elevate" ? t.opElevate : t.opLogin;
@@ -123,6 +142,11 @@ const results: Record<string, string> = {
   unreachable: t.opUnreachable,
   failed: t.opFailed,
 };
+/** The same code can mean different things, so these two kinds bring their own words. */
+function resultLabel(e: Entry) {
+  const own = e.kind === "forward" ? forwardMessages : e.kind === "ddns" ? ddnsMessages : {};
+  return own[e.result] ?? results[e.result] ?? t.opFailed + " · " + e.result;
+}
 const when = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",
   day: "2-digit",
@@ -198,7 +222,7 @@ export function OperationTable({
             </td>
             {showTarget && (
               <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.vm}
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.kind === "forward" ? t.opForward + " " + e.vm : e.kind === "ddns" ? e.vm || t.ddns : e.vm}
               </td>
             )}
             <td data-label={t.opAction}>
@@ -207,10 +231,10 @@ export function OperationTable({
             <td data-label={t.opResult}>
               <span className={"pill " + (e.result === "ok" ? "on" : "hold")}>
                 <Dot />
-                {results[e.result] ?? t.opFailed + " · " + e.result}
+                {resultLabel(e)}
               </span>
             </td>
-            <td data-label={t.opClient}>{e.client || "—"}</td>
+            <td data-label={t.opClient}>{e.client || (e.kind === "ddns" ? t.opPanel : "—")}</td>
           </tr>
         ))}
       </tbody>

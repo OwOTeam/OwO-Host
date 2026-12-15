@@ -14,7 +14,9 @@ import (
 	"os/signal"
 	"owovm/internal/alert"
 	"owovm/internal/connections"
+	"owovm/internal/ddns"
 	"owovm/internal/devices"
+	"owovm/internal/forward"
 	"owovm/internal/host"
 	"owovm/internal/httpapi"
 	"owovm/internal/images"
@@ -277,11 +279,25 @@ func run() error {
 	if gate != nil {
 		httpapi.RegisterAdmin(mux, httpapi.NewAdmin(gate, record, *adminSocket))
 	}
+	// Port forwards and dynamic DNS reach beyond this host, so they too exist only behind a password.
+	var forwards *forward.Manager
+	var dns *ddns.Service
+	if gate != nil {
+		if forwards, err = openForwards(*dataDir); err != nil {
+			return fmt.Errorf("port forwards: %w", err)
+		}
+		defer forwards.Close()
+		if dns, err = openDDNS(*dataDir, record); err != nil {
+			return fmt.Errorf("dynamic DNS: %w", err)
+		}
+		httpapi.RegisterForwards(mux, gate, forwards, record)
+		httpapi.RegisterDDNS(mux, gate, dns, record)
+	}
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
 	httpapi.RegisterDevices(mux, deviceMonitor)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -301,6 +317,9 @@ func run() error {
 	go cpuSampler.Run(ctx)
 	if terminals != nil {
 		go terminals.Run(ctx)
+	}
+	if dns != nil {
+		go dns.Run(ctx)
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -323,6 +342,7 @@ func run() error {
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
+		forwards.Close() // relaunch may replace this process, so nothing deferred would run
 		slog.Info("restarting after update")
 		if os.Getenv("OWOVM_SUPERVISED") == "1" {
 			return errRestartRequested

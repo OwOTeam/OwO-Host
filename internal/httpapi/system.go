@@ -57,11 +57,7 @@ func (s *System) ScheduleRevert() {
 }
 
 func (s *System) elevated(w http.ResponseWriter, r *http.Request) bool {
-	if s.Gate.Elevated(sessionToken(r)) {
-		return true
-	}
-	reply(w, http.StatusForbidden, map[string]string{"error": "elevationRequired"})
-	return false
+	return elevated(s.Gate, w, r)
 }
 
 // restartSoon lets the reply reach the browser before the panel goes away.
