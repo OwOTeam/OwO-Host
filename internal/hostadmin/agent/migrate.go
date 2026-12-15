@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 
 	"owohost/internal/firewall"
 )
@@ -24,8 +25,9 @@ func (a *Agent) MigrateOldNames(ctx context.Context) {
 	a.migrateSSH(ctx)
 }
 
-// migrateFirewallTable loads the confirmed rules into the new table, then stops the old unit,
-// whose ExecStop deletes the old table. Both tables hold the same rules for that moment.
+// migrateFirewallTable loads the confirmed rules into the new table, then retires the old unit
+// and deletes the old table. Both tables hold the same rules for that moment. The old unit is
+// often inactive (it only runs at boot), so stopping it alone would leave the old table loaded.
 func (a *Agent) migrateFirewallTable(ctx context.Context) {
 	if _, err := os.Stat(a.Paths.Old.FwUnit); err != nil {
 		return
@@ -48,6 +50,13 @@ func (a *Agent) migrateFirewallTable(ctx context.Context) {
 	a.systemctl(ctx, "disable", "--now", unit)
 	os.Remove(a.Paths.Old.FwUnit)
 	a.systemctl(ctx, "daemon-reload")
+	// Gone already when the unit's ExecStop ran; "list" first so a missing table is no error.
+	if _, err := a.Run.Run(ctx, "", "nft", "list", "table", "inet", firewall.OldTable); err == nil {
+		if _, err := a.run(ctx, 30*time.Second, "", "firewallFailed", "nft", "delete", "table", "inet", firewall.OldTable); err != nil {
+			slog.Error("delete the old firewall table", "error", err)
+			return
+		}
+	}
 	slog.Info("firewall moved", "from", firewall.OldTable, "to", firewall.Table)
 }
 

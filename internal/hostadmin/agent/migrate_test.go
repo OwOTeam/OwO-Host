@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,10 @@ func TestMigrateMovesTheFirewallTableBeforeDroppingTheOldOne(t *testing.T) {
 	}
 	if load < 0 || enable < load || drop < enable {
 		t.Fatalf("order: %v", f.calls)
+	}
+	// The old unit was not running, so its ExecStop never deleted the table: the helper does.
+	if i := slices.Index(f.calls, "nft delete table inet owovm"); i < drop {
+		t.Fatalf("old table not deleted after the switch: %v", f.calls)
 	}
 	if _, err := os.Stat(p.Old.FwUnit); err == nil {
 		t.Fatal("old unit still there")
