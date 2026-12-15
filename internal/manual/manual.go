@@ -61,8 +61,8 @@ var Sections = []Section{
 	{Title: "更新与回退", Program: "owovmctl", Commands: []Command{
 		{Name: "update", Usage: "owovmctl update [-yes]", Summary: "从 GitHub 检测、下载、验签并更新面板", Details: "Linux 上程序属于 root 时要用 sudo，密码只在终端里输入。", Examples: []string{"sudo owovmctl update"}, Admin: true},
 		{Name: "autoapply", Usage: "owovmctl autoapply on|off|status", Summary: "让面板里的“下载并更新”无需密码完成", Platforms: []string{"linux"}, Admin: true},
-		{Name: "admin", Usage: "owovmctl admin on|off|status", Summary: "开启面板的主机访问管理：WireGuard、用户与组、SSH 登录方式和证书",
-			Details: "开启后有一个 root 服务只接受面板用户的连接，只做这几页上的操作。关闭不撤销已做的修改。", Platforms: []string{"linux"}, Admin: true},
+		{Name: "admin", Usage: "owovmctl admin on|off|status", Summary: "开启面板的主机访问管理：Linux 上是 WireGuard、用户与组、SSH 和防火墙，Windows 上是防火墙",
+			Details: "开启后有一个特权服务只接受面板用户的连接，只做这几页上的操作。Windows 上要在“以管理员身份运行”的终端里执行，面板升级后再运行一次。关闭不撤销已做的修改。", Admin: true},
 		{Name: "upgrade", Usage: "owovmctl upgrade <owovm 程序>", Summary: "用本地的程序文件替换面板", Admin: true},
 		{Name: "rollback", Usage: "owovmctl rollback", Summary: "换回升级前的程序；再运行一次换回来", Admin: true},
 	}},
@@ -73,7 +73,7 @@ var Sections = []Section{
 		{Name: "version", Usage: "owovm version", Summary: "打印面板版本"},
 		{Name: "apply-update", Usage: "owovm apply-update [-data <目录>] [-auto]", Summary: "安装面板已下载并验证的更新", Details: "面板无权改写程序文件时，“软件更新”页会给出这条命令。", Examples: []string{"sudo owovm apply-update -data /var/lib/owovm"}, Admin: true},
 		{Name: "rollback", Usage: "owovm rollback", Summary: "把程序和 owovm.previous 互换", Admin: true},
-		{Name: "admin-agent", Usage: "owovm admin-agent -user <面板用户> [-socket <套接字>] [-state <目录>]", Summary: "主机访问管理的 root 服务，由 owovm-admin.service 启动", Details: "用 owovmctl admin on 开启，不需要手动运行。", Platforms: []string{"linux"}, Admin: true},
+		{Name: "admin-agent", Usage: "owovm admin-agent -user <面板用户> [-panel-port 8780] [-socket <套接字>] [-state <目录>]", Summary: "主机访问管理的特权服务，由 owovm-admin.service（Linux）或 OwOVMAdmin 服务（Windows）启动", Details: "用 owovmctl admin on 开启，不需要手动运行。", Admin: true},
 	}},
 }
 

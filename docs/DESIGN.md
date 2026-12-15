@@ -520,6 +520,49 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 且设了密码时出现；辅助服务没启用时页面给出 `sudo owovmctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
 
+## v0.8：防火墙
+
+状态：已实现，Go 与浏览器测试通过（系统命令用替身）；Linux 和 Windows 上都没有真机验收。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|046|入站防火墙：放行、拒绝规则（协议、端口或范围、来源网段、备注、启用）；可选“默认拒绝”；每次修改先试用 90 秒，在面板上确认才保留，否则自动恢复；Linux 用面板自己的 nftables 表，Windows 用 Windows 防火墙|firewall、agent、httpapi、Firewall|渲染与校验单元测试、试用与回退测试、浏览器测试|
+
+### 做法
+
+|系统|通道|
+|---|---|
+|Linux|只管自己的表 `inet owovm`（入站链，优先级 `filter - 10`），一次 `nft -f` 整体替换，不碰 iptables、Docker、WireGuard 的规则。确认后的规则存为 `/var/lib/owovm-admin/firewall.nft`，由 `owovm-firewall.service` 开机加载。检测到 ufw 或 firewalld 在运行时提示：它们的拒绝规则面板的放行改不了|
+|Windows|Windows 防火墙里组名为 `OwO! VM` 的入站规则，每次删掉整组再按顺序重建（PowerShell `New-NetFirewallRule`）；“默认拒绝”对应三个配置文件的 `DefaultInboundAction`。规则由 Windows 自己保存|
+
+规则语义两边一致：**拒绝优先于放行**（Windows 本来如此，nftables 里先写拒绝再写放行）；都不匹配时按默认策略。只管入站，虚拟机的桥接和 NAT 流量不经过这条链。
+
+### 防止把自己锁在外面
+
+|措施|做法|
+|---|---|
+|试用期|修改立即生效，但 90 秒内要在面板上点“保留”；能点到说明面板还能访问。超时、辅助服务重启或主动点“恢复”，都换回上一次确认的规则。试用期间不接受新的修改|
+|保留入口|默认拒绝时总是放行：已建立的连接、本机回环、ICMP（IPv6 邻居发现需要）、面板端口；Linux 另放行 sshd 的端口、面板管理的 WireGuard 端口和 DHCP 客户端；Windows 另放行远程桌面 3389。页面列出这些保留规则，不能删除|
+|拒绝规则|拒绝规则会盖过保留入口，所以拒绝面板端口或 SSH 端口且来源为任意时，页面先确认|
+
+### Windows 管理员服务
+
+面板在 Windows 上按用户安装、不需要管理员，改防火墙需要。`owovmctl admin on`（以管理员运行）把程序复制到 `%ProgramFiles%\OwOVM\owovm-admin.exe`（普通用户不能改写，避免借它提权），注册自动启动的系统服务 `OwOVMAdmin`，运行 `owovm-admin.exe admin-agent`。它在 Windows 上只提供防火墙。
+
+通道仍是 Unix 套接字（Windows 10 1803 起支持），放在 `%ProgramData%\OwOVM\admin\` 下；目录的访问控制只给 SYSTEM、Administrators 和安装时的面板用户。Windows 没有对端凭据，靠这份访问控制。面板升级不会更新服务程序，需要再运行一次 `owovmctl admin on`。
+
+### 接口
+
+都需要登录；修改、确认、恢复要再输管理员密码并记录。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin/firewall`|后端、是否可用、其他防火墙、已确认的规则、试用中的规则和剩余秒数、保留规则|
+|`PUT /api/v1/admin/firewall`|`{"defaultInbound":"accept"|"drop","rules":[{"id","action":"allow"|"deny","protocol":"tcp"|"udp"|"any","ports","source","comment","enabled"}]}`，返回试用秒数|
+|`POST …/firewall/confirm`、`…/firewall/revert`|保留；恢复|
+
+`GET /api/v1/admin` 多返回 `features`：Linux 为 WireGuard、账户、证书、防火墙，Windows 只有防火墙。侧栏“主机访问”按它显示页面，新增“防火墙”（`/firewall`）。
+
 ## 部署与管理工具 owovmctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

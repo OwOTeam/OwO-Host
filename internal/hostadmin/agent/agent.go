@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ type Paths struct {
 	GuardUnit  string // its systemd unit
 	Sysctl     string // where IP forwarding is turned on for good
 	IPForward  string // the running kernel's setting
+	FwUnit     string // the systemd unit that loads the firewall at boot
 }
 
 // DefaultPaths are the real locations on a Debian host.
@@ -47,6 +49,7 @@ func DefaultPaths(state string) Paths {
 		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
 		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
 		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
+		FwUnit: "/etc/systemd/system/owovm-firewall.service",
 	}
 }
 
@@ -74,15 +77,31 @@ func (Exec) Has(name string) bool {
 
 // Agent serves the operations. Self is the panel's own user: it is never deleted or locked out.
 type Agent struct {
-	Paths Paths
-	Run   Runner
-	Self  string
-	Now   func() time.Time
-	mu    sync.Mutex // one change at a time
+	Paths     Paths
+	Run       Runner
+	Self      string
+	Now       func() time.Time
+	PanelPort int           // kept open when the firewall drops by default
+	Trial     time.Duration // how long a firewall change waits for confirmation; TrialPeriod when 0
+	firewall  fwBackend     // nftables on Linux, Windows Firewall on Windows
+	trial     *fwTrial      // a firewall change that is not confirmed yet
+	mu        sync.Mutex    // one change at a time
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
-	return &Agent{Paths: paths, Run: run, Self: self, Now: time.Now}
+	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}}
+	if runtime.GOOS == "windows" {
+		a.firewall = windowsFirewall{}
+	}
+	return a
+}
+
+// features are the pages this helper serves: Windows has only the firewall.
+func (a *Agent) features() []string {
+	if runtime.GOOS != "linux" {
+		return []string{"firewall"}
+	}
+	return []string{"wireguard", "accounts", "certs", "firewall"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -90,7 +109,15 @@ func (a *Agent) Handler() http.Handler {
 	mux := http.NewServeMux()
 	read := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, false)) }
 	write := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, true)) }
-	read("GET /v1/status", func(*http.Request) (any, error) { return map[string]bool{"ok": true}, nil })
+	read("GET /v1/status", func(*http.Request) (any, error) { return map[string]any{"ok": true, "features": a.features()}, nil })
+
+	read("GET /v1/firewall", a.firewallView)
+	write("PUT /v1/firewall", a.changeFirewall)
+	write("POST /v1/firewall/confirm", a.confirmFirewall)
+	write("POST /v1/firewall/revert", a.revertFirewall)
+	if runtime.GOOS != "linux" {
+		return mux
+	}
 
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)

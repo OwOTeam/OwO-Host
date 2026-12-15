@@ -1,0 +1,96 @@
+/* 防火墙 */
+.fw-trial {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4) var(--s6);
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: var(--r);
+}
+.fw-trial h2,
+.fw-trial p,
+.fw-trial .buttons {
+  margin: 0;
+}
+.fw-default {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s6);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.fw-default legend {
+  padding-inline: var(--s1);
+}
+.fw-default label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.fw-presets {
+  margin: 0;
+}
+.fw-kept h3,
+.fw-kept p {
+  margin: 0;
+}
+.fw-kept ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-kept li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  background: var(--surface-2);
+}
+.fw-kept code {
+  margin: 0;
+}
+/* Seven columns: the short ones get fixed widths so the actions are never cut off. */
+.fw-table th:first-child {
+  width: 7rem;
+}
+.fw-table th:nth-child(2) {
+  width: 5rem;
+}
+.fw-table th:nth-child(6) {
+  width: 4rem;
+}
+.fw-table th:last-child {
+  width: 10.5rem;
+}
+/* Pending changes stay in view at the bottom of the card. */
+.fw-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 0 0 var(--r) var(--r);
+}
+.fw-apply p,
+.fw-apply .buttons {
+  margin: 0;
+}
+.fw-apply .result {
+  flex-basis: 100%;
+}
+@media (max-width: 649px) {
+  .fw-apply,
+  .fw-trial {
+    padding-inline: var(--s3);
+  }
+}

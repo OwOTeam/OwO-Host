@@ -23,9 +23,10 @@
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 | 主机账户 | `/accounts` | Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
 | SSH 证书 | `/ssh-certs` | Linux：建用户 CA，为用户签发证书，私钥必须设密码才导出；吊销 |
-| WireGuard | `/wireguard` | Linux：安装 WireGuard，新建接口，添加、停用、删除用户并下载客户端配置，启停服务 |
+| WireGuard | `/wireguard` | Linux：安装 WireGuard，新建或接管接口（可作局域网网关），添加、停用、删除用户，随时下载客户端配置和二维码，启停、诊断和修复 |
+| 防火墙 | `/firewall` | Linux 与 Windows：放行、拒绝规则，可选默认拒绝；每次修改先试用 90 秒，确认后才保留 |
 
-“主机访问”三页要先在宿主机上运行 `sudo owovmctl admin on`：它启用一个只接受面板用户连接的 root 服务。每次修改都要再输一次管理员密码，并写入操作记录。
+“主机访问”各页要先在宿主机上运行 `sudo owovmctl admin on`（Windows 上在“以管理员身份运行”的终端里运行 `owovmctl admin on`，只提供防火墙）：它启用一个只接受面板用户连接的特权服务。每次修改都要再输一次管理员密码，并写入操作记录。
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
 
@@ -478,6 +479,7 @@ npm --prefix web run build
 | `web/tests/update.mjs`、`cli.mjs` | 同上，建议加 `-update-check=false` |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owovm` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
+| `web/tests/firewall.mjs` | 自己启动带密码的面板，特权服务由页面内的替身代替，不改动本机防火墙 |
 | `web/tests/admin.mjs` | 只在 Linux 上运行；自己启动带密码的面板，root 服务由页面内的替身代替，不改动本机账户、sshd 和 WireGuard |
 | `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |

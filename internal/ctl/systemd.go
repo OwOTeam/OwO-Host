@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"owovm/deploy"
@@ -164,7 +165,11 @@ func (s *systemd) SetAdmin(on bool) error {
 	if err != nil {
 		return err
 	}
-	unit := strings.ReplaceAll(string(data), "@USER@", user)
+	port := 8780
+	if c, err := s.Load(); err == nil && c.Port > 0 {
+		port = c.Port
+	}
+	unit := strings.NewReplacer("@USER@", user, "@PORT@", strconv.Itoa(port)).Replace(string(data))
 	if err := os.MkdirAll(s.path("/etc/systemd/system"), 0o755); err != nil {
 		return err
 	}

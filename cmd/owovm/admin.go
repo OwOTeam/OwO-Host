@@ -5,49 +5,41 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
-	"os"
-	"os/signal"
 	"os/user"
-	"runtime"
-	"strconv"
-	"syscall"
 
 	"owovm/internal/hostadmin/agent"
 )
 
-// DefaultAdminSocket is where the root helper listens and the panel looks for it.
-const DefaultAdminSocket = "/run/owovm-admin/agent.sock"
-
-// runAdminAgent is the root helper behind the host access pages: owovm-admin.service starts it.
+// runAdminAgent is the privileged helper behind the host access pages: owovm-admin.service starts
+// it on Linux, the OwOVMAdmin service on Windows. Only the panel's user may reach its socket.
 func runAdminAgent(args []string) error {
 	flags := flag.NewFlagSet("admin-agent", flag.ContinueOnError)
 	socket := flags.String("socket", DefaultAdminSocket, "Unix socket to listen on")
 	panelUser := flags.String("user", "", "the user the panel runs as; only it may connect")
-	state := flags.String("state", "/var/lib/owovm-admin", "directory for the helper's records")
+	state := flags.String("state", defaultAdminState, "directory for the helper's records")
+	panelPort := flags.Int("panel-port", 8780, "the panel's port, kept open by the firewall")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if runtime.GOOS != "linux" {
-		return errors.New("admin-agent runs on Linux only")
-	}
-	if os.Geteuid() != 0 {
-		return errors.New("admin-agent must run as root")
+	if *panelUser == "" {
+		return errors.New("admin-agent needs -user")
 	}
 	u, err := user.Lookup(*panelUser)
 	if err != nil {
 		return err
 	}
-	uid, _ := strconv.Atoi(u.Uid)
-	gid, _ := strconv.Atoi(u.Gid)
-	if err := os.MkdirAll(*state, 0o700); err != nil {
+	if err := prepareAdminState(*state); err != nil {
 		return err
 	}
-	ln, err := agent.Listen(*socket, uid, gid)
+	ln, err := listenAdmin(*socket, u)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	slog.Info("admin helper ready", "socket", *socket, "panelUser", u.Username)
-	return agent.New(agent.DefaultPaths(*state), agent.Exec{}, u.Username).Serve(ctx, ln)
+	a := agent.New(agent.DefaultPaths(*state), agent.Exec{}, u.Username)
+	a.PanelPort = *panelPort
+	return runAdminService(func(ctx context.Context) error {
+		a.RecoverFirewall(ctx)
+		slog.Info("admin helper ready", "socket", *socket, "panelUser", u.Username)
+		return a.Serve(ctx, ln)
+	})
 }

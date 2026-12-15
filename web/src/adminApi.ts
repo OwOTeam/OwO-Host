@@ -54,6 +54,19 @@ export const adminMessages: Record<string, string> = {
   guardFailed: t.wgErrGuard,
   backupFailed: t.wgErrBackup,
   qrFailed: t.wgErrQr,
+  default: t.fwErrDefault,
+  tooManyRules: t.fwErrRules,
+  ruleId: t.fwErrRuleId,
+  action: t.fwErrAction,
+  protocol: t.fwErrProtocol,
+  ports: t.fwErrPorts,
+  source: t.fwErrSource,
+  comment: t.fwErrComment,
+  denyAll: t.fwErrDenyAll,
+  trialPending: t.fwErrTrial,
+  noTrial: t.fwErrNoTrial,
+  firewallUnavailable: t.fwErrUnavailable,
+  firewallFailed: t.fwErrFailed,
   failed: t.apiError,
 };
 
@@ -63,16 +76,16 @@ export function adminError(body: { error?: string; detail?: string }) {
   return body.detail ? `${text}（${body.detail}）` : text;
 }
 
-/** Whether this panel offers host access: only on Linux, behind a password. */
-export function useAdminSupported(enabled: boolean) {
-  const [supported, setSupported] = useState(false);
+/** The host access pages this panel offers: none without a password or on other systems. */
+export function useAdminFeatures(enabled: boolean) {
+  const [features, setFeatures] = useState<string[]>([]);
   useEffect(() => {
     if (!enabled) return;
     fetch("/api/v1/admin")
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setSupported(!!data?.supported), () => setSupported(false));
+      .then((data) => setFeatures(data?.features ?? []), () => setFeatures([]));
   }, [enabled]);
-  return supported;
+  return features;
 }
 
 export type Load<T> = { data: T | null; state: "loading" | "ready" | "off" | "error"; reload: () => Promise<void> };

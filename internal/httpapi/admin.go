@@ -67,19 +67,33 @@ var adminRoutes = []adminRoute{
 	{"POST", "/certs/ca", "caCreate", 0},
 	{"POST", "/certs", "certIssue", 0},
 	{"POST", "/certs/{serial}/revoke", "certRevoke", 0},
+	{"GET", "/firewall", "", 0},
+	{"PUT", "/firewall", "fwChange", 0},
+	{"POST", "/firewall/confirm", "fwConfirm", 0},
+	{"POST", "/firewall/revert", "fwRevert", 0},
 }
 
 func RegisterAdmin(mux *http.ServeMux, a *Admin) {
+	// features lists the pages the helper serves; before it answers, what this system would offer.
 	mux.HandleFunc("GET /api/v1/admin", func(w http.ResponseWriter, r *http.Request) {
-		supported := runtime.GOOS == "linux"
+		features := []string{}
+		switch runtime.GOOS {
+		case "linux":
+			features = []string{"wireguard", "accounts", "certs", "firewall"}
+		case "windows":
+			features = []string{"firewall"}
+		}
 		running := false
-		if supported {
+		if len(features) > 0 {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			_, _, err := a.call(ctx, "GET", "/status", nil)
-			running = err == nil
+			status, body, err := a.call(ctx, "GET", "/status", nil)
+			var answer struct{ Features []string }
+			if running = err == nil && status == http.StatusOK; running && json.Unmarshal(body, &answer) == nil && answer.Features != nil {
+				features = answer.Features
+			}
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "supported": supported, "running": running})
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "supported": len(features) > 0, "running": running, "features": features})
 	})
 	for _, route := range adminRoutes {
 		mux.HandleFunc(route.method+" /api/v1/admin"+route.path, a.forward(route))

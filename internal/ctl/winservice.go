@@ -40,6 +40,9 @@ type winTask struct {
 	start     Starter // launches a child inside a job object that ends with the supervisor
 	wait      func(time.Duration)
 	version   func(binary string) (string, error)
+
+	elevated     func() bool // run as administrator; the firewall service needs it
+	programFiles string      // %ProgramFiles%, where the service's program goes
 }
 
 func (w *winTask) p(parts ...string) string {

@@ -9,7 +9,8 @@ import { Login } from "./Login";
 import { ListenTrial } from "./Listen";
 import { Alerts, useAlerts } from "./Alerts";
 import { Accounts } from "./Accounts";
-import { useAdminSupported } from "./adminApi";
+import { useAdminFeatures } from "./adminApi";
+import { Firewall } from "./Firewall";
 import { SSHCerts } from "./SSHCerts";
 import { WireGuard } from "./WireGuard";
 import { Operations } from "./Operations";
@@ -102,7 +103,7 @@ const pages = [
     skip: t.skipAccounts,
     target: "#accounts",
     Page: Accounts,
-    feature: "admin",
+    feature: "accounts",
   },
   {
     group: t.navAccess,
@@ -112,7 +113,7 @@ const pages = [
     skip: t.skipSSHCerts,
     target: "#ssh-certs",
     Page: SSHCerts,
-    feature: "admin",
+    feature: "certs",
   },
   {
     group: t.navAccess,
@@ -122,7 +123,17 @@ const pages = [
     skip: t.skipWireGuard,
     target: "#wireguard",
     Page: WireGuard,
-    feature: "admin",
+    feature: "wireguard",
+  },
+  {
+    group: t.navAccess,
+    icon: "firewall",
+    path: "/firewall",
+    title: t.firewall,
+    skip: t.skipFirewall,
+    target: "#firewall",
+    Page: Firewall,
+    feature: "firewall",
   },
   {
     group: t.navSystem,
@@ -323,9 +334,9 @@ function App() {
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
   // Host access needs the password: without one the panel has no session to ask again.
-  const admin = useAdminSupported(!!session?.authenticated);
-  const features = { terminal, admin };
-  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features[page.feature]));
+  const admin = useAdminFeatures(!!session?.authenticated);
+  const enabled = (feature: string) => (feature === "terminal" ? terminal : admin.includes(feature));
+  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || enabled(page.feature)));
   const shown = !locked && !!session;
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
