@@ -98,7 +98,7 @@ func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 			keep = append(keep, firewall.Protected{Label: "WireGuard " + i.Name, Protocol: firewall.UDP, Port: i.ListenPort})
 		}
 	}
-	return append(keep, firewall.Protected{Label: "DHCP", Protocol: firewall.UDP, Port: 68})
+	return append(keep, firewall.Protected{Label: "DHCP", Protocol: firewall.UDP, Port: 68}, firewall.Protected{Label: "DHCPv6", Protocol: firewall.UDP, Port: 546})
 }
 
 func (a *Agent) firewallView(r *http.Request) (any, error) {
