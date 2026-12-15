@@ -196,3 +196,17 @@ func TestANewGatewayInterfaceForwardsAndGuards(t *testing.T) {
 		t.Fatalf("the guard goes with its interface: %v", f.calls)
 	}
 }
+
+// Without home-manager.env the guard script the old manager wrote supplies the LAN and the ports,
+// and the clients' DNS the LAN's gateway.
+func TestAdoptReadsTheGuardScriptWhenTheSettingsFileIsGone(t *testing.T) {
+	a, _, p := gatewayAgent(t)
+	oldScriptHost(t, p)
+	os.Remove(filepath.Join(p.WireGuard, "home-manager.env"))
+	os.WriteFile(p.GuardFile, []byte("#!/usr/bin/env bash\nset -euo pipefail\n\nCHAIN=\"WG-HOME-GUARD\"\nLAN_CIDR=\"192.168.0.0/24\"\nWG_CIDR=\"10.66.66.0/24\"\nSSH_PORT=\"22\"\nRDP_PORT=\"3389\"\nWG_PORT=\"51820\"\n\niptables -N \"${CHAIN}\" 2>/dev/null || true\n"), 0o700)
+	_, preview := call(t, a, "GET", "/v1/wireguard/interfaces/wg0/adopt", "")
+	g, ok := preview["gateway"].(map[string]any)
+	if !ok || g["lanCidr"] != "192.168.0.0/24" || g["lanGateway"] != "192.168.0.1" || len(g["guardPorts"].([]any)) != 2 {
+		t.Fatalf("%v", preview["gateway"])
+	}
+}

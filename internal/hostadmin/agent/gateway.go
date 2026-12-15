@@ -125,16 +125,15 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 			env = map[string]string{}
 		}
 	}
-	lan, err1 := netip.ParsePrefix(env["LAN_CIDR"])
-	gw, err2 := netip.ParseAddr(env["LAN_GATEWAY"])
-	if err1 == nil && err2 == nil && lan.Contains(gw) {
-		g := &hostadmin.Gateway{LANCIDR: lan.Masked(), LANGateway: gw}
-		for _, key := range []string{"SSH_PORT", "RDP_PORT"} {
-			if p, err := strconv.Atoi(env[key]); err == nil && p > 0 && p < 65536 {
-				g.GuardPorts = append(g.GuardPorts, p)
+	// The guard script it wrote sets the same variables; it stands in when the env file is missing.
+	if env["LAN_CIDR"] == "" {
+		if raw, err := os.ReadFile(a.Paths.GuardFile); err == nil {
+			for k, v := range hostadmin.ParseEnv(string(raw)) {
+				if env[k] == "" {
+					env[k] = v
+				}
 			}
 		}
-		i.Gateway = g
 	}
 	if _, err := os.Stat(a.Paths.GuardUnit); err == nil {
 		ad.guard = true
@@ -212,6 +211,22 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 		seen[p.Name] = true
 	}
 
+	// A gateway: the LAN from the old settings, its gateway from them or else the clients' DNS.
+	if lan, err := netip.ParsePrefix(env["LAN_CIDR"]); err == nil {
+		gateways := append([]string{env["LAN_GATEWAY"]}, sample.DNS...)
+		for _, candidate := range gateways {
+			if gw, err := netip.ParseAddr(candidate); err == nil && lan.Contains(gw) {
+				g := &hostadmin.Gateway{LANCIDR: lan.Masked(), LANGateway: gw}
+				for _, key := range []string{"SSH_PORT", "RDP_PORT"} {
+					if p, err := strconv.Atoi(env[key]); err == nil && p > 0 && p < 65536 {
+						g.GuardPorts = append(g.GuardPorts, p)
+					}
+				}
+				i.Gateway = g
+				break
+			}
+		}
+	}
 	endpoint := env["ENDPOINT_HOST"]
 	if endpoint == "" {
 		endpoint = sample.Endpoint
