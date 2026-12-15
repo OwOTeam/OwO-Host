@@ -127,7 +127,7 @@ Debian 13 宿主机（无桌面），Workstation 26（vmrest 1.3.1，unix 套接
 
 ## 主机账户：密码与登录公钥（2026-12-15，Debian 13 容器）
 
-环境：本机一次性 Docker 容器 `debian:trixie`（13.8，OpenSSH 10.0p2），装 openssh-server，以 root 运行真实的 `owovm admin-agent`（构建自 d65adb8 加本节的修复），面板用户 `vmowner`（UID 1000），请求以面板用户身份经 Unix 套接字发送，与面板的转发一致。容器里没有 systemd，所以 sshd 重新加载和 SSH 登录方式不在本次范围内。验收后容器已删除。不是 Debian 测试虚拟机，PLAN 的 M36 仍要在测试虚拟机上做。
+环境：本机一次性 Docker 容器 `debian:trixie`（13.8，OpenSSH 10.0p2），装 openssh-server，以 root 运行真实的 `owovm admin-agent`（构建自 e3fa754 加本节的修复），面板用户 `vmowner`（UID 1000），请求以面板用户身份经 Unix 套接字发送，与面板的转发一致。容器里没有 systemd，所以 sshd 重新加载和 SSH 登录方式不在本次范围内。验收后容器已删除。不是 Debian 测试虚拟机，PLAN 的 M36 仍要在测试虚拟机上做。
 
 | 项目 | 结果 |
 |---|---|
