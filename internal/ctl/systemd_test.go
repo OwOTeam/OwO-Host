@@ -398,10 +398,10 @@ func TestSystemdAdminWritesTheUnitForThePanelUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(s.path("/etc/systemd/system/owovm-admin.service"))
-	if err != nil || !strings.Contains(string(raw), "admin-agent -user vmadmin ") || strings.Contains(string(raw), "@USER@") {
+	if err != nil || !strings.Contains(string(raw), "admin-agent -user vmadmin -panel-port 8780 ") || strings.Contains(string(raw), "@") {
 		t.Fatalf("%v %s", err, raw)
 	}
-	if !rec.ran("systemctl enable --now owovm-admin") {
+	if !rec.ran("systemctl enable owovm-admin") || !rec.ran("systemctl restart owovm-admin") {
 		t.Fatalf("%v", rec.calls)
 	}
 	if err := s.SetAdmin(false); err != nil || !rec.ran("systemctl disable --now owovm-admin") {

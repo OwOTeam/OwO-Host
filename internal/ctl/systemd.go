@@ -177,8 +177,12 @@ func (s *systemd) SetAdmin(on bool) error {
 		return err
 	}
 	s.ctl("daemon-reload")
-	if out, err := s.ctl("enable", "--now", adminUnit); err != nil {
+	if out, err := s.ctl("enable", adminUnit); err != nil {
 		return fmt.Errorf("systemctl enable 失败：%s", out)
+	}
+	// Restart rather than start, so a helper that is already running picks up a new program.
+	if out, err := s.ctl("restart", adminUnit); err != nil {
+		return fmt.Errorf("systemctl restart 失败：%s", out)
 	}
 	return nil
 }
