@@ -53,6 +53,20 @@ await withPanel(8832, async ({ page, base, password }) => {
   assert.equal(await viewer.evaluate(async () => (await fetch("/api/v1/access")).status), 403);
   assert.equal(await viewer.evaluate(async () => (await fetch("/api/v1/settings/listen")).status), 403);
 
+  // Taking the VM section away: viewer stays signed in, and the overview leaves the VMs out
+  // instead of warning that it cannot read them.
+  await page.getByRole("button", { name: "编辑权限组 运维值班" }).click();
+  const edit = page.getByRole("dialog", { name: "编辑权限组 运维值班" });
+  await edit.getByLabel("虚拟机", { exact: true }).selectOption("none");
+  await edit.getByRole("button", { name: "保存" }).click();
+  await page.locator(".toast").getByText("已保存权限组 运维值班").waitFor();
+  await viewer.goto(base + "/");
+  await viewer.locator("main#overview").waitFor();
+  await viewer.waitForTimeout(2500);
+  assert.equal(await viewer.getByRole("heading", { name: "VMware Workstation" }).count(), 0);
+  assert.equal(await viewer.getByText(/VMware ·/).count(), 0, "no warning about the VMs");
+  assert(!(await nav.getByRole("link").allInnerTexts()).includes("虚拟机"));
+
   // Deleting the group signs viewer out at once.
   await page.getByRole("button", { name: "删除权限组 运维值班" }).click();
   await page.getByRole("dialog", { name: "删除权限组 运维值班？" }).getByRole("button", { name: "删除" }).click();

@@ -73,11 +73,13 @@ const stateClass: Record<string, string> = {
 export type { Group, Machine, Snapshot };
 export const stateLabels = states;
 export const stateTone = stateClass;
-export function useInventory() {
+/** The VM list, read every two seconds; enabled is false for an account that may not see it. */
+export function useInventory(enabled = true) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const again = useRef(() => {});
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let timer: number;
     const controller = new AbortController();
@@ -111,7 +113,7 @@ export function useInventory() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, []);
+  }, [enabled]);
   return {
     snapshot,
     status: failed ? "apiError" : (snapshot?.status ?? "loading"),

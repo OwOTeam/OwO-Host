@@ -1,3 +1,4 @@
+import { useCan } from "./session";
 import { useEffect, useState } from "react";
 import { bytes, clock, percent } from "./format";
 import { Bar, levelOf, Meter, Trend } from "./charts";
@@ -167,7 +168,8 @@ const faulty = new Set([
 export function Overview() {
   const panelTitle = usePanelTitle();
   const { view, offline } = useHost();
-  const inventory = useInventory();
+  const seesVMs = useCan("vms");
+  const inventory = useInventory(seesVMs);
   const [choice, setChoice] = useState("");
   const points = view?.history ?? [];
   const point = points.at(-1);
@@ -204,7 +206,7 @@ export function Overview() {
   });
   if (links.length && !links.some((n) => n.up && !n.loopback))
     issues.push(t.attentionNoLink);
-  if (faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
+  if (seesVMs && faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
   return (
     <main className="overview" id="overview" tabIndex={-1}>
       <PageHeader
@@ -236,8 +238,8 @@ export function Overview() {
           </ul>
         </section>
       )}
-      <VMwareSummary inventory={inventory} />
-      <VMComparison vms={inventory.snapshot?.vms ?? []} />
+      {seesVMs && <VMwareSummary inventory={inventory} />}
+      {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}
       <div className="meters">
         <Meter
           label={t.cpuUsage}

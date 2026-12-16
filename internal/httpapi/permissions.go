@@ -22,6 +22,7 @@ var (
 // user, so a route added later stays closed until someone decides who may use it.
 var permissions = map[string]need{
 	"GET /api/v1/session":  anyone,
+	"POST /api/v1/login":   anyone, // signing in as someone else from a signed-in browser
 	"POST /api/v1/logout":  anyone,
 	"POST /api/v1/elevate": anyone,
 	"GET /api/v1/title":    anyone,

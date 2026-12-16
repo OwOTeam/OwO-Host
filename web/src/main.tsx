@@ -33,6 +33,7 @@ import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
 import { Toasts } from "./toast";
 import { Notice } from "./ui";
+import { SessionContext } from "./session";
 import { useUsbChanges } from "./usbChanges";
 import "./style.css";
 import "./toast.css";
@@ -431,7 +432,7 @@ function App() {
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];
   return (
-    <>
+    <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
       {!locked && (
         <a className="skip" href={sub ? (creating ? "#new-vm" : editId ? "#vm-edit" : "#vm-detail") : current.target}>
           {sub ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : t.skipVMDetail) : current.skip}
@@ -549,7 +550,7 @@ function App() {
         </div>
       </div>
       <Toasts />
-    </>
+    </SessionContext.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
