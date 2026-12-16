@@ -26,14 +26,14 @@
 | 页面 | 地址 | 内容 |
 |---|---|---|
 | 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要 |
-| 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出 |
+| 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出。Linux 上还能挂载、卸载、安全弹出 U 盘和移动硬盘；任何页面都会弹出 USB 设备接入、移除的提示 |
 | 系统健康 | `/health` | 硬盘健康和温度，最近的系统严重错误，没有正常关机的次数 |
 | 进程与服务 | `/processes` | 占用最高的进程；系统服务的状态，名单内的可以启停 |
 | 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new` |
 | 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
-| 操作记录 | `/operations` | 电源操作（包括被拦截的）、登录成败、更新，按时间倒序 |
+| 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 | 主机账户 | `/accounts` | 仅 Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
 | SSH 证书 | `/ssh-certs` | 仅 Linux：建用户 CA，为用户签发证书，私钥必须设密码才导出；吊销 |
@@ -41,6 +41,8 @@
 | 防火墙 | `/firewall` | Linux 与 Windows：放行、拒绝规则，可选默认拒绝；每次修改先试用 90 秒，确认后才保留 |
 | 端口转发 | `/forwards` | 把宿主机的 TCP 或 UDP 端口转到局域网里另一台设备；添加前检测两端，展开可看状态、流量、速率和每个连接 |
 | 动态域名 | `/ddns` | 公网地址变化时自动更新 Cloudflare 上的 A 或 AAAA 记录 |
+| 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
+| 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件 |
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
 
@@ -83,7 +85,7 @@
    sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
    ```
 
-   `-vm-dir` 可以写多次。安装过程中会问要保护的虚拟机（可直接回车）和管理员密码，最后启动面板并打印地址。装好后 `owohostctl` 在 `/usr/local/bin` 里，之后直接用 `sudo owohostctl …`。
+   `-vm-dir` 可以写多次。安装过程中会问要保护的虚拟机（可直接回车），最后启动面板并打印登录地址。装好后 `owohostctl` 在 `/usr/local/bin` 里，之后直接用 `sudo owohostctl …`。
 
 #### 方式 B：从源码一键部署
 
@@ -94,7 +96,7 @@ scripts/deploy-linux.sh -vm-dir /srv/vms    # 第一次
 scripts/deploy-linux.sh                     # 以后更新
 ```
 
-它依次构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor` 体检。可以反复运行：配置、密码和数据都保留，重新安装沿用上次的用户和目录，OwO! VM 的旧安装会先迁移。脚本后面的参数原样交给 `install`。
+它依次构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor` 体检。可以反复运行：配置和数据都保留，重新安装沿用上次的用户和目录，OwO! VM 的旧安装会先迁移。脚本后面的参数原样交给 `install`。
 
 ### 3. 设置 vmrest 账号
 
@@ -119,11 +121,13 @@ sudo owohostctl vmrest-setup
 ### 5. 打开面板并体检
 
 ```sh
-sudo owohostctl url       # 打印面板地址
+sudo owohostctl url       # 打印登录地址，带登录入口
 sudo owohostctl doctor    # 体检，能自动修的会逐项询问
 ```
 
-设了管理员密码后，面板监听本机的局域网地址并使用 HTTPS，例如 `https://192.168.1.10:8780`。证书是自签的，浏览器第一次会警告，确认即可。
+面板监听本机的局域网地址并使用 HTTPS，登录地址形如 `https://192.168.1.10:8780/k3f9x2ab`：最后一段是登录入口，不带它打开任何路径都是 404。证书是自签的，浏览器第一次会警告，确认即可。
+
+用这台主机的账户登录，和 SSH 登录的用户名、密码相同：设了密码的 root，或 sudo（wheel）组的成员。其他用户要由他们在“访问控制”页加进权限组，见[登录与权限](#登录与权限)。
 
 Linux 上面板的配置只有 root 能读，所以 `owohostctl` 的命令都要加 `sudo`。
 
@@ -135,9 +139,9 @@ sudo owohostctl status              状态、地址、面板是否响应
 sudo owohostctl start | stop | restart
 sudo owohostctl logs [-n 100] [-f]  日志（来自 systemd 日志）
 sudo owohostctl config              查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
-sudo owohostctl passwd              改管理员密码
+sudo owohostctl entry [reset]       显示登录地址；reset 换一个随机入口
 sudo owohostctl autostart on|off    开机自启
-sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连密码、记录、备注一起删
+sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
 ```
 
 完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
@@ -150,19 +154,21 @@ sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连密�
 | `owohost-vmrest` | 以虚拟机所属用户运行 vmrest，只开 Unix 套接字 |
 | `owohost-guests` | 宿主机关机时，对仍在运行的虚拟机同时正常关机（需要 VMware Tools） |
 | `owohost-update.path` | 安装面板下载并验证过的更新，见[更新与回退](#更新与回退linux) |
-| `owohost-admin` | 主机访问管理的 root 服务，默认关闭，见下文 |
+| `owohost-admin` | root 服务：核对登录密码，开启主机访问管理后还做那几页的操作，见下文 |
 
 `uninstall` 不会停止 `owohost-guests`，因为它停止时会把所有运行中的虚拟机关机。
 
 ### 主机访问功能（Linux）
 
-主机账户、SSH 证书、WireGuard、防火墙这几页需要一个 root 服务，默认关闭。要用时开启：
+root 服务 `owohost-admin` 一直运行：面板以普通用户运行，读不到 `/etc/shadow`，登录密码由它用系统的 `unix_chkpwd` 核对。它没有运行时没有人能登录，`sudo owohostctl doctor` 会发现并修复。
+
+主机账户、SSH 证书、WireGuard、防火墙和 USB 存储这几项要另外开启：
 
 ```sh
-sudo owohostctl admin on
+sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 ```
 
-这个服务只接受面板用户的连接，只做这几页上的操作。每次修改都要再输一次管理员密码，并写入操作记录。防火墙使用面板自己的 nftables 表。“进程与服务”页能启停哪些系统服务，用 `sudo owohostctl services add|rm <服务>` 决定，默认一个都不能。端口转发和动态域名不需要这个服务，设好管理员密码即可。
+这个服务只接受面板用户的连接，只做这几页上的操作。每次修改都要再输一次自己的密码，并写入操作记录。防火墙使用面板自己的 nftables 表，面板换端口时新旧端口都会放行。“进程与服务”页能启停哪些系统服务，用 `sudo owohostctl services add|rm <服务>` 决定，默认一个都不能。端口转发和动态域名不需要开启。
 
 ### 更新与回退（Linux）
 
@@ -175,6 +181,8 @@ sudo owohostctl admin on
 
 ### 从 OwO! VM 升级（Linux）
 
+**从 v0.7 升级到这一版**，要在宿主机上运行一次 `sudo owohostctl upgrade <新的 owohost>`（或 `install`）：它让负责核对密码的 root 服务换上新程序。只在网页里更新的，登录页会提示运行 `sudo owohostctl doctor` 修复。升级后用 `sudo owohostctl url` 查看带登录入口的新地址。
+
 改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `sudo ./owohostctl migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `/etc/owovm`、`/var/lib/owovm` 和 `owovm*` 服务改成 `owohost` 开头，原来开着的服务照样开着，虚拟机不停。root 辅助服务启动时再迁移防火墙表和 sshd 配置片段：新的生效后才删旧的，sshd 不接受就保留旧的。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
 
 ### 文件位置（Linux）
@@ -183,7 +191,7 @@ sudo owohostctl admin on
 |---|---|
 | 程序 | `/usr/local/bin/owohost`、`/usr/local/bin/owohostctl` |
 | 配置（vmrest 账号、监听地址、额外参数，仅 root 可读） | `/etc/owohost/env` |
-| 数据（密码、证书、记录、备注等） | `/var/lib/owohost` |
+| 数据（证书、登录入口、权限组、记录、备注等） | `/var/lib/owohost` |
 | 日志 | systemd 日志：`sudo owohostctl logs` 或 `journalctl -u owohost` |
 
 `/etc/owohost/env` 里 `OWOHOST_LISTEN` 是浏览器使用的地址，`OWOHOST_ARGS` 放 `-protect "名称"`、`-host 域名` 这类额外参数。一般用 `owohostctl config` 修改，不必手动编辑。
@@ -198,11 +206,11 @@ sudo owohostctl admin on
    sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>
    ```
 
-   可以列多个目录。脚本可重复运行，已有的 `/etc/owohost/env` 和密码会保留。
-2. 设置密码和 vmrest 账号，再启动：
+   可以列多个目录。脚本可重复运行，已有的 `/etc/owohost/env` 会保留。
+2. 设置 vmrest 账号，开启登录服务，再启动：
 
    ```sh
-   sudo -u <用户> /usr/local/bin/owohost passwd -data /var/lib/owohost
+   sudo owohostctl admin off        # 写入并启动 owohost-admin，只做登录
    sudo -u <用户> -H vmrest -C
    sudo nano /etc/owohost/env       # 填 vmrest 账号、监听地址、-protect 等
    sudo systemctl start owohost-vmrest owohost
@@ -216,6 +224,7 @@ sudo owohostctl admin on
 | 面板显示 vmrest 未授权 | `sudo owohostctl vmrest-setup` |
 | 面板显示无法连接 vmrest | `sudo systemctl status owohost-vmrest` 看原因；`sudo owohostctl doctor` 可以重启它 |
 | 虚拟机没出现在清单里 | 还没登记，见[第 4 步](#4-让面板列出虚拟机) |
+| 登录页说登录服务没有运行 | `sudo owohostctl doctor`，它会重新安装并启动 `owohost-admin` |
 | 部署脚本提示缺少 npm | 当前终端找不到 npm；装好 Node.js，或把 npm 所在目录加进 `PATH` |
 | 宿主机关机时虚拟机没有正常关闭 | 客户机里需要运行 VMware Tools |
 
@@ -245,7 +254,7 @@ sudo owohostctl admin on
    .\owohostctl.exe install -source vmware -manage-vmrest
    ```
 
-   `-manage-vmrest` 让 owohostctl 顺带启动并守护 vmrest，推荐加上；不加的话 vmrest 要你自己运行（默认监听 `127.0.0.1:8697`）。安装过程中会问 vmrest 地址、要保护的虚拟机和管理员密码，直接回车用默认值即可。
+   `-manage-vmrest` 让 owohostctl 顺带启动并守护 vmrest，推荐加上；不加的话 vmrest 要你自己运行（默认监听 `127.0.0.1:8697`）。安装过程中会问 vmrest 地址和要保护的虚拟机，直接回车用默认值即可。
 
 它做了这些事：
 
@@ -276,11 +285,13 @@ owohostctl vmrest-setup
 ### 5. 打开面板并体检
 
 ```powershell
-owohostctl url       # 打印面板地址
+owohostctl url       # 打印登录地址，带登录入口
 owohostctl doctor    # 体检，能自动修的会逐项询问
 ```
 
-设了管理员密码后，面板监听本机的局域网地址并使用 HTTPS，例如 `https://192.168.1.20:8780`。证书是自签的，浏览器第一次会警告，确认即可。
+面板监听本机的局域网地址并使用 HTTPS，登录地址形如 `https://192.168.1.20:8780/k3f9x2ab`：最后一段是登录入口，不带它打开任何路径都是 404。证书是自签的，浏览器第一次会警告，确认即可。
+
+用这台电脑的本地账户登录，和登录 Windows 的用户名、密码相同（不能用 PIN）：Administrators 组的成员能管理全部，其他用户要由他们在“访问控制”页加进权限组，见[登录与权限](#登录与权限)。
 
 ### 日常管理（Windows）
 
@@ -290,9 +301,9 @@ owohostctl status              状态、地址、面板是否响应
 owohostctl start | stop | restart
 owohostctl logs [-n 100] [-f]  日志
 owohostctl config              查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
-owohostctl passwd              改管理员密码
+owohostctl entry [reset]       显示登录地址；reset 换一个随机入口
 owohostctl autostart on|off    登录后自启；off 只是禁用计划任务，不删除
-owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连密码、记录、备注一起删
+owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
 ```
 
 完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
@@ -305,7 +316,7 @@ Windows 上只有防火墙页面需要额外的服务，它使用 Windows 防火
 owohostctl admin on
 ```
 
-这会安装 `OwOHostAdmin` 服务。面板升级后要再运行一次。主机账户、SSH 证书和 WireGuard 只在 Linux 上提供。端口转发和动态域名不需要这个服务，设好管理员密码即可。
+这会安装 `OwOHostAdmin` 服务。面板升级后要再运行一次。主机账户、SSH 证书、WireGuard 和 USB 存储只在 Linux 上提供。登录、端口转发和动态域名不需要这个服务。
 
 ### 更新与回退（Windows）
 
@@ -317,6 +328,8 @@ owohostctl admin on
 
 ### 从 OwO! VM 升级（Windows）
 
+从 v0.7 升级到这一版后，用 `owohostctl url` 查看带登录入口的新地址，用 Windows 账户登录。
+
 改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `.\owohostctl.exe migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `%LOCALAPPDATA%\OwOVM`、计划任务 `OwOVM` 和服务 `OwOVMAdmin` 改成 OwOHost 开头，防火墙规则组也随之改名，虚拟机不停。旧版装过防火墙服务时，要在“以管理员身份运行”的终端里执行。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
 
 ### 文件位置（Windows）
@@ -325,7 +338,7 @@ owohostctl admin on
 |---|---|
 | 程序 | `%LOCALAPPDATA%\OwOHost\bin` |
 | 配置（vmrest 密码和告警地址加密保存） | `%LOCALAPPDATA%\OwOHost\config.json` |
-| 数据（密码、证书、记录、备注等） | `%LOCALAPPDATA%\OwOHost\data` |
+| 数据（证书、登录入口、权限组、记录、备注等） | `%LOCALAPPDATA%\OwOHost\data` |
 | 日志 | `%LOCALAPPDATA%\OwOHost\logs\owohost.log`，或 `owohostctl logs` |
 
 ### Windows 常见问题
@@ -335,7 +348,7 @@ owohostctl admin on
 | 重启电脑后面板没有运行 | 计划任务在**登录**后才运行；登录后用 `owohostctl status` 和 `owohostctl logs` 看原因 |
 | 面板显示无法连接 vmrest | vmrest 没运行：`owohostctl config set manage-vmrest on` 让 owohostctl 守护它，或自己启动 `vmrest.exe` |
 | 面板显示 vmrest 未授权 | `owohostctl vmrest-setup` |
-| 局域网里别的电脑打不开 | 还没设管理员密码，或 Windows 防火墙没有放行 8780 端口 |
+| 局域网里别的电脑打不开 | 地址少了登录入口（`owohostctl url`），或 Windows 防火墙没有放行面板的端口 |
 | `admin on` 失败 | 没有在“以管理员身份运行”的终端里执行 |
 
 ---
@@ -383,17 +396,33 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 
 下面出现的 `owohostctl` 命令，Linux 上都要加 `sudo`。
 
-### 登录与管理员密码
+### 登录与权限
 
-没有设置密码时，面板只能从本机访问，并且**只读**：不能开关虚拟机，不能写备注，不能更新。安装时会提示设置；之后用 `owohostctl passwd` 或在“设置”页修改。
+用这台主机的账户登录，用户名和密码与 SSH 或桌面登录相同；面板自己不存密码。能登录的有：
 
-密码至少 10 个字符，用 PBKDF2-SHA256 加盐保存。会话 12 小时有效，重启面板后要重新登录，连续输错会被限速约 1 分钟。只有一个管理员账号。
+- 设了密码的 root；sudo 或 wheel 组的成员；Windows 上 Administrators 组的成员。他们是超级管理员，可以使用全部功能。
+- 超级管理员在“访问控制”页加进权限组的用户，或某个系统用户组的全部成员。
+
+权限组按四个板块给权限，每个板块选“无、查看、操作、管理”之一：
+
+| 板块 | 查看 | 操作 | 管理 |
+|---|---|---|---|
+| 监控 | 概览、设备、告警、系统健康、进程 | 挂载、弹出 USB 存储，启停名单里的服务 | — |
+| 虚拟机 | 虚拟机、镜像、网络、操作记录 | 开关机、备注、分类 | 新建、修改、快照、删除 |
+| 主机访问 | 账户、SSH 证书、WireGuard、防火墙、转发、动态域名 | — | 修改它们 |
+| 系统 | 设置、软件更新 | — | 修改设置、告警渠道、面板标题，安装更新 |
+
+终端、SSH 连接和访问控制页只给超级管理员。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
+
+### 登录入口
+
+面板只在打开过登录入口的浏览器里出现：先打开 `https://地址:端口/<入口>`，之后直接访问其他页面；没打开过的浏览器访问任何路径（包括接口）都是普通的 404。入口在第一次启动时随机生成，在“设置”页或用 `owohostctl entry set <入口>` 更换，`owohostctl entry` 查看。更换后所有人从新地址重新登录。入口只防扫描，保护面板的仍是登录。
 
 ### 局域网访问
 
-监听地址默认是 `auto`：设过密码后监听默认路由所在的局域网地址，否则只监听本机。可以在“设置”页换成别的网卡地址：改完 90 秒内要用新地址登录并点“保留”，否则自动换回。也可以用 `owohostctl config set listen <IP>` 固定。
+监听地址默认是 `auto`：监听默认路由所在的局域网地址。可以在“设置”页换成别的网卡地址或别的端口（1024 到 65535）：面板重启到新地址，所有人重新登录；90 秒内要从新地址登录并点“保留”，证明它能访问到，否则自动换回。面板管理防火墙时，试用期间新旧端口都放行。也可以用 `owohostctl config set listen <IP>`、`config set port <端口>` 固定。
 
-- 监听非本机地址必须已设置密码，并且自动启用 HTTPS。
+- 监听非本机地址时自动启用 HTTPS。
 - 没给证书时自动生成自签证书，浏览器会警告一次。要用自己的证书，给面板加参数 `-tls-cert 证书文件 -tls-key 私钥文件`。
 - 用域名访问时把域名加进允许列表：`owohostctl config host add <域名>`，否则会被当作未知主机拒绝。
 - 写请求有跨站保护，Cookie 带 HttpOnly、Secure、SameSite=Strict。
@@ -463,13 +492,13 @@ owohostctl restart
 
 ### 操作记录
 
-“操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、软件更新。每条有时间、来源地址、对象、动作和结果，不含密码、会话和 vmrest 凭据。页面显示最近 500 条，重启后记录仍在。
+“操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、设置和主机的改动、USB 设备接入和移除、软件更新。每条有时间、用户、来源地址、对象、动作和结果，不含密码、会话、登录入口和 vmrest 凭据。页面显示最近 500 条，重启后记录仍在。
 
 ### 软件更新
 
 面板启动时和之后每 6 小时向 GitHub 发布页查询最新的稳定版，请求里没有本机信息。有新版本时顶栏出现“新版本 vX”，“软件更新”页显示版本和更新说明。
 
-在页面里更新需要：已设置密码并登录；这个发布带 ed25519 签名（`SHA256SUMS.txt.sig`），且你的面板编入了对应的公钥；不是开发版。点“下载并更新”后，面板下载发布包 → 验证校验清单的签名 → 核对压缩包哈希 → 只取出面板程序 → 运行新程序确认版本 → 换入 → 重启。任何一步不符都拒绝并保持原样。运行中的虚拟机不受影响，重启后要重新登录。
+在页面里更新需要：“系统”板块的管理权限；这个发布带 ed25519 签名（`SHA256SUMS.txt.sig`），且你的面板编入了对应的公钥；不是开发版。点“下载并更新”后，面板下载发布包 → 验证校验清单的签名 → 核对压缩包哈希 → 只取出面板程序 → 运行新程序确认版本 → 换入 → 重启。任何一步不符都拒绝并保持原样。运行中的虚拟机不受影响，重启后要重新登录。
 
 关闭检测：`owohostctl config set update-check off`，此后面板不联系 GitHub。各系统的更新和回退命令见 [Linux](#更新与回退linux)、[Windows](#更新与回退windows)。
 
@@ -477,15 +506,18 @@ owohostctl restart
 
 | 文件 | 内容 |
 |---|---|
-| `password` | 管理员密码的哈希 |
 | `cert.pem`、`key.pem` | 自动生成的自签证书 |
+| `entry.json` | 登录入口和签 Cookie 用的密钥 |
+| `access.json` | 权限组 |
+| `notices.json` | 哪些通知也发到告警渠道（USB 接入和移除） |
+| `listen.json` | “设置”页选的监听地址和端口 |
 | `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
 | `notes.json` | 虚拟机备注 |
 | `alerts.jsonl` | 告警历史，保留最近 200 条 |
 | `email.json` | 邮件通知设置（密码在 Windows 上加密） |
 | `update/pending/` | 已验证、等待安装的更新包 |
 
-数据目录的位置见 [Linux](#文件位置linux)、[Windows](#文件位置windows) 的“文件位置”。里面有密码哈希和私钥，权限应只给运行面板的用户。
+数据目录的位置见 [Linux](#文件位置linux)、[Windows](#文件位置windows) 的“文件位置”。里面有私钥和登录入口，权限应只给运行面板的用户。
 
 ### 面板程序的参数
 
@@ -493,7 +525,6 @@ owohostctl restart
 
 ```text
 owohost [参数]
-owohost passwd [-data 目录]                设置管理员密码
 owohost version                            打印版本
 owohost apply-update [-data 目录]          安装面板下载好的更新
 owohost rollback                           换回更新前的程序
@@ -503,7 +534,7 @@ owohost rollback                           换回更新前的程序
 |---|---|---|
 | `-source` | `none` | `none`、`mock` 或 `vmware` |
 | `-endpoint` | 空 | vmrest 地址；`mock` 时默认 `http://127.0.0.1:8698` |
-| `-listen` | `auto` | `auto` 或一个具体 IP；非本机地址需要密码并启用 HTTPS |
+| `-listen` | `auto` | `auto` 或一个具体 IP；非本机地址启用 HTTPS |
 | `-port` | `8780` | 端口 |
 | `-data` | 用户配置目录下的 `owohost` | 数据目录 |
 | `-tls-cert`、`-tls-key` | 空 | 自己的证书和私钥，两者一起给 |
@@ -514,7 +545,7 @@ owohost rollback                           换回更新前的程序
 | `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
 | `-images` | 数据目录下的 `images` | 系统镜像目录 |
 | `-update-check` | `true` | 是否向 GitHub 检测新版本 |
-| `-admin-socket` | `/run/owohost-admin/agent.sock` | 主机访问管理服务的套接字 |
+| `-admin-socket` | `/run/owohost-admin/agent.sock` | 特权服务的套接字（Linux 上也负责核对登录密码） |
 
 环境变量：`OWOHOST_VMREST_USER`、`OWOHOST_VMREST_PASSWORD`（vmrest 账号）、`OWOHOST_ALERT_WEBHOOKS`（告警渠道，多个用空格分隔）。
 
@@ -530,7 +561,9 @@ owohost rollback                           换回更新前的程序
 | 关机、重启失败 | 需要 VMware Tools；详情见 `owohostctl logs` |
 | 电源按钮灰了，写着“清单已过期” | 面板暂时读不到 vmrest，恢复后自动可用 |
 | 另一台电脑打不开 | 检查监听地址、防火墙和端口；用域名访问时要先 `config host add` |
-| 备注不能编辑、不能开关机 | 还没设置管理员密码 |
+| 备注不能编辑、不能开关机，或看不到某些页面 | 账户的权限组没有这一板块的权限，请超级管理员在“访问控制”里调整 |
+| 打开面板地址显示 404 | 地址少了登录入口；在宿主机上运行 `owohostctl url` 查看完整地址 |
+| 登录时说“这个账户不能登录面板” | 账户不是超级管理员，也不在任何权限组里 |
 | 手动关了虚拟机却收到“意外停止” | 面板分不出是谁关的；从面板操作就不会误报 |
 | CPU 占用显示“没有找到这台虚拟机的运行进程” | 面板和 VMware 不在同一台机器上，或进程查找失败；模拟来源下也是这样 |
 | 邮件测试失败 | 页面上会写原因；常见的是没用授权码、端口和加密方式不匹配、发件人和登录账号不一致 |
@@ -558,18 +591,15 @@ go vet ./...
 npm --prefix web run build
 ```
 
-浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOHOST_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。
+浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOHOST_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。测试面板不需要 root：`web/tests/signin.mjs` 在 Unix 套接字上替代登录服务（用户 `admin` 在 sudo 组，`viewer` 不在），并关掉登录入口；`devpanel.mjs` 的账户是 `admin` / `owohost-dev`。
 
 | 测试 | 需要的服务 |
 |---|---|
-| `web/tests/overview.mjs` | 默认模式的面板（不加 `-source`）在 8780 |
-| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs` | cycle 模拟器和 `-source mock` 的面板在 8780 |
-| `web/tests/update.mjs`、`cli.mjs` | 同上，建议加 `-update-check=false` |
-| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
+| `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
+| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
+| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
-| `web/tests/firewall.mjs` | 自己启动带密码的面板，特权服务由页面内的替身代替，不改动本机防火墙 |
-| `web/tests/admin.mjs` | 只在 Linux 上运行；自己启动带密码的面板，root 服务由页面内的替身代替，不改动本机账户、sshd 和 WireGuard |
-| `web/tests/usage.mjs`、`health.mjs`、`reach.mjs` | 自己启动和停止面板，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
+| `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |
 | `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 
