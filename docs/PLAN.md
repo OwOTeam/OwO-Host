@@ -184,3 +184,5 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 - 开发机 ubuntu.owoserver.com（v0.6.0，无辅助服务）：四个服务以新名字启用并运行；`https://192.168.0.5:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010046/`。
 - 生产机 debian.owoserver.com（v0.6.1-dev.55023b5，有辅助服务、防火墙和 SSH CA）：两台运行中的虚拟机未停；五个服务状态与迁移前一致；`inet owovm` 已删，`inet owohost` 规则与原表相同；sshd 生效配置除文件名外不变；wg0 仍在运行。`https://192.168.0.15:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010343/`，回滚：`sudo <备份目录>/rollback-host.sh <备份目录>`。
 - 未验证：面板登录后的页面、SSH 证书登录、WireGuard 客户端连接；Windows 机器的迁移。
+
+同日再部署 `v0.6.1-dev.ed792de`（提交 ed792de，硬件卡片等高），两台机器都用 `owohostctl upgrade` 换程序、只重启 owohost：页面加载新样式，未登录接口 401，服务状态不变，生产机两台虚拟机未停。旧程序留作 `/usr/local/bin/owohost.previous`，回退用 `sudo owohostctl rollback && sudo systemctl restart owohost`。
