@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/term"
-
 	"owohost/internal/alert"
 	"owohost/internal/ctl"
 	"owohost/internal/manual"
@@ -130,18 +128,19 @@ func (a *app) config(args []string) error {
 			value = strings.Join(args[2:], " ")
 		case args[1] == "vmrest-password" && a.interactive:
 			// A password given as an argument would stay in the shell history, so it is asked for.
-			fmt.Fprint(a.out, "vmrest 密码：")
-			raw, err := term.ReadPassword(int(inFd(a)))
-			fmt.Fprintln(a.out)
-			if err != nil {
+			if value, err = a.readSecret("vmrest 密码："); err != nil {
 				return err
 			}
-			value = string(raw)
 		case !slices.Contains([]string{"vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
 			return fmt.Errorf("%w：owohostctl config set %s <值>", errUsage, args[1])
 		}
 		if err := setKey(&c, args[1], value); err != nil {
 			return err
+		}
+		if args[1] == "vmrest-user" || args[1] == "vmrest-password" {
+			if err := a.completeVMRestAccount(&c, args[1]); err != nil {
+				return err
+			}
 		}
 	case (args[0] == "protect" || args[0] == "host") && len(args) == 3 && (args[1] == "add" || args[1] == "rm"):
 		list := &c.Protect
@@ -164,7 +163,7 @@ func (a *app) config(args []string) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	if !c.Loopback() {
+	if !c.Loopback() && !netcfg.HasPassword(a.svc.Paths().Data) {
 		fmt.Fprintln(a.out, "注意：监听局域网地址需要先设置管理员密码（owohostctl passwd），并会改用 HTTPS。")
 	}
 	if err := a.svc.Save(c); err != nil {

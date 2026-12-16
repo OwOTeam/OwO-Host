@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -76,13 +77,15 @@ func Exists() bool {
 	return err == nil && info.Size() > 0
 }
 
-// Create runs `program -C` and answers its questions. vmrest replaces an existing account without
-// asking, so callers ask first. Errors never contain the password.
-func Create(ctx context.Context, program string, env []string, user, password string) error {
+// Create runs command (vmrest, or a wrapper that starts it as another user) with -C and answers its
+// questions. vmrest replaces an existing account without asking, so callers ask first. Errors never
+// contain the password.
+func Create(ctx context.Context, command []string, env []string, user, password string) error {
 	if err := Valid(user, password); err != nil {
 		return err
 	}
-	p, err := pty.Start(pty.Command{Path: program, Args: []string{"-C"}, Env: env}, 200, 40)
+	args := append(slices.Clone(command[1:]), "-C")
+	p, err := pty.Start(pty.Command{Path: command[0], Args: args, Env: env}, 200, 40)
 	if err != nil {
 		return fmt.Errorf("start vmrest: %w", err)
 	}

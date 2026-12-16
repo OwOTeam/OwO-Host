@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,8 @@ type fakeSvc struct {
 	saved     int
 	failSave  error
 	name      string
+	vmUser    string   // what an earlier Linux installation was given
+	vmDirs    []string // likewise
 }
 
 func (f *fakeSvc) Name() string {
@@ -92,6 +95,12 @@ func (f *fakeSvc) Passwd(io.Reader, io.Writer, io.Writer) error {
 	f.calls = append(f.calls, "passwd")
 	return nil
 }
+func (f *fakeSvc) VMUser() string   { return f.vmUser }
+func (f *fakeSvc) VMDirs() []string { return f.vmDirs }
+func (f *fakeSvc) VMRestCommand() ([]string, []string, error) {
+	return []string{"runuser", "-u", "vmadmin", "--", "vmrest"}, nil, nil
+}
+func (f *fakeSvc) RestartVMRest() error { f.calls = append(f.calls, "restart vmrest"); return nil }
 
 func newApp(t *testing.T, state ctl.State) (*app, *fakeSvc, *bytes.Buffer) {
 	t.Helper()
@@ -107,8 +116,22 @@ func newApp(t *testing.T, state ctl.State) (*app, *fakeSvc, *bytes.Buffer) {
 			Dial:    func(string) error { return nil },
 			Stat:    func(string) error { return nil },
 			Version: func(string) (string, error) { return "owohost v1.2.3", nil },
+			VMRest:  func(string, string, string) (string, string) { return "", "" },
 		},
+		readSecret: func(string) (string, error) { return "", errors.New("no terminal in tests") },
 	}, f, &out
+}
+
+// secrets answers password prompts in order.
+func secrets(answers ...string) func(string) (string, error) {
+	return func(string) (string, error) {
+		if len(answers) == 0 {
+			return "", io.EOF
+		}
+		next := answers[0]
+		answers = answers[1:]
+		return next, nil
+	}
 }
 
 func TestStatusReportsStateAndAnswer(t *testing.T) {
@@ -551,5 +574,164 @@ func TestServicesList(t *testing.T) {
 	}
 	if err := a.services([]string{"rm", "nginx"}); err != nil || len(s.names) != 0 {
 		t.Fatalf("%v %v", err, s.names)
+	}
+}
+
+func TestConfigSetsTheVMRestAccountAndPasswordTogether(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true})
+	run := func(args ...string) error {
+		return a.run(context.Background(), append([]string{"config", "set"}, args...))
+	}
+	if err := run("vmrest-user", "api"); err == nil || !strings.Contains(err.Error(), "vmrest-setup") || f.saved != 0 {
+		t.Fatalf("without a terminal, half an account must be refused with a way forward: %v", err)
+	}
+	a.interactive = true
+	a.readSecret = secrets("Good-pw1")
+	if err := run("vmrest-user", "api"); err != nil || f.cfg.VMRestUser != "api" || f.cfg.VMRestPassword != "Good-pw1" {
+		t.Fatalf("setting the account must ask for its password: %v %+v", err, f.cfg)
+	}
+	a.readSecret = secrets("")
+	if err := run("vmrest-user", "ops"); err != nil || f.cfg.VMRestPassword != "Good-pw1" {
+		t.Fatalf("an empty answer keeps the password: %v %+v", err, f.cfg)
+	}
+	f.cfg.VMRestUser, f.cfg.VMRestPassword = "", ""
+	a.in = strings.NewReader("api\n")
+	a.readSecret = secrets("Other-pw2")
+	if err := run("vmrest-password"); err != nil || f.cfg.VMRestUser != "api" || f.cfg.VMRestPassword != "Other-pw2" {
+		t.Fatalf("setting the password must ask for the account: %v %+v", err, f.cfg)
+	}
+	if err := run("vmrest-user", ""); err != nil || f.cfg.VMRestPassword != "" {
+		t.Fatalf("clearing the account clears its password: %v %+v", err, f.cfg)
+	}
+	if strings.Contains(out.String(), "Other-pw2") {
+		t.Error("a password must never be printed")
+	}
+}
+
+func TestConfigWarnsAboutTheLANOnlyWithoutAPassword(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true})
+	os.WriteFile(filepath.Join(f.paths.Data, "password"), []byte("hash"), 0o600)
+	if err := a.run(context.Background(), []string{"config", "set", "listen", "192.168.1.10"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "管理员密码") {
+		t.Errorf("a password is set, so there is nothing to warn about:\n%s", out)
+	}
+}
+
+func TestStatusSaysWhyTheAddressIsMissing(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true, Running: true})
+	a.svc = &unreadable{f}
+	if err := a.run(context.Background(), []string{"status"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "sudo") {
+		t.Errorf("status must say the config could not be read:\n%s", out)
+	}
+	if err := a.run(context.Background(), []string{"doctor"}); err == nil || !strings.Contains(err.Error(), "sudo") {
+		t.Errorf("doctor must not check a default config it made up: %v", err)
+	}
+}
+
+// unreadable is an installation whose config only root may read.
+type unreadable struct{ *fakeSvc }
+
+func (u *unreadable) Load() (ctl.Config, error) {
+	return ctl.Config{}, fmt.Errorf("没有权限读取 /etc/owohost/env，请用 sudo 运行：%w", os.ErrPermission)
+}
+
+func TestVMRestSetupCreatesTheAccountAndGivesItToThePanel(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true, Running: true})
+	if err := a.run(context.Background(), []string{"vmrest-setup"}); err == nil {
+		t.Fatal("without a terminal there is no one to ask")
+	}
+	a.interactive = true
+	a.in = strings.NewReader("api\napi\n")
+	a.readSecret = secrets("short", "short", "Good-pw1", "Good-pw1")
+	var created []string
+	a.createVMRestAccount = func(_ context.Context, command, _ []string, user, password string) error {
+		created = append(append(created, command...), user, password)
+		return nil
+	}
+	if err := a.run(context.Background(), []string{"vmrest-setup"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.Join(created, " ") != "runuser -u vmadmin -- vmrest api Good-pw1" {
+		t.Errorf("vmrest must get the account as the VM owner: %q", created)
+	}
+	if f.cfg.VMRestUser != "api" || f.cfg.VMRestPassword != "Good-pw1" || !slices.Contains(f.calls, "restart vmrest") {
+		t.Errorf("the panel must get the same account and both restart: %+v %v", f.cfg, f.calls)
+	}
+	if !strings.Contains(out.String(), "不符合") || strings.Contains(out.String(), "Good-pw1") {
+		t.Errorf("a weak password is explained, no password is printed:\n%s", out)
+	}
+
+	a.in = strings.NewReader("api\n")
+	a.readSecret = secrets("Good-pw1", "Good-pw1")
+	a.createVMRestAccount = func(context.Context, []string, []string, string, string) error { return errors.New("vmrest ended") }
+	f.cfg.VMRestPassword = "Kept-pw1"
+	if err := a.run(context.Background(), []string{"vmrest-setup"}); err == nil || f.cfg.VMRestPassword != "Kept-pw1" {
+		t.Errorf("when vmrest refuses, the panel keeps its account: %v %+v", err, f.cfg)
+	}
+}
+
+func TestDoctorRepairsWhatItCanAndChecksAgain(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true, Enabled: true})
+	os.WriteFile(filepath.Join(f.paths.Data, "password"), []byte("hash"), 0o600)
+	f.cfg.Protect = []string{"prod"}
+	a.probes.Health = func(string) ctl.Health { return ctl.Health{OK: f.state.Running, AuthRequired: true} }
+	a.interactive = true
+	a.in = strings.NewReader("y\n")
+	if err := a.run(context.Background(), []string{"doctor"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !slices.Contains(f.calls, "start") || !strings.Contains(out.String(), "再体检一次") {
+		t.Errorf("a stopped panel must be started and checked again: %v\n%s", f.calls, out)
+	}
+
+	// Declining leaves things as they are and still reports the failure.
+	a, f, out = newApp(t, ctl.State{Installed: true, Enabled: true})
+	a.interactive = true
+	a.in = strings.NewReader("n\nn\n")
+	if err := a.run(context.Background(), []string{"doctor"}); err == nil || slices.Contains(f.calls, "start") {
+		t.Errorf("%v %v\n%s", err, f.calls, out)
+	}
+}
+
+func TestInstallKeepsTheEarlierVMOwnerAndDirectories(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the VM owner and directories are Linux options")
+	}
+	a, f, _ := newApp(t, ctl.State{Installed: true})
+	f.vmUser, f.vmDirs = "vmadmin", []string{"/srv/vms"}
+	t.Setenv("SUDO_USER", "someone")
+	a.run(context.Background(), []string{"install", "-no-start", "-binary", "x"})
+	if f.installed.VMUser != "vmadmin" || !slices.Equal(f.installed.VMDirs, []string{"/srv/vms"}) {
+		t.Fatalf("%+v", f.installed)
+	}
+	a.run(context.Background(), []string{"install", "-no-start", "-binary", "x", "-vm-user", "other", "-vm-dir", "/vm2"})
+	if f.installed.VMUser != "other" || !slices.Equal(f.installed.VMDirs, []string{"/vm2"}) {
+		t.Fatalf("given options win: %+v", f.installed)
+	}
+}
+
+func TestDoctorWaitsForVMRestToStartBeforeCallingItDown(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true, Enabled: true, Running: true})
+	os.WriteFile(filepath.Join(f.paths.Data, "password"), []byte("hash"), 0o600)
+	f.cfg.Protect = []string{"prod"}
+	answers := []string{"offline", "offline", ""}
+	a.probes.VMRest = func(string, string, string) (string, string) {
+		status := answers[0]
+		if len(answers) > 1 {
+			answers = answers[1:]
+		}
+		return status, "no such file or directory"
+	}
+	a.interactive = true
+	if err := a.run(context.Background(), []string{"doctor"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if slices.Contains(f.calls, "restart vmrest") || strings.Contains(out.String(), "[失败]") {
+		t.Errorf("a vmrest that is still starting must not be reported or restarted:\n%s", out)
 	}
 }

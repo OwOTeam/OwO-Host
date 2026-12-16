@@ -42,7 +42,7 @@ var Sections = []Section{
 		{Name: "status", Usage: "owohostctl status", Summary: "查看是否在运行、程序版本、地址和是否需要登录"},
 		{Name: "logs", Usage: "owohostctl logs [-n 100] [-f]", Summary: "查看面板日志", Details: "-n 行数，-f 持续输出，Ctrl+C 结束。", Examples: []string{"owohostctl logs -n 300", "owohostctl logs -f"}},
 		{Name: "url", Usage: "owohostctl url", Summary: "打印面板地址"},
-		{Name: "doctor", Usage: "owohostctl doctor", Summary: "体检并给出修复建议"},
+		{Name: "doctor", Usage: "owohostctl doctor", Summary: "体检；在终端里能修的逐项询问", Details: "会真的登录 vmrest。能自动修的有：启动面板、开启自启、设置管理员密码、设置 vmrest 账号、重启 vmrest；每修一项再体检一次。在脚本里只报告。"},
 		{Name: "version", Usage: "owohostctl version", Summary: "打印本工具的版本"},
 		{Name: "help", Usage: "owohostctl help", Summary: "打印本帮助"},
 	}},
@@ -56,7 +56,7 @@ var Sections = []Section{
 			Details:  "格式：json、text、wecom、dingtalk、feishu、slack、discord。地址里带密钥，只存放在仅 root 可读的文件（Windows 上加密），页面上只显示主机名。",
 			Examples: []string{"owohostctl config alert add wecom=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…", "owohostctl config alert rm 1"}, Admin: true},
 		{Name: "passwd", Usage: "owohostctl passwd", Summary: "设置管理员密码", Details: "第一次设置只能在宿主机上做；之后也可以在面板的“设置”页修改。", Admin: true},
-		{Name: "vmrest-setup", Usage: "owohostctl vmrest-setup", Summary: "设置 vmrest 的账号和密码", Admin: true},
+		{Name: "vmrest-setup", Usage: "owohostctl vmrest-setup", Summary: "设置 vmrest 的账号和密码，同时交给面板", Details: "以虚拟机所属用户写进 vmrest，保存到面板配置，再重启 vmrest 和面板。密码 8 到 12 位，含大写字母、小写字母、数字和符号。", Admin: true},
 	}},
 	{Title: "更新与回退", Program: "owohostctl", Commands: []Command{
 		{Name: "update", Usage: "owohostctl update [-yes]", Summary: "从 GitHub 检测、下载、验签并更新面板", Details: "Linux 上程序属于 root 时要用 sudo，密码只在终端里输入。", Examples: []string{"sudo owohostctl update"}, Admin: true},

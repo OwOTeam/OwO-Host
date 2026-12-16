@@ -34,7 +34,8 @@ func (a *app) menu(ctx context.Context) error {
 		{"6", "查看配置", func(context.Context) error { return a.showConfig() }},
 		{"7", "修改配置", func(context.Context) error { return a.editConfig() }},
 		{"8", "设置管理员密码", func(context.Context) error { return a.svc.Passwd(a.in, a.out, a.errOut) }},
-		{"9", "体检", func(context.Context) error { return a.doctor() }},
+		{"9", "体检并修复", func(ctx context.Context) error { return a.doctor(ctx) }},
+		{"15", "设置 vmrest 账号", func(ctx context.Context) error { return a.vmrestSetup(ctx) }},
 		{"10", "升级程序（从本地 owohost 文件）", func(context.Context) error {
 			path := a.ask("新的 owohost 程序路径", "")
 			if path == "" {

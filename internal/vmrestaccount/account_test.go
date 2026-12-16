@@ -65,7 +65,7 @@ func TestCreateAnswersVMRest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	env := append(os.Environ(), "FAKE_VMREST_OUT="+out)
-	if err := Create(ctx, self, env, "panel", "Probe-pw1x"); err != nil {
+	if err := Create(ctx, []string{self}, env, "panel", "Probe-pw1x"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(out); string(got) != "panel Probe-pw1x" {

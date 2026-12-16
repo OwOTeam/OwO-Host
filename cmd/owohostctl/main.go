@@ -10,11 +10,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
 	"owohost/internal/ctl"
 	"owohost/internal/manual"
+	"owohost/internal/vmrestaccount"
 )
 
 // app holds what every command needs, so tests can run them against a fake service.
@@ -25,14 +27,20 @@ type app struct {
 	interactive bool
 	probes      ctl.Probes
 	updater     releaseUpdater // replaced in tests
+	readSecret  func(prompt string) (string, error)
+	// createVMRestAccount runs vmrest -C and answers it; replaced in tests.
+	createVMRestAccount func(ctx context.Context, command, env []string, user, password string) error
+	settle              time.Duration // pause while a repaired service comes up
 }
 
 func main() {
 	a := &app{
 		svc: ctl.NewService(), in: os.Stdin, out: os.Stdout, errOut: os.Stderr,
-		interactive: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())),
-		probes:      ctl.RealProbes(),
+		interactive:         term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())),
+		probes:              ctl.RealProbes(),
+		createVMRestAccount: vmrestaccount.Create, settle: time.Second,
 	}
+	a.readSecret = a.terminalSecret
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := a.run(ctx, os.Args[1:]); err != nil {
@@ -129,12 +137,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	case "passwd":
 		return a.svc.Passwd(a.in, a.out, a.errOut)
 	case "vmrest-setup":
-		if s, ok := a.svc.(interface {
-			VMRestSetup(io.Reader, io.Writer, io.Writer) error
-		}); ok {
-			return s.VMRestSetup(a.in, a.out, a.errOut)
-		}
-		return errors.New("当前系统不支持")
+		return a.vmrestSetup(ctx)
 	case "upgrade":
 		if len(rest) != 1 {
 			return fmt.Errorf("%w：owohostctl upgrade <owohost 程序>", errUsage)
@@ -146,7 +149,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	case "rollback":
 		return a.do("回退", a.svc.Rollback)
 	case "doctor":
-		return a.doctor()
+		return a.doctor(ctx)
 	case "url":
 		c, err := a.svc.Load()
 		if err != nil {

@@ -7,6 +7,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -158,7 +160,7 @@ func (s *systemd) SetAdmin(on bool) error {
 		}
 		return nil
 	}
-	user := s.unitUser()
+	user := s.VMUser()
 	if user == "" {
 		return errors.New("服务还没有安装，找不到运行用户")
 	}
@@ -266,6 +268,9 @@ func (s *systemd) Logs(_ context.Context, lines int, follow bool, out io.Writer)
 
 func (s *systemd) Load() (Config, error) {
 	raw, err := os.ReadFile(s.Paths().Config)
+	if errors.Is(err, fs.ErrPermission) {
+		return Config{}, fmt.Errorf("没有权限读取 %s，请用 sudo 运行：%w", s.Paths().Config, err)
+	}
 	if err != nil {
 		return Config{}, fmt.Errorf("读不到 %s，服务可能还没有安装：%w", s.Paths().Config, err)
 	}
@@ -338,26 +343,58 @@ func (s *systemd) Passwd(in io.Reader, out, errOut io.Writer) error {
 	if err := s.needRoot(); err != nil {
 		return err
 	}
-	user := s.unitUser()
+	user := s.VMUser()
 	if user == "" {
 		return errors.New("服务还没有安装，找不到运行用户")
 	}
 	return s.run.Attach(in, out, errOut, "runuser", "-u", user, "--", s.Paths().Binary, "passwd", "-data", s.Paths().Data)
 }
 
-// VMRestSetup lets the VM owner create the vmrest account.
-func (s *systemd) VMRestSetup(in io.Reader, out, errOut io.Writer) error {
+// VMRestCommand runs vmrest as the user that owns the virtual machines: vmrest keeps its account
+// in that user's home, where the owohost-vmrest service reads it.
+func (s *systemd) VMRestCommand() (command, env []string, err error) {
 	if err := s.needRoot(); err != nil {
-		return err
+		return nil, nil, err
 	}
-	user := s.unitUser()
-	if user == "" {
-		return errors.New("服务还没有安装，找不到运行用户")
+	name := s.VMUser()
+	if name == "" {
+		return nil, nil, errors.New("服务还没有安装，找不到运行用户")
 	}
-	return s.run.Attach(in, out, errOut, "runuser", "-u", user, "--", "vmrest", "-C")
+	owner, err := user.Lookup(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	runuser, err := exec.LookPath("runuser")
+	if err != nil {
+		return nil, nil, err
+	}
+	vmrest, err := exec.LookPath("vmrest")
+	if err != nil {
+		return nil, nil, fmt.Errorf("找不到 vmrest，请先安装 VMware Workstation：%w", err)
+	}
+	env = append(os.Environ(), "HOME="+owner.HomeDir, "USER="+name, "LOGNAME="+name)
+	return []string{runuser, "-u", name, "--", vmrest}, env, nil
 }
 
-func (s *systemd) unitUser() string {
+// RestartVMRest restarts vmrest and the panel so that both use the account just saved.
+func (s *systemd) RestartVMRest() error {
+	if out, err := s.ctl("restart", "owohost-vmrest", unitName); err != nil {
+		return fmt.Errorf("systemctl restart 失败：%s", out)
+	}
+	return nil
+}
+
+// VMDirs are the directories the installation was given, so a reinstall need not ask again.
+func (s *systemd) VMDirs() []string {
+	raw, err := os.ReadFile(s.path("/etc/systemd/system/owohost-guests.service"))
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(unitValue(raw, "RequiresMountsFor"))
+}
+
+// VMUser is the user the panel runs as, the one that owns the virtual machines.
+func (s *systemd) VMUser() string {
 	raw, err := os.ReadFile(s.path("/etc/systemd/system/owohost.service"))
 	if err != nil {
 		return ""

@@ -327,13 +327,31 @@ func (w *winTask) Passwd(in io.Reader, out, errOut io.Writer) error {
 	return w.run.Attach(in, out, errOut, w.Paths().Binary, "passwd", "-data", w.Paths().Data)
 }
 
-func (w *winTask) VMRestSetup(in io.Reader, out, errOut io.Writer) error {
-	c, err := w.Load()
+// VMRestCommand runs vmrest as this Windows user, who owns the virtual machines.
+func (w *winTask) VMRestCommand() (command, env []string, err error) {
 	path := defaultVMRestPath
-	if err == nil && c.VMRestPath != "" {
+	if c, err := w.Load(); err == nil && c.VMRestPath != "" {
 		path = c.VMRestPath
 	}
-	return w.run.Attach(in, out, errOut, path, "-C")
+	if _, err := os.Stat(path); err != nil {
+		return nil, nil, fmt.Errorf("找不到 vmrest：%s", path)
+	}
+	return []string{path}, os.Environ(), nil
+}
+
+// RestartVMRest restarts the panel, and vmrest with it when this tool starts vmrest.
+func (w *winTask) RestartVMRest() error {
+	c, err := w.Load()
+	if err != nil {
+		return err
+	}
+	if err := w.Restart(); err != nil {
+		return err
+	}
+	if !c.ManageVMRest {
+		return errors.New("vmrest 不是由 owohostctl 启动的：请手动重启 vmrest，新账号才生效")
+	}
+	return nil
 }
 
 // RunPanel is what the scheduled task starts: it keeps the panel running until it is stopped.

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -176,6 +175,7 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 		Dial:    func(string) error { return errors.New("refused") },
 		Stat:    func(path string) error { _, err := os.Stat(path); return err },
 		Version: func(string) (string, error) { return "owohost v1.0.0", nil },
+		VMRest:  func(string, string, string) (string, string) { return "offline", "connection refused" },
 	}
 	svc := fakeService{paths: Paths{Binary: binary, Data: data}, state: State{}}
 
@@ -188,6 +188,9 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	if find(got, "服务").Fix == "" || find(got, "管理员密码").Fix == "" {
 		t.Error("a failure must say what to do")
 	}
+	if find(got, "管理员密码").Repair != RepairPasswd || find(got, "vmrest").Repair != RepairVMRestRestart || find(got, "服务").Repair != "" {
+		t.Errorf("doctor must offer the repairs it can do and none it cannot: %+v", got)
+	}
 
 	// Everything in order.
 	os.WriteFile(binary, []byte("x"), 0o755)
@@ -195,6 +198,13 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	cfg.Protect = []string{"prod"}
 	probes.Health = func(u string) Health { return Health{OK: true, AuthRequired: true} }
 	probes.Dial = func(string) error { return nil }
+	probes.VMRest = func(_, user, password string) (string, string) {
+		if user == "api" && password == "Good-pw1" {
+			return "", ""
+		}
+		return "unauthorized", "HTTP 401"
+	}
+	cfg.VMRestUser, cfg.VMRestPassword = "api", "Good-pw1"
 	svc.state = State{Installed: true, Enabled: true, Running: true}
 	for _, c := range Diagnose(svc, cfg, probes) {
 		if c.Level != OK {
@@ -211,16 +221,13 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	if c := find(Diagnose(svc, cfg, probes), "面板响应"); c.Level != Warn || !strings.Contains(c.Detail, "占用") {
 		t.Errorf("%+v", c)
 	}
-	// A unix socket endpoint is checked as a file; sockets exist only on Linux.
-	if runtime.GOOS == "windows" {
-		return
-	}
-	cfg.Endpoint = "unix://" + filepath.Join(data, "vmrest.sock")
-	if c := find(Diagnose(svc, cfg, probes), "vmrest"); c.Level != Fail {
+	// vmrest is signed in to, not just looked at: a wrong or missing account is a failure.
+	cfg.VMRestPassword = "Wrong-pw1"
+	if c := find(Diagnose(svc, cfg, probes), "vmrest"); c.Level != Fail || c.Repair != RepairVMRestAccount || !strings.Contains(c.Detail, "api") {
 		t.Errorf("%+v", c)
 	}
-	os.WriteFile(filepath.Join(data, "vmrest.sock"), nil, 0o600)
-	if c := find(Diagnose(svc, cfg, probes), "vmrest"); c.Level != OK {
+	cfg.VMRestUser, cfg.VMRestPassword = "", ""
+	if c := find(Diagnose(svc, cfg, probes), "vmrest"); c.Level != Fail || !strings.Contains(c.Detail, "还没有") {
 		t.Errorf("%+v", c)
 	}
 }

@@ -121,7 +121,7 @@ func TestSystemdStatesAndActions(t *testing.T) {
 	if err := s.Start(); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Errorf("the reason must reach the user: %v", err)
 	}
-	if got := s.unitUser(); got != "vmadmin" {
+	if got := s.VMUser(); got != "vmadmin" {
 		t.Errorf("unit user %q", got)
 	}
 }
@@ -409,5 +409,34 @@ func TestSystemdAdminWritesTheUnitForThePanelUser(t *testing.T) {
 	}
 	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1000 }}).SetAdmin(true); err == nil {
 		t.Fatal("needs root")
+	}
+}
+
+func TestSystemdSaysWhenItNeedsRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read anything")
+	}
+	s, _ := newSystemd(t, 1000)
+	env := s.Paths().Config
+	os.MkdirAll(filepath.Dir(env), 0o700)
+	os.WriteFile(env, []byte("OWOHOST_LISTEN=auto\n"), 0o000)
+	if _, err := s.Load(); !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "sudo") || strings.Contains(err.Error(), "没有安装") {
+		t.Errorf("an unreadable config must ask for sudo, not suggest a missing install: %v", err)
+	}
+	if _, _, err := s.VMRestCommand(); err == nil {
+		t.Error("vmrest-setup must need root to run vmrest as another user")
+	}
+}
+
+func TestSystemdRemembersTheVMDirectoriesAndRestartsVMRestWithThePanel(t *testing.T) {
+	s, rec := newSystemd(t, 0)
+	unit := s.path("/etc/systemd/system/owohost-guests.service")
+	os.MkdirAll(filepath.Dir(unit), 0o755)
+	os.WriteFile(unit, []byte("[Unit]\nRequiresMountsFor=/srv/vms /mnt/more\n"), 0o644)
+	if got := s.VMDirs(); !reflect.DeepEqual(got, []string{"/srv/vms", "/mnt/more"}) {
+		t.Errorf("%q", got)
+	}
+	if err := s.RestartVMRest(); err != nil || !rec.ran("systemctl restart owohost-vmrest owohost") {
+		t.Errorf("%v %v", err, rec.calls)
 	}
 }

@@ -12,8 +12,13 @@ for dir in "$@"; do [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1
 # An installation from before the rename to OwO! Host is moved, not installed beside.
 [[ ! -f /etc/systemd/system/owovm.service ]] || { echo "found an OwO! VM installation: run sudo owohostctl migrate first" >&2; exit 1; }
 
-# Keep the running version for rollback.
-[[ ! -x /usr/local/bin/owohost ]] || cp -p /usr/local/bin/owohost /usr/local/bin/owohost.previous
+# Keep the running version for rollback. Copy, then rename: the old .previous may still be
+# running (the root helper keeps the program it started with), and a running program cannot be
+# overwritten in place.
+if [[ -x /usr/local/bin/owohost ]]; then
+  cp -p /usr/local/bin/owohost /usr/local/bin/owohost.previous.new
+  mv -f /usr/local/bin/owohost.previous.new /usr/local/bin/owohost.previous
+fi
 install -m 755 "$binary" /usr/local/bin/owohost
 # owohostctl ships beside the panel; putting it on the PATH lets `sudo owohostctl ...` work.
 ctl=$(dirname "$binary")/owohostctl
@@ -57,6 +62,10 @@ systemctl enable owohost-vmrest owohost-guests owohost
 systemctl enable --now owohost-update.path
 # Starting this only arms the shutdown hook; it touches no virtual machine.
 systemctl start owohost-guests
+# The root helper keeps running the program it started with: move it to the new one if it runs.
+if systemctl is-active --quiet owohost-admin; then
+  systemctl restart owohost-admin
+fi
 
 # The vmrest account can be set up on the settings page, so only the panel password is required.
 if [[ -f /var/lib/owohost/password ]]; then

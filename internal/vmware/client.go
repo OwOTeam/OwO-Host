@@ -239,6 +239,12 @@ func (c *Client) Local() bool {
 	return err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
 }
 
+// Check asks vmrest for the list once without logging: status is "" when it answered, cause says why not.
+func (c *Client) Check(ctx context.Context) (status, cause string) {
+	var list []entry
+	return c.fetch(ctx, c.http, "GET", "/api/vms", nil, &list)
+}
+
 // Ping asks vmrest for the list and returns why it did not answer, "" when it did.
 func (c *Client) Ping(ctx context.Context) string {
 	var list []entry

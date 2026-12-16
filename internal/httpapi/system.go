@@ -182,7 +182,7 @@ func (s *System) registerVMRest(mux *http.ServeMux) {
 				reply(w, http.StatusConflict, map[string]string{"error": "exists"})
 				return
 			}
-			err := vmrestaccount.Create(ctx, s.Program, s.ProgramEnv, body.Username, body.Password)
+			err := vmrestaccount.Create(ctx, []string{s.Program}, s.ProgramEnv, body.Username, body.Password)
 			switch {
 			case errors.Is(err, vmrestaccount.ErrUsername):
 				reply(w, http.StatusBadRequest, map[string]string{"error": "username"})

@@ -13,7 +13,8 @@
 | `owohostctl logs -f` | 看日志 |
 | `owohostctl config` | 查看和修改配置 |
 | `owohostctl passwd` | 设置管理员密码 |
-| `owohostctl doctor` | 体检并给出修复建议 |
+| `owohostctl doctor` | 体检，能修的逐项询问 |
+| `owohostctl vmrest-setup` | 设置 vmrest 账号，同时交给面板 |
 
 Windows 不需要管理员权限，面板在你登录后自动运行；Linux 在解压目录里运行 `sudo ./owohostctl install -vm-user <用户> -vm-dir <目录>`，之后 `owohostctl` 装在 `/usr/local/bin`，直接敲命令即可。网页里的更新只换面板，`owohostctl` 要从新的发布包里复制过去。详见项目 README。
 

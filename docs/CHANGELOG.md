@@ -28,9 +28,22 @@
 
 ### 变更
 
+- `owohostctl vmrest-setup` 一次设置好 vmrest 账号：写进 vmrest，同时交给面板，再重启两者；不用再分别设置 `vmrest-user` 和 `vmrest-password`。
+- `owohostctl doctor` 会真的登录 vmrest；在终端里运行时，能修的问题逐项询问并修复，修完再体检一次。
+- 新增 `scripts/deploy-linux.sh`：从源码构建、安装或更新、体检，一条命令完成。重新安装时沿用上次的虚拟机用户和目录。
 - 操作结果改为在右上角以气泡显示并自动消失，适应各种屏幕；失败原因同时留在原处。
 - `GET /api/v1/vms/{id}/cpu` 由 `…/usage` 取代。
 - 新建虚拟机时，名称下方不再显示文件位置；存放位置在“硬件”一步选择，确认页列出。
+
+### 修复
+
+- `owohostctl config set vmrest-user` 和 `vmrest-password` 不再因为“账号和密码要一起设置”而怎么都存不进去。
+- 安装结束时显示的地址考虑刚设置的密码：局域网地址和 HTTPS，不再是 `http://127.0.0.1`。
+- 已设置密码时，修改配置不再提示“监听局域网地址需要先设置管理员密码”。
+- Linux 上不用 sudo 运行 `status`、`doctor`、`url` 时，提示需要 sudo，而不是“服务可能还没有安装”；`doctor` 不再按默认配置给出错误结论。
+- `doctor` 不再在面板登录不了 vmrest 时把 vmrest 报为正常。
+- `doctor` 先等刚启动的 vmrest 打开套接字（最多约 15 秒），不再在安装后立刻把它报为连不上。
+- Linux 重新安装时，正在被 root 辅助服务运行的 `owohost.previous` 不再导致“文本文件忙”而安装失败；在运行的辅助服务会换到新程序。
 
 ### 已知限制
 

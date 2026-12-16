@@ -142,8 +142,8 @@ owohostctl logs [-n 100] [-f]   日志，-f 持续输出
 owohostctl config               查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
 owohostctl config alert list|add <格式>=<地址>|rm <序号>   告警推送渠道
 owohostctl passwd               设置管理员密码
-owohostctl vmrest-setup         设置 vmrest 账号
-owohostctl doctor               体检，给出怎么修
+owohostctl vmrest-setup         设置 vmrest 账号，同时交给面板
+owohostctl doctor               体检；在终端里逐项询问要不要修复
 owohostctl upgrade <owohost>      换上新的 owohost 程序，旧的留作 .previous
 owohostctl rollback             换回升级前的程序
 owohostctl uninstall [-purge]   卸载；默认保留数据，-purge 连密码、记录、备注一起删
@@ -183,15 +183,25 @@ $env:OWOHOST_VMREST_USER = "账号"; $env:OWOHOST_VMREST_PASSWORD = "密码"
 sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录> -protect "Production VM"
 ```
 
-`-vm-dir` 可重复。它运行内置的安装脚本（装三个 systemd 服务，见下文“安装为 Linux 服务”），再写好 `/etc/owohost/env`。之后：
+`-vm-dir` 可重复。它运行内置的安装脚本（装三个 systemd 服务，见下文“安装为 Linux 服务”），再写好 `/etc/owohost/env`，并询问管理员密码。重新安装时沿用上次的用户和目录。之后：
 
 ```sh
-sudo ./owohostctl vmrest-setup   # 以虚拟机所属用户设置 vmrest 账号
-sudo ./owohostctl passwd         # 以服务用户设置面板密码（服务要读它）
-sudo ./owohostctl config set vmrest-user 账号
-sudo ./owohostctl config set vmrest-password   # 交互输入，不留在 shell 历史里
-sudo ./owohostctl start
+sudo owohostctl vmrest-setup   # 设置 vmrest 账号：以虚拟机所属用户写进 vmrest，同时交给面板，再重启两者
+sudo owohostctl doctor         # 体检，能修的逐项询问
 ```
+
+vmrest 的密码要 8 到 12 位，含大写字母、小写字母、数字和符号。只想改面板里的账号时用 `owohostctl config set vmrest-user <账号>`，它会接着问密码；账号和密码必须一起设置。
+
+### 从源码一键部署（Linux）
+
+在仓库目录里用普通用户运行，需要 root 的步骤会调用 sudo：
+
+```sh
+scripts/deploy-linux.sh -vm-dir /srv/vms    # 第一次
+scripts/deploy-linux.sh                     # 以后更新
+```
+
+它构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor`。可以反复运行：配置、密码和数据都保留，OwO! VM 的旧安装会先迁移。后面的参数原样交给 `install`。需要 Go、Node.js、npm 和已安装的 VMware Workstation。
 
 `uninstall` 不会停止 `owohost-guests`，因为它停止时会把所有运行中的虚拟机正常关机。Debian 宿主机上还没有验收，第一次用请先在测试机上试。
 
@@ -472,7 +482,9 @@ owohost admin-agent -user <面板用户>       主机访问管理的 root 服务
 | 手动关了虚拟机却收到“意外停止” | 面板分不出是谁关的，只知道不是它关的；从面板操作就不会误报 |
 | CPU 占用显示“没有找到这台虚拟机的运行进程” | 面板和 VMware 不在同一台机器上，或进程查找失败。模拟来源下也是这样 |
 | “软件更新”页提示没有公钥或没有签名 | 见“给发布者”，在此之前只能看到新版本，不能在线安装 |
-| `owohostctl doctor` 显示失败 | 每一项都带“怎么办”，按提示处理 |
+| `owohostctl doctor` 显示失败 | 每一项都带“怎么办”；在终端里运行时，能自动修的会逐项询问 |
+| 面板显示 vmrest 未授权 | 运行 `sudo owohostctl vmrest-setup`，账号会同时写进 vmrest 和面板 |
+| `owohostctl status` 没有地址，或提示没有权限 | Linux 上配置只有 root 能读，用 `sudo` 运行 |
 | 浏览器反复提示证书警告 | 自签证书不被信任；换成自己的证书，或在浏览器里信任它 |
 
 ## 开发与验证
