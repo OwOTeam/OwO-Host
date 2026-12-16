@@ -47,6 +47,61 @@
 dl.drive-facts {
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
 }
+.drive-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+/* The details window: facts, then the drive's own tables. */
+.drive-section {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.drive-section + .drive-section {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+.drive-section dl.adm-facts {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+.drive-section h4 {
+  margin: 0;
+  font-size: var(--fs);
+}
+.drive-attr-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  min-width: 0;
+}
+.drive-attr-name .pill,
+.drive-attr-name .badge {
+  flex-shrink: 0;
+}
+tr.drive-failed {
+  background: var(--danger-bg);
+}
+/* The shared table gives its first column 11rem, too wide for an ID; these tables size their own. */
+.drive-section table :is(th, td):first-child {
+  width: auto;
+  padding-left: var(--s3);
+}
+.drive-section table.drive-attrs th:first-child {
+  width: 4rem;
+}
+.drive-section table.drive-attrs th:nth-child(2) {
+  width: 15rem;
+}
+.drive-section table.drive-attrs th:nth-child(n + 3):nth-child(-n + 5) {
+  width: 4rem;
+}
+.drive-section table.drive-tests th:first-child {
+  width: 9rem;
+}
+.drive-section table.drive-tests th:nth-child(2) {
+  width: 7rem;
+}
 .sys-events {
   margin: 0;
   padding: 0;
@@ -127,5 +182,16 @@ dl.drive-facts {
   }
   .sys-events small {
     text-align: left;
+  }
+}
+/* On a phone the shared table turns rows into blocks; keep a drive's numbers on one labelled line. */
+@media (max-width: 649px) {
+  .drive-section table.ops td[data-label] {
+    display: inline-block;
+    margin-right: var(--s3);
+    text-align: left;
+  }
+  .drive-section table.ops tr {
+    padding-inline: var(--s2);
   }
 }
