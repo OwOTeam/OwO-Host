@@ -65,3 +65,47 @@ func TestSlowBusDoesNotOverlap(t *testing.T) {
 		t.Fatal("bus isolation failed")
 	}
 }
+
+func TestUSBChangesSkipTheFirstListAndPairPorts(t *testing.T) {
+	m := New()
+	var heard []Change
+	m.OnUSB = func(c Change) { heard = append(heard, c) }
+	stick := Device{ID: "1-2", VendorID: "0781", ProductID: "5581", Name: "Ultra"}
+	hub := Device{ID: "usb1"}
+	m.publish("usb", []Device{hub, stick}, nil)
+	if start, got := m.Changes(0); len(got) != 0 || len(heard) != 0 || start == 0 {
+		t.Fatalf("first list announced: %+v", got)
+	}
+	start, _ := m.Changes(0)
+	m.publish("usb", []Device{hub}, fs.ErrPermission) // an unreadable scan is no change
+	other := Device{ID: "1-2", VendorID: "0951", ProductID: "1666", Name: "DataTraveler"}
+	m.publish("usb", []Device{hub, other}, nil)
+	latest, got := m.Changes(start)
+	if len(got) != 2 || got[0].Kind != "added" || got[0].Device.Name != "DataTraveler" || got[1].Kind != "removed" || got[1].Device.Name != "Ultra" {
+		t.Fatalf("a different stick in the same port: %+v", got)
+	}
+	if latest != got[1].Seq || len(heard) != 2 {
+		t.Fatalf("latest %d, heard %d", latest, len(heard))
+	}
+	if _, again := m.Changes(latest); len(again) != 0 {
+		t.Fatal("changes after the newest number")
+	}
+	m.publish("pci", []Device{{ID: "0000:00:02.0"}}, nil)
+	if _, none := m.Changes(latest); len(none) != 0 {
+		t.Fatal("PCI scans count as USB changes")
+	}
+}
+
+func TestUSBChangesKeepOnlyTheRecentOnes(t *testing.T) {
+	m := New()
+	m.publish("usb", []Device{}, nil)
+	start, _ := m.Changes(0)
+	for i := 0; i < keepChanges; i++ {
+		m.publish("usb", []Device{{ID: "1-1"}}, nil)
+		m.publish("usb", []Device{}, nil)
+	}
+	_, got := m.Changes(start)
+	if len(got) != keepChanges || got[0].Seq != start+keepChanges+1 {
+		t.Fatalf("kept %d, first %d", len(got), got[0].Seq)
+	}
+}

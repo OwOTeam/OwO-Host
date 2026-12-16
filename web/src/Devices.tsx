@@ -3,6 +3,7 @@ import { clock } from "./format";
 import { t } from "./i18n";
 import { HardwareSummary } from "./Hardware";
 import { Connection, Notice, PageHeader } from "./ui";
+import { UsbStorage } from "./UsbStorage";
 import "./devices.css";
 
 export interface Device {
@@ -163,6 +164,7 @@ export function Devices() {
             : undefined
         }
       />
+      <UsbStorage />
       <label className="search">
         <span className="label-text">{t.searchDevices}</span>
         <input

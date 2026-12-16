@@ -10,7 +10,7 @@ export interface AlertItem {
   since: string;
 }
 interface HistoryEntry extends AlertItem {
-  kind: "firing" | "resolved";
+  kind: "firing" | "resolved" | "notice";
   at: string;
   delivered: number;
   failed: number;
@@ -143,7 +143,7 @@ export function Alerts() {
                   <td data-label={t.alertState}>
                     <span className={"pill " + (r.kind === "resolved" ? "on" : tone(r.severity))}>
                       <Dot />
-                      {r.kind === "resolved" ? t.alertResolved : t.alertFiring}
+                      {r.kind === "resolved" ? t.alertResolved : r.kind === "notice" ? t.alertNotice : t.alertFiring}
                     </span>
                   </td>
                   <td data-label={t.alertDelivery}>{delivery(r)}</td>

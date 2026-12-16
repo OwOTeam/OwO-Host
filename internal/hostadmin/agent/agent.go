@@ -40,6 +40,10 @@ type Paths struct {
 	SMBIOS     string // the firmware table, read for the device page's memory modules
 	Proc       string // the process table
 	Smartctl   string // the program that asks drives about their health
+	Sys        string // sysfs, where USB drives are found and switched off
+	UdevData   string // udev's database: file system types and labels
+	Mountinfo  string // the host's mount table
+	Media      string // where the panel mounts USB drives
 	Old        OldPaths
 }
 
@@ -66,6 +70,7 @@ func DefaultPaths(state string) Paths {
 		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
 		FwUnit: "/etc/systemd/system/owohost-firewall.service",
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
+		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",
 		Old: OldPaths{
 			FwUnit: "/etc/systemd/system/owovm-firewall.service", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
 			CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
@@ -124,7 +129,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services"}
+	return []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -149,6 +154,11 @@ func (a *Agent) Handler() http.Handler {
 	}
 
 	read("GET /v1/smbios", a.smbios)
+
+	read("GET /v1/usb", a.usbStorage)
+	write("POST /v1/usb/mount", a.mountUSB)
+	write("POST /v1/usb/unmount", a.unmountUSB)
+	write("POST /v1/usb/eject", a.ejectUSB)
 
 	read("GET /v1/vmio", a.vmio)
 	read("GET /v1/wireguard", a.wireGuard)

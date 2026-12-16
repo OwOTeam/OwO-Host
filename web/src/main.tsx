@@ -31,6 +31,7 @@ import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
 import { Toasts } from "./toast";
+import { useUsbChanges } from "./usbChanges";
 import "./style.css";
 import "./toast.css";
 
@@ -393,6 +394,7 @@ function App() {
   const features: string[] = [...admin, ...(terminal ? ["terminal"] : []), ...(session?.authenticated ? ["password"] : [])];
   const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
   const shown = !locked && !!session;
+  useUsbChanges(shown);
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];

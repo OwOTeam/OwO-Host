@@ -1407,6 +1407,20 @@ table.ops td:first-child {
 .alerts-result {
   padding: 0 var(--s6) var(--s3);
 }
+.notice-options {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+}
+.notice-options .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.notice-options small {
+  color: var(--muted);
+}
 .release-body {
   padding: var(--s3) var(--s6) var(--s4);
   border-top: 1px solid var(--line);
@@ -1905,7 +1919,8 @@ main.login {
   }
   .alert-list li,
   .alert-none,
-  .alerts-result {
+  .alerts-result,
+  .notice-options {
     padding-inline: var(--s3);
   }
   .card-body {

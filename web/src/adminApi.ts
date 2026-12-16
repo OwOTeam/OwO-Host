@@ -72,6 +72,14 @@ export const adminMessages: Record<string, string> = {
   noTrial: t.fwErrNoTrial,
   firewallUnavailable: t.fwErrUnavailable,
   firewallFailed: t.fwErrFailed,
+  systemDisk: t.usbErrSystem,
+  mounted: t.usbErrMounted,
+  notMounted: t.usbErrNotMounted,
+  fsType: t.usbErrFsType,
+  inUse: t.usbErrInUse,
+  mountFailed: t.usbErrMount,
+  unmountFailed: t.usbErrUnmount,
+  ejectFailed: t.usbErrEject,
   failed: t.apiError,
 };
 

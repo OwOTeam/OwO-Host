@@ -67,8 +67,11 @@ var severityName = map[Severity]string{Critical: "严重", Warning: "警告", In
 // DingTalk robots can be set to require.
 func text(host string, e Event) string {
 	head := "OwO! Host 告警"
-	if e.Kind == "resolved" {
+	switch e.Kind {
+	case "resolved":
 		head = "OwO! Host 恢复"
+	case Notice:
+		head = "OwO! Host 通知"
 	}
 	if host != "" {
 		head += " · " + host

@@ -1,9 +1,51 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AlertView } from "./Alerts";
 import { clock } from "./format";
 import { t } from "./i18n";
 import { Dot } from "./ui";
-import { Outcome, type Report } from "./toast";
+import { notify, Outcome, type Report } from "./toast";
+
+/**
+ * Whether a USB device coming or going also goes to the channels. Saved as soon as it is ticked;
+ * hidden without a password, where the panel does not offer it.
+ */
+function NoticeOptions() {
+  const [usb, setUsb] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    fetch("/api/v1/alerts/notices")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setUsb(data?.schemaVersion === 1 ? !!data.options.usb : null), () => setUsb(null));
+  }, []);
+  async function save(next: boolean) {
+    setSaving(true);
+    setUsb(next);
+    try {
+      const response = await fetch("/api/v1/alerts/notices", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usb: next }),
+      });
+      if (!response.ok) throw Error();
+      notify(next ? t.noticeSaved : t.noticeOff);
+    } catch {
+      setUsb(!next);
+      notify(t.apiError, true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (usb === null) return null;
+  return (
+    <div className="notice-options">
+      <label className="check">
+        <input type="checkbox" checked={usb} disabled={saving} aria-describedby="notice-usb-hint" onChange={(e) => void save(e.target.checked)} />
+        {t.noticeUsb}
+      </label>
+      <small id="notice-usb-hint">{t.noticeUsbHint}</small>
+    </div>
+  );
+}
 
 /** Webhook channels and their last delivery. They come from the panel's environment, not from this page. */
 export function AlertChannels({ view, refresh }: { view: AlertView | null; refresh: () => Promise<void> }) {
@@ -77,6 +119,7 @@ export function AlertChannels({ view, refresh }: { view: AlertView | null; refre
           </tbody>
         </table>
       )}
+      <NoticeOptions />
       <Outcome report={message} className="result alerts-result" />
     </section>
   );

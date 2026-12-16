@@ -126,8 +126,11 @@ func (e EmailSender) Label() string { return e.S.Label() }
 // Send mails an alert event.
 func (e EmailSender) Send(ctx context.Context, host string, ev Event) error {
 	tag := "告警"
-	if ev.Kind == "resolved" {
+	switch ev.Kind {
+	case "resolved":
 		tag = "恢复"
+	case Notice:
+		tag = "通知"
 	}
 	subject := fmt.Sprintf("[OwO! Host %s] %s", tag, ev.Title)
 	if ev.Severity == Critical && ev.Kind != "resolved" {

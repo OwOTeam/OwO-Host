@@ -176,3 +176,74 @@
     gap: var(--s1);
   }
 }
+
+/* USB storage: one block per drive, its partitions in a table that turns into cards when narrow. */
+.usb-storage .usb-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.usb-storage .usb-empty {
+  margin: 0;
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.usb-storage .usb-disk {
+  border-top: 1px solid var(--line);
+}
+.usb-storage .usb-disk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) var(--s6);
+  background: var(--surface-2);
+}
+.usb-storage .usb-disk-name {
+  display: grid;
+  min-width: 0;
+}
+.usb-storage .usb-disk-name small {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+}
+.usb-storage .usb-system {
+  flex-shrink: 0;
+  color: var(--warn);
+  font-size: var(--fs-s);
+}
+.usb-storage .usb-table td:nth-child(2),
+.usb-storage .usb-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.usb-storage td.usb-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.usb-storage .usb-mount-form {
+  display: grid;
+  gap: var(--s3);
+}
+.usb-storage .usb-mount-form p {
+  margin: 0;
+}
+.usb-storage .usb-mount-form .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.usb-storage .usb-mount-form .buttons {
+  margin: 0;
+}
+@container (max-width: 70rem) {
+  .usb-storage td.usb-actions {
+    text-align: left;
+  }
+}
+@media (max-width: 649px) {
+  .usb-storage .usb-disk-head,
+  .usb-storage .usb-empty {
+    padding-inline: var(--s3);
+  }
+}

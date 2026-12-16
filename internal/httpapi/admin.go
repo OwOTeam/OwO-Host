@@ -72,6 +72,10 @@ var adminRoutes = []adminRoute{
 	{"GET", "/services", "", 0},
 	{"GET", "/services/{name}/logs", "", 0},
 	{"POST", "/services/{name}", "service", 0},
+	{"GET", "/usb", "", 0},
+	{"POST", "/usb/mount", "usbMount", 2 * time.Minute},
+	{"POST", "/usb/unmount", "usbUnmount", 2 * time.Minute},
+	{"POST", "/usb/eject", "usbEject", 3 * time.Minute},
 }
 
 func RegisterAdmin(mux *http.ServeMux, a *Admin) {
@@ -80,7 +84,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services"}
+			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb"}
 		case "windows":
 			features = []string{"firewall", "disks", "events", "services"}
 		}
@@ -155,9 +159,9 @@ func subject(r *http.Request, body []byte) string {
 			parts = append(parts, v)
 		}
 	}
-	var fields struct{ Name, User, Action string }
+	var fields struct{ Name, User, Action, Partition, Disk string }
 	if json.Unmarshal(body, &fields) == nil {
-		for _, v := range []string{fields.Name, fields.User, fields.Action} {
+		for _, v := range []string{fields.Name, fields.User, fields.Action, fields.Partition, fields.Disk} {
 			if v != "" {
 				parts = append(parts, v)
 			}

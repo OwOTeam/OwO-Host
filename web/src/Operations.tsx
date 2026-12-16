@@ -30,6 +30,9 @@ const terminalActions: Record<string, string> = {
 };
 const adminActions: Record<string, string> = {
   wgInstall: t.opWgInstall,
+  usbMount: t.opUsbMount,
+  usbUnmount: t.opUsbUnmount,
+  usbEject: t.opUsbEject,
   wgCreate: t.opWgCreate,
   wgDelete: t.opWgDelete,
   wgService: t.opWgService,
@@ -79,10 +82,14 @@ const ddnsActions: Record<string, string> = {
   disable: t.opDdnsDisable,
   update: t.opDdnsUpdate,
 };
+const deviceActions: Record<string, string> = {
+  usbAdded: t.opUsbAdded,
+  usbRemoved: t.opUsbRemoved,
+};
 /** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
 function actionLabel(e: Entry) {
-  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns" || e.kind === "group") {
-    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions, group: groupActions }[e.kind];
+  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns" || e.kind === "group" || e.kind === "device") {
+    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions, group: groupActions, device: deviceActions }[e.kind];
     const label = actions[e.action ?? ""] ?? e.action ?? "";
     return e.detail ? label + " · " + e.detail : label;
   }
@@ -94,7 +101,7 @@ function actionLabel(e: Entry) {
   }
   if (e.kind === "update") return t.opUpdate;
   if (e.kind === "settings") {
-    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : e.action === "places" ? t.opPlaces : e.action === "title" ? t.opTitle : t.opSettings;
+    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : e.action === "places" ? t.opPlaces : e.action === "title" ? t.opTitle : e.action === "notices" ? t.opNotices : t.opSettings;
     return (e.action === "listen" || e.action === "places" || e.action === "title") && e.detail ? label + " · " + e.detail : label;
   }
   const manage: Record<string, string> = {
@@ -241,7 +248,7 @@ export function OperationTable({
                 {resultLabel(e)}
               </span>
             </td>
-            <td data-label={t.opClient}>{e.client || (e.kind === "ddns" ? t.opPanel : "—")}</td>
+            <td data-label={t.opClient}>{e.client || (e.kind === "ddns" ? t.opPanel : e.kind === "device" ? t.opHost : "—")}</td>
           </tr>
         ))}
       </tbody>

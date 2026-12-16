@@ -319,6 +319,16 @@ func run() error {
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
+	notices, err := alert.OpenNotices(*dataDir)
+	if err != nil {
+		slog.Warn("notice options are damaged and were set aside", "error", err)
+		os.Rename(filepath.Join(*dataDir, "notices.json"), filepath.Join(*dataDir, "notices.json.damaged"))
+		notices, _ = alert.OpenNotices(*dataDir)
+	}
+	deviceMonitor.OnUSB = func(c devices.Change) { reportUSB(ctx, c, record, alerts, notices) }
+	if gate != nil {
+		httpapi.RegisterNotices(mux, notices, record)
+	}
 	var firmware devices.FirmwareReader
 	if admin != nil {
 		firmware = admin.Firmware
