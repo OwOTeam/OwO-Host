@@ -190,3 +190,5 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 同日部署 `v0.6.0+e33d378`（提交 e33d378：面板标题，以及 owohostctl 的 vmrest 一步设置与体检修复）：两台机器都换了 owohost 和 owohostctl，只重启 owohost。未登录时 `GET /api/v1/title` 可读、`PUT` 返回 401，受保护接口 401，页面加载新样式，服务状态不变，生产机两台虚拟机未停。开发机此前跑的是从未提交工作区构建的 `v0.6.0+e1b0f7f.dirty`，现已换成干净构建。旧程序留作 `owohost.previous`、`owohostctl.previous`。
 
 同日部署 `v0.6.0+72ca801`（提交 72ca801：企业控制台风格的新界面，侧栏跟随主题）：两台机器都换了 owohost 和 owohostctl，只重启 owohost。页面资源与干净构建逐字节一致，未登录时受保护接口 401，vmrest 连接正常；其他服务没有重启，生产机两台虚拟机未停。发布前 Go 测试、npm audit 和 govulncheck 通过。备份（程序、配置、数据，不含镜像）：开发机 `/var/backups/owohost/20261216-022154/`，生产机 `/var/backups/owohost/20261216-022822/`。未验证：真机上登录后的页面。
+
+同日部署正式版 `v0.7.0`（标签 v0.7.0，提交 bcd58b9）：程序取自 GitHub 发布页的 Linux 包，签名和哈希核对通过。两台机器都换了 owohost 和 owohostctl，只重启 owohost；正在运行的程序哈希与发布包一致（`ea48246a…`），首页 200，未登录和跨站请求 401，其他服务没有重启，生产机两台虚拟机未停。网页资源与 72ca801 相同。备份：开发机 `/var/backups/owohost/20261216-023950/`，生产机 `/var/backups/owohost/20261216-024024/`；回退用 `sudo owohostctl rollback && sudo systemctl restart owohost`。未验证：真机上登录后的页面和网页里的在线更新。
