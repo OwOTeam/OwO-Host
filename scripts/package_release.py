@@ -51,7 +51,7 @@ def package(target, version, stage):
         }.get(cmd, [])
         run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
-    shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")
+    shutil.copyfile(ROOT / f"docs/PACKAGE-{target}.md", folder / "README.md")
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
     if target == "linux":
         shutil.copytree(ROOT / "deploy/linux", folder / "deploy")
