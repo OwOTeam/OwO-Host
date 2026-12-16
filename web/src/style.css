@@ -344,15 +344,12 @@ code {
   color: var(--text);
   font-weight: 600;
 }
+/* The owl mark from logo.svg; it carries its own tile, so no background here. */
 .logo {
-  display: grid;
-  place-items: center;
+  display: block;
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: var(--small);
-  background: var(--primary);
-  color: var(--on-primary);
 }
 .crumbs ol {
   display: flex;
@@ -1634,8 +1631,8 @@ main.login {
   margin: 0;
 }
 .login .logo {
-  background: var(--primary);
-  color: var(--on-primary);
+  width: 56px;
+  height: 56px;
   margin-bottom: var(--s4);
 }
 .login-sub {

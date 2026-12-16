@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { Icon } from "./Icon";
+import logo from "./logo.svg";
 import { fmt, t } from "./i18n";
 import { UPDATED_KEY } from "./Update";
 
@@ -46,9 +46,7 @@ export function Login({ onDone }: { onDone: () => void }) {
 
   return (
     <main className="login" id="login">
-      <span className="logo" aria-hidden="true">
-        <Icon name="logo" />
-      </span>
+      <img className="logo" src={logo} alt="" />
       <h1>{t.login}</h1>
       <p className="login-sub">
         {t.brand} · {t.hostPanel}

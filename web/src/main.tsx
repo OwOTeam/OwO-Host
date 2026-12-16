@@ -7,6 +7,7 @@ import { Devices } from "./Devices";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
+import logo from "./logo.svg";
 import { loadPanelTitle, setPageTitle, usePanelTitle } from "./panelTitle";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
@@ -406,9 +407,7 @@ function App() {
         <header className={"top" + (rail ? " rail" : "") + (shown ? "" : " locked")}>
           <strong className="brand">
             <span className="brand-mark">
-              <span className="logo" aria-hidden="true">
-                <Icon name="logo" />
-              </span>
+              <img className="logo" src={logo} alt="" />
               <span className="brand-name">{t.brand}</span>
             </span>
             {panelTitle ? (
