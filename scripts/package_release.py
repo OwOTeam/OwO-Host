@@ -52,6 +52,7 @@ def package(target, version, stage):
         run("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o",
             str(folder / (cmd + suffix)), "./cmd/" + cmd, env=env)
     shutil.copyfile(ROOT / "docs/PACKAGE.md", folder / "README.md")
+    shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
     if target == "linux":
         shutil.copytree(ROOT / "deploy/linux", folder / "deploy")
     (folder / "THIRD-PARTY.txt").write_text(notices(env), encoding="utf-8")

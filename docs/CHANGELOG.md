@@ -29,6 +29,7 @@
 
 ### 变更
 
+- 以 AGPL-3.0 开源：仓库和发布包都附带 `LICENSE`。README 新增演示截图、用法选择和许可说明。
 - `owohostctl vmrest-setup` 一次设置好 vmrest 账号：写进 vmrest，同时交给面板，再重启两者；不用再分别设置 `vmrest-user` 和 `vmrest-password`。
 - `owohostctl doctor` 会真的登录 vmrest；在终端里运行时，能修的问题逐项询问并修复，修完再体检一次。
 - 新增 `scripts/deploy-linux.sh`：从源码构建、安装或更新、体检，一条命令完成。重新安装时沿用上次的虚拟机用户和目录。

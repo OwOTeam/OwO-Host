@@ -42,3 +42,7 @@ Linux 包的 `deploy/` 目录带有 systemd 服务和安装脚本，用法：`su
 更新：设置了密码后，面板的“系统 / 软件更新”页会检测 GitHub 上的新版本，点击即可下载、验证并更新。没有签名的发布不会被安装。程序文件所在目录不可写（例如 Linux 系统服务）时，页面会给出 `sudo owohost apply-update -data <数据目录>`，运行后重启服务。`-update-check=false` 关闭检测。
 
 回退：运行 `owohost rollback` 把程序换回更新前的版本（保留为 `owohost.previous`），再重启面板。也可以手动：退出新程序，把旧版解压到另一个目录运行。
+
+## 许可
+
+本软件以 AGPL-3.0 发布，全文见包里的 `LICENSE`；按原样提供，不作任何担保。第三方组件的许可见 `THIRD-PARTY.txt`。管理虚拟机需要你自己安装并合法授权的 VMware Workstation。

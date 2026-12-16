@@ -1,6 +1,6 @@
 # OwO! Host
 
-装在宿主机上的管理面板（原名 OwO! VM）。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和硬件，管理 VMware Workstation 虚拟机，管理主机访问（WireGuard、账户、SSH 证书、防火墙、端口转发和动态域名），记录谁做过什么操作，并能从 GitHub 更新自己。源代码：<https://github.com/OwOTeam/OwO-Host>。
+装在宿主机上的管理面板（原名 OwO! VM）。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和硬件，管理 VMware Workstation 虚拟机，管理主机访问（WireGuard、账户、SSH 证书、防火墙、端口转发和动态域名），记录谁做过什么操作，并能从 GitHub 更新自己。源代码：<https://github.com/OwOTeam/OwO-Host>，以 AGPL-3.0 开源，见[许可](#许可)。
 
 - 运行在 Windows 或 Linux x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
 - 没有 VMware 也能用：宿主机监控独立工作。
@@ -8,6 +8,18 @@
 - 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
 
 当前状态：功能齐全，Windows 上已在真实 Workstation 上验证；Debian 宿主机上的整机重启、systemd 安装和局域网访问还没有验收，见[开发计划](docs/PLAN.md)。
+
+## 演示
+
+截图用的是模拟数据（`mock-vmrest`），虚拟机名称和路径都是示例。
+
+![虚拟机清单：电源状态、搜索、筛选，每行一个常用电源按钮](docs/images/vms.png)
+
+| 虚拟机详情 | 深色外观 |
+|---|---|
+| ![虚拟机详情：属性、电源操作、高风险操作和网络](docs/images/vm-detail.png) | ![深色外观下的虚拟机清单](docs/images/vms-dark.png) |
+
+![命令行手册：owohostctl 的每条命令都能搜索和复制](docs/images/cli.png)
 
 ## 功能
 
@@ -35,6 +47,14 @@
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
 
 ## 快速开始
+
+先选一种用法：
+
+- **只想看看**：下载发布包直接运行（见下文），或[用模拟虚拟机试一试](#先用模拟虚拟机试一试)，不需要 VMware。
+- **长期使用**：用 `owohostctl` 把面板装成后台服务，开机自启，见[用 owohostctl 安装并管理](#用-owohostctl-安装并管理推荐)。
+- **Linux 上从源码部署**：在仓库目录运行 `scripts/deploy-linux.sh`，构建、安装、体检一步完成，见[从源码一键部署](#从源码一键部署linux)。
+
+装好后用浏览器打开面板，先设置管理员密码：没有密码时面板只读，只能从本机访问。
 
 ### 用发布包
 
@@ -526,5 +546,27 @@ node web/tests/ops.mjs
 - 想在真实虚拟机上试 CPU 读数：`OWOHOST_TEST_VMX=<运行中虚拟机的 .vmx 路径> go test ./internal/vmstats -run Windows -v`。
 
 打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+
+## 许可
+
+### 开源许可
+
+Copyright © 2026 OwOTeam
+
+OwO! Host 以 [GNU Affero 通用公共许可证第 3 版](LICENSE)（AGPL-3.0-only）发布。你可以使用、修改和分发它，条件是：
+
+- 分发原版或修改版时，附上许可证全文，并以 AGPL-3.0 提供完整源代码。
+- 修改后通过网络把面板提供给别人使用时，也要让这些用户能拿到你修改后的源代码。面板顶栏链接到本仓库；如果你改了代码，把它改成你自己的源码地址。
+- 保留原有的版权和许可声明。
+
+以 [LICENSE](LICENSE) 的英文原文为准，上面只是摘要。
+
+### 使用许可与免责声明
+
+- **按原样提供，不作任何担保。** 作者不对使用本软件造成的数据丢失、服务中断或其他损失负责，详见 LICENSE 第 15、16 条。
+- **面板能直接改动宿主机。** 关机、重启、删除快照、防火墙、端口转发、系统账户和 SSH 设置都会立即生效。先在测试机上试用，给重要的虚拟机设置[受保护名单](#电源操作)，不要把面板暴露到公网。
+- **VMware 不随本项目提供。** 管理虚拟机需要你自己安装 VMware Workstation（含 vmrest、vmrun），并遵守其许可条款、自备合法授权。
+- **商标。** VMware 和 VMware Workstation 是 Broadcom Inc. 及其子公司的商标；Cloudflare、WireGuard 等名称和商标归各自的所有者。本项目与它们没有关联，也未获其认可。
+- **第三方组件。** 发布包里的 `THIRD-PARTY.txt` 列出了所用 Go 模块、Go 标准库和前端依赖（React、xterm.js 等）的许可证全文。
 
 [功能清单与设计](docs/DESIGN.md) · [开发计划](docs/PLAN.md) · [更新记录](docs/CHANGELOG.md) · [开发注意事项](CLAUDE.md)
