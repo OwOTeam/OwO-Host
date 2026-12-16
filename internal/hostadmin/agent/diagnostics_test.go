@@ -18,9 +18,9 @@ func TestDrivesAreReadWithFixedArguments(t *testing.T) {
 	}
 	f.has["smartctl"] = true
 	f.answers["smartctl --scan -j"] = `{"devices":[{"name":"/dev/sda","type":"scsi"},{"name":"/dev/sdb","type":"scsi"}]}`
-	f.answers["smartctl -j -n standby -H -i -A -l devstat /dev/sda"] = `{"model_name":"TOSHIBA","rotation_rate":7200,"smart_status":{"passed":true}}`
+	f.answers["smartctl -j -n standby -H -i -A -l selftest -l devstat /dev/sda"] = `{"model_name":"TOSHIBA","rotation_rate":7200,"smart_status":{"passed":true}}`
 	// smartctl exits with a status for harmless reasons; the answer still counts.
-	f.fail = map[string]string{"smartctl -j -n standby -H -i -A -l devstat /dev/sdb": "no JSON"}
+	f.fail = map[string]string{"smartctl -j -n standby -H -i -A -l selftest -l devstat /dev/sdb": "no JSON"}
 	code, answer := call(t, a, "GET", "/v1/disks", "")
 	disks := answer["disks"].([]any)
 	if code != 200 || len(disks) != 2 || disks[0].(map[string]any)["level"] != "ok" || disks[1].(map[string]any)["level"] != "unknown" {

@@ -2,12 +2,70 @@
 // would say is canned. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { accessible, withPanel } from "./fixture.mjs";
+import { wrappedCells } from "./oneline.mjs";
 
 const none = { temperature: null, powerOnHours: null, written: null, wear: null, spare: null, reallocated: null, pending: null, uncorrectable: null, mediaErrors: null, standby: false, problems: [], tooHot: 55 };
 const disks = [
-  { ...none, device: "/dev/sda", model: "TOSHIBA HDWD120", serial: "X8K1", kind: "hdd", capacity: 2e12, level: "ok", temperature: 36, powerOnHours: 41230, reallocated: 8, pending: 0, uncorrectable: 0, problems: ["reallocated"] },
+  {
+    ...none,
+    device: "/dev/sda",
+    model: "TOSHIBA HDWD120",
+    serial: "X8K1",
+    kind: "hdd",
+    capacity: 2e12,
+    level: "ok",
+    temperature: 36,
+    powerOnHours: 41230,
+    reallocated: 8,
+    pending: 0,
+    uncorrectable: 0,
+    problems: ["reallocated"],
+    firmware: "MS2OA8C0",
+    interface: "SATA 3.0",
+    linkSpeed: "6.0 Gb/s",
+    linkSpeedNow: "3.0 Gb/s",
+    formFactor: "3.5 inches",
+    rpm: 7200,
+    powerCycles: 1520,
+    read: 3.1e13,
+    crcErrors: 2,
+    attributes: [
+      { id: 1, name: "Raw_Read_Error_Rate", value: 100, worst: 100, threshold: 50, raw: "0", prefailure: true, failed: "" },
+      { id: 5, name: "Reallocated_Sector_Ct", value: 100, worst: 100, threshold: 50, raw: "8", prefailure: true, failed: "" },
+      { id: 10, name: "Spin_Retry_Count", value: 40, worst: 40, threshold: 60, raw: "1032", prefailure: true, failed: "now" },
+      { id: 194, name: "Temperature_Celsius", value: 111, worst: 98, threshold: 0, raw: "36 (Min/Max 19/45)", prefailure: false, failed: "" },
+    ],
+    selfTests: [
+      { type: "Short offline", result: "Completed without error", passed: true, hours: 41200 },
+      { type: "Extended offline", result: "Completed: read failure", passed: false, hours: 40100 },
+    ],
+  },
   { ...none, device: "/dev/sdb", model: "TOSHIBA HDWD120", serial: "X8K2", kind: "hdd", capacity: 2e12, level: "critical", temperature: 58, powerOnHours: 41200, pending: 12, problems: ["failing", "pending", "hot"] },
-  { ...none, device: "/dev/nvme0", model: "GIGABYTE GP-GSM2NE3256GNTD", serial: "N1", kind: "nvme", capacity: 2.56e11, level: "ok", temperature: 44, powerOnHours: 900, written: 1.2e13, wear: 3, spare: 100, mediaErrors: 0 },
+  {
+    ...none,
+    device: "/dev/nvme0",
+    model: "GIGABYTE GP-GSM2NE3256GNTD",
+    serial: "N1",
+    kind: "nvme",
+    capacity: 2.56e11,
+    level: "ok",
+    temperature: 44,
+    powerOnHours: 900,
+    written: 1.2e13,
+    wear: 3,
+    spare: 100,
+    mediaErrors: 0,
+    firmware: "EDFM00.2",
+    interface: "NVMe 1.3",
+    powerCycles: 310,
+    unsafeShutdowns: 12,
+    read: 2.5e13,
+    errorLog: 40,
+    warmMinutes: 7,
+    hotMinutes: 0,
+    attributes: [],
+    selfTests: [],
+  },
   { ...none, device: "/dev/sdx", model: "", serial: "", kind: "", capacity: 0, level: "unknown" },
 ];
 const now = new Date().toISOString();
@@ -41,6 +99,38 @@ await withPanel(8834, async ({ page, base, password }) => {
   await page.getByText(/有 1 次没有正常关机/).waitFor();
   await page.getByText(/45,239 次，最近/).waitFor();
   await accessible(page, "health");
+
+  // Each drive's details open in a window: facts, the SMART table and the self-test log.
+  await page.getByRole("button", { name: "TOSHIBA HDWD120 的详情" }).first().click();
+  let details = page.getByRole("dialog", { name: "TOSHIBA HDWD120 的详情" });
+  await details.getByText("6.0 Gb/s（当前 3.0 Gb/s）").waitFor();
+  await details.getByText("41,230 小时（约 1,717 天）").waitFor();
+  await details.getByText("7,200 转/分").waitFor();
+  assert.equal(await details.locator("tr.drive-failed").count(), 1, "the failed attribute stands out");
+  await details.getByText("已失效").waitFor();
+  await details.getByText("长自检").waitFor();
+  await details.getByText("未通过").waitFor();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/drive-details-${width}.png` });
+      await details.locator("table.drive-attrs").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOTS}/drive-details-${width}-table.png` });
+    }
+    assert.deepEqual(await page.evaluate(wrappedCells), [], `drive details at ${width}`);
+  }
+  await accessible(page, "drive details");
+  await details.getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("button", { name: "GIGABYTE GP-GSM2NE3256GNTD 的详情" }).click();
+  details = page.getByRole("dialog", { name: "GIGABYTE GP-GSM2NE3256GNTD 的详情" });
+  await details.getByText("NVMe 1.3").waitFor();
+  await details.getByText("7 分钟").waitFor();
+  await details.getByText("sudo smartctl -t short /dev/nvme0").waitFor();
+  assert.equal(await details.getByText("SMART 属性").count(), 0, "NVMe has no attribute table");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "/dev/sdx 的详情" }).click();
+  await page.getByRole("dialog").getByText("这块硬盘没有报告更多信息").waitFor();
+  await page.keyboard.press("Escape");
   await page.getByLabel("来源").selectOption("kernel");
   assert.equal(await page.getByText(/CHDIR/).count(), 0);
 
@@ -100,5 +190,5 @@ await withPanel(8834, async ({ page, base, password }) => {
   await accessible(page, "services");
   services = [service("ssh.service", "running", false)];
   await page.getByText("sudo owohostctl services add nginx").waitFor({ timeout: 15000 });
-  console.log("Drives, system errors, processes, services, missing helper, password prompt and axe passed");
+  console.log("Drives, drive details, system errors, processes, services, missing helper, password prompt and axe passed");
 });
