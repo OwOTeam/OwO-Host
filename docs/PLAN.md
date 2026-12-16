@@ -176,5 +176,11 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 
 |批次|功能|内容与退出条件|
 |---|---|---|
-|M45 改名与迁移，已完成（开发机）|FR-050|代码、程序、服务和文档改名；`owohostctl migrate`；辅助服务迁移防火墙和 sshd；顶栏仓库链接|
-|M46 生产机迁移|FR-050|生产机上迁移前记下 `nft list ruleset`、`sshd -T`、服务状态和运行中的虚拟机；迁移后核对：虚拟机没停，面板、vmrest、自动更新、辅助服务状态与迁移前一致，`inet owovm` 已删、`inet owohost` 规则相同，SSH 证书登录和 WireGuard 仍可用；Windows 机器同样核对计划任务和防火墙规则组|
+|M45 改名与迁移，已完成|FR-050|代码、程序、服务和文档改名；`owohostctl migrate`；辅助服务迁移防火墙和 sshd；顶栏仓库链接|
+|M46 生产机迁移，Linux 已完成（2026-12-16，见下）|FR-050|生产机上迁移前记下 `nft list ruleset`、`sshd -T`、服务状态和运行中的虚拟机；迁移后核对：虚拟机没停，面板、vmrest、自动更新、辅助服务状态与迁移前一致，`inet owovm` 已删、`inet owohost` 规则相同，SSH 证书登录和 WireGuard 仍可用；Windows 机器同样核对计划任务和防火墙规则组|
+
+2026-12-16 用 `v0.6.1-dev.db3c50e`（提交 db3c50e）迁移了两台 Linux 宿主机，先备份再运行 `owohostctl migrate`，脚本前后对照均通过：
+
+- 开发机 ubuntu.owoserver.com（v0.6.0，无辅助服务）：四个服务以新名字启用并运行；`https://192.168.0.5:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010046/`。
+- 生产机 debian.owoserver.com（v0.6.1-dev.55023b5，有辅助服务、防火墙和 SSH CA）：两台运行中的虚拟机未停；五个服务状态与迁移前一致；`inet owovm` 已删，`inet owohost` 规则与原表相同；sshd 生效配置除文件名外不变；wg0 仍在运行。`https://192.168.0.15:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010343/`，回滚：`sudo <备份目录>/rollback-host.sh <备份目录>`。
+- 未验证：面板登录后的页面、SSH 证书登录、WireGuard 客户端连接；Windows 机器的迁移。
