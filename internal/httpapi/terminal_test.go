@@ -7,7 +7,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"owohost/internal/auth"
 	"owohost/internal/connections"
 	"owohost/internal/journal"
 	"owohost/internal/shell"
@@ -22,25 +21,24 @@ import (
 )
 
 func TestTerminalNeedsThePasswordAgainAndStaysWithItsOwner(t *testing.T) {
-	encoded, _ := auth.Hash("long enough password")
-	gate, _ := auth.NewGate(encoded)
+	gate := testGate()
 	record := journal.Open("")
 	data := t.TempDir()
 	table := terminal.NewTable(gate.Valid, ClosedFunc(record))
 	mux := http.NewServeMux()
-	RegisterSettings(mux, gate, true, func(string) error { return nil }, record)
+	RegisterSettings(mux, true)
 	RegisterTerminal(mux, &Terminal{
 		Gate: gate, Table: table, Record: record,
 		Connections: connections.Open(data), Keys: sshkeys.OpenStore(data),
 		KnownHosts: filepath.Join(data, "known_hosts"), Authorized: filepath.Join(data, "authorized_keys"),
 	})
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 
 	login := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
 		c := &http.Client{Jar: jar}
-		res, err := c.Post(server.URL+"/api/v1/login", "", strings.NewReader(`{"password":"long enough password"}`))
+		res, err := c.Post(server.URL+"/api/v1/login", "", strings.NewReader(signIn))
 		if err != nil || res.StatusCode != 200 {
 			t.Fatal("login", err)
 		}

@@ -3,13 +3,14 @@
 // exits with 75 to be started again. Needs bin/owohost, bin/mock-vmrest and a LAN address.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
@@ -23,17 +24,15 @@ if (!lan) {
 }
 
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-settings-"));
 const home = mkdtempSync(path.join(tmpdir(), "owohost-settings-home-"));
-writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
+const helper = await signInHelper(data, password);
 
 const mock = spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8821"]);
 let panel;
 let stopping = false;
 const start = () => {
-  panel = spawn(bin("owohost"), ["-source", "vmware", "-endpoint", "http://127.0.0.1:8821", "-port", "8822", "-listen", "127.0.0.1", "-update-check=false", "-data", data], {
+  panel = spawn(bin("owohost"), ["-source", "vmware", "-endpoint", "http://127.0.0.1:8821", "-port", "8822", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket], {
     env: { ...process.env, HOME: home, USERPROFILE: home, OWOHOST_SUPERVISED: "1" },
   });
   panel.on("exit", (code) => code === 75 && !stopping && start());
@@ -57,13 +56,13 @@ try {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
   const signIn = async () => {
-    await page.getByLabel("管理员密码").fill(password);
+    await fillLogin(page, password);
     await page.getByRole("button", { name: "登录" }).click();
     await page.getByRole("heading", { level: 1 }).first().waitFor();
   };
   const elevate = async () => {
-    const dialog = page.getByRole("dialog", { name: "再次输入管理员密码" });
-    await dialog.getByLabel("管理员密码").fill(password);
+    const dialog = page.getByRole("dialog", { name: "再次输入密码" });
+    await dialog.getByLabel("密码", { exact: true }).fill(password);
     await dialog.getByRole("button", { name: "确认" }).click();
     await dialog.waitFor({ state: "hidden" });
   };
@@ -103,7 +102,7 @@ try {
   const stranger = await browser.newContext({ ignoreHTTPSErrors: true });
   const login = await stranger.newPage();
   await login.goto(local + "/");
-  await login.getByLabel("管理员密码").waitFor();
+  await login.getByLabel("密码", { exact: true }).waitFor();
   await login.waitForFunction(() => document.title.startsWith("测试机 · 机房 A · "));
   await stranger.close();
   await page.goto(local + "/settings");

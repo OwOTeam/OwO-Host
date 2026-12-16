@@ -33,7 +33,7 @@ func RegisterTitle(mux *http.ServeMux, store *paneltitle.Store, record *journal.
 			slog.Error("save the panel title", "error", err)
 			code = "saveFailed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "title", Detail: title, Result: code})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "title", Detail: title, Result: code})
 		switch code {
 		case "ok":
 			reply(w, http.StatusOK, map[string]string{"title": title})

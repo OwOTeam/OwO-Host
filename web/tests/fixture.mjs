@@ -1,13 +1,14 @@
 // Shared by tests that start their own password-protected panel with the mock vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
@@ -16,13 +17,11 @@ export const shots = process.env.SHOTS; // a folder for screenshots to look at
 /** Runs body with a signed-in page; everything is stopped and removed afterwards. */
 export async function withPanel(port, body) {
   const password = randomBytes(12).toString("base64url");
-  const salt = randomBytes(16);
-  const encode = (b) => b.toString("base64").replace(/=+$/, "");
   const data = mkdtempSync(path.join(tmpdir(), "owohost-test-"));
-  writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
+  const helper = await signInHelper(data, password);
   const servers = [
     spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", String(port + 1)]),
-    spawn(bin("owohost"), ["-source", "mock", "-endpoint", `http://127.0.0.1:${port + 1}`, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock"), "-vm-dir", path.join(data, "vms")]),
+    spawn(bin("owohost"), ["-source", "mock", "-endpoint", `http://127.0.0.1:${port + 1}`, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms")]),
   ];
   const base = "http://127.0.0.1:" + port;
   let browser;
@@ -40,7 +39,7 @@ export async function withPanel(port, body) {
         await new Promise((done) => setTimeout(done, 250));
       }
     }
-    await page.getByLabel("管理员密码").fill(password);
+    await fillLogin(page, password);
     await page.getByRole("button", { name: "登录" }).click();
     await page.locator("main#overview").waitFor();
     await body({ page, base, password });
@@ -48,6 +47,7 @@ export async function withPanel(port, body) {
   } finally {
     await browser?.close();
     servers.forEach((s) => s.kill());
+    helper.close();
     await new Promise((done) => setTimeout(done, 300));
     rmSync(data, { recursive: true, force: true });
   }

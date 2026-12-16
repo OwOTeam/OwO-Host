@@ -2,30 +2,26 @@
 // Starts its own mock vmrest and panel. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { wrappedCells } from "./oneline.mjs";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const bin = (name) =>
   fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
   (process.platform === "win32" ? ".exe" : "");
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-layout-"));
-writeFileSync(
-  path.join(data, "password"),
-  `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
-);
+const helper = await signInHelper(data, password);
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8811"]),
   spawn(bin("owohost"), [
     ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -listen 127.0.0.1 -update-check=false".split(" "),
-    "-data", data, "-vm-dir", path.join(data, "vms"),
+    "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms"),
   ]),
 ];
 const base = "http://127.0.0.1:8812";
@@ -96,7 +92,7 @@ try {
   await page.goto(base + "/");
   await page.locator("main.login").waitFor();
   await check("login");
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.locator("main#overview").waitFor();
 

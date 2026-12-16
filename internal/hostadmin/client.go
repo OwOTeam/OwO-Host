@@ -20,7 +20,15 @@ type Client struct{ http *http.Client }
 
 func NewClient(socket string) *Client {
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		c, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		if err != nil {
+			return nil, err
+		}
+		if err := trusted(c); err != nil {
+			c.Close()
+			return nil, err
+		}
+		return c, nil
 	}
 	return &Client{&http.Client{Transport: &http.Transport{DialContext: dial}}}
 }

@@ -9,9 +9,8 @@ import (
 )
 
 type Health struct {
-	OK           bool
-	AuthRequired bool
-	Err          string
+	OK  bool
+	Err string
 }
 
 // Probe asks a running panel whether it answers. The certificate is not checked: the panel's own
@@ -27,10 +26,10 @@ func Probe(baseURL string, timeout time.Duration) Health {
 	}
 	defer res.Body.Close()
 	var body struct {
-		AuthRequired bool `json:"authRequired"`
+		Authenticated bool `json:"authenticated"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body); err != nil || res.StatusCode != http.StatusOK {
 		return Health{Err: "unexpected answer from " + baseURL}
 	}
-	return Health{OK: true, AuthRequired: body.AuthRequired}
+	return Health{OK: true}
 }

@@ -6,11 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"owohost/internal/access"
 	"owohost/internal/auth"
 	"owohost/internal/devices"
 	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -98,6 +100,8 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 				features = answer.Features
 			}
 		}
+		// Each account sees only the pages its permissions open.
+		features = slices.DeleteFunc(features, func(f string) bool { return f == "auth" || !may(r, adminFeatureSection(f), access.View) })
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "supported": len(features) > 0, "running": running, "features": features})
 	})
 	for _, route := range adminRoutes {
@@ -141,7 +145,7 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 			status, answer = http.StatusServiceUnavailable, []byte(`{"error":"`+hostadmin.CodeOff+`"}`)
 		}
 		if change {
-			a.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: outcome(status, answer)})
+			a.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: outcome(status, answer)})
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")

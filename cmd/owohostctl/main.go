@@ -134,8 +134,6 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.logs(ctx, rest)
 	case "config":
 		return a.config(rest)
-	case "passwd":
-		return a.svc.Passwd(a.in, a.out, a.errOut)
 	case "vmrest-setup":
 		return a.vmrestSetup(ctx)
 	case "upgrade":

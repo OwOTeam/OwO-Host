@@ -1,13 +1,14 @@
 // Login and power operations against a private mock and panel. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) =>
@@ -15,13 +16,8 @@ const bin = (name) =>
   (process.platform === "win32" ? ".exe" : "");
 
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-test-"));
-writeFileSync(
-  path.join(data, "password"),
-  `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
-);
+const helper = await signInHelper(data, password);
 
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8798"]),
@@ -29,6 +25,8 @@ const servers = [
     ..."-source mock -endpoint http://127.0.0.1:8798 -port 8791 -listen 127.0.0.1".split(" "),
     "-data",
     data,
+    "-admin-socket",
+    helper.socket,
     "-protect",
     "Atlas Linux",
   ]),
@@ -72,14 +70,14 @@ try {
   };
 
   await page.goto(base + "/vms");
-  await page.getByLabel("管理员密码").fill("not the password");
+  await fillLogin(page, "not the password");
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByText("密码错误").waitFor();
   await accessible();
   await page.getByRole("button", { name: "显示密码" }).click();
-  assert.equal(await page.getByLabel("管理员密码").getAttribute("type"), "text");
+  assert.equal(await page.getByLabel("密码", { exact: true }).getAttribute("type"), "text");
   await page.getByRole("button", { name: "隐藏密码" }).click();
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
 
   const pill = (name) =>
@@ -127,7 +125,7 @@ try {
 
   await page.locator(".user-menu summary").click();
   await page.getByRole("button", { name: "退出" }).click();
-  await page.getByLabel("管理员密码").waitFor();
+  await page.getByLabel("密码", { exact: true }).waitFor();
   console.log(
     "Login, protected confirmation, power changes, logout and axe checks passed",
   );

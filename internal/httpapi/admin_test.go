@@ -8,7 +8,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
-	"owohost/internal/auth"
 	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
 	"path/filepath"
@@ -52,13 +51,12 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	go helper.Serve(ln)
 	defer helper.Close()
 
-	encoded, _ := auth.Hash("long enough password")
-	gate, _ := auth.NewGate(encoded)
+	gate := testGate()
 	record := journal.Open("")
 	mux := http.NewServeMux()
-	RegisterSettings(mux, gate, false, func(string) error { return nil }, record)
+	RegisterSettings(mux, false)
 	RegisterAdmin(mux, NewAdmin(gate, record, hostadmin.NewClient(socket)))
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
@@ -78,7 +76,7 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	if status, _ := call("GET", "/api/v1/admin/accounts", ""); status != 401 {
 		t.Fatalf("signed out: %d", status)
 	}
-	call("POST", "/api/v1/login", `{"password":"long enough password"}`)
+	call("POST", "/api/v1/login", signIn)
 	if _, body := call("GET", "/api/v1/admin", ""); body["running"] != true {
 		t.Fatalf("%v", body)
 	}

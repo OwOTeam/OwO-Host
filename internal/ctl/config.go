@@ -82,10 +82,10 @@ func (c Config) Validate() error {
 // Address is where the panel listens: -listen, "auto" resolved, or the settings page's choice.
 func (c Config) Address() string {
 	if c.DataDir != "" {
-		return netcfg.Open(c.DataDir).Effective(c.Listen, netcfg.HasPassword(c.DataDir), time.Now(), nil)
+		return netcfg.Open(c.DataDir).Effective(c.Listen, time.Now(), nil)
 	}
 	if c.Listen == netcfg.Auto {
-		return netcfg.Default(false)
+		return netcfg.Default()
 	}
 	return c.Listen
 }

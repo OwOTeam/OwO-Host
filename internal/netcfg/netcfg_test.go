@@ -23,11 +23,8 @@ func TestOnlyPrivateAndLoopbackAddresses(t *testing.T) {
 	}
 }
 
-func TestAutoStaysOnTheLoopbackWithoutAPassword(t *testing.T) {
-	if got := Default(false); got != "127.0.0.1" {
-		t.Fatal(got)
-	}
-	if got := Default(true); !Allowed(got) {
+func TestAutoPicksAnAllowedAddress(t *testing.T) {
+	if got := Default(); !Allowed(got) {
 		t.Fatal(got)
 	}
 }
@@ -35,7 +32,7 @@ func TestAutoStaysOnTheLoopbackWithoutAPassword(t *testing.T) {
 func TestTrialIsKeptOrTakenBack(t *testing.T) {
 	s := Open(t.TempDir())
 	now := time.Now()
-	effective := func(at time.Time) string { return s.Effective("127.0.0.1", true, at, nil) }
+	effective := func(at time.Time) string { return s.Effective("127.0.0.1", at, nil) }
 
 	if _, err := s.Try("192.168.1.10", "127.0.0.1", now); err != nil {
 		t.Fatal(err)
@@ -70,13 +67,10 @@ func TestTheCommandLineWinsAndUnusableChoicesFallBack(t *testing.T) {
 	now := time.Now()
 	s.Try("192.168.1.10", "127.0.0.1", now)
 	s.Confirm()
-	if got := s.Effective("10.0.0.1", true, now, nil); got != "10.0.0.1" {
+	if got := s.Effective("10.0.0.1", now, nil); got != "10.0.0.1" {
 		t.Fatal("a changed -listen wins over an older choice", got)
 	}
-	if got := s.Effective("127.0.0.1", false, now, nil); got != "127.0.0.1" {
-		t.Fatal("no password, no LAN", got)
-	}
-	if got := s.Effective("127.0.0.1", true, now, func(string) bool { return false }); got != "127.0.0.1" {
+	if got := s.Effective("127.0.0.1", now, func(string) bool { return false }); got != "127.0.0.1" {
 		t.Fatal("an address this host no longer has falls back", got)
 	}
 }

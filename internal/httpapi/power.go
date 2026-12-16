@@ -42,7 +42,7 @@ func RegisterPower(mux *http.ServeMux, machines *inventory.Monitor, operations *
 		if result == "" {
 			result = "ok"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "power", VMID: list[i].ID, VM: list[i].Name, Action: body.Action, Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "power", VMID: list[i].ID, VM: list[i].Name, Action: body.Action, Result: result})
 		status, ok := powerStatus[code]
 		if !ok {
 			status = http.StatusBadGateway

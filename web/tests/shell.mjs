@@ -2,8 +2,8 @@
 // Needs a panel on :8780.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { base, signedIn } from "./session.mjs";
 
-const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -15,7 +15,8 @@ const box = (page, selector) =>
   page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
 try {
   // The saved theme must apply from index.html alone, before any script bundle runs.
-  const early = await browser.newPage({ colorScheme: "light" });
+  const session = await signedIn(browser);
+  const early = await session.newPage({ colorScheme: "light" });
   await early.addInitScript(() => localStorage.setItem("owo-theme", "dark"));
   await early.route("**/assets/*.js", (route) => route.abort());
   await early.goto(base + "/vms");
@@ -28,7 +29,7 @@ try {
     "dark background before React starts",
   );
 
-  const page = await browser.newPage({ colorScheme: "light" });
+  const page = await session.newPage({ colorScheme: "light" });
   // Breadcrumbs only on sub-pages; the sidebar already marks top-level pages.
   await page.goto(base + "/vms");
   await page.locator("main h1").waitFor();

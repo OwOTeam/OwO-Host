@@ -18,7 +18,7 @@ func TestCheckSaysWhatTheButtonDid(t *testing.T) {
 	defer github.Close()
 	mux := http.NewServeMux()
 	u := update.New(update.Options{API: github.URL, Enabled: true, DataDir: t.TempDir(), Exe: "owohost"})
-	RegisterUpdate(mux, u, false, journal.Open(""), func() {})
+	RegisterUpdate(mux, u, journal.Open(""), func() {})
 	check := func() checkOutcome {
 		t.Helper()
 		res := httptest.NewRecorder()
@@ -65,7 +65,7 @@ func TestRestartWaitsAndRunsOnce(t *testing.T) {
 
 func TestRestartNeedsAPendingUpdate(t *testing.T) {
 	mux := http.NewServeMux()
-	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), true, journal.Open(""), func() {
+	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), journal.Open(""), func() {
 		t.Error("nothing was installed")
 	})
 	res := httptest.NewRecorder()

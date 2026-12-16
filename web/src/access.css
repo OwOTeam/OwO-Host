@@ -1,0 +1,77 @@
+/* Access control: permission groups and who may sign in. */
+.access-page .access-empty {
+  margin: 0;
+  color: var(--muted);
+}
+.access-page .access-off {
+  color: var(--muted);
+}
+.access-page td.access-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.access-page td.access-actions button + button {
+  margin-left: var(--s2);
+}
+.access-page .access-form {
+  display: grid;
+  gap: var(--s4);
+}
+.access-page .access-form fieldset {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s3) var(--s4) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.access-page .access-form legend {
+  padding: 0 var(--s1);
+  font-weight: 600;
+}
+.access-page .access-form .field {
+  display: grid;
+  gap: var(--s1);
+}
+.access-page .access-form small {
+  color: var(--muted);
+}
+.access-page .access-form small.warn {
+  color: var(--warn);
+}
+.access-page .access-level {
+  grid-template-columns: 5rem 8rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s3);
+}
+.access-page .access-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+.access-page .access-members .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.access-page .access-add {
+  display: flex;
+  gap: var(--s2);
+}
+.access-page .access-add input {
+  flex: 1;
+  min-width: 0;
+}
+.access-page .access-form .buttons {
+  margin: 0;
+}
+@container (max-width: 70rem) {
+  .access-page td.access-actions {
+    text-align: left;
+  }
+}
+@media (max-width: 649px) {
+  .access-page .access-level {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

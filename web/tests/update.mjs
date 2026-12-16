@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { base, signedIn } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
-const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -51,7 +51,7 @@ const newer = {
   available: true,
 };
 try {
-  const page = await browser.newPage();
+  const page = await (await signedIn(browser)).newPage();
   let status = idle;
   let statusCode = 200;
   const posts = [];
@@ -226,7 +226,6 @@ try {
   for (const [blocked, text] of [
     ["noKey", "没有内置发布签名公钥"],
     ["noSignature", "没有签名文件"],
-    ["noPassword", "没有设置面板密码"],
     ["dev", "开发版没有版本号"],
   ]) {
     status = { ...newer, blocked };
@@ -277,7 +276,7 @@ try {
 
   // The sign-in page says once why you are signing in again.
   await page.evaluate(() => sessionStorage.setItem("owohost-updated", "v1.1.0"));
-  await page.route("**/api/v1/session", (route) => route.fulfill({ json: { authRequired: true, authenticated: false } }));
+  await page.route("**/api/v1/session", (route) => route.fulfill({ json: { schemaVersion: 1, authenticated: false } }));
   await page.goto(base + "/");
   await page.getByText("已更新到 v1.1.0，请重新登录。").waitFor();
   await page.reload();

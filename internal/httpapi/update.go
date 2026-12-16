@@ -55,10 +55,9 @@ var updateStatus = map[error]int{
 	update.ErrBusy:    http.StatusConflict,
 }
 
-// RegisterUpdate serves the update status to everyone allowed to read. Installing is
-// registered only when canInstall is true, which main sets only behind a password.
+// RegisterUpdate serves the update status and installs updates.
 // restart is called once, restartDelay after a successful in-place update or sooner when asked.
-func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, record *journal.Journal, restart func()) {
+func RegisterUpdate(mux *http.ServeMux, u *update.Updater, record *journal.Journal, restart func()) {
 	mux.HandleFunc("GET /api/v1/update", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, u.Status())
 	})
@@ -82,9 +81,6 @@ func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, reco
 			Check checkOutcome `json:"check"`
 		}{u.Status(), outcome})
 	})
-	if !canInstall {
-		return
-	}
 	var pending pendingRestart
 	mux.HandleFunc("POST /api/v1/update/restart", func(w http.ResponseWriter, r *http.Request) {
 		if !pending.now() {
@@ -113,7 +109,7 @@ func RegisterUpdate(mux *http.ServeMux, u *update.Updater, canInstall bool, reco
 			result = string(code)
 		}
 		slog.Info("update", "client", clientAddress(r), "version", body.Version, "result", result)
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "update", VM: body.Version, Action: "install", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "update", VM: body.Version, Action: "install", Result: result})
 		if err != nil {
 			status, known := updateStatus[code]
 			if !known {

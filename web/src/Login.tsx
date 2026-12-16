@@ -6,9 +6,13 @@ import { UPDATED_KEY } from "./Update";
 const errors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
   locked: t.locked,
+  notAllowed: t.loginNotAllowed,
+  authUnavailable: t.loginUnavailable,
 };
 
+/** Signing in with an account of this host: the same name and password as SSH or the desktop. */
 export function Login({ onDone }: { onDone: () => void }) {
+  const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +36,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     try {
       const response = await fetch("/api/v1/login", {
         method: "POST",
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ user: user.trim(), password }),
       });
       if (response.ok) return onDone();
       const result = await response.json();
@@ -53,6 +57,18 @@ export function Login({ onDone }: { onDone: () => void }) {
       </p>
       {updated && <p className="notice">{fmt(t.updLoginAfter, { tag: updated })}</p>}
       <form onSubmit={submit}>
+        <p className="login-hint">{t.loginHint}</p>
+        <label htmlFor="user">{t.username}</label>
+        <input
+          id="user"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          autoFocus
+          value={user}
+          onChange={(e) => setUser(e.target.value)}
+        />
         <label htmlFor="password">{t.password}</label>
         <div className="password">
           <input
@@ -60,7 +76,6 @@ export function Login({ onDone }: { onDone: () => void }) {
             type={visible ? "text" : "password"}
             autoComplete="current-password"
             required
-            autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyUp={(e: KeyboardEvent) =>

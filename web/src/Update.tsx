@@ -75,7 +75,6 @@ const blocked: Record<string, string> = {
   platform: t.updBlockedPlatform,
   noAsset: t.updBlockedNoAsset,
   noSignature: t.updBlockedNoSignature,
-  noPassword: t.updNeedPassword,
   disabled: t.updBlockedDisabled,
 };
 const failures: Record<string, string> = {

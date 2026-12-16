@@ -78,11 +78,9 @@ func lanAddress() string {
 }
 
 // Default is what "auto" stands for.
-func Default(hasPassword bool) string {
-	if hasPassword {
-		if ip := lanAddress(); ip != "" {
-			return ip
-		}
+func Default() string {
+	if ip := lanAddress(); ip != "" {
+		return ip
 	}
 	return loopback
 }
@@ -176,26 +174,19 @@ func (s Store) Revert() error {
 // Effective is the address the panel uses for the -listen value listen. A choice made under another
 // -listen value, or one whose trial ran out, does not count. usable says whether a chosen address
 // can be used now; a choice that cannot falls back to -listen.
-func (s Store) Effective(listen string, hasPassword bool, now time.Time, usable func(string) bool) string {
+func (s Store) Effective(listen string, now time.Time, usable func(string) bool) string {
 	if c := s.Load(); c != nil && c.Base == listen {
 		address := c.Address
 		if c.Pending() && now.After(c.ConfirmBy) {
 			address = c.RevertTo
 		}
 		ip := net.ParseIP(address)
-		if ip != nil && (ip.IsLoopback() || hasPassword) && (usable == nil || usable(address)) {
+		if ip != nil && (usable == nil || usable(address)) {
 			return address
 		}
 	}
 	if listen == Auto {
-		return Default(hasPassword)
+		return Default()
 	}
 	return listen
-}
-
-// HasPassword reports whether the data directory holds a password. Not being allowed to look counts
-// as yes: an installed panel has one.
-func HasPassword(dataDir string) bool {
-	_, err := os.Stat(filepath.Join(dataDir, "password"))
-	return !errors.Is(err, fs.ErrNotExist)
 }

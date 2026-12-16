@@ -4,7 +4,7 @@
 // nothing on this machine changes. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -12,16 +12,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { wrappedCells } from "./oneline.mjs";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-wireguard-"));
-writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
+const helper = await signInHelper(data, password);
 const port = 8827;
-const panel = spawn(bin("owohost"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
+const panel = spawn(bin("owohost"), ["-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket]);
 const base = `http://127.0.0.1:${port}`;
 
 const qrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/></svg>';
@@ -113,7 +112,7 @@ try {
     elevated = response.ok();
     await route.fulfill({ response });
   });
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "WireGuard" }).waitFor();
 
@@ -134,8 +133,8 @@ try {
   };
 
   await page.getByRole("button", { name: "安装 WireGuard" }).click();
-  const elevate = page.getByRole("dialog", { name: "再次输入管理员密码" });
-  await elevate.getByLabel("管理员密码").fill(password);
+  const elevate = page.getByRole("dialog", { name: "再次输入密码" });
+  await elevate.getByLabel("密码", { exact: true }).fill(password);
   await elevate.getByRole("button", { name: "确认" }).click();
   await page.getByRole("heading", { name: "新建接口" }).waitFor();
 

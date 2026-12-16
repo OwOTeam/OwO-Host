@@ -323,10 +323,6 @@ func (w *winTask) Rollback() error {
 	return nil
 }
 
-func (w *winTask) Passwd(in io.Reader, out, errOut io.Writer) error {
-	return w.run.Attach(in, out, errOut, w.Paths().Binary, "passwd", "-data", w.Paths().Data)
-}
-
 // VMRestCommand runs vmrest as this Windows user, who owns the virtual machines.
 func (w *winTask) VMRestCommand() (command, env []string, err error) {
 	path := defaultVMRestPath

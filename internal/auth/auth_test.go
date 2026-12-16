@@ -1,137 +1,192 @@
 package auth
 
 import (
+	"context"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func TestLoginLockoutAndExpiry(t *testing.T) {
-	encoded, err := Hash("correct horse battery")
-	if err != nil {
-		t.Fatal(err)
+// accounts stands in for the host: name → password and account. A missing password means locked.
+type accounts struct {
+	mu    sync.Mutex
+	users map[string]struct {
+		password string
+		account  Account
 	}
-	g, err := NewGate(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	g.now = func() time.Time { return now }
+	down  bool
+	calls int
+}
 
-	for range maxFailures {
-		if _, err := g.Login("a", "wrong"); !errors.Is(err, ErrWrongPassword) {
+func (h *accounts) set(name, password string, groups ...string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	super := name == "root"
+	for _, g := range groups {
+		super = super || g == "sudo"
+	}
+	h.users[name] = struct {
+		password string
+		account  Account
+	}{password, Account{Name: name, Groups: groups, Super: super}}
+}
+
+func (h *accounts) Verify(_ context.Context, name, password string) (Account, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.calls++
+	if h.down {
+		return Account{}, ErrUnavailable
+	}
+	u, ok := h.users[name]
+	if !ok || u.password == "" || u.password != password {
+		return Account{}, ErrWrongPassword
+	}
+	return u.account, nil
+}
+
+func (h *accounts) Lookup(_ context.Context, name string) (Account, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.down {
+		return Account{}, ErrUnavailable
+	}
+	u, ok := h.users[name]
+	if !ok || u.password == "" {
+		return Account{}, ErrNoAccount
+	}
+	return u.account, nil
+}
+
+func newHost() *accounts {
+	h := &accounts{users: map[string]struct {
+		password string
+		account  Account
+	}{}}
+	h.set("root", "root secret")
+	h.set("alice", "alice secret", "alice", "sudo")
+	h.set("bob", "bob secret", "bob")
+	return h
+}
+
+var ctx = context.Background()
+
+func TestOnlyAllowedAccountsSignIn(t *testing.T) {
+	h := newHost()
+	g := NewGate(h, SuperOnly)
+	token, a, err := g.Login(ctx, "10.0.0.2", "alice", "alice secret")
+	if err != nil || !a.Super || token == "" {
+		t.Fatalf("%v %+v", err, a)
+	}
+	if got, ok := g.Session(token); !ok || got.Name != "alice" {
+		t.Fatalf("%+v %v", got, ok)
+	}
+	if _, _, err := g.Login(ctx, "10.0.0.2", "root", "root secret"); err != nil {
+		t.Fatal("root with a password signs in:", err)
+	}
+	if _, _, err := g.Login(ctx, "10.0.0.2", "bob", "bob secret"); !errors.Is(err, ErrNotAllowed) {
+		t.Fatal("an ordinary user without a grant:", err)
+	}
+	h.set("root", "") // a root without a password, as on Ubuntu
+	if _, _, err := g.Login(ctx, "10.0.0.2", "root", ""); !errors.Is(err, ErrWrongPassword) {
+		t.Fatal(err)
+	}
+}
+
+func TestGuessesAreLockedOutPerClient(t *testing.T) {
+	h := newHost()
+	g := NewGate(h, SuperOnly)
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	g.now = func() time.Time { return now }
+	for i := 0; i < maxFailures; i++ {
+		if _, _, err := g.Login(ctx, "10.0.0.9", "alice", "guess"); !errors.Is(err, ErrWrongPassword) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := g.Login("a", "correct horse battery"); !errors.Is(err, ErrLocked) {
-		t.Fatal("locked client got in", err)
+	calls := h.calls
+	if _, _, err := g.Login(ctx, "10.0.0.9", "alice", "alice secret"); !errors.Is(err, ErrLocked) || h.calls != calls {
+		t.Fatal("a locked client still reaches the system:", err)
 	}
-	if _, err := g.Login("b", "correct horse battery"); err != nil {
-		t.Fatal("other clients are not locked", err)
+	if _, _, err := g.Login(ctx, "10.0.0.8", "alice", "alice secret"); err != nil {
+		t.Fatal("another client is not locked out:", err)
 	}
-	now = now.Add(lockout + time.Second)
-	token, err := g.Login("a", "correct horse battery")
-	if err != nil || !g.Valid(token) {
-		t.Fatal(err)
-	}
-	now = now.Add(SessionTTL)
-	if g.Valid(token) {
-		t.Fatal("expired session accepted")
-	}
-	token, _ = g.Login("a", "correct horse battery")
-	g.Logout(token)
-	if g.Valid(token) || g.Valid("") {
-		t.Fatal("logged out session accepted")
-	}
-}
-
-func TestRejectsDamagedPasswordFile(t *testing.T) {
-	for _, encoded := range []string{"", "plain", "pbkdf2-sha256$x$AA$AA", "pbkdf2-sha256$1$AA$AA"} {
-		if _, err := NewGate(encoded); err == nil {
-			t.Fatalf("accepted %q", encoded)
+	// Unknown users, empty and absurdly long passwords count as wrong too, without telling which.
+	for _, try := range [][2]string{{"nobody", "x"}, {"alice", ""}, {"alice", strings.Repeat("x", maxPassword+1)}} {
+		if _, _, err := g.Login(ctx, "10.0.0.7", try[0], try[1]); !errors.Is(err, ErrWrongPassword) {
+			t.Fatal(try, err)
 		}
 	}
+	now = now.Add(lockout + time.Second)
+	if _, _, err := g.Login(ctx, "10.0.0.9", "alice", "alice secret"); err != nil {
+		t.Fatal("the lockout ends:", err)
+	}
+	h.down = true
+	if _, _, err := g.Login(ctx, "10.0.0.6", "alice", "alice secret"); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if g.failed["10.0.0.6"].count != 0 {
+		t.Fatal("an unreachable system counts as a wrong guess")
+	}
 }
 
-func TestChangePassword(t *testing.T) {
-	encoded, _ := Hash("correct horse battery")
-	g, _ := NewGate(encoded)
-	mine, _ := g.Login("a", "correct horse battery")
-	other, _ := g.Login("b", "correct horse battery")
-	saved := ""
-	save := func(e string) error { saved = e; return nil }
-
-	if err := g.ChangePassword("nobody", "a", "correct horse battery", "a brand new secret", save); !errors.Is(err, ErrNoSession) {
+func TestElevateAsksTheSignedInUser(t *testing.T) {
+	h := newHost()
+	g := NewGate(h, SuperOnly)
+	token, _, _ := g.Login(ctx, "c", "alice", "alice secret")
+	if err := g.Elevate(ctx, token, "c", "root secret"); !errors.Is(err, ErrWrongPassword) || g.Elevated(token) {
+		t.Fatal("another user's password elevates:", err)
+	}
+	if err := g.Elevate(ctx, token, "c", "alice secret"); err != nil || !g.Elevated(token) {
 		t.Fatal(err)
 	}
-	if err := g.ChangePassword(mine, "a", "wrong", "a brand new secret", save); !errors.Is(err, ErrWrongPassword) {
-		t.Fatal(err)
-	}
-	if err := g.ChangePassword(mine, "a", "correct horse battery", "short", save); !errors.Is(err, ErrShortPassword) {
-		t.Fatal(err)
-	}
-	if err := g.ChangePassword(mine, "a", "correct horse battery", "correct horse battery", save); !errors.Is(err, ErrSamePassword) {
-		t.Fatal(err)
-	}
-	failing := func(string) error { return errors.New("disk full") }
-	if err := g.ChangePassword(mine, "a", "correct horse battery", "a brand new secret", failing); err == nil {
-		t.Fatal("a failed save must be reported")
-	}
-	if _, err := g.Login("c", "correct horse battery"); err != nil {
-		t.Fatal("a failed save must keep the old password", err)
-	}
-	if saved != "" {
-		t.Fatal("nothing was saved yet")
-	}
-	if err := g.ChangePassword(mine, "a", "correct horse battery", "a brand new secret", save); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewGate(saved); err != nil {
-		t.Fatal("the saved hash must load", err)
-	}
-	if !g.Valid(mine) || g.Valid(other) {
-		t.Fatal("changing the password keeps this session and ends the others")
-	}
-	if _, err := g.Login("d", "correct horse battery"); !errors.Is(err, ErrWrongPassword) {
-		t.Fatal("the old password still works", err)
-	}
-	if _, err := g.Login("d", "a brand new secret"); err != nil {
+	if err := g.Elevate(ctx, "nope", "c", "alice secret"); !errors.Is(err, ErrNoSession) {
 		t.Fatal(err)
 	}
 }
 
-func TestWrongCurrentPasswordCountsTowardsLockout(t *testing.T) {
-	encoded, _ := Hash("correct horse battery")
-	g, _ := NewGate(encoded)
-	token, _ := g.Login("a", "correct horse battery")
-	for range maxFailures {
-		g.ChangePassword(token, "a", "guess", "a brand new secret", func(string) error { return nil })
+func TestRefreshEndsSessionsOfRemovedOrDemotedUsers(t *testing.T) {
+	h := newHost()
+	g := NewGate(h, SuperOnly)
+	alice, _, _ := g.Login(ctx, "c", "alice", "alice secret")
+	root, _, _ := g.Login(ctx, "c", "root", "root secret")
+	h.down = true
+	g.Refresh(ctx)
+	if !g.Valid(alice) {
+		t.Fatal("a system that cannot answer ends sessions")
 	}
-	if err := g.Elevate(token, "a", "correct horse battery"); !errors.Is(err, ErrLocked) {
-		t.Fatal("guessing through the settings page must be limited like logins", err)
+	h.down = false
+	h.set("alice", "alice secret", "alice") // taken out of sudo
+	g.Refresh(ctx)
+	if g.Valid(alice) || !g.Valid(root) {
+		t.Fatal("refresh")
+	}
+	h.set("root", "") // locked
+	g.Refresh(ctx)
+	if g.Valid(root) {
+		t.Fatal("a locked account keeps its session")
 	}
 }
 
-func TestElevationExpires(t *testing.T) {
-	encoded, _ := Hash("correct horse battery")
-	g, _ := NewGate(encoded)
+func TestSessionsExpireAndLogoutAllEndsThem(t *testing.T) {
+	h := newHost()
+	g := NewGate(h, SuperOnly)
 	now := time.Now()
 	g.now = func() time.Time { return now }
-	token, _ := g.Login("a", "correct horse battery")
-	if g.Elevated(token) {
-		t.Fatal("signing in is not enough for sensitive actions")
+	a, _, _ := g.Login(ctx, "c", "alice", "alice secret")
+	b, _, _ := g.Login(ctx, "c", "root", "root secret")
+	g.Logout(a)
+	if g.Valid(a) || !g.Valid(b) {
+		t.Fatal("logout")
 	}
-	if err := g.Elevate("nobody", "a", "correct horse battery"); !errors.Is(err, ErrNoSession) {
-		t.Fatal(err)
+	now = now.Add(SessionTTL + time.Second)
+	if g.Valid(b) {
+		t.Fatal("expiry")
 	}
-	if err := g.Elevate(token, "a", "wrong"); !errors.Is(err, ErrWrongPassword) || g.Elevated(token) {
-		t.Fatal(err)
-	}
-	if err := g.Elevate(token, "a", "correct horse battery"); err != nil || !g.Elevated(token) {
-		t.Fatal(err)
-	}
-	now = now.Add(ElevatedTTL + time.Second)
-	if g.Elevated(token) || !g.Valid(token) {
-		t.Fatal("elevation ends after ElevatedTTL; the session does not")
+	c, _, _ := g.Login(ctx, "c", "root", "root secret")
+	g.LogoutAll()
+	if g.Valid(c) {
+		t.Fatal("logout all")
 	}
 }

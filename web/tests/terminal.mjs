@@ -2,25 +2,24 @@
 // with a temporary home folder so the real authorized_keys is never touched. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 const windows = process.platform === "win32";
 
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-term-"));
 const home = mkdtempSync(path.join(tmpdir(), "owohost-home-"));
-writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owohost"), ["-port", "8794", "-listen", "127.0.0.1", "-update-check=false", "-terminal", "-data", data], {
+const helper = await signInHelper(data, password);
+const panel = spawn(bin("owohost"), ["-port", "8794", "-listen", "127.0.0.1", "-update-check=false", "-terminal", "-data", data, "-admin-socket", helper.socket], {
   env: { ...process.env, HOME: home, USERPROFILE: home, OWOHOST_VMREST_PASSWORD: "must-not-leak" },
 });
 const base = "http://127.0.0.1:8794";
@@ -57,7 +56,7 @@ try {
   };
 
   await page.goto(base + "/terminal");
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "终端" }).waitFor();
   const nav = page.locator("nav.side");
@@ -66,11 +65,11 @@ try {
 
   // Opening asks for the password again; a wrong one is refused in the dialog.
   await page.getByRole("button", { name: "新建终端" }).click();
-  const elevate = page.getByRole("dialog", { name: "再次输入管理员密码" });
-  await elevate.getByLabel("管理员密码").fill("wrong");
+  const elevate = page.getByRole("dialog", { name: "再次输入密码" });
+  await elevate.getByLabel("密码", { exact: true }).fill("wrong");
   await elevate.getByRole("button", { name: "确认" }).click();
   await elevate.getByText("密码不正确").or(elevate.getByText("密码错误")).first().waitFor();
-  await elevate.getByLabel("管理员密码").fill(password);
+  await elevate.getByLabel("密码", { exact: true }).fill(password);
   await elevate.getByRole("button", { name: "确认" }).click();
   await elevate.waitFor({ state: "hidden" });
   const status = page.locator(".term-status");

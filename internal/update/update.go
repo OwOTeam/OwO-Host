@@ -65,7 +65,6 @@ const (
 	BlockedPlatform  = "platform"
 	BlockedNoAsset   = "noAsset"
 	BlockedNoSig     = "noSignature"
-	BlockedNoRight   = "noPassword"
 	BlockedDisabled  = "disabled"
 	BlockedNotUpdate = ""
 )
@@ -115,18 +114,17 @@ type Status struct {
 }
 
 type Options struct {
-	Repo       string
-	API        string // GitHub API base; tests point it at a local server
-	Client     *http.Client
-	AllowURL   func(*url.URL) bool // which download addresses are acceptable
-	DataDir    string              // staged downloads live in DataDir/update
-	Exe        string              // the program to replace
-	Enabled    bool                // false never contacts GitHub
-	CanInstall bool                // true only when the panel has a password
-	Keys       []ed25519.PublicKey // default: the keys compiled into the program
-	GOOS       string
-	GOARCH     string
-	Interval   time.Duration
+	Repo     string
+	API      string // GitHub API base; tests point it at a local server
+	Client   *http.Client
+	AllowURL func(*url.URL) bool // which download addresses are acceptable
+	DataDir  string              // staged downloads live in DataDir/update
+	Exe      string              // the program to replace
+	Enabled  bool                // false never contacts GitHub
+	Keys     []ed25519.PublicKey // default: the keys compiled into the program
+	GOOS     string
+	GOARCH   string
+	Interval time.Duration
 	// Verify runs the new program's `version` command. Tests replace it.
 	Verify func(path, tag string) error
 	// CanReplace says whether this process may overwrite Exe. Tests replace it.
@@ -261,8 +259,6 @@ func (u *Updater) blockedLocked(r *release) string {
 		return BlockedNoAsset
 	case !has(sigName):
 		return BlockedNoSig
-	case !u.o.CanInstall:
-		return BlockedNoRight
 	}
 	return BlockedNotUpdate
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -28,7 +27,7 @@ const (
 	RepairStart         Repair = "start"
 	RepairRestart       Repair = "restart"
 	RepairAutostart     Repair = "autostart"
-	RepairPasswd        Repair = "passwd"
+	RepairLogin         Repair = "login"
 	RepairVMRestAccount Repair = "vmrest-setup"
 	RepairVMRestRestart Repair = "vmrest-restart"
 )
@@ -119,15 +118,13 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 		}
 	}
 
-	_, passErr := os.Stat(filepath.Join(paths.Data, "password"))
-	hasPassword := passErr == nil
-	switch {
-	case !hasPassword && !cfg.Loopback():
-		add("管理员密码", Fail, "监听了局域网地址但没有设置密码，面板会拒绝启动", "运行 owohostctl passwd", RepairPasswd)
-	case !hasPassword:
-		add("管理员密码", Warn, "没有设置密码：面板只读，不能开关虚拟机、写备注或更新", "运行 owohostctl passwd", RepairPasswd)
-	default:
-		add("管理员密码", OK, "已设置", "", "")
+	// On Linux the root helper checks passwords; without it nobody can sign in.
+	if login, ok := svc.(interface{ LoginReady() bool }); ok && state.Installed {
+		if login.LoginReady() {
+			add("登录服务", OK, "正在运行，可以用这台主机的账户登录面板", "", "")
+		} else {
+			add("登录服务", Fail, "owohost-admin 没有运行，没有人能登录面板", "运行 sudo owohostctl doctor 修复", RepairLogin)
+		}
 	}
 
 	if cfg.Source == "vmware" {

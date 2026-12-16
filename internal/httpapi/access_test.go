@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"owohost/internal/alert"
-	"owohost/internal/auth"
 	"owohost/internal/groups"
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
@@ -36,14 +35,7 @@ func (s *stub) Power(_ context.Context, _ inventory.Machine, action string) stri
 }
 
 func TestLoginProtectsReadsAndWrites(t *testing.T) {
-	encoded, err := auth.Hash("long enough password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate, err := auth.NewGate(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gate := testGate()
 	machine := &stub{}
 	monitor := inventory.New("mock", machine)
 	monitor.Refresh(context.Background())
@@ -55,22 +47,21 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Register(mux, monitor, operations, memo, folders, true)
+	Register(mux, monitor, operations, memo, folders)
 	RegisterGroups(mux, monitor, folders, record)
 	RegisterPower(mux, monitor, operations, record)
 	RegisterOperations(mux, record)
 	RegisterNotes(mux, monitor, memo)
 	manager := alert.NewManager("", "test-host", nil, func(time.Time) alert.Inputs { return alert.Inputs{} })
-	RegisterAlerts(mux, manager, true)
+	RegisterAlerts(mux, manager)
 	emails, _ := alert.OpenEmailStore("")
-	RegisterEmail(mux, manager, emails, true, record)
-	saved := ""
-	RegisterSettings(mux, gate, false, func(encoded string) error { saved = encoded; return nil }, record)
+	RegisterEmail(mux, manager, emails, record)
+	RegisterSettings(mux, false)
 	titles, _ := paneltitle.Open(t.TempDir())
 	RegisterTitle(mux, titles, record)
 	relay := localRelay(t)
-	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), true, record, func() { t.Error("a refused install must not restart the panel") })
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), record, func() { t.Error("a refused install must not restart the panel") })
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
@@ -113,22 +104,20 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/email/test", `{}`)
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/test", "")
 	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
-	expect(401, "loginRequired", "POST", "/api/v1/settings/password", `{"current":"long enough password","new":"another long password"}`)
 	// The title is shown on the login page, so it can be read, but not changed, before login.
 	expect(200, `"title":""`, "GET", "/api/v1/title", "")
 	expect(401, "loginRequired", "PUT", "/api/v1/title", `{"title":"evil"}`)
-	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
-	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
+	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"user":"alice","password":"guess"}`)
+	expect(403, "notAllowed", "POST", "/api/v1/login", `{"user":"bob","password":"`+testPassword+`"}`)
+	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"`+testPassword+`"}`)
+	expect(403, "", "POST", "/api/v1/login", signIn, "Sec-Fetch-Site", "cross-site")
+	expect(200, `"authenticated":false`, "GET", "/api/v1/session", "")
+	expect(200, `"name":"alice"`, "POST", "/api/v1/login", signIn)
+	expect(200, `"super":true`, "GET", "/api/v1/session", "")
 	expect(200, `"protected":true`, "GET", "/api/v1/inventory", "")
 	expect(421, "", "GET", "/api/v1/inventory", "", "Host", "attacker.example")
 	expect(403, "", "POST", powerPath, shutdown, "Sec-Fetch-Site", "cross-site")
 	expect(403, "", "POST", powerPath, shutdown, "Origin", "https://attacker.example")
-	changePassword := `{"current":"long enough password","new":"another long password"}`
-	expect(403, "", "POST", "/api/v1/settings/password", changePassword, "Sec-Fetch-Site", "cross-site")
-	expect(400, "tooShort", "POST", "/api/v1/settings/password", `{"current":"long enough password","new":"short"}`)
-	if saved != "" {
-		t.Fatal("a refused change must not be saved")
-	}
 	expect(400, "confirmRequired", "POST", powerPath, `{"action":"shutdown"}`)
 	expect(404, "notFound", "POST", "/api/v1/vms/2/power", shutdown)
 	if len(machine.applied) != 0 {
@@ -202,7 +191,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 
 	// The journal saw the failed login, the refused shutdown and the real one, and nothing secret.
 	_, log := call("GET", "/api/v1/operations", "")
-	for _, want := range []string{`"kind":"settings"`, `"action":"save"`, `"action":"test"`, `"kind":"update"`, `"result":"stale"`, `"result":"wrongPassword"`, `"kind":"login"`, `"result":"confirmRequired"`, `"action":"shutdown"`, `"vm":"prod"`} {
+	for _, want := range []string{`"kind":"settings"`, `"action":"save"`, `"action":"test"`, `"kind":"update"`, `"result":"stale"`, `"result":"wrongPassword"`, `"kind":"login"`, `"result":"confirmRequired"`, `"action":"shutdown"`, `"vm":"prod"`, `"user":"alice"`, `"result":"notAllowed"`} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("journal lacks %s: %s", want, log)
 		}

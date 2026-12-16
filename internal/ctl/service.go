@@ -49,7 +49,6 @@ type Service interface {
 	// Upgrade swaps in a new owohost program and keeps the old one as .previous.
 	Upgrade(binary string) error
 	Rollback() error
-	Passwd(stdin io.Reader, stdout, stderr io.Writer) error
 	// Migrate moves an installation from before the rename to OwO! Host, using binary as the new
 	// program. It reports whether there was one.
 	Migrate(binary string, out io.Writer) (bool, error)

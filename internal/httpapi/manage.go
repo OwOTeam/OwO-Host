@@ -71,18 +71,18 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		reply(w, status, map[string]string{"error": code})
 	}
-	note := func(client, kind string, m inventory.Machine, action, detail, code string) {
+	note := func(r *http.Request, kind string, m inventory.Machine, action, detail, code string) {
 		result := code
 		if result == "" {
 			result = "ok"
 		}
-		slog.Info(kind, "client", client, "vm", m.Name, "action", action, "result", result)
-		record.Add(journal.Entry{Client: client, Kind: kind, VMID: m.ID, VM: m.Name, Action: action, Detail: detail, Result: result})
+		slog.Info(kind, "client", clientAddress(r), "user", userName(r), "vm", m.Name, "action", action, "result", result)
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: kind, VMID: m.ID, VM: m.Name, Action: action, Detail: detail, Result: result})
 	}
 	// finish records the outcome and answers. A closed tab must not abort an operation halfway,
 	// so handlers pass context.WithoutCancel(r.Context()) to the service.
 	finish := func(w http.ResponseWriter, r *http.Request, kind string, m inventory.Machine, action, detail, code string, ok any) {
-		note(clientAddress(r), kind, m, action, detail, code)
+		note(r, kind, m, action, detail, code)
 		if code == "" {
 			reply(w, http.StatusOK, ok)
 			return
@@ -137,9 +137,9 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		if !decode(w, r, &body) {
 			return
 		}
-		m, client := named(r.PathValue("id")), clientAddress(r)
+		m := named(r.PathValue("id"))
 		code := svc.Clone(work(r), r.PathValue("id"), manage.CloneSpec{Name: body.Name, Linked: body.Linked, Snapshot: body.Snapshot, Location: body.Location}, func(code string) {
-			note(client, "vm", m, "clone", body.Name, code)
+			note(r, "vm", m, "clone", body.Name, code)
 		})
 		if code != "" {
 			finish(w, r, "vm", m, "clone", body.Name, code, nil)
@@ -243,9 +243,9 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			if !decode(w, r, &body) {
 				return
 			}
-			m, client := named(r.PathValue("id")), clientAddress(r)
+			m := named(r.PathValue("id"))
 			code := start(work(r), r.PathValue("id"), body.Name, body.Confirm, func(code string) {
-				note(client, "vm", m, action, body.Name, code)
+				note(r, "vm", m, action, body.Name, code)
 			})
 			if code != "" {
 				finish(w, r, "vm", m, action, body.Name, code, nil)

@@ -23,7 +23,7 @@ func RegisterDDNS(mux *http.ServeMux, gate *auth.Gate, s *ddns.Service, record *
 		if err != nil {
 			result = ddns.AsError(err).Code
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "ddns", VM: target, Action: action, Detail: detail, Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "ddns", VM: target, Action: action, Detail: detail, Result: result})
 		if err != nil {
 			ddnsFailed(w, err)
 			return

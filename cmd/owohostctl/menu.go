@@ -33,7 +33,6 @@ func (a *app) menu(ctx context.Context) error {
 		{"5", "查看日志（最近 100 行）", func(ctx context.Context) error { return a.logs(ctx, nil) }},
 		{"6", "查看配置", func(context.Context) error { return a.showConfig() }},
 		{"7", "修改配置", func(context.Context) error { return a.editConfig() }},
-		{"8", "设置管理员密码", func(context.Context) error { return a.svc.Passwd(a.in, a.out, a.errOut) }},
 		{"9", "体检并修复", func(ctx context.Context) error { return a.doctor(ctx) }},
 		{"15", "设置 vmrest 账号", func(ctx context.Context) error { return a.vmrestSetup(ctx) }},
 		{"10", "升级程序（从本地 owohost 文件）", func(context.Context) error {

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { base, signedIn } from "./session.mjs";
 const require = createRequire(import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 try {
-  const page = await browser.newPage();
-  const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
+  const page = await (await signedIn(browser)).newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(base);

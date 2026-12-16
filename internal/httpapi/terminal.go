@@ -121,7 +121,7 @@ func (t *Terminal) registerSessions(mux *http.ServeMux) {
 		if problem != nil {
 			result = problem["error"].(string)
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "terminal", VM: to.label, Action: "open", Result: result})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "terminal", VM: to.label, Action: "open", Result: result})
 		if problem != nil {
 			status := problem["status"].(int)
 			delete(problem, "status")
@@ -300,7 +300,7 @@ func (t *Terminal) registerConnections(mux *http.ServeMux) {
 			slog.Error("save connection", "error", err)
 			result = "failed"
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "terminal", VM: c.Name, Action: "saveConnection", Result: result})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "terminal", VM: c.Name, Action: "saveConnection", Result: result})
 		switch result {
 		case "ok":
 			reply(w, http.StatusOK, saved)
@@ -326,7 +326,7 @@ func (t *Terminal) registerConnections(mux *http.ServeMux) {
 			reply(w, http.StatusNotFound, map[string]string{"error": "notFound"})
 			return
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "terminal", VM: c.Name, Action: "deleteConnection", Result: "ok"})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "terminal", VM: c.Name, Action: "deleteConnection", Result: "ok"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 }
@@ -382,7 +382,7 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 			keyError(w, err)
 			return
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "generate", Detail: pair.Name + " " + pair.Fingerprint, Result: "ok"})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "generate", Detail: pair.Name + " " + pair.Fingerprint, Result: "ok"})
 		authorized := ""
 		if body.Authorize {
 			authorized = "ok"
@@ -394,10 +394,10 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 				slog.Warn("authorize new key", "error", err)
 				authorized = "failed"
 			}
-			t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "authorize", Detail: pair.Fingerprint, Result: authorized})
+			t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "authorize", Detail: pair.Fingerprint, Result: authorized})
 		}
 		if body.Download {
-			t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "download", Detail: pair.Fingerprint, Result: "ok"})
+			t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "download", Detail: pair.Fingerprint, Result: "ok"})
 		}
 		reply(w, http.StatusOK, map[string]any{"pair": pair, "privateKey": string(private), "authorized": authorized})
 	})
@@ -414,7 +414,7 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 			keyError(w, err)
 			return
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "delete", Detail: pair.Name + " " + pair.Fingerprint, Result: "ok"})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "delete", Detail: pair.Name + " " + pair.Fingerprint, Result: "ok"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 
@@ -430,7 +430,7 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 		if err := sshkeys.Add(t.Authorized, body.Version, body.Line); err != nil {
 			result = keyError(w, err)
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "authorize", Result: result})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "authorize", Result: result})
 		if result == "ok" {
 			reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		}
@@ -448,7 +448,7 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 		if err := sshkeys.Remove(t.Authorized, body.Version, body.Fingerprint); err != nil {
 			result = keyError(w, err)
 		}
-		t.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "keys", Action: "unauthorize", Detail: body.Fingerprint, Result: result})
+		t.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "keys", Action: "unauthorize", Detail: body.Fingerprint, Result: result})
 		if result == "ok" {
 			reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		}

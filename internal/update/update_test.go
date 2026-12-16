@@ -155,15 +155,14 @@ func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
 
 func (f *fixture) updater(mutate ...func(*Options)) *Updater {
 	o := Options{
-		API:        f.server.URL,
-		AllowURL:   func(u *url.URL) bool { return u.Host == strings.TrimPrefix(f.server.URL, "http://") },
-		DataDir:    f.data,
-		Exe:        f.exe,
-		Enabled:    true,
-		CanInstall: true,
-		Keys:       []ed25519.PublicKey{f.pub},
-		GOOS:       f.goos,
-		GOARCH:     "amd64",
+		API:      f.server.URL,
+		AllowURL: func(u *url.URL) bool { return u.Host == strings.TrimPrefix(f.server.URL, "http://") },
+		DataDir:  f.data,
+		Exe:      f.exe,
+		Enabled:  true,
+		Keys:     []ed25519.PublicKey{f.pub},
+		GOOS:     f.goos,
+		GOARCH:   "amd64",
 		Verify: func(path, tag string) error {
 			got, err := os.ReadFile(path)
 			if err != nil || !bytes.Equal(got, f.content) {
@@ -335,7 +334,6 @@ func TestInstallIsBlockedWhenItCannotBeTrusted(t *testing.T) {
 	}{
 		{"development build", nil, "dev", "", BlockedDev},
 		{"no signing key compiled in", func(o *Options) { o.Keys = []ed25519.PublicKey{} }, currentVersion, "", BlockedNoKey},
-		{"no password", func(o *Options) { o.CanInstall = false }, currentVersion, "", BlockedNoRight},
 		{"unsupported system", func(o *Options) { o.GOARCH = "arm64" }, currentVersion, "", BlockedPlatform},
 		{"release has no signature", nil, currentVersion, sigName, BlockedNoSig},
 		{"release has no archive for this system", nil, currentVersion, "archive", BlockedNoAsset},

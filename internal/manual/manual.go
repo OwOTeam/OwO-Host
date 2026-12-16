@@ -55,14 +55,13 @@ var Sections = []Section{
 		{Name: "config", Usage: "owohostctl config alert list|add <格式>=<地址>|rm <序号>", Summary: "告警推送渠道",
 			Details:  "格式：json、text、wecom、dingtalk、feishu、slack、discord。地址里带密钥，只存放在仅 root 可读的文件（Windows 上加密），页面上只显示主机名。",
 			Examples: []string{"owohostctl config alert add wecom=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…", "owohostctl config alert rm 1"}, Admin: true},
-		{Name: "passwd", Usage: "owohostctl passwd", Summary: "设置管理员密码", Details: "第一次设置只能在宿主机上做；之后也可以在面板的“设置”页修改。", Admin: true},
 		{Name: "vmrest-setup", Usage: "owohostctl vmrest-setup", Summary: "设置 vmrest 的账号和密码，同时交给面板", Details: "以虚拟机所属用户写进 vmrest，保存到面板配置，再重启 vmrest 和面板。密码 8 到 12 位，含大写字母、小写字母、数字和符号。", Admin: true},
 	}},
 	{Title: "更新与回退", Program: "owohostctl", Commands: []Command{
 		{Name: "update", Usage: "owohostctl update [-yes]", Summary: "从 GitHub 检测、下载、验签并更新面板", Details: "Linux 上程序属于 root 时要用 sudo，密码只在终端里输入。", Examples: []string{"sudo owohostctl update"}, Admin: true},
 		{Name: "autoapply", Usage: "owohostctl autoapply on|off|status", Summary: "让面板里的“下载并更新”无需密码完成", Platforms: []string{"linux"}, Admin: true},
-		{Name: "admin", Usage: "owohostctl admin on|off|status", Summary: "开启面板的主机访问管理：Linux 上是 WireGuard、用户与组、SSH 和防火墙，Windows 上是防火墙",
-			Details: "开启后有一个特权服务只接受面板用户的连接，只做这几页上的操作。Windows 上要在“以管理员身份运行”的终端里执行，面板升级后再运行一次。关闭不撤销已做的修改。", Admin: true},
+		{Name: "admin", Usage: "owohostctl admin on|off|status", Summary: "开启面板的主机访问管理：Linux 上是 WireGuard、用户与组、SSH、防火墙和 USB 存储，Windows 上是防火墙",
+			Details: "特权服务只接受面板用户的连接，只做这几页上的操作。Linux 上它一直运行，负责核对登录密码；off 只关掉主机访问管理，不影响登录。Windows 上要在“以管理员身份运行”的终端里执行，面板升级后再运行一次。关闭不撤销已做的修改。", Admin: true},
 		{Name: "services", Usage: "owohostctl services list|add <服务>|rm <服务>", Summary: "决定面板能启停哪些系统服务，默认一个都不能",
 			Details: "名单只能在宿主机上改，网页里不能。面板自己的服务不能加入。先用 owohostctl admin on 开启主机访问管理。", Examples: []string{"sudo owohostctl services add nginx"}, Admin: true},
 		{Name: "upgrade", Usage: "owohostctl upgrade <owohost 程序>", Summary: "用本地的程序文件替换面板", Admin: true},
@@ -73,12 +72,11 @@ var Sections = []Section{
 	}},
 	{Title: "面板程序 owohost", Program: "owohost", Commands: []Command{
 		{Name: "", Usage: "owohost [-source none|mock|vmware] [-listen 127.0.0.1] [-port 8780] [-data <目录>]", Summary: "启动面板",
-			Details: "常用参数：-endpoint vmrest 地址，-protect 受保护的虚拟机（可重复），-host 额外域名，-tls-cert 与 -tls-key 证书，-vm-dir 新建虚拟机的目录，-images 镜像目录，-update-check=false 关闭更新检测，-terminal 开启网页终端，-admin-socket 主机访问管理服务的套接字。监听局域网地址前必须设置密码。通常由 owohostctl 安装的服务启动。"},
-		{Name: "passwd", Usage: "owohost passwd [-data <目录>]", Summary: "直接写入管理员密码文件"},
+			Details: "常用参数：-endpoint vmrest 地址，-protect 受保护的虚拟机（可重复），-host 额外域名，-tls-cert 与 -tls-key 证书，-vm-dir 新建虚拟机的目录，-images 镜像目录，-update-check=false 关闭更新检测，-terminal 开启网页终端，-admin-socket 特权服务的套接字。用这台主机的账户登录。通常由 owohostctl 安装的服务启动。"},
 		{Name: "version", Usage: "owohost version", Summary: "打印面板版本"},
 		{Name: "apply-update", Usage: "owohost apply-update [-data <目录>] [-auto]", Summary: "安装面板已下载并验证的更新", Details: "面板无权改写程序文件时，“软件更新”页会给出这条命令。", Examples: []string{"sudo owohost apply-update -data /var/lib/owohost"}, Admin: true},
 		{Name: "rollback", Usage: "owohost rollback", Summary: "把程序和 owohost.previous 互换", Admin: true},
-		{Name: "admin-agent", Usage: "owohost admin-agent -user <面板用户> [-panel-port 8780] [-socket <套接字>] [-state <目录>]", Summary: "主机访问管理的特权服务，由 owohost-admin.service（Linux）或 OwOHostAdmin 服务（Windows）启动", Details: "用 owohostctl admin on 开启，不需要手动运行。", Admin: true},
+		{Name: "admin-agent", Usage: "owohost admin-agent -user <面板用户> [-access auth|full] [-panel-port 8780] [-socket <套接字>] [-state <目录>]", Summary: "特权服务：核对登录密码，开启主机访问管理后还做那几页上的操作；由 owohost-admin.service（Linux）或 OwOHostAdmin 服务（Windows）启动", Details: "auth 只核对密码，full 再加上主机访问管理。由 owohostctl 安装和 owohostctl admin on|off 设置，不需要手动运行。", Admin: true},
 	}},
 }
 

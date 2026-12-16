@@ -106,13 +106,15 @@ type Agent struct {
 	Run       Runner
 	Self      string
 	Now       func() time.Time
-	PanelPort int           // kept open when the firewall drops by default
-	Trial     time.Duration // how long a firewall change waits for confirmation; TrialPeriod when 0
-	firewall  fwBackend     // nftables on Linux, Windows Firewall on Windows
-	trial     *fwTrial      // a firewall change that is not confirmed yet
-	windows   bool
-	services  serviceManager
-	mu        sync.Mutex // one change at a time
+	PanelPort int // kept open when the firewall drops by default
+	// Full offers every page's operations (owohostctl admin on); without it only sign-in.
+	Full     bool
+	Trial    time.Duration // how long a firewall change waits for confirmation; TrialPeriod when 0
+	firewall fwBackend     // nftables on Linux, Windows Firewall on Windows
+	trial    *fwTrial      // a firewall change that is not confirmed yet
+	windows  bool
+	services serviceManager
+	mu       sync.Mutex // one change at a time
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
@@ -124,12 +126,15 @@ func New(paths Paths, run Runner, self string) *Agent {
 	return a
 }
 
-// features are the pages this helper serves.
+// features are the pages this helper serves. "auth" is signing in, offered always on Linux.
 func (a *Agent) features() []string {
+	if !a.Full {
+		return []string{"auth"}
+	}
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb"}
+	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -138,6 +143,14 @@ func (a *Agent) Handler() http.Handler {
 	read := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, false)) }
 	write := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, true)) }
 	read("GET /v1/status", func(*http.Request) (any, error) { return map[string]any{"ok": true, "features": a.features()}, nil })
+	if runtime.GOOS == "linux" {
+		read("POST /v1/auth/verify", a.verifyLogin)
+		read("GET /v1/auth/users/{name}", a.lookupLogin)
+		read("GET /v1/auth/directory", a.directory)
+	}
+	if !a.Full {
+		return mux
+	}
 
 	read("GET /v1/firewall", a.firewallView)
 	write("PUT /v1/firewall", a.changeFirewall)

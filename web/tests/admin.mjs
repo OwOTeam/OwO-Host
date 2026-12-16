@@ -3,7 +3,7 @@
 // helper's own rules are covered by the Go tests. Needs bin/owohost; the pages exist on Linux only.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { wrappedCells } from "./oneline.mjs";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 if (process.platform !== "linux") {
   console.log("Host access: skipped, Linux only");
@@ -19,11 +20,9 @@ if (process.platform !== "linux") {
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url));
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-admin-"));
-writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owohost"), ["-port", "8824", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", path.join(data, "none.sock")]);
+const helper = await signInHelper(data, password);
+const panel = spawn(bin("owohost"), ["-port", "8824", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket]);
 const base = "http://127.0.0.1:8824";
 
 // The fake helper: the state the pages read and a log of the changes they send.
@@ -186,7 +185,7 @@ try {
     elevated = response.ok();
     await route.fulfill({ response });
   });
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "主机账户" }).waitFor();
 
@@ -249,8 +248,8 @@ try {
   await users.getByLabel("dev").check();
   await users.getByLabel("SSH 登录", { exact: true }).selectOption("key");
   await users.getByRole("button", { name: "新建用户" }).click();
-  const dialog = page.getByRole("dialog", { name: "再次输入管理员密码" });
-  await dialog.getByLabel("管理员密码").fill(password);
+  const dialog = page.getByRole("dialog", { name: "再次输入密码" });
+  await dialog.getByLabel("密码", { exact: true }).fill(password);
   await dialog.getByRole("button", { name: "确认" }).click();
   await page.locator(".toasts").getByText("已新建用户 bob").waitFor();
   assert.deepEqual(sent.at(-1), { method: "POST", path: "/accounts/users", body: { name: "bob", password: "a long password", groups: ["dev"], ssh: "key" } });

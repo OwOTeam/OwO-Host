@@ -61,6 +61,7 @@ func newAgent(t *testing.T) (*Agent, *fake, Paths) {
 	os.WriteFile(p.SSHDConfig, []byte("Include /etc/ssh/sshd_config.d/*.conf\nPasswordAuthentication yes\n"), 0o644)
 	f := &fake{answers: map[string]string{}, fail: map[string]string{}, has: map[string]bool{"wg": true, "wg-quick": true, "sshd": true, "apt-get": true}}
 	a := New(p, f, "vmowner")
+	a.Full = true
 	a.Now = func() time.Time { return time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC) }
 	return a, f, p
 }

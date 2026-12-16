@@ -153,7 +153,6 @@ func (f fakeService) Load() (Config, error)                            { return 
 func (f fakeService) Save(Config) error                                { return nil }
 func (f fakeService) Upgrade(string) error                             { return nil }
 func (f fakeService) Rollback() error                                  { return nil }
-func (f fakeService) Passwd(io.Reader, io.Writer, io.Writer) error     { return nil }
 func (f fakeService) Migrate(string, io.Writer) (bool, error)          { return false, nil }
 
 func find(checks []Check, name string) Check {
@@ -180,23 +179,22 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	svc := fakeService{paths: Paths{Binary: binary, Data: data}, state: State{}}
 
 	got := Diagnose(svc, cfg, probes)
-	for name, want := range map[string]Level{"程序文件": Fail, "服务": Fail, "面板响应": Warn, "管理员密码": Fail, "vmrest": Fail, "受保护的虚拟机": Warn} {
+	for name, want := range map[string]Level{"程序文件": Fail, "服务": Fail, "面板响应": Warn, "vmrest": Fail, "受保护的虚拟机": Warn} {
 		if c := find(got, name); c.Level != want {
 			t.Errorf("%s: %+v, want %s", name, c, want)
 		}
 	}
-	if find(got, "服务").Fix == "" || find(got, "管理员密码").Fix == "" {
+	if find(got, "服务").Fix == "" || find(got, "vmrest").Fix == "" {
 		t.Error("a failure must say what to do")
 	}
-	if find(got, "管理员密码").Repair != RepairPasswd || find(got, "vmrest").Repair != RepairVMRestRestart || find(got, "服务").Repair != "" {
+	if find(got, "vmrest").Repair != RepairVMRestRestart || find(got, "服务").Repair != "" {
 		t.Errorf("doctor must offer the repairs it can do and none it cannot: %+v", got)
 	}
 
 	// Everything in order.
 	os.WriteFile(binary, []byte("x"), 0o755)
-	os.WriteFile(filepath.Join(data, "password"), []byte("hash"), 0o600)
 	cfg.Protect = []string{"prod"}
-	probes.Health = func(u string) Health { return Health{OK: true, AuthRequired: true} }
+	probes.Health = func(u string) Health { return Health{OK: true} }
 	probes.Dial = func(string) error { return nil }
 	probes.VMRest = func(_, user, password string) (string, string) {
 		if user == "api" && password == "Good-pw1" {

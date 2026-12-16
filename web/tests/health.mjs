@@ -86,8 +86,8 @@ await withPanel(8834, async ({ page, base, password }) => {
   await page.getByRole("searchbox").fill("");
   await page.getByRole("button", { name: "重启 nginx.service" }).click();
   await page.getByRole("dialog", { name: "重启 nginx.service？" }).getByRole("button", { name: "重启" }).click();
-  const again = page.getByRole("dialog", { name: "再次输入管理员密码" });
-  await again.getByLabel("管理员密码").fill(password);
+  const again = page.getByRole("dialog", { name: "再次输入密码" });
+  await again.getByLabel("密码", { exact: true }).fill(password);
   await again.getByRole("button", { name: "确认" }).click();
   await page.locator(".toasts").getByText("已重启 nginx.service。").waitFor();
   await page.getByRole("button", { name: "停止 nginx.service" }).click();

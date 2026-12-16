@@ -1,18 +1,24 @@
 package ctl
 
 import (
+	"owohost/internal/netcfg"
 	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestDefaultConfigIsLocalAndValid(t *testing.T) {
+func TestDefaultConfigListensOnTheLANAndIsValid(t *testing.T) {
 	c := DefaultConfig()
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if c.URL() != "http://127.0.0.1:8780" || !c.Loopback() {
-		t.Fatalf("%s", c.URL())
+	// auto is this host's LAN address, over HTTPS; a machine without one stays on the loopback.
+	want := "https://" + netcfg.Default() + ":8780"
+	if c.Loopback() {
+		want = "http://127.0.0.1:8780"
+	}
+	if c.URL() != want {
+		t.Fatalf("%s, want %s", c.URL(), want)
 	}
 	if len(c.Args("/data", false)) != 0 {
 		t.Fatalf("defaults need no extra arguments: %v", c.Args("/data", false))

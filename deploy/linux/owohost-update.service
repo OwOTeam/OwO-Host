@@ -12,6 +12,8 @@ RuntimeDirectoryPreserve=yes
 ExecStart=/usr/local/bin/owohost apply-update -auto -data /var/lib/owohost
 # Only after a successful install; --no-block so this unit does not wait for the panel.
 ExecStartPost=/usr/bin/systemctl --no-block restart owohost.service
+# The helper checks passwords for the panel: it moves to the new program too.
+ExecStartPost=/usr/bin/systemctl --no-block try-restart owohost-admin.service
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

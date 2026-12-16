@@ -13,6 +13,7 @@ import { Inventory } from "./Inventory";
 import { Login } from "./Login";
 import { ListenTrial } from "./Listen";
 import { Alerts, useAlerts } from "./Alerts";
+import { Access, levelRank, type Level, type Section } from "./Access";
 import { Accounts } from "./Accounts";
 import { useAdminFeatures } from "./adminApi";
 import { Firewall } from "./Firewall";
@@ -31,6 +32,7 @@ import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { fmt, t } from "./i18n";
 import { Toasts } from "./toast";
+import { Notice } from "./ui";
 import { useUsbChanges } from "./usbChanges";
 import "./style.css";
 import "./toast.css";
@@ -46,6 +48,7 @@ const pages = [
     group: t.navMonitor,
     icon: "overview",
     path: "/",
+    section: "monitor",
     title: t.overview,
     skip: t.skipOverview,
     target: "#overview",
@@ -55,6 +58,7 @@ const pages = [
     group: t.navMonitor,
     icon: "devices",
     path: "/devices",
+    section: "monitor",
     title: t.devices,
     skip: t.skipDevices,
     target: "#devices",
@@ -64,6 +68,7 @@ const pages = [
     group: t.navMonitor,
     icon: "bell",
     path: "/alerts",
+    section: "monitor",
     title: t.alerts,
     skip: t.skipAlerts,
     target: "#alerts",
@@ -73,26 +78,27 @@ const pages = [
     group: t.navMonitor,
     icon: "health",
     path: "/health",
+    section: "monitor",
     title: t.health,
     skip: t.skipHealth,
     target: "#health",
     Page: Health,
-    feature: "password",
   },
   {
     group: t.navMonitor,
     icon: "processes",
     path: "/processes",
+    section: "monitor",
     title: t.processes,
     skip: t.skipProcesses,
     target: "#processes",
     Page: Processes,
-    feature: "password",
   },
   {
     group: t.navVirtual,
     icon: "vms",
     path: "/vms",
+    section: "vms",
     title: t.title,
     skip: t.skip,
     target: "#inventory",
@@ -102,6 +108,7 @@ const pages = [
     group: t.navVirtual,
     icon: "disc",
     path: "/images",
+    section: "vms",
     title: t.images,
     skip: t.skipImages,
     target: "#images",
@@ -112,6 +119,7 @@ const pages = [
     group: t.navVirtual,
     icon: "network",
     path: "/networks",
+    section: "vms",
     title: t.networks,
     skip: t.skipNetworks,
     target: "#networks",
@@ -122,6 +130,7 @@ const pages = [
     group: t.navVirtual,
     icon: "journal",
     path: "/operations",
+    section: "vms",
     title: t.operations,
     skip: t.skipOperations,
     target: "#operations",
@@ -131,6 +140,7 @@ const pages = [
     group: t.navAccess,
     icon: "users",
     path: "/accounts",
+    section: "access",
     title: t.accounts,
     skip: t.skipAccounts,
     target: "#accounts",
@@ -141,6 +151,7 @@ const pages = [
     group: t.navAccess,
     icon: "certificate",
     path: "/ssh-certs",
+    section: "access",
     title: t.sshCerts,
     skip: t.skipSSHCerts,
     target: "#ssh-certs",
@@ -151,6 +162,7 @@ const pages = [
     group: t.navAccess,
     icon: "shield",
     path: "/wireguard",
+    section: "access",
     title: t.wireguard,
     skip: t.skipWireGuard,
     target: "#wireguard",
@@ -161,6 +173,7 @@ const pages = [
     group: t.navAccess,
     icon: "firewall",
     path: "/firewall",
+    section: "access",
     title: t.firewall,
     skip: t.skipFirewall,
     target: "#firewall",
@@ -171,26 +184,27 @@ const pages = [
     group: t.navAccess,
     icon: "forward",
     path: "/forwards",
+    section: "access",
     title: t.forwards,
     skip: t.skipForwards,
     target: "#forwards",
     Page: Forwards,
-    feature: "password",
   },
   {
     group: t.navAccess,
     icon: "globe",
     path: "/ddns",
+    section: "access",
     title: t.ddns,
     skip: t.skipDdns,
     target: "#ddns",
     Page: DDNS,
-    feature: "password",
   },
   {
     group: t.navSystem,
     icon: "settings",
     path: "/settings",
+    section: "system",
     title: t.settings,
     skip: t.skipSettings,
     target: "#settings",
@@ -200,6 +214,7 @@ const pages = [
     group: t.navSystem,
     icon: "terminal",
     path: "/terminal",
+    section: "super",
     title: t.terminal,
     skip: t.skipTerminal,
     target: "#terminal",
@@ -210,11 +225,22 @@ const pages = [
     group: t.navSystem,
     icon: "key",
     path: "/connections",
+    section: "super",
     title: t.connectionsPage,
     skip: t.skipConnections,
     target: "#connections",
     Page: Connections,
     feature: "terminal",
+  },
+  {
+    group: t.navSystem,
+    icon: "lock",
+    path: "/access",
+    section: "super",
+    title: t.accessTitle,
+    skip: t.skipAccess,
+    target: "#access",
+    Page: Access,
   },
   {
     group: t.navSystem,
@@ -229,6 +255,7 @@ const pages = [
     group: t.navSystem,
     icon: "update",
     path: "/update",
+    section: "system",
     title: t.update,
     skip: t.skipUpdate,
     target: "#update",
@@ -350,8 +377,9 @@ function App() {
     pages[0];
   const { Page } = current;
   const [session, setSession] = useState<{
-    authRequired: boolean;
     authenticated: boolean;
+    user?: { name: string; super: boolean };
+    permissions?: Record<Section, Level>;
   } | null>(null);
   const checkSession = useCallback(async () => {
     // Another tab may have renamed the panel; the title is cheap to read again.
@@ -361,7 +389,7 @@ function App() {
       if (response.ok) setSession(await response.json());
     } catch {
       /* The pages report an unreachable server themselves. */
-      setSession((last) => last ?? { authRequired: false, authenticated: false });
+      setSession((last) => last ?? { authenticated: false });
     }
   }, []);
   useEffect(() => {
@@ -369,7 +397,7 @@ function App() {
     const timer = window.setInterval(checkSession, 15000);
     return () => clearInterval(timer);
   }, [checkSession]);
-  const locked = session?.authRequired && !session.authenticated;
+  const locked = !!session && !session.authenticated;
   async function logout() {
     await fetch("/api/v1/logout", { method: "POST" });
     await checkSession();
@@ -388,13 +416,17 @@ function App() {
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
-  // Host access needs the password: without one the panel has no session to ask again.
   const admin = useAdminFeatures(!!session?.authenticated);
-  // "password" pages, such as forwards, dynamic DNS and system health, show on every system, with or without the helper.
-  const features: string[] = [...admin, ...(terminal ? ["terminal"] : []), ...(session?.authenticated ? ["password"] : [])];
-  const visible = pages.filter((page) => (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
+  const features: string[] = [...admin, ...(terminal ? ["terminal"] : [])];
+  // A page shows when the account may at least look at its section; "super" pages need a super user.
+  const permitted = (page: (typeof pages)[number]) => {
+    if (!("section" in page)) return true;
+    if (page.section === "super") return !!session?.user?.super;
+    return levelRank[session?.permissions?.[page.section as Section] ?? "none"] > 0;
+  };
+  const visible = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
   const shown = !locked && !!session;
-  useUsbChanges(shown);
+  useUsbChanges(shown && (!!session?.user?.super || levelRank[session?.permissions?.monitor ?? "none"] > 0));
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];
@@ -453,7 +485,7 @@ function App() {
             <UserMenu
               theme={theme}
               onTheme={setTheme}
-              user={session?.authenticated ? t.admin : null}
+              user={session?.user?.name ?? null}
               onLogout={() => void logout()}
             />
           </div>
@@ -497,7 +529,11 @@ function App() {
               </div>
             ) : (
               session &&
-              (creating ? (
+              (!permitted(current) ? (
+                <main id={current.target.slice(1)} tabIndex={-1}>
+                  <Notice role="status">{t.noPermission}</Notice>
+                </main>
+              ) : creating ? (
                 <NewVM />
               ) : editId ? (
                 <VMEdit id={decodeURIComponent(editId)} />

@@ -106,11 +106,10 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 ### 访问与登录
 
-`-listen` 默认 `auto`：没设密码时监听 127.0.0.1，设了密码后监听默认路由的局域网地址（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。用 `-listen` 指定局域网地址时，必须已设置密码并启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
+`-listen` 默认 `auto`：监听默认路由的局域网地址，找不到时监听 127.0.0.1（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。监听局域网地址时启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
 
-只有一个管理员。`owohost passwd` 设置密码，用标准库 PBKDF2-SHA256 加盐保存在仅服务用户可读的文件里。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly、Secure、SameSite=Strict。写请求用标准库跨站保护，并核对 Host。
+用这台主机的系统账户登录，见 [系统账户登录](#系统账户登录fr-059)（v0.7 之前是单一管理员密码）。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly、Secure、SameSite=Strict。写请求用标准库跨站保护，并核对 Host。
 
-没有设置密码时，本机访问保持只读，与 v0.1 一致。
 
 ### 电源操作
 
@@ -793,6 +792,41 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 - 三个操作都改动主机，和其他特权操作一样要再次输入密码，并写进操作记录。
 
 Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，安全弹出要另写一套（`CM_Request_Device_Eject`），留待有 Windows 测试机时再做。
+
+### 系统账户登录（FR-059）
+
+单管理员密码整体删除：`owohost passwd`、`owohostctl passwd`、设置页的“修改密码”和“没有密码时只读”都没有了，升级后面板删掉旧的密码文件。`-listen auto` 总是监听默认路由所在的局域网地址。
+
+能登录的账户（Linux）：
+
+- 设了密码的 root；
+- sudo 或 wheel 组的成员（主组或附加组都算）；
+- 面板“访问控制”里放行的用户（FR-060）。
+
+前两类是超级管理员，拥有面板全部权限，面板里不能降级：他们在宿主机上本来就能做任何事。密码已锁定（`!`、`*`）、为空、账户已过期的，以及 UID 不是 0 也不在 1000–59999 之间的系统账户，都不能登录。Windows 上能登录的是 Administrators 组的成员和放行的用户，账户停用或锁定时不能登录。
+
+**核对方式（M50 结论）。** Linux 上面板以普通用户运行，又开了 `NoNewPrivileges`，读不到 `/etc/shadow`，只能交给 root 辅助服务。比较过两种做法：
+
+|做法|结论|
+|---|---|
+|辅助服务调用 `unix_chkpwd <用户> nonull`，密码以 NUL 结尾从标准输入传入|采用。这是 pam_unix 自己用的程序，系统支持的哈希（yescrypt、SHA-512 crypt）都能核对，不需要第三方依赖。以 root 运行时可以核对任何用户|
+|Go 直接读 shadow 核对哈希|不采用。标准库没有 yescrypt（Debian 11、Ubuntu 22.04 起的默认），要引入第三方实现，还要自己跟上哈希算法的变化|
+
+两种做法都只看本地账户，不经过其他 PAM 模块（如 LDAP、faillock）；锁定、过期由辅助服务读 shadow 判断，失败次数由面板自己限制。Windows 上任何进程都能用 `LogonUserW`（网络登录类型）核对本机账户，所以面板直接调用，不需要辅助服务；是否管理员看 `NetUserGetInfo` 的权限级别，用户组来自 `NetUserGetLocalGroups`。微软账户和 Windows Hello PIN 还没有在 Windows 机器上验证。
+
+**辅助服务分两档。** Linux 上 `owohost-admin` 现在一直运行：`-access auth` 只提供登录相关的三个操作；`owohostctl admin on` 改为 `-access full`，再加上主机访问管理的各页。`admin off` 不再停掉服务，只退回 `auth`。安装、`owohostctl upgrade` 和面板里的在线更新都会让它换上新程序。它没有运行时，登录页提示在宿主机上运行 `sudo owohostctl doctor`，体检会发现并修复。
+
+|接口（辅助服务）|用途|
+|---|---|
+|`POST /v1/auth/verify {"user","password"}`|核对密码，返回账户名、用户组和是否超级管理员；任何拒绝都是 401 `wrongPassword`，不透露用户是否存在|
+|`GET /v1/auth/users/{name}`|不带密码地读一个账户，账户不在或已锁定时 404|
+|`GET /v1/auth/directory`|能登录的用户和他们所在的组，供访问控制页选择|
+
+面板连辅助服务的套接字时也核对对方：只信任 root（或面板自己的用户，测试时如此），别人冒充的“登录服务”连不上。
+
+**会话。** 登录要填用户名和密码。会话记住账户，12 小时过期；每分钟重新读一次已登录的账户，被删除、锁定、移出 sudo 组或不再放行的，会话立即结束；辅助服务暂时连不上时保持现状。再次验证（5 分钟有效）要输入本人的密码。同一来源地址 1 分钟内输错 5 次就锁定 1 分钟，未知用户、空密码和超过 512 字节的密码都算输错，而辅助服务连不上不算。操作记录多了“用户”一栏：登录失败时记下尝试的用户名（最多 32 个字符），从不记密码。
+
+接口：`POST /api/v1/login {"user","password"}`，失败为 401 `wrongPassword`、403 `notAllowed`、429 `locked`、503 `authUnavailable`；`GET /api/v1/session` 返回 `authenticated` 和 `user`（`name`、`groups`、`super`）。
 
 ## 部署与管理工具 owohostctl
 

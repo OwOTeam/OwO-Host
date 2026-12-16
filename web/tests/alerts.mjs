@@ -2,7 +2,7 @@
 // Starts its own mock vmrest and panel. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) =>
@@ -81,18 +82,13 @@ const subjectOf = (mail) => {
 const bodyOf = (mail) => Buffer.from(mail.raw.split("\r\n\r\n").slice(1).join("").replace(/\r\n/g, ""), "base64").toString("utf8");
 
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-alerts-"));
-writeFileSync(
-  path.join(data, "password"),
-  `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`,
-);
+const helper = await signInHelper(data, password);
 const servers = [
   spawn(bin("mock-vmrest"), ["-scenario", "cycle", "-port", "8797"]),
   spawn(
     bin("owohost"),
-    [..."-source mock -endpoint http://127.0.0.1:8797 -port 8793 -listen 127.0.0.1 -update-check=false".split(" "), "-data", data, "-protect", "Atlas Linux"],
+    [..."-source mock -endpoint http://127.0.0.1:8797 -port 8793 -listen 127.0.0.1 -update-check=false".split(" "), "-data", data, "-admin-socket", helper.socket, "-protect", "Atlas Linux"],
     { env: { ...process.env, OWOHOST_ALERT_WEBHOOKS: "text=" + hook } },
   ),
 ];
@@ -135,7 +131,7 @@ try {
   };
 
   await page.goto(base + "/alerts");
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "告警" }).waitFor();
 
@@ -270,50 +266,8 @@ try {
   assert(log.includes('"kind":"settings"') && log.includes('"action":"test"') && log.includes('"action":"save"'));
   assert(!log.includes("hunter2"));
 
-  // Changing the administrator password: checked as you type, refused when the current one is
-  // wrong, and once changed, every other browser is signed out while this one stays.
-  const other = await browser.newContext();
-  const otherPage = await other.newPage();
-  await otherPage.goto(base + "/");
-  await otherPage.getByLabel("管理员密码").fill(password);
-  await otherPage.getByRole("button", { name: "登录" }).click();
-  await otherPage.getByRole("heading", { level: 1 }).first().waitFor();
-  const otherStatus = () => otherPage.evaluate(async () => (await fetch("/api/v1/alerts")).status);
-  assert.equal(await otherStatus(), 200);
-
-  const card = page.locator("section", { has: page.getByRole("heading", { name: "管理员密码" }) });
-  const save = card.getByRole("button", { name: "更改密码" });
-  assert(await save.isDisabled(), "nothing to save yet");
-  await card.getByLabel("当前密码").fill(password);
-  await card.getByLabel("新密码", { exact: true }).fill("short");
-  assert.equal(await card.getByLabel("新密码", { exact: true }).getAttribute("aria-invalid"), "true");
-  await card.getByLabel("再输一次新密码").fill("shorter");
-  await card.getByText("两次输入的新密码不一样").waitFor();
-  assert(await save.isDisabled());
-  const changed = "changed-" + randomBytes(9).toString("base64url");
-  await card.getByLabel("新密码", { exact: true }).fill(changed);
-  await card.getByLabel("再输一次新密码").fill(changed);
-  await card.getByLabel("当前密码").fill("not the password");
-  await save.click();
-  await card.getByText("当前密码不对，密码没有改变。").waitFor();
-  assert.equal(await otherStatus(), 200, "a refused change signs nobody out");
-  await card.getByLabel("显示密码").check();
-  assert.equal(await card.getByLabel("当前密码").getAttribute("type"), "text");
-  await card.getByLabel("显示密码").uncheck();
-  await card.getByLabel("当前密码").fill(password);
-  await save.click();
-  await page.locator(".toasts").getByText("密码已更改，其他设备上的登录已退出。").waitFor();
-  assert.equal(await card.getByLabel("当前密码").inputValue(), "", "the fields are cleared");
-  assert.equal(await otherStatus(), 401, "other browsers are signed out");
-  assert.equal(await page.evaluate(async () => (await fetch("/api/v1/alerts")).status), 200, "this one stays signed in");
-  await other.close();
-  const login = (p) => fetch(base + "/api/v1/login", { method: "POST", body: JSON.stringify({ password: p }) }).then((r) => r.status);
-  assert.equal(await login(password), 401, "the old password no longer works");
-  assert.equal(await login(changed), 200);
-  const journal = await page.evaluate(async () => (await fetch("/api/v1/operations?limit=200")).text());
-  assert(journal.includes('"action":"password","result":"wrongPassword"') && journal.includes('"action":"password","result":"ok"'), journal);
-  assert(!journal.includes(changed) && !journal.includes(password), "no password in the journal");
-  await accessible("password");
+  // The journal names the account that changed the settings.
+  assert(log.includes('"user":"admin"'), log);
 
   // With no channel the page explains how to add one, and the test button is off.
   await page.route("**/api/v1/alerts", (route) =>
@@ -327,7 +281,7 @@ try {
   await page.goto(base + "/alerts");
   await page.getByText("还没有告警记录").waitFor();
 
-  console.log("Unexpected stop alert, webhook, key hidden, recovery, test message, password change, empty state and axe passed");
+  console.log("Unexpected stop alert, webhook, key hidden, recovery, test message, journal user, empty state and axe passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

@@ -117,7 +117,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "listen", Detail: body.Address, Result: "trying"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: body.Address, Result: "trying"})
 		reply(w, http.StatusOK, map[string]any{"url": s.url(body.Address), "seconds": int(netcfg.ConfirmWithin / time.Second)})
 		s.restartSoon()
 	})
@@ -128,7 +128,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "listen", Detail: s.Address, Result: "ok"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address, Result: "ok"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 	mux.HandleFunc("POST /api/v1/settings/listen/revert", func(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +137,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "listen", Detail: s.Address, Result: "reverted"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address, Result: "reverted"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		s.restartSoon()
 	})
@@ -172,7 +172,7 @@ func (s *System) registerVMRest(mux *http.ServeMux) {
 			return
 		}
 		record := func(result string) {
-			s.Record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "vmrest", Detail: body.Action, Result: result})
+			s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "vmrest", Detail: body.Action, Result: result})
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 40*time.Second)
 		defer cancel()

@@ -32,7 +32,7 @@ func RegisterGroups(mux *http.ServeMux, machines *inventory.Monitor, store *grou
 			reply(w, status, map[string]string{"error": code})
 			return
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "group", VM: target, Action: action, Detail: detail, Result: code})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "group", VM: target, Action: action, Detail: detail, Result: code})
 		reply(w, status, body)
 	}
 	name := func(id string) string {

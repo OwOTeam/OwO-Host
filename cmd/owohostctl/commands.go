@@ -65,7 +65,7 @@ func (a *app) status() error {
 		h := a.probes.Health(c.URL())
 		answer := "没有回应"
 		if h.OK {
-			answer = "正常" + yesNo(h.AuthRequired, "，需要登录", "，只读（未设置密码）")
+			answer = "正常"
 		}
 		fmt.Fprintf(a.out, "地址      %s\n面板响应  %s\n", c.URL(), answer)
 	} else {
@@ -206,14 +206,12 @@ func (a *app) repair(ctx context.Context, r ctl.Repair) error {
 		return a.do("重启", a.svc.Restart)
 	case ctl.RepairAutostart:
 		return a.autostart([]string{"on"})
-	case ctl.RepairPasswd:
-		if err := a.svc.Passwd(a.in, a.out, a.errOut); err != nil {
-			return err
+	case ctl.RepairLogin:
+		login, ok := a.svc.(interface{ EnsureLogin() error })
+		if !ok {
+			return errors.New("当前系统不需要登录服务")
 		}
-		if st, _ := a.svc.State(); st.Running {
-			return a.do("重启", a.svc.Restart) // the panel reads the password when it starts
-		}
-		return nil
+		return a.do("启动登录服务", login.EnsureLogin)
 	case ctl.RepairVMRestAccount:
 		return a.vmrestSetup(ctx)
 	case ctl.RepairVMRestRestart:
@@ -396,17 +394,6 @@ func (a *app) install(args []string) error {
 }
 
 func (a *app) afterInstall(c ctl.Config) error {
-	paths := a.svc.Paths()
-	if _, err := os.Stat(filepath.Join(paths.Data, "password")); err != nil {
-		fmt.Fprintln(a.out, "\n还没有设置管理员密码。没有密码时面板只读，监听局域网地址则无法启动。")
-		if a.interactive && a.confirm("现在设置吗", true) {
-			if err := a.svc.Passwd(a.in, a.out, a.errOut); err != nil {
-				return err
-			}
-		} else {
-			fmt.Fprintln(a.out, "之后运行 owohostctl passwd。")
-		}
-	}
 	if st, _ := a.svc.State(); st.Installed && !st.Running {
 		if a.interactive && a.confirm("现在启动面板吗", true) {
 			if err := a.svc.Start(); err != nil {
@@ -417,9 +404,10 @@ func (a *app) afterInstall(c ctl.Config) error {
 	if st, _ := a.svc.State(); st.Running {
 		time.Sleep(500 * time.Millisecond)
 		if saved, err := a.svc.Load(); err == nil {
-			c = saved // knows the data directory, so the address reflects the password set above
+			c = saved // knows the data directory and the address picked there
 		}
 		fmt.Fprintln(a.out, "\n面板地址：", c.URL())
+		fmt.Fprintln(a.out, "用这台主机的账户登录：设了密码的 root，或 sudo（wheel）组的成员；Windows 上是 Administrators 组的成员。")
 	}
 	return nil
 }
@@ -434,7 +422,7 @@ func exeSuffix() string {
 func (a *app) uninstall(args []string) error {
 	flags := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	flags.SetOutput(a.errOut)
-	purge := flags.Bool("purge", false, "同时删除密码、记录、备注和配置")
+	purge := flags.Bool("purge", false, "同时删除记录、备注和配置")
 	yes := flags.Bool("yes", false, "不再确认")
 	if err := flags.Parse(args); err != nil {
 		return errUsage

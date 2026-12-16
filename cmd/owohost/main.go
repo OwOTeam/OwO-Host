@@ -12,13 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"owohost/internal/access"
 	"owohost/internal/alert"
+	"owohost/internal/auth"
 	"owohost/internal/connections"
 	"owohost/internal/ctl"
-	"owohost/internal/ddns"
 	"owohost/internal/devices"
 	"owohost/internal/diskhealth"
-	"owohost/internal/forward"
 	"owohost/internal/host"
 	"owohost/internal/hostadmin"
 	"owohost/internal/httpapi"
@@ -34,6 +34,7 @@ import (
 	"owohost/internal/power"
 	"owohost/internal/shell"
 	"owohost/internal/sshkeys"
+	"owohost/internal/sysauth"
 	"owohost/internal/terminal"
 	"owohost/internal/update"
 	"owohost/internal/vmrestaccount"
@@ -114,6 +115,9 @@ func run() error {
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
 	flag.Var(&protected, "protect", "virtual machine name that needs confirmation (repeatable)")
 	flag.Parse()
+	if flag.NArg() > 0 {
+		return fmt.Errorf("unknown command %q; sign in to the panel with an account of this host", flag.Arg(0))
+	}
 
 	listenOption := *listen
 	if a := net.ParseIP(listenOption); listenOption != netcfg.Auto && (a == nil || a.IsUnspecified()) {
@@ -123,13 +127,17 @@ func run() error {
 		return errors.New("tls-cert and tls-key go together")
 	}
 	ownCert := *certFile != ""
-	gate, err := loadGate(*dataDir)
+	helper := hostadmin.NewClient(*adminSocket)
+	policy, err := access.Open(*dataDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("permission groups: %w", err)
 	}
+	accounts := sysauth.New(helper)
+	gate := auth.NewGate(accounts, func(a auth.Account) bool { return policy.Get().MaySignIn(a) })
+	forgetOldPassword(*dataDir)
 	// The settings page may have picked another address; one that cannot be used falls back.
 	choices := netcfg.Open(*dataDir)
-	address := net.ParseIP(choices.Effective(listenOption, gate != nil, time.Now(), func(ip string) bool {
+	address := net.ParseIP(choices.Effective(listenOption, time.Now(), func(ip string) bool {
 		probe, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(int(*port))))
 		if err == nil {
 			probe.Close()
@@ -141,10 +149,8 @@ func run() error {
 		hosts = append(hosts, strings.ToLower(name))
 	}
 	if !address.IsLoopback() {
-		if gate == nil {
-			return fmt.Errorf("set a password first: owohost passwd -data %s", *dataDir)
-		}
 		if *certFile == "" {
+			var err error
 			if *certFile, *keyFile, err = selfSigned(*dataDir, hosts); err != nil {
 				return err
 			}
@@ -197,7 +203,7 @@ func run() error {
 	mux := http.NewServeMux()
 	// Power operations exist only behind a password.
 	var operations *power.Service
-	if client != nil && gate != nil {
+	if client != nil {
 		operations = power.New(client, protected)
 		httpapi.RegisterPower(mux, m, operations, record)
 		if *imagesDir == "" {
@@ -222,7 +228,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("read machine groups: %w", err)
 	}
-	httpapi.Register(mux, m, operations, memo, folders, gate != nil)
+	httpapi.Register(mux, m, operations, memo, folders)
 	httpapi.RegisterOperations(mux, record)
 	restart := make(chan struct{}, 1)
 	restartPanel := func() {
@@ -231,26 +237,19 @@ func run() error {
 		default:
 		}
 	}
-	updater := update.New(update.Options{DataDir: *dataDir, Exe: programFile, Enabled: *checkUpdates, CanInstall: gate != nil})
-	httpapi.RegisterUpdate(mux, updater, gate != nil, record, restartPanel)
-	if gate != nil {
-		httpapi.RegisterNotes(mux, m, memo)
-		httpapi.RegisterGroups(mux, m, folders, record)
-	}
+	updater := update.New(update.Options{DataDir: *dataDir, Exe: programFile, Enabled: *checkUpdates})
+	httpapi.RegisterUpdate(mux, updater, record, restartPanel)
+	httpapi.RegisterNotes(mux, m, memo)
+	httpapi.RegisterGroups(mux, m, folders, record)
 	httpapi.RegisterNetwork(mux, m, client)
-	helper := hostadmin.NewClient(*adminSocket)
 	usage := vmstats.New(vmstats.NewSource(), vmstats.FromInventory(m), vmstats.Options{DiskIO: vmDiskIO(helper), Packets: vmstats.PacketSource()})
 	httpapi.RegisterVMStats(mux, usage)
-	// What drives and processes say about the host is for signed-in administrators.
-	var drives *diskhealth.Monitor
-	if gate != nil {
-		drives = diskhealth.NewMonitor(readDrives(helper))
-		httpapi.RegisterHealth(mux, drives, usage.PIDs)
-	}
+	drives := diskhealth.NewMonitor(readDrives(helper))
+	httpapi.RegisterHealth(mux, drives, usage.PIDs)
 	hostIdentity := host.Identify(ctx)
 	hostMonitor := monitor.New(hostIdentity)
 	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, drives, protected))
-	httpapi.RegisterAlerts(mux, alerts, gate != nil)
+	httpapi.RegisterAlerts(mux, alerts)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
 	if err != nil {
 		// Keep the damaged file for inspection and start again, so saving works.
@@ -259,10 +258,10 @@ func run() error {
 		emailStore, _ = alert.OpenEmailStore(*dataDir)
 	}
 	alerts.SetEmail(emailStore.Get())
-	httpapi.RegisterEmail(mux, alerts, emailStore, gate != nil, record)
+	httpapi.RegisterEmail(mux, alerts, emailStore, record)
 	// The terminal runs any command as this service's user, so it is off unless asked for.
 	var terminals *terminal.Table
-	if gate != nil && *terminalOn {
+	if *terminalOn {
 		authorized, err := sshkeys.DefaultPath()
 		if err != nil {
 			return fmt.Errorf("terminal: %w", err)
@@ -273,49 +272,40 @@ func run() error {
 			Connections: connections.Open(*dataDir), Keys: sshkeys.OpenStore(*dataDir),
 			KnownHosts: filepath.Join(*dataDir, "known_hosts"), Authorized: authorized,
 		})
-	} else if *terminalOn {
-		slog.Warn("the terminal needs a password: owohost passwd")
 	}
-	httpapi.RegisterSettings(mux, gate, terminals != nil, func(encoded string) error { return savePassword(*dataDir, encoded) }, record)
+	httpapi.RegisterSettings(mux, terminals != nil)
 	titles, err := paneltitle.Open(*dataDir)
 	if err != nil {
 		slog.Warn("the panel title could not be read; it starts empty", "error", err)
 	}
 	httpapi.RegisterTitle(mux, titles, record)
-	var system *httpapi.System
-	if gate != nil {
-		system = &httpapi.System{
-			Gate: gate, Record: record, Choices: choices, Listen: listenOption, Address: address.String(), Port: int(*port), TLS: ownCert,
-			Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
-			ProgramEnv: shell.Env(),
-		}
-		if *source == "vmware" {
-			system.VMRest = client
-			if program, err := exec.LookPath(*vmrestProgram); err == nil {
-				system.Program = program
-			}
-		}
-		httpapi.RegisterSystem(mux, system)
+	system := &httpapi.System{
+		Gate: gate, Record: record, Choices: choices, Listen: listenOption, Address: address.String(), Port: int(*port), TLS: ownCert,
+		Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
+		ProgramEnv: shell.Env(),
 	}
-	var admin *httpapi.Admin
-	if gate != nil {
-		admin = httpapi.NewAdmin(gate, record, helper)
-		httpapi.RegisterAdmin(mux, admin)
-	}
-	// Port forwards and dynamic DNS reach beyond this host, so they too exist only behind a password.
-	var forwards *forward.Manager
-	var dns *ddns.Service
-	if gate != nil {
-		if forwards, err = openForwards(*dataDir); err != nil {
-			return fmt.Errorf("port forwards: %w", err)
+	if *source == "vmware" {
+		system.VMRest = client
+		if program, err := exec.LookPath(*vmrestProgram); err == nil {
+			system.Program = program
 		}
-		defer forwards.Close()
-		if dns, err = openDDNS(*dataDir, record); err != nil {
-			return fmt.Errorf("dynamic DNS: %w", err)
-		}
-		httpapi.RegisterForwards(mux, gate, forwards, record)
-		httpapi.RegisterDDNS(mux, gate, dns, record)
 	}
+	httpapi.RegisterSystem(mux, system)
+	admin := httpapi.NewAdmin(gate, record, helper)
+	httpapi.RegisterAdmin(mux, admin)
+	directory, _ := accounts.(httpapi.Directory)
+	httpapi.RegisterAccess(mux, gate, policy, directory, record)
+	forwards, err := openForwards(*dataDir)
+	if err != nil {
+		return fmt.Errorf("port forwards: %w", err)
+	}
+	defer forwards.Close()
+	dns, err := openDDNS(*dataDir, record)
+	if err != nil {
+		return fmt.Errorf("dynamic DNS: %w", err)
+	}
+	httpapi.RegisterForwards(mux, gate, forwards, record)
+	httpapi.RegisterDDNS(mux, gate, dns, record)
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()
@@ -326,15 +316,9 @@ func run() error {
 		notices, _ = alert.OpenNotices(*dataDir)
 	}
 	deviceMonitor.OnUSB = func(c devices.Change) { reportUSB(ctx, c, record, alerts, notices) }
-	if gate != nil {
-		httpapi.RegisterNotices(mux, notices, record)
-	}
-	var firmware devices.FirmwareReader
-	if admin != nil {
-		firmware = admin.Firmware
-	}
-	httpapi.RegisterDevices(mux, deviceMonitor, firmware)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes"} {
+	httpapi.RegisterNotices(mux, notices, record)
+	httpapi.RegisterDevices(mux, deviceMonitor, admin.Firmware)
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -342,25 +326,20 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	srv := http.Server{Handler: httpapi.Secure(mux, gate, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: httpapi.Secure(mux, gate, policy, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
 	go updater.Run(ctx)
-	if system != nil {
-		system.ScheduleRevert()
-	}
+	system.ScheduleRevert()
+	go gate.Run(ctx)
 	go alerts.Run(ctx)
 	go usage.Run(ctx)
-	if drives != nil {
-		go drives.Run(ctx)
-	}
+	go drives.Run(ctx)
 	if terminals != nil {
 		go terminals.Run(ctx)
 	}
-	if dns != nil {
-		go dns.Run(ctx)
-	}
+	go dns.Run(ctx)
 	done := make(chan error, 1)
 	go func() {
 		if *certFile != "" {
@@ -369,7 +348,7 @@ func run() error {
 		}
 		done <- srv.Serve(ln)
 	}()
-	slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "", "login", gate != nil)
+	slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "")
 	select {
 	case e := <-done:
 		return e
@@ -398,8 +377,6 @@ func main() {
 		command = os.Args[1]
 	}
 	switch command {
-	case "passwd":
-		err = setPassword(os.Args[2:])
 	case "version":
 		fmt.Println("owohost", update.Version)
 	case "apply-update":

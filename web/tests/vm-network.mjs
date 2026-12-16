@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { base, signedIn } from "./session.mjs";
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 try {
-  const page = await browser.newPage();
+  const page = await (await signedIn(browser)).newPage();
   const requests = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/network")) requests.push(r.url());
   });
   await page.goto(
-    new URL("/vms", process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780").href,
+    new URL("/vms", base).href,
   );
   const atlas = page.getByRole("button", { name: "Atlas Linux · 虚拟机详情" });
   await atlas.waitFor();

@@ -78,7 +78,7 @@ await withPanel(8826, async ({ page, base, password }) => {
   const dialog = page.getByRole("dialog", { name: "挂载 EFI（sdb1）" });
   await dialog.getByLabel("只读挂载").check();
   await dialog.getByRole("button", { name: "挂载" }).click();
-  await page.getByRole("dialog", { name: "再次输入管理员密码" }).getByLabel("管理员密码").fill(password);
+  await page.getByRole("dialog", { name: "再次输入密码" }).getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "确认" }).click();
   await page.locator(".toast").getByText("已挂载到 /media/owohost/EFI").waitFor();
   assert.deepEqual(calls, ['/usb/mount {"partition":"sdb1","readOnly":true}']);

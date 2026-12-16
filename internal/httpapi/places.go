@@ -36,7 +36,7 @@ func RegisterPlaces(mux *http.ServeMux, gate *auth.Gate, p *places.Places, recor
 			slog.Error("save machine folder", "error", err)
 			status, code = http.StatusInternalServerError, "saveFailed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", Action: "places", Detail: body.Volume + " → " + body.Dir, Result: code})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "places", Detail: body.Volume + " → " + body.Dir, Result: code})
 		if status != http.StatusOK {
 			reply(w, status, map[string]string{"error": code})
 			return

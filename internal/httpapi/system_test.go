@@ -7,7 +7,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
-	"owohost/internal/auth"
 	"owohost/internal/journal"
 	"owohost/internal/netcfg"
 	"owohost/internal/vmrestaccount"
@@ -55,8 +54,7 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, _ := auth.Hash("long enough password")
-	gate, _ := auth.NewGate(encoded)
+	gate := testGate()
 	record := journal.Open("")
 	restarts := make(chan struct{}, 4)
 	self, _ := os.Executable()
@@ -67,9 +65,9 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		VMRest:  client, Account: vmrestaccount.Open(data), Program: self, ProgramEnv: append(os.Environ(), "FAKE_VMREST_OUT="+out),
 	}
 	mux := http.NewServeMux()
-	RegisterSettings(mux, gate, false, func(string) error { return nil }, record)
+	RegisterSettings(mux, false)
 	RegisterSystem(mux, system)
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar, Timeout: 60 * time.Second}
@@ -95,7 +93,7 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	const create = `{"action":"create","username":"panel","password":"Probe-pw1x"}`
 
 	expect(401, "loginRequired", "GET", "/api/v1/settings/vmrest", "")
-	expect(200, "authenticated", "POST", "/api/v1/login", `{"password":"long enough password"}`)
+	expect(200, "authenticated", "POST", "/api/v1/login", signIn)
 	expect(403, "elevationRequired", "POST", "/api/v1/settings/vmrest", create)
 	expect(403, "elevationRequired", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1"}`)
 	expect(200, `"status":"unauthorized"`, "GET", "/api/v1/settings/vmrest", "")

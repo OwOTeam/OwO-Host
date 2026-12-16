@@ -163,9 +163,6 @@ func (a *app) config(args []string) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	if !c.Loopback() && !netcfg.HasPassword(a.svc.Paths().Data) {
-		fmt.Fprintln(a.out, "注意：监听局域网地址需要先设置管理员密码（owohostctl passwd），并会改用 HTTPS。")
-	}
 	if err := a.svc.Save(c); err != nil {
 		return err
 	}

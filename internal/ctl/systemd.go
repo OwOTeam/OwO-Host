@@ -95,6 +95,9 @@ func (s *systemd) Install(o InstallOptions) error {
 	if err := s.Save(o.Config); err != nil {
 		return err
 	}
+	if err := s.writeAdmin(s.AdminEnabled(), o.VMUser); err != nil {
+		return err
+	}
 	if o.NoAutostart {
 		return s.SetAutostart(false)
 	}
@@ -148,19 +151,32 @@ func (s *systemd) SetAutoApply(on bool) error {
 	return nil
 }
 
-// SetAdmin turns the root helper behind the host access pages on or off. Its unit is written from
-// the copy built into this program, with the panel's user filled in: only that user may connect.
+// SetAdmin turns the host access pages on or off. The root helper keeps running either way: on
+// Linux it also checks passwords when someone signs in to the panel.
 func (s *systemd) SetAdmin(on bool) error {
 	if err := s.needRoot(); err != nil {
 		return err
 	}
-	if !on {
-		if out, err := s.ctl("disable", "--now", adminUnit); err != nil {
-			return fmt.Errorf("systemctl disable 失败：%s", out)
-		}
-		return nil
+	return s.writeAdmin(on, s.VMUser())
+}
+
+// EnsureLogin makes sure the helper runs the installed program, keeping the host access choice.
+func (s *systemd) EnsureLogin() error {
+	if err := s.needRoot(); err != nil {
+		return err
 	}
-	user := s.VMUser()
+	return s.writeAdmin(s.AdminEnabled(), s.VMUser())
+}
+
+// LoginReady reports whether the helper that checks passwords is running.
+func (s *systemd) LoginReady() bool {
+	out, _ := s.ctl("is-active", adminUnit)
+	return out == "active"
+}
+
+// writeAdmin writes the helper's unit from the copy built into this program, with the panel's user
+// filled in (only that user may connect), then enables and restarts it so it runs the current program.
+func (s *systemd) writeAdmin(full bool, user string) error {
 	if user == "" {
 		return errors.New("服务还没有安装，找不到运行用户")
 	}
@@ -172,28 +188,39 @@ func (s *systemd) SetAdmin(on bool) error {
 	if c, err := s.Load(); err == nil && c.Port > 0 {
 		port = c.Port
 	}
-	unit := strings.NewReplacer("@USER@", user, "@PORT@", strconv.Itoa(port)).Replace(string(data))
+	access := "auth"
+	if full {
+		access = "full"
+	}
+	unit := strings.NewReplacer("@USER@", user, "@PORT@", strconv.Itoa(port), "@ACCESS@", access).Replace(string(data))
 	if err := os.MkdirAll(s.path("/etc/systemd/system"), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(s.path("/etc/systemd/system/"+adminUnit+".service"), []byte(unit), 0o644); err != nil {
+	if err := os.WriteFile(s.adminUnitFile(), []byte(unit), 0o644); err != nil {
 		return err
 	}
 	s.ctl("daemon-reload")
 	if out, err := s.ctl("enable", adminUnit); err != nil {
 		return fmt.Errorf("systemctl enable 失败：%s", out)
 	}
-	// Restart rather than start, so a helper that is already running picks up a new program.
 	if out, err := s.ctl("restart", adminUnit); err != nil {
 		return fmt.Errorf("systemctl restart 失败：%s", out)
 	}
 	return nil
 }
 
-// AdminEnabled reports whether the helper is enabled.
+func (s *systemd) adminUnitFile() string {
+	return s.path("/etc/systemd/system/" + adminUnit + ".service")
+}
+
+// AdminEnabled reports whether the host access pages are on. A unit from before sign-in moved to
+// the helper has no -access: it was written by admin on.
 func (s *systemd) AdminEnabled() bool {
-	out, _ := s.ctl("is-enabled", adminUnit)
-	return out == "enabled"
+	if out, _ := s.ctl("is-enabled", adminUnit); out != "enabled" {
+		return false
+	}
+	unit, err := os.ReadFile(s.adminUnitFile())
+	return err == nil && (strings.Contains(string(unit), "-access full") || !strings.Contains(string(unit), "-access"))
 }
 
 const adminUnit = "owohost-admin"
@@ -328,7 +355,11 @@ func (s *systemd) Upgrade(binary string) error {
 	if _, err := binaryVersion(binary); err != nil {
 		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
 	}
-	return replaceProgram(s.Paths().Binary, binary)
+	if err := replaceProgram(s.Paths().Binary, binary); err != nil {
+		return err
+	}
+	// The helper checks passwords for the panel, so it must run the new program too.
+	return s.EnsureLogin()
 }
 
 func (s *systemd) Rollback() error {
@@ -336,18 +367,6 @@ func (s *systemd) Rollback() error {
 		return err
 	}
 	return update.Rollback(s.Paths().Binary)
-}
-
-// Passwd runs as the service user: the password file must be readable by the service.
-func (s *systemd) Passwd(in io.Reader, out, errOut io.Writer) error {
-	if err := s.needRoot(); err != nil {
-		return err
-	}
-	user := s.VMUser()
-	if user == "" {
-		return errors.New("服务还没有安装，找不到运行用户")
-	}
-	return s.run.Attach(in, out, errOut, "runuser", "-u", user, "--", s.Paths().Binary, "passwd", "-data", s.Paths().Data)
 }
 
 // VMRestCommand runs vmrest as the user that owns the virtual machines: vmrest keeps its account

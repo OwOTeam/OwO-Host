@@ -19,7 +19,7 @@ func TestMachinesMoveBetweenGroups(t *testing.T) {
 	store, _ := groups.Open(dir)
 	record := journal.Open("")
 	mux := http.NewServeMux()
-	Register(mux, monitor, nil, nil, store, true)
+	Register(mux, monitor, nil, nil, store)
 	RegisterGroups(mux, monitor, store, record)
 	call := func(status int, contains, method, path, body string) string {
 		t.Helper()

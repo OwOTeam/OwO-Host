@@ -73,16 +73,11 @@ func readForm(w http.ResponseWriter, r *http.Request) (emailForm, bool) {
 	return f, true
 }
 
-// RegisterEmail serves the mail settings. Changing them and sending test mail are registered
-// only when canEdit is true, which main sets only behind a password: both make the server
-// connect to an address the administrator typed.
-func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore, canEdit bool, record *journal.Journal) {
+// RegisterEmail serves the mail settings and sends test mail.
+func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, http.StatusOK, viewOf(store.Get(), canEdit))
+		reply(w, http.StatusOK, viewOf(store.Get(), true))
 	})
-	if !canEdit {
-		return
-	}
 	mux.HandleFunc("PUT /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
 		form, ok := readForm(w, r)
 		if !ok {
@@ -93,7 +88,7 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if err != nil {
 			result = "invalid"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", VM: "邮件通知", Action: "save", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "邮件通知", Action: "save", Result: result})
 		if err != nil {
 			slog.Warn("email settings refused", "client", clientAddress(r), "reason", err)
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": err.Error()})
@@ -123,7 +118,7 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if err != nil {
 			result = "failed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "settings", VM: "邮件通知", Action: "test", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "邮件通知", Action: "test", Result: result})
 		switch {
 		case err == nil:
 			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": true})

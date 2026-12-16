@@ -3,15 +3,16 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { base, signedIn } from "./session.mjs";
 
 const require = createRequire(import.meta.url);
-const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  const context = await browser.newContext();
+  const session = await signedIn(browser);
+  const context = await session.newContext();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const page = await context.newPage();
-  const manual = await (await fetch(base + "/api/v1/cli")).json();
+  const manual = await (await fetch(base + "/api/v1/cli", { headers: { cookie: session.cookie } })).json();
   const total = manual.sections.reduce((n, s) => n + s.commands.length, 0);
 
   await page.goto(base + "/cli");

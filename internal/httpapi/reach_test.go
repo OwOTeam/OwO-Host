@@ -9,7 +9,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
-	"owohost/internal/auth"
 	"owohost/internal/ddns"
 	"owohost/internal/forward"
 	"owohost/internal/journal"
@@ -39,8 +38,7 @@ func (z *oneZone) Update(_ context.Context, _, _ string, r ddns.Record, _ *bool)
 // password again, and leaves a line in the journal.
 func TestForwardsAndDDNSAreGuarded(t *testing.T) {
 	const secret = "cf-token-0123456789abcdef"
-	encoded, _ := auth.Hash("long enough password")
-	gate, _ := auth.NewGate(encoded)
+	gate := testGate()
 	record := journal.Open("")
 	forwards, err := forward.Open(forward.Options{Dir: t.TempDir(), Target: func(netip.Addr) string { return "" }})
 	if err != nil {
@@ -54,10 +52,10 @@ func TestForwardsAndDDNSAreGuarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterSettings(mux, gate, false, func(string) error { return nil }, record)
+	RegisterSettings(mux, false)
 	RegisterForwards(mux, gate, forwards, record)
 	RegisterDDNS(mux, gate, dns, record)
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar}
@@ -101,7 +99,7 @@ func TestForwardsAndDDNSAreGuarded(t *testing.T) {
 	}
 	expect(401, "loginRequired", "GET", "/api/v1/forwards", "")
 	expect(401, "loginRequired", "GET", "/api/v1/ddns", "")
-	expect(200, "", "POST", "/api/v1/login", `{"password":"long enough password"}`)
+	expect(200, "", "POST", "/api/v1/login", signIn)
 	for _, c := range changes {
 		expect(403, "elevationRequired", c[0], c[1], c[2])
 	}

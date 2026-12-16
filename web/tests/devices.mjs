@@ -3,14 +3,15 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
-const base = process.env.OWOHOST_TEST_URL ?? "http://127.0.0.1:8780";
+import { base, signedIn } from "./session.mjs";
 const require = createRequire(import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 const fixture = createServer();
 try {
-  const page = await browser.newPage();
+  const session = await signedIn(browser);
+  const page = await session.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/devices");
@@ -73,7 +74,7 @@ try {
       res.flushHeaders();
       return;
     }
-    const upstream = await fetch(base + req.url);
+    const upstream = await fetch(base + req.url, { headers: { cookie: session.cookie } });
     res.writeHead(upstream.status, {
       "content-type": upstream.headers.get("content-type"),
     });

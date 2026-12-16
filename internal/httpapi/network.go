@@ -68,7 +68,7 @@ func RegisterNetworks(mux *http.ServeMux, client *vmware.Client, record *journal
 		if outcome == "" {
 			outcome = "ok"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), Kind: "network", VM: target, Action: action, Result: outcome})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "network", VM: target, Action: action, Result: outcome})
 		if code != "" {
 			reply(w, http.StatusBadGateway, map[string]string{"error": code})
 			return

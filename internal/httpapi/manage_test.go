@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"owohost/internal/auth"
 	"owohost/internal/images"
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
@@ -64,8 +63,7 @@ func (r readTwo) Read(context.Context) ([]inventory.Machine, string) {
 }
 
 func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
-	encoded, _ := auth.Hash("long enough password")
-	gate, _ := auth.NewGate(encoded)
+	gate := testGate()
 	driver := &fakeVMware{}
 	monitor := inventory.New("vmware", readTwo{driver})
 	monitor.Refresh(context.Background())
@@ -78,7 +76,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterManage(mux, monitor, manage.New(driver, operations, monitor, store, ""), store, record)
 	RegisterOperations(mux, record)
-	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
@@ -111,7 +109,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	} {
 		expect(401, "loginRequired", route[0], route[1], "{}")
 	}
-	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
+	expect(200, `"authenticated":true`, "POST", "/api/v1/login", signIn)
 
 	// Writes from another site are refused before they reach a handler.
 	cross := []string{"Sec-Fetch-Site", "cross-site"}

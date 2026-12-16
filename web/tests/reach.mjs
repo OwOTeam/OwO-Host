@@ -3,7 +3,7 @@
 // the test needs no account and no network. Needs bin/owohost.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -11,15 +11,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
 
 const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 const password = randomBytes(12).toString("base64url");
-const salt = randomBytes(16);
-const encode = (b) => b.toString("base64").replace(/=+$/, "");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-reach-"));
-writeFileSync(path.join(data, "password"), `pbkdf2-sha256$1000$${encode(salt)}$${encode(pbkdf2Sync(password, salt, 1000, 32, "sha256"))}\n`);
-const panel = spawn(bin("owohost"), ["-port", "8828", "-listen", "127.0.0.1", "-update-check=false", "-data", data]);
+const helper = await signInHelper(data, password);
+const panel = spawn(bin("owohost"), ["-port", "8828", "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket]);
 const base = "http://127.0.0.1:8828";
 const shots = process.env.SHOTS; // a folder for screenshots to look at
 
@@ -85,7 +84,7 @@ try {
     }
   }
   await page.route(/\/api\/v1\/ddns/, fakeDNS);
-  await page.getByLabel("管理员密码").fill(password);
+  await fillLogin(page, password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("heading", { level: 1, name: "端口转发" }).waitFor();
 
@@ -128,8 +127,8 @@ try {
   // The check asks for the password once, then tells both ends apart. Nothing is added.
   await fill(busyPort, "10.255.255.1", 80);
   await add.getByRole("button", { name: "只检测" }).click();
-  const dialog = page.getByRole("dialog", { name: "再次输入管理员密码" });
-  await dialog.getByLabel("管理员密码").fill(password);
+  const dialog = page.getByRole("dialog", { name: "再次输入密码" });
+  await dialog.getByLabel("密码", { exact: true }).fill(password);
   await dialog.getByRole("button", { name: "确认" }).click();
   await add.getByText(/端口已被.*占用/).waitFor({ timeout: 15000 });
   await add.getByText(/目标没有回应|这个端口没有服务/).waitFor();

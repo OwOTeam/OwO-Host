@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
+	"owohost/internal/access"
 	"owohost/internal/auth"
 	"owohost/internal/journal"
 	"slices"
@@ -14,10 +16,10 @@ import (
 
 const sessionCookie = "owohost_session"
 
-// Secure wraps every request: it checks the Host header, refuses cross-origin writes
-// and, once a password is set, requires a session for the API. A nil gate means no password.
-func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal.Journal) http.Handler {
-	registerSession(mux, gate, record)
+// Secure wraps every request: it checks the Host header, refuses cross-origin writes and requires
+// a session for the API. The signed-in account travels in the request's context.
+func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, hosts []string, record *journal.Journal) http.Handler {
+	registerSession(mux, gate, policy, record)
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, _, err := net.SplitHostPort(r.Host)
@@ -28,8 +30,14 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
-		open := r.URL.Path == "/api/v1/session" || r.URL.Path == "/api/v1/login" || (r.URL.Path == titlePath && r.Method == http.MethodGet)
-		if gate != nil && !open && strings.HasPrefix(r.URL.Path, "/api/") && !signedIn(r, gate) {
+		if account, ok := gate.Session(sessionToken(r)); ok {
+			p := policy.Get()
+			if strings.HasPrefix(r.URL.Path, "/api/") && !allowed(account, p, r) {
+				reply(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, signedIn{account, p.Levels(account)}))
+		} else if strings.HasPrefix(r.URL.Path, "/api/") && !open(r) {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
 			return
 		}
@@ -37,8 +45,35 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal
 	})
 }
 
-func signedIn(r *http.Request, gate *auth.Gate) bool {
-	return gate.Valid(sessionToken(r))
+// open are the API routes the login page needs before anyone is signed in.
+func open(r *http.Request) bool {
+	return r.URL.Path == "/api/v1/session" || r.URL.Path == "/api/v1/login" || (r.URL.Path == titlePath && r.Method == http.MethodGet)
+}
+
+type accountKey struct{}
+
+// signedIn is who made a request and what they may do, as Secure found it.
+type signedIn struct {
+	account auth.Account
+	levels  map[access.Section]access.Level
+}
+
+// accountOf is the signed-in account of a request that passed Secure.
+func accountOf(r *http.Request) (auth.Account, bool) {
+	s, ok := r.Context().Value(accountKey{}).(signedIn)
+	return s.account, ok
+}
+
+// may says whether the request's account has at least level in section.
+func may(r *http.Request, section access.Section, level access.Level) bool {
+	s, _ := r.Context().Value(accountKey{}).(signedIn)
+	return s.levels[section] >= level
+}
+
+// userName is who made the request, for the operations journal.
+func userName(r *http.Request) string {
+	a, _ := accountOf(r)
+	return a.Name
 }
 
 // sessionToken is the browser's session cookie, or "" without one.
@@ -78,50 +113,88 @@ func setSession(w http.ResponseWriter, r *http.Request, token string, maxAge int
 	})
 }
 
-func registerSession(mux *http.ServeMux, gate *auth.Gate, record *journal.Journal) {
-	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
-		authenticated := gate != nil && signedIn(r, gate)
-		reply(w, http.StatusOK, map[string]bool{"authRequired": gate != nil, "authenticated": authenticated})
-	})
-	if gate == nil {
-		return
+// loginFailure is the status and code for a refused login or elevation.
+func loginFailure(err error) (int, string) {
+	switch {
+	case errors.Is(err, auth.ErrWrongPassword):
+		return http.StatusUnauthorized, "wrongPassword"
+	case errors.Is(err, auth.ErrLocked):
+		return http.StatusTooManyRequests, "locked"
+	case errors.Is(err, auth.ErrNotAllowed):
+		return http.StatusForbidden, "notAllowed"
+	case errors.Is(err, auth.ErrNoSession):
+		return http.StatusUnauthorized, "loginRequired"
+	case errors.Is(err, auth.ErrUnavailable):
+		return http.StatusServiceUnavailable, "authUnavailable"
 	}
+	return http.StatusInternalServerError, "invalid"
+}
+
+func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, record *journal.Journal) {
+	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
+		account, ok := gate.Session(sessionToken(r))
+		answer := map[string]any{"schemaVersion": 1, "authenticated": ok}
+		if ok {
+			answer["user"] = account
+			answer["permissions"] = policy.Get().Levels(account)
+		}
+		reply(w, http.StatusOK, answer)
+	})
 	mux.HandleFunc("POST /api/v1/login", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ User, Password string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body) != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+			return
+		}
+		token, account, err := gate.Login(r.Context(), clientAddress(r), body.User, body.Password)
+		if err == nil {
+			record.Add(journal.Entry{Client: clientAddress(r), User: account.Name, Kind: "login", Result: "ok"})
+			slog.Info("login", "client", clientAddress(r), "user", account.Name)
+			setSession(w, r, token, int(auth.SessionTTL.Seconds()))
+			reply(w, http.StatusOK, map[string]any{"authenticated": true, "user": account})
+			return
+		}
+		status, code := loginFailure(err)
+		// The name someone tried is kept, like sshd does, so a guessing run is visible.
+		record.Add(journal.Entry{Client: clientAddress(r), User: shorten(body.User, 32), Kind: "login", Result: code})
+		if status >= 500 {
+			slog.Error("login", "client", clientAddress(r), "error", err)
+		} else {
+			slog.Warn("login refused", "client", clientAddress(r), "reason", code)
+		}
+		reply(w, status, map[string]string{"error": code})
+	})
+	mux.HandleFunc("POST /api/v1/logout", func(w http.ResponseWriter, r *http.Request) {
+		gate.Logout(sessionToken(r))
+		setSession(w, r, "", -1)
+		reply(w, http.StatusOK, map[string]bool{"authenticated": false})
+	})
+	// Entering one's own password again unlocks changes to the host for a few minutes.
+	mux.HandleFunc("POST /api/v1/elevate", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Password string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body) != nil {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 			return
 		}
-		token, err := gate.Login(clientAddress(r), body.Password)
-		outcome := "ok"
-		switch {
-		case errors.Is(err, auth.ErrLocked):
-			outcome = "locked"
-		case errors.Is(err, auth.ErrWrongPassword):
-			outcome = "wrongPassword"
+		err := gate.Elevate(r.Context(), sessionToken(r), clientAddress(r), body.Password)
+		if err == nil {
+			reply(w, http.StatusOK, map[string]any{"result": "ok", "seconds": int(auth.ElevatedTTL.Seconds())})
+			return
 		}
-		if err == nil || outcome != "ok" {
-			record.Add(journal.Entry{Client: clientAddress(r), Kind: "login", Result: outcome})
+		status, code := loginFailure(err)
+		if code == "wrongPassword" {
+			status = http.StatusForbidden // the session itself is fine
 		}
-		switch {
-		case err == nil:
-			setSession(w, r, token, int(auth.SessionTTL.Seconds()))
-			reply(w, http.StatusOK, map[string]bool{"authenticated": true})
-		case errors.Is(err, auth.ErrLocked):
-			reply(w, http.StatusTooManyRequests, map[string]string{"error": "locked"})
-		case errors.Is(err, auth.ErrWrongPassword):
-			slog.Warn("login failed", "client", clientAddress(r))
-			reply(w, http.StatusUnauthorized, map[string]string{"error": "wrongPassword"})
-		default:
-			slog.Error("login", "error", err)
-			reply(w, http.StatusInternalServerError, map[string]string{"error": "invalid"})
-		}
+		// Failed attempts are recorded like failed logins; they guess the same password.
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: "elevate", Result: code})
+		reply(w, status, map[string]string{"error": code})
 	})
-	mux.HandleFunc("POST /api/v1/logout", func(w http.ResponseWriter, r *http.Request) {
-		if cookie, err := r.Cookie(sessionCookie); err == nil {
-			gate.Logout(cookie.Value)
-		}
-		setSession(w, r, "", -1)
-		reply(w, http.StatusOK, map[string]bool{"authenticated": false})
-	})
+}
+
+// shorten keeps the first n characters of a string someone typed.
+func shorten(s string, n int) string {
+	if runes := []rune(s); len(runes) > n {
+		return string(runes[:n])
+	}
+	return s
 }

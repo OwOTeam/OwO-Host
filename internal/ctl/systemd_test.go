@@ -212,21 +212,6 @@ func TestSystemdUninstallNeverStopsTheShutdownHook(t *testing.T) {
 	}
 }
 
-func TestSystemdPasswdRunsAsTheServiceUser(t *testing.T) {
-	s, rec := newSystemd(t, 0)
-	if err := s.Passwd(nil, io.Discard, io.Discard); err == nil {
-		t.Fatal("without a unit there is no user to run as")
-	}
-	writeUnit(t, s)
-	if err := s.Passwd(nil, io.Discard, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	want := "runuser -u vmadmin -- " + s.Paths().Binary + " passwd -data " + s.Paths().Data
-	if !rec.ran(want) {
-		t.Fatalf("calls %v, want %s", rec.calls, want)
-	}
-}
-
 func TestReplaceProgramKeepsThePreviousOne(t *testing.T) {
 	dir := t.TempDir()
 	current, next := filepath.Join(dir, "owohost"), filepath.Join(dir, "next")
@@ -398,14 +383,19 @@ func TestSystemdAdminWritesTheUnitForThePanelUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(s.path("/etc/systemd/system/owohost-admin.service"))
-	if err != nil || !strings.Contains(string(raw), "admin-agent -user vmadmin -panel-port 8780 ") || strings.Contains(string(raw), "@") {
+	if err != nil || !strings.Contains(string(raw), "admin-agent -user vmadmin -access full -panel-port 8780 ") || strings.Contains(string(raw), "@") {
 		t.Fatalf("%v %s", err, raw)
 	}
 	if !rec.ran("systemctl enable owohost-admin") || !rec.ran("systemctl restart owohost-admin") {
 		t.Fatalf("%v", rec.calls)
 	}
-	if err := s.SetAdmin(false); err != nil || !rec.ran("systemctl disable --now owohost-admin") {
+	// Off keeps the helper for sign-in: it only stops offering the host access pages.
+	if err := s.SetAdmin(false); err != nil || rec.ran("systemctl disable --now owohost-admin") {
 		t.Fatalf("%v %v", err, rec.calls)
+	}
+	raw, _ = os.ReadFile(s.path("/etc/systemd/system/owohost-admin.service"))
+	if !strings.Contains(string(raw), "-access auth ") {
+		t.Fatalf("%s", raw)
 	}
 	if err := (&systemd{run: rec, root: t.TempDir(), euid: func() int { return 1000 }}).SetAdmin(true); err == nil {
 		t.Fatal("needs root")

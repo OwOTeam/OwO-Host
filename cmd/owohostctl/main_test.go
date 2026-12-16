@@ -91,10 +91,6 @@ func (f *fakeSvc) Upgrade(b string) error                  { f.calls = append(f.
 func (f *fakeSvc) Rollback() error                         { f.calls = append(f.calls, "rollback"); return nil }
 func (f *fakeSvc) Migrate(string, io.Writer) (bool, error) { return false, nil }
 
-func (f *fakeSvc) Passwd(io.Reader, io.Writer, io.Writer) error {
-	f.calls = append(f.calls, "passwd")
-	return nil
-}
 func (f *fakeSvc) VMUser() string   { return f.vmUser }
 func (f *fakeSvc) VMDirs() []string { return f.vmDirs }
 func (f *fakeSvc) VMRestCommand() ([]string, []string, error) {
@@ -105,14 +101,14 @@ func (f *fakeSvc) RestartVMRest() error { f.calls = append(f.calls, "restart vmr
 func newApp(t *testing.T, state ctl.State) (*app, *fakeSvc, *bytes.Buffer) {
 	t.Helper()
 	cfg := ctl.DefaultConfig()
-	cfg.Source, cfg.Endpoint = "vmware", "http://127.0.0.1:8697"
+	cfg.Source, cfg.Endpoint, cfg.Listen = "vmware", "http://127.0.0.1:8697", "127.0.0.1"
 	data := t.TempDir()
 	f := &fakeSvc{cfg: cfg, state: state, paths: ctl.Paths{Binary: filepath.Join(data, "owohost"), Data: data, Config: filepath.Join(data, "cfg")}}
 	var out bytes.Buffer
 	return &app{
 		svc: f, in: strings.NewReader(""), out: &out, errOut: &out,
 		probes: ctl.Probes{
-			Health:  func(string) ctl.Health { return ctl.Health{OK: true, AuthRequired: true} },
+			Health:  func(string) ctl.Health { return ctl.Health{OK: true} },
 			Dial:    func(string) error { return nil },
 			Stat:    func(string) error { return nil },
 			Version: func(string) (string, error) { return "owohost v1.2.3", nil },
@@ -139,7 +135,7 @@ func TestStatusReportsStateAndAnswer(t *testing.T) {
 	if err := a.run(context.Background(), []string{"status"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"运行中（进程 99）", "自启      是", "owohost v1.2.3", "http://127.0.0.1:8780", "正常，需要登录"} {
+	for _, want := range []string{"运行中（进程 99）", "自启      是", "owohost v1.2.3", "http://127.0.0.1:8780", "面板响应  正常"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}
@@ -200,9 +196,8 @@ func TestConfigSetValidatesBeforeSaving(t *testing.T) {
 	if f.saved != saved {
 		t.Error("a refused change must not be saved")
 	}
-	out.Reset()
-	if err := run("set", "listen", "192.168.1.10"); err != nil || !strings.Contains(out.String(), "管理员密码") {
-		t.Errorf("a LAN address needs the password warning: %v\n%s", err, out)
+	if err := run("set", "listen", "192.168.1.10"); err != nil {
+		t.Error(err)
 	}
 	out.Reset()
 	f.state.Running = true
@@ -608,17 +603,6 @@ func TestConfigSetsTheVMRestAccountAndPasswordTogether(t *testing.T) {
 	}
 }
 
-func TestConfigWarnsAboutTheLANOnlyWithoutAPassword(t *testing.T) {
-	a, f, out := newApp(t, ctl.State{Installed: true})
-	os.WriteFile(filepath.Join(f.paths.Data, "password"), []byte("hash"), 0o600)
-	if err := a.run(context.Background(), []string{"config", "set", "listen", "192.168.1.10"}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), "管理员密码") {
-		t.Errorf("a password is set, so there is nothing to warn about:\n%s", out)
-	}
-}
-
 func TestStatusSaysWhyTheAddressIsMissing(t *testing.T) {
 	a, f, out := newApp(t, ctl.State{Installed: true, Running: true})
 	a.svc = &unreadable{f}
@@ -677,9 +661,8 @@ func TestVMRestSetupCreatesTheAccountAndGivesItToThePanel(t *testing.T) {
 
 func TestDoctorRepairsWhatItCanAndChecksAgain(t *testing.T) {
 	a, f, out := newApp(t, ctl.State{Installed: true, Enabled: true})
-	os.WriteFile(filepath.Join(f.paths.Data, "password"), []byte("hash"), 0o600)
 	f.cfg.Protect = []string{"prod"}
-	a.probes.Health = func(string) ctl.Health { return ctl.Health{OK: f.state.Running, AuthRequired: true} }
+	a.probes.Health = func(string) ctl.Health { return ctl.Health{OK: f.state.Running} }
 	a.interactive = true
 	a.in = strings.NewReader("y\n")
 	if err := a.run(context.Background(), []string{"doctor"}); err != nil {

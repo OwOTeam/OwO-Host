@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"owohost/internal/access"
 	"owohost/internal/groups"
 	"owohost/internal/inventory"
 	"owohost/internal/notes"
@@ -24,8 +25,8 @@ type row struct {
 	Protected bool `json:"protected"`
 }
 
-// Register serves the inventory with the folders it is sorted into. operations is nil when this server cannot change power states; canNote is false when notes are read-only.
-func Register(mux *http.ServeMux, m *inventory.Monitor, operations *power.Service, memo *notes.Store, folders *groups.Store, canNote bool) {
+// Register serves the inventory with the folders it is sorted into. operations is nil when this server cannot change power states.
+func Register(mux *http.ServeMux, m *inventory.Monitor, operations *power.Service, memo *notes.Store, folders *groups.Store) {
 	mux.HandleFunc("GET /api/v1/inventory", func(w http.ResponseWriter, r *http.Request) {
 		s := m.Snapshot()
 		rows := make([]row, 0, len(s.Machines))
@@ -39,6 +40,6 @@ func Register(mux *http.ServeMux, m *inventory.Monitor, operations *power.Servic
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]any{"schemaVersion": 1, "updatedAt": updated, "vms": rows, "groups": folders.List(), "status": s.Status, "source": s.Source, "canOperate": operations != nil, "canNote": canNote})
+		json.NewEncoder(w).Encode(map[string]any{"schemaVersion": 1, "updatedAt": updated, "vms": rows, "groups": folders.List(), "status": s.Status, "source": s.Source, "canOperate": operations != nil && may(r, access.VMs, access.Operate), "canNote": may(r, access.VMs, access.Operate)})
 	})
 }
