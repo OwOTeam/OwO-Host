@@ -140,15 +140,16 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("login entry: %w", err)
 	}
-	// The settings page may have picked another address; one that cannot be used falls back.
+	// The settings page may have picked another address and port; ones that cannot be used fall back.
 	choices := netcfg.Open(*dataDir)
-	address := net.ParseIP(choices.Effective(listenOption, time.Now(), func(ip string) bool {
-		probe, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(int(*port))))
+	chosen, listenPort := choices.Effective(listenOption, int(*port), time.Now(), func(ip string, p int) bool {
+		probe, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(p)))
 		if err == nil {
 			probe.Close()
 		}
 		return err == nil
-	}))
+	})
+	address := net.ParseIP(chosen)
 	hosts := []string{"localhost", "127.0.0.1", "::1", address.String()}
 	for _, name := range names {
 		hosts = append(hosts, strings.ToLower(name))
@@ -285,7 +286,8 @@ func run() error {
 	}
 	httpapi.RegisterTitle(mux, titles, record)
 	system := &httpapi.System{
-		Gate: gate, Record: record, Choices: choices, Listen: listenOption, Address: address.String(), Port: int(*port), TLS: ownCert,
+		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: address.String(), Port: listenPort, TLS: ownCert,
+		Entry: door, Helper: helper,
 		Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
 		ProgramEnv: shell.Env(),
 	}
@@ -328,7 +330,7 @@ func run() error {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
-	ln, e := net.Listen("tcp", net.JoinHostPort(address.String(), strconv.Itoa(int(*port))))
+	ln, e := net.Listen("tcp", net.JoinHostPort(address.String(), strconv.Itoa(listenPort)))
 	if e != nil {
 		return e
 	}

@@ -152,3 +152,39 @@ func TestFirewallRefusesBadRulesAndFailedLoads(t *testing.T) {
 		t.Fatal(answer)
 	}
 }
+
+func TestThePanelsPortsStayOpenWhileItMoves(t *testing.T) {
+	a, f, _ := firewallAgent(t)
+	ports := func() []float64 {
+		_, view := call(t, a, "GET", "/v1/firewall", "")
+		var out []float64
+		for _, k := range view["protected"].([]any) {
+			if k.(map[string]any)["label"] == "OwO! Host 面板" {
+				out = append(out, k.(map[string]any)["port"].(float64))
+			}
+		}
+		return out
+	}
+	// Before the panel set any rules, the new ports are only remembered.
+	if code, _ := call(t, a, "PUT", "/v1/firewall/panel-ports", `{"ports":[8780,9443]}`); code != 200 || nftLoads(a, f) != 0 {
+		t.Fatalf("%d %v", code, f.calls)
+	}
+	if got := ports(); len(got) != 2 || got[1] != 9443 {
+		t.Fatalf("%v", got)
+	}
+	// With rules in force they are loaded again, now with the kept port alone.
+	call(t, a, "PUT", "/v1/firewall", dropWithWeb)
+	call(t, a, "POST", "/v1/firewall/confirm", "")
+	loads := nftLoads(a, f)
+	if code, _ := call(t, a, "PUT", "/v1/firewall/panel-ports", `{"ports":[9443]}`); code != 200 || nftLoads(a, f) != loads+1 {
+		t.Fatalf("%d %v", code, f.calls)
+	}
+	if got := ports(); len(got) != 1 || got[0] != 9443 {
+		t.Fatalf("%v", got)
+	}
+	for _, bad := range []string{`{"ports":[]}`, `{"ports":[0]}`, `{"ports":[1,2,3]}`} {
+		if _, answer := call(t, a, "PUT", "/v1/firewall/panel-ports", bad); answer["error"] != "ports" {
+			t.Errorf("%s: %v", bad, answer)
+		}
+	}
+}

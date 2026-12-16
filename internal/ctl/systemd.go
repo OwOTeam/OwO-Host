@@ -185,8 +185,8 @@ func (s *systemd) writeAdmin(full bool, user string) error {
 		return err
 	}
 	port := 8780
-	if c, err := s.Load(); err == nil && c.Port > 0 {
-		port = c.Port
+	if c, err := s.Load(); err == nil && c.ListenPort() > 0 {
+		port = c.ListenPort()
 	}
 	access := "auth"
 	if full {

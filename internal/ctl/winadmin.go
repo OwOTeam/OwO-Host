@@ -36,8 +36,8 @@ func (w *winTask) SetAdmin(on bool) error {
 		return errors.New("找不到 Program Files 目录")
 	}
 	port := 8780
-	if c, err := w.Load(); err == nil && c.Port > 0 {
-		port = c.Port
+	if c, err := w.Load(); err == nil && c.ListenPort() > 0 {
+		port = c.ListenPort()
 	}
 	// A running service holds its program open; stop it before replacing the file.
 	w.run.Output("sc.exe", "stop", AdminServiceName)

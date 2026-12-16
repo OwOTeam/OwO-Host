@@ -156,6 +156,7 @@ func (a *Agent) Handler() http.Handler {
 	write("PUT /v1/firewall", a.changeFirewall)
 	write("POST /v1/firewall/confirm", a.confirmFirewall)
 	write("POST /v1/firewall/revert", a.revertFirewall)
+	write("PUT /v1/firewall/panel-ports", a.setPanelPorts)
 
 	read("GET /v1/disks", a.disks)
 	read("GET /v1/events", a.events)

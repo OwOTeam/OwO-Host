@@ -79,15 +79,28 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// Address is where the panel listens: -listen, "auto" resolved, or the settings page's choice.
-func (c Config) Address() string {
+// listening is where the panel listens: -listen and -port, "auto" resolved, or the settings
+// page's choice.
+func (c Config) listening() (string, int) {
 	if c.DataDir != "" {
-		return netcfg.Open(c.DataDir).Effective(c.Listen, time.Now(), nil)
+		return netcfg.Open(c.DataDir).Effective(c.Listen, c.Port, time.Now(), nil)
 	}
 	if c.Listen == netcfg.Auto {
-		return netcfg.Default()
+		return netcfg.Default(), c.Port
 	}
-	return c.Listen
+	return c.Listen, c.Port
+}
+
+// Address is the IP address the panel listens on.
+func (c Config) Address() string {
+	address, _ := c.listening()
+	return address
+}
+
+// ListenPort is the port the panel listens on: -port, or the one picked on the settings page.
+func (c Config) ListenPort() int {
+	_, port := c.listening()
+	return port
 }
 
 // Loopback reports whether only this machine can reach the panel.
@@ -102,7 +115,8 @@ func (c Config) URL() string {
 	if !c.Loopback() {
 		scheme = "https"
 	}
-	return scheme + "://" + net.JoinHostPort(c.Address(), strconv.Itoa(c.Port))
+	address, port := c.listening()
+	return scheme + "://" + net.JoinHostPort(address, strconv.Itoa(port))
 }
 
 // Args builds the options for owohost. core adds the ones a systemd unit already passes itself.

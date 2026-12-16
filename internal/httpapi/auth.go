@@ -41,13 +41,14 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *ent
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
-		// Until a browser has opened the entry, the panel looks like nothing is there.
+		// Until a browser has opened the entry, the panel looks like nothing is there. The entry
+		// always leads home, also for a browser that came through it before.
+		if r.Method == http.MethodGet && door.IsEntry(r.URL.Path) {
+			http.SetCookie(w, &http.Cookie{Name: entryCookie, Value: door.Token(), Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
 		if cookie, _ := r.Cookie(entryCookie); !door.Passed(cookieValue(cookie)) {
-			if r.Method == http.MethodGet && door.IsEntry(r.URL.Path) {
-				http.SetCookie(w, &http.Cookie{Name: entryCookie, Value: door.Token(), Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
-				http.Redirect(w, r, "/", http.StatusFound)
-				return
-			}
 			http.NotFound(w, r)
 			return
 		}

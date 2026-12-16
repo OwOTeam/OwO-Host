@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +56,54 @@ type fwTrial struct {
 const (
 	fwFile    = "firewall.json"
 	trialFile = "firewall-trial.json"
+	portsFile = "panel-ports.json"
 )
+
+// panelPorts are the ports the panel listens on: the ones it last told the helper about, or the
+// port in the helper's unit before it ever did.
+func (a *Agent) panelPorts() []int {
+	var ports []int
+	if a.loadJSON(portsFile, &ports) == nil && len(ports) > 0 {
+		return ports
+	}
+	if a.PanelPort > 0 {
+		return []int{a.PanelPort}
+	}
+	return nil
+}
+
+// setPanelPorts keeps the panel's ports open while its port changes: both the old and the new one
+// during the trial, then the one it keeps. Rules already in force are written again with them.
+func (a *Agent) setPanelPorts(r *http.Request) (any, error) {
+	var body struct {
+		Ports []int `json:"ports"`
+	}
+	if err := decode(r, &body); err != nil {
+		return nil, err
+	}
+	if len(body.Ports) == 0 || len(body.Ports) > 2 || slices.ContainsFunc(body.Ports, func(p int) bool { return p < 1 || p > 65535 }) {
+		return nil, hostadmin.Fail(http.StatusBadRequest, "ports")
+	}
+	if err := a.saveJSON(portsFile, body.Ports); err != nil {
+		return nil, err
+	}
+	ctx := r.Context()
+	if _, err := os.Stat(filepath.Join(a.Paths.State, fwFile)); err != nil {
+		return map[string]any{"ports": body.Ports}, nil // the panel has not set any rules: nothing is closed
+	}
+	if t := a.trial; t != nil {
+		return map[string]any{"ports": body.Ports}, a.firewall.apply(ctx, a, t.Next, a.protected(ctx))
+	}
+	policy, err := a.confirmed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keep := a.protected(ctx)
+	if err := a.firewall.apply(ctx, a, policy, keep); err != nil {
+		return nil, err
+	}
+	return map[string]any{"ports": body.Ports}, a.firewall.persist(ctx, a, policy, keep)
+}
 
 // confirmed is the last confirmed policy; before the first one, nothing is changed: everything is
 // accepted on Linux and Windows keeps its own default.
@@ -70,8 +118,8 @@ func (a *Agent) confirmed(ctx context.Context) (firewall.Policy, error) {
 // protected lists what stays open while the default is drop.
 func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	keep := []firewall.Protected{{Label: "ICMP", Protocol: "icmp"}}
-	if a.PanelPort > 0 {
-		keep = append(keep, firewall.Protected{Label: "OwO! Host 面板", Protocol: firewall.TCP, Port: a.PanelPort})
+	for _, port := range a.panelPorts() {
+		keep = append(keep, firewall.Protected{Label: "OwO! Host 面板", Protocol: firewall.TCP, Port: port})
 	}
 	if runtime.GOOS == "windows" {
 		return append(keep, firewall.Protected{Label: "远程桌面", Protocol: firewall.TCP, Port: 3389})

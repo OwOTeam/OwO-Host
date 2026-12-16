@@ -88,11 +88,21 @@ func Default() string {
 // Choice is the address picked on the settings page, kept in the data directory.
 type Choice struct {
 	Address string `json:"address"`
-	// Base is the -listen value the choice was made under. When the command line changes, it wins.
-	Base string `json:"base"`
-	// Until ConfirmBy passes, the choice is on trial; RevertTo is the choice before it, "" for none.
-	ConfirmBy time.Time `json:"confirmBy,omitzero"`
-	RevertTo  string    `json:"revertTo,omitempty"`
+	Port    int    `json:"port,omitempty"` // 0 keeps -port
+	// Base and BasePort are the -listen and -port values the choice was made under. When the
+	// command line changes, it wins. A choice from before ports could be picked has no BasePort.
+	Base     string `json:"base"`
+	BasePort int    `json:"basePort,omitempty"`
+	// Until ConfirmBy passes, the choice is on trial; RevertTo and RevertPort are the choice
+	// before it, "" for none.
+	ConfirmBy  time.Time `json:"confirmBy,omitzero"`
+	RevertTo   string    `json:"revertTo,omitempty"`
+	RevertPort int       `json:"revertPort,omitempty"`
+}
+
+// madeUnder says whether the choice still belongs to these command-line values.
+func (c Choice) madeUnder(listen string, port int) bool {
+	return c.Base == listen && (c.BasePort == 0 || c.BasePort == port)
 }
 
 func (c Choice) Pending() bool { return !c.ConfirmBy.IsZero() }
@@ -136,16 +146,17 @@ func (s Store) Forget() error {
 	return err
 }
 
-// Try records address as the new choice, to be confirmed before now+ConfirmWithin.
-func (s Store) Try(address, base string, now time.Time) (Choice, error) {
-	previous := ""
-	if c := s.Load(); c != nil && c.Base == base {
-		previous = c.Address
+// Try records address and port as the new choice, to be confirmed before now+ConfirmWithin.
+// base and basePort are the command line's -listen and -port.
+func (s Store) Try(address string, port int, base string, basePort int, now time.Time) (Choice, error) {
+	previous, previousPort := "", 0
+	if c := s.Load(); c != nil && c.madeUnder(base, basePort) {
+		previous, previousPort = c.Address, c.Port
 		if c.Pending() {
-			previous = c.RevertTo // the last confirmed one, not another trial
+			previous, previousPort = c.RevertTo, c.RevertPort // the last confirmed one, not another trial
 		}
 	}
-	c := Choice{Address: address, Base: base, ConfirmBy: now.Add(ConfirmWithin), RevertTo: previous}
+	c := Choice{Address: address, Port: port, Base: base, BasePort: basePort, ConfirmBy: now.Add(ConfirmWithin), RevertTo: previous, RevertPort: previousPort}
 	return c, s.save(c)
 }
 
@@ -155,7 +166,7 @@ func (s Store) Confirm() error {
 	if c == nil {
 		return nil
 	}
-	c.ConfirmBy, c.RevertTo = time.Time{}, ""
+	c.ConfirmBy, c.RevertTo, c.RevertPort = time.Time{}, "", 0
 	return s.save(*c)
 }
 
@@ -168,25 +179,27 @@ func (s Store) Revert() error {
 	if c.RevertTo == "" {
 		return s.Forget()
 	}
-	return s.save(Choice{Address: c.RevertTo, Base: c.Base})
+	return s.save(Choice{Address: c.RevertTo, Port: c.RevertPort, Base: c.Base, BasePort: c.BasePort})
 }
 
-// Effective is the address the panel uses for the -listen value listen. A choice made under another
-// -listen value, or one whose trial ran out, does not count. usable says whether a chosen address
-// can be used now; a choice that cannot falls back to -listen.
-func (s Store) Effective(listen string, now time.Time, usable func(string) bool) string {
-	if c := s.Load(); c != nil && c.Base == listen {
-		address := c.Address
+// Effective is the address and port the panel uses for the command line's -listen and -port. A
+// choice made under other values, or one whose trial ran out, does not count. usable says whether
+// a chosen address and port can be used now; a choice that cannot falls back to the command line.
+func (s Store) Effective(listen string, port int, now time.Time, usable func(string, int) bool) (string, int) {
+	if c := s.Load(); c != nil && c.madeUnder(listen, port) {
+		address, chosen := c.Address, c.Port
 		if c.Pending() && now.After(c.ConfirmBy) {
-			address = c.RevertTo
+			address, chosen = c.RevertTo, c.RevertPort
 		}
-		ip := net.ParseIP(address)
-		if ip != nil && (usable == nil || usable(address)) {
-			return address
+		if chosen == 0 {
+			chosen = port
+		}
+		if net.ParseIP(address) != nil && (usable == nil || usable(address, chosen)) {
+			return address, chosen
 		}
 	}
 	if listen == Auto {
-		return Default()
+		return Default(), port
 	}
-	return listen
+	return listen, port
 }

@@ -3,11 +3,14 @@ package httpapi
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"owohost/internal/entry"
+	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
 	"owohost/internal/netcfg"
 	"owohost/internal/vmrestaccount"
@@ -60,8 +63,22 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	restarts := make(chan struct{}, 4)
 	self, _ := os.Executable()
 	out := filepath.Join(data, "fake-account")
+	// The helper hears which ports to keep open.
+	socket := filepath.Join(data, "helper.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	opened := make(chan string, 4)
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		opened <- r.Method + " " + r.URL.Path + " " + string(body)
+		w.Write([]byte(`{"ports":[]}`))
+	}))
 	system := &System{
-		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", Address: "127.0.0.1", Port: 47999,
+		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", BasePort: 47999, Address: "127.0.0.1", Port: 47999,
+		Entry: entry.Off(), Helper: hostadmin.NewClient(socket),
 		Restart: func() { restarts <- struct{}{} },
 		VMRest:  client, Account: vmrestaccount.Open(data), Program: self, ProgramEnv: append(os.Environ(), "FAKE_VMREST_OUT="+out),
 	}
@@ -119,8 +136,32 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		expect(400, "invalid", "POST", "/api/v1/settings/listen", bad)
 	}
 	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1"}`)
+	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1","port":47999}`)
+	// Ports the panel's user may not open, or that are taken, are refused too.
+	expect(400, "port", "POST", "/api/v1/settings/listen", `{"port":80}`)
+	expect(400, "port", "POST", "/api/v1/settings/listen", `{"port":70000}`)
+	taken, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer taken.Close()
+	expect(409, "unavailable", "POST", "/api/v1/settings/listen", fmt.Sprintf(`{"port":%d}`, taken.Addr().(*net.TCPAddr).Port))
 	if len(restarts) != 0 {
 		t.Fatal("a refused change restarted the panel")
+	}
+	// A free port goes on trial: the firewall opens both, the page gets the new address, and the
+	// panel restarts there.
+	free, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	expect(200, fmt.Sprintf(`"url":"http://127.0.0.1:%d"`, port), "POST", "/api/v1/settings/listen", fmt.Sprintf(`{"port":%d}`, port))
+	if got := <-opened; got != fmt.Sprintf(`PUT /v1/firewall/panel-ports {"ports":[47999,%d]}`, port) {
+		t.Fatal(got)
+	}
+	select {
+	case <-restarts:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the panel did not restart on the new port")
+	}
+	if c := system.Choices.Load(); c == nil || c.Port != port || !c.Pending() {
+		t.Fatalf("%+v", c)
 	}
 	for _, e := range record.Recent("", 50) {
 		if strings.Contains(e.Detail, "Probe-pw1x") {

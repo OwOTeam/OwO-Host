@@ -127,17 +127,17 @@ try {
   await accessible("settings");
 
   // Move to the LAN address: confirmed only after asking, and the panel restarts there.
-  const listen = page.locator("section", { has: page.getByRole("heading", { name: "监听地址" }) });
+  const listen = page.locator("section", { has: page.getByRole("heading", { name: "监听地址与端口" }) });
   await listen.getByLabel("地址").selectOption(lan);
-  await listen.getByRole("button", { name: "更改地址" }).click();
-  await page.getByRole("dialog").getByText("自动换回现在的地址").waitFor();
-  await page.getByRole("dialog").getByRole("button", { name: "更改地址" }).click();
+  await listen.getByRole("button", { name: "更改" }).click();
+  await page.getByRole("dialog").getByText("自动换回现在的").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
   await listen.getByRole("link", { name: moved }).waitFor();
 
   await up(page, moved + "/settings");
   await signIn();
   const trial = page.locator(".trial");
-  await trial.getByText(new RegExp("正在试用地址 " + lan.replace(/\./g, "\\."))).waitFor();
+  await trial.getByText(new RegExp("正在试用 " + lan.replace(/\./g, "\\.") + ":8822")).waitFor();
   await accessible("trial");
   await trial.getByRole("button", { name: "保留" }).click();
   await trial.waitFor({ state: "detached" });
@@ -148,21 +148,40 @@ try {
 
   // Back to this machine only, then take it back from the trial: the LAN address stays.
   await listen.getByLabel("地址").selectOption("127.0.0.1");
-  await listen.getByRole("button", { name: "更改地址" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "更改地址" }).click();
+  await listen.getByRole("button", { name: "更改" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
   await elevate();
   await listen.getByRole("link", { name: local }).waitFor();
   await up(page, local + "/settings");
   await signIn();
-  await trial.getByRole("button", { name: "换回原地址" }).click();
+  await trial.getByRole("button", { name: "换回原来的" }).click();
   await up(page, moved + "/settings");
   await signIn();
   assert.equal(await trial.count(), 0);
 
+  // A new port goes on trial the same way: refused below 1024, then tried and taken back.
+  const portField = listen.getByLabel("端口");
+  await portField.fill("80");
+  assert(await listen.getByRole("button", { name: "更改" }).isDisabled(), "a low port is refused before asking");
+  await portField.fill("8823");
+  await listen.getByRole("button", { name: "更改" }).click();
+  await page.getByRole("dialog", { name: `改到 ${lan}:8823？` }).getByRole("button", { name: "更改" }).click();
+  await elevate();
+  const movedPort = moved.replace(":8822", ":8823");
+  await listen.getByRole("link", { name: movedPort }).waitFor();
+  await up(page, movedPort + "/settings");
+  await signIn();
+  await trial.getByText(`正在试用 ${lan}:8823`).waitFor();
+  await trial.getByRole("button", { name: "换回原来的" }).click();
+  await up(page, moved + "/settings");
+  await signIn();
+  assert.equal(await trial.count(), 0);
+  assert.equal(await listen.getByLabel("端口").inputValue(), "8822");
+
   const journal = await page.evaluate(async () => (await fetch("/api/v1/operations?limit=200")).text());
-  assert(journal.includes('"action":"listen"') && journal.includes('"action":"vmrest"'), journal);
+  assert(journal.includes('"action":"listen"') && journal.includes('"action":"vmrest"') && journal.includes(":8823"), journal);
   assert(!journal.includes("Probe-pw1x"), "no password in the journal");
-  console.log("Settings: vmrest account, listen address trial, keep, revert and axe passed");
+  console.log("Settings: vmrest account, listen address and port trials, keep, revert and axe passed");
 } finally {
   stopping = true;
   await browser.close();
