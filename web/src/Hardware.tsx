@@ -62,10 +62,20 @@ function clock({ baseMHz, maxMHz }: Hardware["cpu"]) {
 }
 
 /** A card of label–value rows; rows without a value are left out. */
-function Facts({ title, rows, children }: { title: string; rows: [string, ReactNode][]; children?: ReactNode }) {
+function Facts({
+  title,
+  rows,
+  className = "",
+  children,
+}: {
+  title: string;
+  rows: [string, ReactNode][];
+  className?: string;
+  children?: ReactNode;
+}) {
   const shown = rows.filter(([, value]) => value);
   return (
-    <section className="card hardware-card" aria-label={title}>
+    <section className={"card hardware-card " + className} aria-label={title}>
       <div className="listHead">
         <h3>{title}</h3>
       </div>
@@ -197,7 +207,7 @@ export function HardwareSummary({ gpus }: { gpus: Device[] | undefined }) {
               [t.hwClock, cpu && clock(cpu)],
             ]}
           />
-          <Facts title={t.hwGpu} rows={[]}>
+          <Facts title={t.hwGpu} rows={[]} className="hardware-gpu">
             {!gpus ? (
               <p className="empty">{t.collecting}</p>
             ) : gpus.length === 0 ? (

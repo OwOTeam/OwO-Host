@@ -82,16 +82,33 @@
 .device-group small.warn {
   display: block;
 }
-/* Hardware summary: three short cards, then memory across the full width. */
+/* Hardware summary. Cards in a row are equally tall, and no row is left half empty: by the
+   content's width, board, processor and graphics sit three across; or board and processor two
+   across with graphics on its own row; or one per row. Memory always takes a row of its own. */
 .hardware {
   display: grid;
   gap: var(--s3);
 }
 .hardware-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s4);
-  align-items: start;
+}
+@container stage (min-width: 36rem) {
+  .hardware-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hardware-gpu {
+    grid-column: 1 / -1;
+  }
+}
+@container stage (min-width: 56rem) {
+  .hardware-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hardware-gpu {
+    grid-column: auto;
+  }
 }
 .hardware-memory {
   grid-column: 1 / -1;

@@ -127,6 +127,35 @@ try {
   await card("内存").getByText("DDR5 DIMM", { exact: true }).waitFor();
   assert.equal(await card("内存").getByRole("listitem").count(), 2);
   await card("内存").getByText("5600 MT/s，当前 4800 MT/s").first().waitFor();
+  // Cards that share a row are equally tall, however much each one holds.
+  const rows = await page.locator(".hardware-card").evaluateAll((cards) => {
+    const byTop = {};
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      (byTop[Math.round(r.top)] ??= []).push(Math.round(r.height));
+    }
+    return Object.values(byTop);
+  });
+  assert(rows.some((heights) => heights.length > 1), "the cards should share a row at this width");
+  for (const heights of rows) assert.equal(new Set(heights).size, 1, "uneven row: " + heights);
+  // No width leaves a row half empty: every row of cards fills the grid from edge to edge.
+  for (const width of [390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const gaps = await page.locator(".hardware-grid").evaluate((grid) => {
+      const right = grid.getBoundingClientRect().right;
+      const rows = {};
+      for (const c of grid.children) {
+        const r = c.getBoundingClientRect();
+        (rows[Math.round(r.top)] ??= []).push(r);
+      }
+      return Object.values(rows).map((cards) => ({
+        empty: Math.round(right - Math.max(...cards.map((r) => r.right))),
+        heights: new Set(cards.map((r) => Math.round(r.height))).size,
+      }));
+    });
+    for (const g of gaps) assert.deepEqual(g, { empty: 0, heights: 1 }, "hardware row at " + width);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   const group = {
     ...empty,
     rows: [
