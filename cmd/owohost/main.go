@@ -29,6 +29,7 @@ import (
 	"owohost/internal/monitor"
 	"owohost/internal/netcfg"
 	"owohost/internal/notes"
+	"owohost/internal/paneltitle"
 	"owohost/internal/places"
 	"owohost/internal/power"
 	"owohost/internal/shell"
@@ -276,6 +277,11 @@ func run() error {
 		slog.Warn("the terminal needs a password: owohost passwd")
 	}
 	httpapi.RegisterSettings(mux, gate, terminals != nil, func(encoded string) error { return savePassword(*dataDir, encoded) }, record)
+	titles, err := paneltitle.Open(*dataDir)
+	if err != nil {
+		slog.Warn("the panel title could not be read; it starts empty", "error", err)
+	}
+	httpapi.RegisterTitle(mux, titles, record)
 	var system *httpapi.System
 	if gate != nil {
 		system = &httpapi.System{

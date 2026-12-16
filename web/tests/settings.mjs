@@ -86,6 +86,33 @@ try {
   await up(page, local + "/settings");
   await signIn();
 
+  // Panel title: named first in the browser tab, in the top bar and on the overview; a browser that
+  // has not signed in reads it too, so the login page says which machine it is.
+  const naming = page.locator("section", { has: page.getByRole("heading", { name: "面板标题" }) });
+  const titleField = naming.getByLabel("标题", { exact: true });
+  await titleField.fill("x".repeat(41));
+  assert.equal((await titleField.inputValue()).length, 40, "the field stops at 40 characters");
+  await titleField.fill("  测试机 · 机房 A  ");
+  await naming.getByRole("button", { name: "保存标题" }).click();
+  await page.locator(".toasts").getByText("已保存面板标题").waitFor();
+  await page.waitForFunction(() => document.title === "测试机 · 机房 A · 设置 · OwO! Host");
+  assert.equal(await titleField.inputValue(), "测试机 · 机房 A");
+  assert.equal(await page.locator(".brand .panel-name").innerText(), "测试机 · 机房 A");
+  await page.getByRole("link", { name: "宿主机概览" }).click();
+  await page.getByRole("heading", { level: 1, name: "测试机 · 机房 A" }).waitFor();
+  const stranger = await browser.newContext({ ignoreHTTPSErrors: true });
+  const login = await stranger.newPage();
+  await login.goto(local + "/");
+  await login.getByLabel("管理员密码").waitFor();
+  await login.waitForFunction(() => document.title.startsWith("测试机 · 机房 A · "));
+  await stranger.close();
+  await page.goto(local + "/settings");
+  await titleField.fill("");
+  await naming.getByRole("button", { name: "保存标题" }).click();
+  await page.locator(".toasts").getByText("已清除面板标题").waitFor();
+  await page.waitForFunction(() => document.title === "设置 · OwO! Host");
+  assert.equal(await page.locator(".brand .panel-name").count(), 0);
+
   // vmrest account: the rules are checked while typing, saving asks for the password again.
   const vmrest = page.locator("section", { has: page.getByRole("heading", { name: "vmrest 账号" }) });
   await vmrest.getByText("8 到 12 位").waitFor();

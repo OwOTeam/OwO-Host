@@ -6,6 +6,7 @@ import { call, manageError, useImages, useManage, type Capabilities, type ImageI
 import { networkLabels } from "./NewVM";
 import { Notice, PageHeader } from "./ui";
 import { Outcome, type Report } from "./toast";
+import { setPageTitle } from "./panelTitle";
 import "./manage.css";
 
 export interface Config {
@@ -476,7 +477,7 @@ export function VMEdit({ id }: { id: string }) {
   const vm = snapshot?.vms.find((v) => v.id === id);
   const { config, error, reload } = useConfig(id);
   useEffect(() => {
-    if (vm) document.title = t.editTitle + " · " + vm.name + " · OwO! Host";
+    if (vm) setPageTitle(t.editTitle, vm.name);
   }, [vm]);
   return (
     <main id="vm-edit" tabIndex={-1}>

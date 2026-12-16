@@ -7,6 +7,7 @@ import { Devices } from "./Devices";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
+import { loadPanelTitle, setPageTitle, usePanelTitle } from "./panelTitle";
 import { Inventory } from "./Inventory";
 import { Login } from "./Login";
 import { ListenTrial } from "./Listen";
@@ -351,6 +352,8 @@ function App() {
     authenticated: boolean;
   } | null>(null);
   const checkSession = useCallback(async () => {
+    // Another tab may have renamed the panel; the title is cheap to read again.
+    void loadPanelTitle();
     try {
       const response = await fetch("/api/v1/session");
       if (response.ok) setSession(await response.json());
@@ -369,6 +372,7 @@ function App() {
     await fetch("/api/v1/logout", { method: "POST" });
     await checkSession();
   }
+  const panelTitle = usePanelTitle();
   const [theme, setTheme] = useState(savedTheme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -378,7 +382,7 @@ function App() {
   useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
   const rail = useMatch(railWidths) || collapsed;
   useEffect(() => {
-    if (!detailId && !editId) document.title = (creating ? t.newVM : current.title) + " · OwO! Host";
+    if (!detailId && !editId) setPageTitle(creating ? t.newVM : current.title);
   }, [current, detailId, editId, creating]);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
@@ -405,7 +409,13 @@ function App() {
               <Icon name="logo" />
             </span>
             <span>{t.brand}</span>
-            <small>{t.hostPanel}</small>
+            {panelTitle ? (
+              <small className="panel-name" title={panelTitle}>
+                {panelTitle}
+              </small>
+            ) : (
+              <small>{t.hostPanel}</small>
+            )}
           </strong>
           {shown && sub && (
             <nav className="crumbs" aria-label={t.breadcrumb}>

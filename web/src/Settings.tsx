@@ -5,6 +5,7 @@ import { EmailSettings } from "./EmailSettings";
 import { fmt, t } from "./i18n";
 import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
+import { setPanelTitle, titleMax, usePanelTitle } from "./panelTitle";
 import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
 import { Outcome, type Report } from "./toast";
@@ -30,6 +31,7 @@ export function Settings() {
     <main id="settings" tabIndex={-1}>
       <PageHeader title={t.settings} />
       {failed && !info && <Notice role="status">{t.apiError}</Notice>}
+      <PanelTitleCard />
       {info && <PasswordCard info={info} />}
       {info?.passwordSet && <ListenCard />}
       {info?.passwordSet && <VMRestAccountCard />}
@@ -64,6 +66,70 @@ const errors: Record<string, string> = {
   saveFailed: t.setErrSave,
   loginRequired: t.sessionExpired,
 };
+
+/** The panel's own name, shown in the browser tab, the top bar and the overview. */
+function PanelTitleCard() {
+  const saved = usePanelTitle();
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
+  useEffect(() => setValue(saved), [saved]);
+  const changed = value.trim() !== saved;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!changed || busy) return;
+    setBusy(true);
+    setMessage({ text: t.setSaving, failed: false, busy: true });
+    try {
+      const response = await fetch("/api/v1/title", { method: "PUT", body: JSON.stringify({ title: value }) });
+      const result = await response.json();
+      if (response.ok) {
+        setPanelTitle(result.title);
+        setValue(result.title);
+        setMessage({ text: result.title ? t.setTitleSaved : t.setTitleCleared, failed: false });
+      } else {
+        const text = result.error === "invalidTitle" ? fmt(t.setTitleInvalid, { n: titleMax }) : (errors[result.error] ?? t.apiError);
+        setMessage({ text, failed: true });
+      }
+    } catch {
+      setMessage({ text: t.apiError, failed: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="title-title">
+      <div className="listHead">
+        <h2 id="title-title">{t.setTitleTitle}</h2>
+      </div>
+      <div className="card-body">
+        <form className="form-grid" onSubmit={submit}>
+          <div className="field wide">
+            <label htmlFor="panel-title">{t.setTitleLabel}</label>
+            <input
+              id="panel-title"
+              value={value}
+              maxLength={titleMax}
+              autoComplete="off"
+              placeholder={t.setTitlePlaceholder}
+              aria-describedby="panel-title-hint"
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <small id="panel-title-hint">{t.setTitleHint}</small>
+          </div>
+          <div className="buttons wide">
+            <button type="submit" className="primary" disabled={!changed || busy}>
+              {busy ? t.setSaving : t.setTitleSave}
+            </button>
+          </div>
+          <Outcome report={message} className="result wide" />
+        </form>
+      </div>
+    </section>
+  );
+}
 
 function PasswordCard({ info }: { info: SettingsInfo }) {
   const [current, setCurrent] = useState("");

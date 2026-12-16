@@ -21,6 +21,7 @@ import { VMDelete } from "./VMDelete";
 import { VMMaintain } from "./VMMaintain";
 import { VMHardware } from "./VMHardware";
 import { VMSnapshots } from "./VMSnapshots";
+import { setPageTitle } from "./panelTitle";
 import { PowerDialog, QuickAction, RiskActions, usePower, useTransition } from "./VMPower";
 
 function Detail({
@@ -41,7 +42,7 @@ function Detail({
   const caps = useManage();
   const manageable = operable && !!caps;
   useEffect(() => {
-    document.title = vm.name + " · OwO! Host";
+    setPageTitle(vm.name);
   }, [vm.name]);
   return (
     <>

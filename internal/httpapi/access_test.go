@@ -15,6 +15,7 @@ import (
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
 	"owohost/internal/notes"
+	"owohost/internal/paneltitle"
 	"owohost/internal/power"
 	"owohost/internal/update"
 	"strconv"
@@ -65,6 +66,8 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	RegisterEmail(mux, manager, emails, true, record)
 	saved := ""
 	RegisterSettings(mux, gate, false, func(encoded string) error { saved = encoded; return nil }, record)
+	titles, _ := paneltitle.Open(t.TempDir())
+	RegisterTitle(mux, titles, record)
 	relay := localRelay(t)
 	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), true, record, func() { t.Error("a refused install must not restart the panel") })
 	server := httptest.NewServer(Secure(mux, gate, []string{"127.0.0.1"}, record))
@@ -111,6 +114,9 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	expect(401, "loginRequired", "POST", "/api/v1/alerts/test", "")
 	expect(401, "loginRequired", "POST", "/api/v1/update/install", `{"version":"v9.9.9"}`)
 	expect(401, "loginRequired", "POST", "/api/v1/settings/password", `{"current":"long enough password","new":"another long password"}`)
+	// The title is shown on the login page, so it can be read, but not changed, before login.
+	expect(200, `"title":""`, "GET", "/api/v1/title", "")
+	expect(401, "loginRequired", "PUT", "/api/v1/title", `{"title":"evil"}`)
 	expect(401, "wrongPassword", "POST", "/api/v1/login", `{"password":"guess"}`)
 	expect(200, `"authenticated":true`, "POST", "/api/v1/login", `{"password":"long enough password"}`)
 	expect(200, `"protected":true`, "GET", "/api/v1/inventory", "")
@@ -129,6 +135,15 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 		t.Fatal("a refused request reached the machine", machine.applied)
 	}
 	expect(200, "ok", "POST", powerPath, shutdown)
+
+	// Title: changed once signed in, checked, refused across sites, and in the journal.
+	expect(403, "", "PUT", "/api/v1/title", `{"title":"x"}`, "Sec-Fetch-Site", "cross-site")
+	expect(400, "invalidTitle", "PUT", "/api/v1/title", `{"title":"two\nlines"}`)
+	expect(200, `"title":"生产机"`, "PUT", "/api/v1/title", `{"title":"  生产机 "}`)
+	expect(200, `"title":"生产机"`, "GET", "/api/v1/title", "")
+	if titles.Get() != "生产机" {
+		t.Fatal(titles.Get())
+	}
 
 	// Notes: writable once signed in, limited in length, and refused across sites.
 	expect(200, "ok", "PUT", "/api/v1/vms/1/note", `{"text":" production "}`)

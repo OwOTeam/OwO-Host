@@ -332,6 +332,15 @@ code {
   border-left: 1px solid var(--line);
   font-weight: 400;
 }
+/* The administrator's name for this panel: in place of "宿主机面板", cut short when long. */
+.brand .panel-name {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
 .logo {
   display: grid;
   place-items: center;
@@ -1559,7 +1568,7 @@ main.login {
     --side: 56px;
   }
   .nav-title,
-  .brand small {
+  .brand small:not(.panel-name) {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
@@ -1664,6 +1673,14 @@ main.login {
   .crumbs,
   .user-menu summary span {
     display: none;
+  }
+  /* No room beside the tools on a phone; the tab title and the overview still name the panel. */
+  .brand .panel-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   /* The name stays for screen readers; the mark alone is the button. */
   .repo-name {

@@ -3,6 +3,7 @@ import { bytes, clock, percent } from "./format";
 import { Donut, levelOf, Trend } from "./charts";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
+import { usePanelTitle } from "./panelTitle";
 import { useInventory } from "./Inventory";
 import { ScopeTag } from "./scope";
 import { Connection, Dot, PageHeader } from "./ui";
@@ -167,6 +168,7 @@ const faulty = new Set([
   "apiError",
 ]);
 export function Overview() {
+  const panelTitle = usePanelTitle();
   const { view, offline } = useHost();
   const inventory = useInventory();
   const [choice, setChoice] = useState("");
@@ -208,7 +210,7 @@ export function Overview() {
   if (faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
   return (
     <main className="overview" id="overview" tabIndex={-1}>
-      <PageHeader title={t.overview}>
+      <PageHeader title={panelTitle || t.overview}>
         <span className="heading-tags">
           <ScopeTag scope="host" />
           <Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>

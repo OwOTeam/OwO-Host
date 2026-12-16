@@ -28,7 +28,7 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, hosts []string, record *journal
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
-		open := r.URL.Path == "/api/v1/session" || r.URL.Path == "/api/v1/login"
+		open := r.URL.Path == "/api/v1/session" || r.URL.Path == "/api/v1/login" || (r.URL.Path == titlePath && r.Method == http.MethodGet)
 		if gate != nil && !open && strings.HasPrefix(r.URL.Path, "/api/") && !signedIn(r, gate) {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
 			return
