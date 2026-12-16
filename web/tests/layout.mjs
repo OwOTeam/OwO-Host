@@ -47,6 +47,9 @@ function measure() {
     const gap = m.left + pad - side.getBoundingClientRect().right;
     if (gap < 16) problems.push(`content ${Math.round(gap)}px from the sidebar`);
   }
+  // On phones the navigation is one row under the header, however short the page.
+  if (side && getComputedStyle(side).flexDirection === "row" && side.getBoundingClientRect().height > 64)
+    problems.push(`navigation row ${Math.round(side.getBoundingClientRect().height)}px high`);
   const left = m.left - s.left;
   const right = s.right - m.right;
   if (Math.abs(left - right) > 2) problems.push(`main not centred: ${Math.round(left)} / ${Math.round(right)}`);
@@ -108,6 +111,44 @@ try {
   }
   assert.deepEqual(found, [], "layout problems:\n" + found.join("\n"));
   console.log(`Frame padding, centring, block spacing, card overflow, form fields and one-line table cells passed on ${routes.length + 1} pages at ${widths.length} widths`);
+
+  // Links switch pages inside the loaded panel; back returns to the last page.
+  // On a phone the current page's link comes first in the navigation row, however far along it is.
+  const currentFirst = async (route) => {
+    // Give the row a frame to settle after the page or the list of links changes.
+    await page.waitForTimeout(200);
+    const place = await page.evaluate(() => {
+      const row = document.querySelector("#side-nav");
+      const link = row.querySelector('[aria-current="page"]').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      return {
+        offset: Math.round(link.left - box.left - parseFloat(getComputedStyle(row).paddingInlineStart)),
+        inView: link.left >= box.left && link.right <= box.right + 1,
+        atEnd: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1,
+      };
+    });
+    // First in the row; near the end, where the row cannot scroll further, at least fully in view.
+    const ok = Math.abs(place.offset) <= 1 || (place.atEnd && place.inView);
+    assert.ok(ok, `${route}: current link ${place.offset}px from the start of the row`);
+  };
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(base + "/update");
+  await page.locator("main#update").waitFor();
+  await currentFirst("/update (opened directly)");
+  await page.goto(base + "/");
+  await page.evaluate(() => (window.loaded = true));
+  for (const route of ["/ddns", "/update", "/devices"]) {
+    await page.locator(`#side-nav a[href="${route}"]`).click();
+    await page.waitForURL(base + route);
+    assert.equal(await page.locator(`#side-nav a[href="${route}"]`).getAttribute("aria-current"), "page");
+    await currentFirst(route);
+  }
+  await page.goBack();
+  await page.waitForURL(base + "/update");
+  await page.locator("main#update").waitFor();
+  await currentFirst("/update (back)");
+  assert.equal(await page.evaluate(() => window.loaded), true, "a link reloaded the page");
+  console.log("Navigation switched pages without reloading, back returned, and the current link came first on a phone");
 } finally {
   await browser.close();
   for (const server of servers) server.kill();

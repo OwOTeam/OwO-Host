@@ -1,0 +1,82 @@
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+
+// Page changes stay in the loaded app: the history changes and the shell redraws, without a reload.
+const CHANGED = "owo-navigate";
+
+/** Opens a panel page, such as "/vms" or "/vms/<id>#snapshots". */
+export function go(url: string) {
+  if (url !== location.pathname + location.search + location.hash) history.pushState(null, "", url);
+  dispatchEvent(new Event(CHANGED));
+}
+
+function subscribe(changed: () => void) {
+  addEventListener(CHANGED, changed);
+  addEventListener("popstate", changed);
+  return () => {
+    removeEventListener(CHANGED, changed);
+    removeEventListener("popstate", changed);
+  };
+}
+
+/** The current path; the component redraws when it changes. */
+export function usePath() {
+  return useSyncExternalStore(subscribe, () => location.pathname);
+}
+
+/** Plain clicks on links to other panel pages open them in place; new tabs, downloads and in-page anchors work as usual. */
+export function followLinks() {
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = (e.target as Element).closest?.("a[href]");
+    if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute("download")) return;
+    if (link.origin !== location.origin || link.pathname.startsWith("/api/")) return;
+    if (link.pathname === location.pathname && link.hash) return;
+    e.preventDefault();
+    go(link.pathname + link.search + link.hash);
+  });
+}
+
+/** A newly opened page starts at its top, or at the part the link names (such as #snapshots) once that part has loaded. */
+export function useStartOfPage(path: string) {
+  const opened = useRef(path);
+  useEffect(() => {
+    if (opened.current === path) return;
+    opened.current = path;
+    scrollTo(0, 0);
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id) return;
+    const show = () => {
+      const part = document.getElementById(id);
+      part?.scrollIntoView();
+      return !!part;
+    };
+    if (show()) return;
+    const watch = new MutationObserver(() => show() && watch.disconnect());
+    watch.observe(document.body, { childList: true, subtree: true });
+    const stop = setTimeout(() => watch.disconnect(), 5000);
+    return () => {
+      watch.disconnect();
+      clearTimeout(stop);
+    };
+  }, [path]);
+}
+
+/**
+ * In a navigation row that scrolls sideways, as on phones, puts the current page's link first.
+ * Runs when `changed` changes (page or list of links) and when the row is resized; a row that fits does not move.
+ */
+export function useCurrentFirst(nav: RefObject<HTMLElement | null>, changed: string) {
+  useEffect(() => {
+    const row = nav.current;
+    if (!row) return;
+    const align = () => {
+      const link = row.querySelector('[aria-current="page"]');
+      if (!link || row.scrollWidth <= row.clientWidth) return;
+      const inset = parseFloat(getComputedStyle(row).paddingInlineStart);
+      row.scrollLeft += link.getBoundingClientRect().left - row.getBoundingClientRect().left - inset;
+    };
+    const watch = new ResizeObserver(align);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [nav, changed]);
+}

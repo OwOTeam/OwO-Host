@@ -456,7 +456,7 @@ code {
 .nav-group {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .nav-title {
   padding: 0 var(--s2) var(--s1);
@@ -1746,6 +1746,10 @@ main.login {
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* The page takes the height a short page leaves; the navigation row keeps its own. */
+  .body:not(.locked) {
+    grid-template-rows: auto 1fr;
+  }
   .side {
     /* Relative, so the hidden group titles are clipped with the row instead of widening the page. */
     position: relative;
@@ -1761,6 +1765,7 @@ main.login {
   }
   .nav-group {
     flex-direction: row;
+    gap: var(--s1);
   }
   .side a {
     width: auto;
