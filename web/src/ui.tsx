@@ -32,10 +32,14 @@ export function Notice({
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+/** status sits beside the title; children (tags, actions) go to the far side. */
+export function PageHeader({ title, status, children }: { title: string; status?: ReactNode; children?: ReactNode }) {
   return (
     <div className="heading">
-      <h1>{title}</h1>
+      <div className="title">
+        <h1>{title}</h1>
+        {status}
+      </div>
       {children}
     </div>
   );

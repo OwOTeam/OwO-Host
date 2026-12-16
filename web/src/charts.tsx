@@ -66,58 +66,77 @@ export function Trend({
       : null;
   return (
     <div className="trend">
-      <div>
-        {heading ?? <strong>{title}</strong>}
+      <div className="trend-head">
+        {heading ?? <h3>{title}</h3>}
         <small className="readout">
           {hover != null && hover < points.length
             ? clock(points[hover].at) + " · " + show(values[hover])
             : (heading ? "" : t.current + " " + show(values.at(-1)) + " · ") + t.peak + " " + show(peak)}
         </small>
       </div>
-      <svg
-        viewBox="0 0 300 66"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={title + " · " + t.fiveMinutes}
-        onPointerMove={nearest}
-        onPointerLeave={() => setHover(null)}
-      >
-        <path className="gridline" d="M0 3H300 M0 33H300 M0 63H300" />
-        <path className="area" d={areas.join(" ")} />
-        <path className="series" d={segments.join(" ")} />
-        {cursor != null && <path className="cursor" d={"M" + cursor + " 0V66"} />}
-      </svg>
-      <div>
+      <div className="plot">
+        <span className="axis" aria-hidden="true">
+          <small>{format === percent ? "100%" : format(max)}</small>
+          <small>{format === percent ? "50%" : format(max / 2)}</small>
+          <small>0</small>
+        </span>
+        <svg
+          viewBox="0 0 300 66"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={title + " · " + t.fiveMinutes}
+          onPointerMove={nearest}
+          onPointerLeave={() => setHover(null)}
+        >
+          <path className="gridline" d="M0 3H300 M0 33H300 M0 63H300" />
+          <path className="area" d={areas.join(" ")} />
+          <path className="series" d={segments.join(" ")} />
+          {cursor != null && <path className="cursor" d={"M" + cursor + " 3V63"} />}
+        </svg>
+      </div>
+      <div className="trend-foot">
         <small>−5 min</small>
-        <small>
-          {t.scaleMax} {format === percent ? "100%" : format(max)}
-        </small>
         <small>{t.now}</small>
       </div>
     </div>
   );
 }
-const circle = 2 * Math.PI * 34;
 export function levelOf(value: number) {
   return value >= 90 ? "full" : value >= 75 ? "high" : "";
 }
-/** plain keeps the one colour for shares that are no warning however high they are. */
-export function Donut({ percent, plain = false }: { percent: number; plain?: boolean }) {
-  const value = Math.min(100, Math.max(0, percent));
+/** A share as a thin bar. Only figures that can run out turn orange and red; name it unless the text beside it says the same. */
+export function Bar({ percent: value, level = "", label }: { percent: number; level?: string; label?: string }) {
   return (
-    <svg className={"donut " + (plain ? "" : levelOf(value))} viewBox="0 0 88 88" aria-hidden="true">
-      <circle className="donut-track" cx="44" cy="44" r="34" />
-      <circle
-        className="donut-value"
-        cx="44"
-        cy="44"
-        r="34"
-        strokeDasharray={(circle * value) / 100 + " " + circle}
-        transform="rotate(-90 44 44)"
-      />
-      <text x="44" y="49" textAnchor="middle">
-        {Math.round(value)}%
-      </text>
-    </svg>
+    <span className={"bar " + level} {...(label ? { role: "img", "aria-label": label + " " + percent(value) } : { "aria-hidden": true })}>
+      <span style={{ width: Math.min(100, Math.max(0, value)) + "%" }} />
+    </span>
+  );
+}
+/** One figure of the strip: name, value, how full it is and what that means. */
+export function Meter({
+  label,
+  value,
+  detail,
+  ratio,
+  level = "",
+  heading: Heading = "h2",
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  ratio?: number | null;
+  level?: string;
+  heading?: "h2" | "h3";
+}) {
+  return (
+    <div className={level}>
+      <Heading>
+        {label}
+        {level && <span className="level">{level === "full" ? t.levelFull : t.levelHigh}</span>}
+      </Heading>
+      <strong>{value}</strong>
+      {ratio != null && <Bar percent={ratio} level={level} />}
+      <small>{detail}</small>
+    </div>
   );
 }

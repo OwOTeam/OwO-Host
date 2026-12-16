@@ -233,8 +233,10 @@ fieldset {
   justify-content: space-between;
   gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s6);
-  border-radius: var(--large);
-  box-shadow: var(--glass-shadow);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
 }
 .apply-bar .buttons {
   margin: 0;
@@ -283,10 +285,8 @@ dl.image-stats {
 .image-stats dd.share {
   font: var(--fs)/1.5 var(--body);
 }
-.image-stats meter {
-  display: block;
-  width: 100%;
-  accent-color: var(--primary);
+.image-stats .bar {
+  margin-block: var(--s2);
 }
 /* The file input stays focusable inside the label; the zone shows its focus and accepts drops. */
 .dropzone {

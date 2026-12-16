@@ -1,76 +1,161 @@
-.donut {
-  width: 5rem;
-  height: 5rem;
-  flex-shrink: 0;
+/* A strip of figures: cells share one card and are parted by hairlines (the gaps show the line colour). */
+.meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  overflow: hidden;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
 }
-.donut circle {
-  fill: none;
-  stroke-width: 8;
+/* Columns follow the content width, so each cell keeps about 240px. */
+@container stage (min-width: 36rem) {
+  .meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.donut-track {
-  stroke: var(--surface-2);
+@container stage (min-width: 66rem) {
+  .meters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
-.donut-value {
-  stroke: var(--primary);
-  stroke-linecap: round;
+.meters > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+  padding: var(--s4) var(--s6);
+  background: var(--surface);
+  overflow-wrap: anywhere;
 }
-.donut.high .donut-value {
-  stroke: var(--alert);
-}
-.donut.full .donut-value {
-  stroke: var(--danger);
-}
-.donut text {
-  fill: var(--text);
-  font: 600 17px var(--body);
-}
-.level {
-  margin-left: var(--s2);
-  display: inline-block;
-  min-height: var(--label);
-  padding: 0 var(--s2);
-  border-radius: 100px;
-  font-size: var(--fs-s);
-  line-height: var(--label);
-  background: var(--alert-bg);
-  color: var(--alert);
-}
-.level.full {
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-.trend > div {
+.meters :is(h2, h3) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs);
+  font-weight: 400;
+}
+.meters strong {
+  font: 600 var(--fs-xl)/1.33 var(--body);
+  letter-spacing: -0.02em;
+}
+.meters small {
+  font-size: var(--fs-s);
+}
+.meters .bar {
+  margin-block: var(--s1);
+}
+.level {
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--alert);
+}
+.full .level {
+  color: var(--danger);
+}
+.bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  background: var(--track);
+  border-radius: 2px;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.bar.high > span {
+  background: var(--alert);
+}
+.bar.full > span {
+  background: var(--danger);
+}
+.charts {
+  display: grid;
+  gap: var(--s5) var(--s8);
+}
+@media (min-width: 650px) {
+  .charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.trend {
+  min-width: 0;
+}
+.trend-head,
+.trend-foot {
+  display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s3);
 }
-.trend > svg {
-  width: 100%;
-  height: 96px;
+.trend h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs);
+  font-weight: 400;
+}
+.trend h3 strong {
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.trend h3 .icon {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+}
+.trend small {
+  font-size: var(--fs-s);
+}
+/* The axis is as wide as the longest label it has had to hold, so curves side by side line up. */
+.plot {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--s2);
+  height: 132px;
   margin-top: var(--s3);
-  fill: none;
-  background: var(--surface-2);
-  border-radius: var(--small);
 }
-.trend > svg path {
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  line-height: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+.plot > svg {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  fill: none;
+}
+.plot path {
   vector-effect: non-scaling-stroke;
+}
+.trend-foot {
+  margin: var(--s1) 0 0 calc(4.5rem + var(--s2));
 }
 .gridline {
   stroke: var(--line);
-  stroke-dasharray: 3 4;
 }
 .cursor {
   stroke: var(--line-strong);
-  stroke-width: 1;
 }
 .series {
   stroke: var(--primary);
-  stroke-width: 2;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
 }
 .area {
   fill: var(--primary);
-  fill-opacity: 0.14;
+  fill-opacity: 0.09;
   stroke: none;
 }

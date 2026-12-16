@@ -28,9 +28,9 @@ await withPanel(8830, async ({ page, base }) => {
   await usage.getByText("虚拟硬盘上限 100 GiB").waitFor();
   await usage.getByText("快照 8 GiB").waitFor();
   await usage.getByText(/收 43 包\/秒 · 发 8\.5 包\/秒/).waitFor();
-  assert.equal(await usage.locator(".donut.full, .donut.high").count(), 0, "memory a guest keeps is no alarm");
-  const colour = (selector) => page.locator(selector).first().evaluate((e) => getComputedStyle(e).stroke);
-  const vmColour = await colour(".vm-usage .donut-value");
+  assert.equal(await usage.locator(".bar.full, .bar.high").count(), 0, "memory a guest keeps is no alarm");
+  const colour = (selector) => page.locator(selector).first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  const vmColour = await colour(".vm-usage .bar > span");
   await accessible(page, "vm-usage");
   body = series({ diskReason: "agentOff", netReason: "unsupported", points: series().points.map((p) => ({ ...p, diskRead: null, diskWrite: null, received: null, sent: null })) });
   await usage.getByText(/读取每台虚拟机的硬盘读写需要主机访问服务/).waitFor({ timeout: 6000 });
@@ -43,7 +43,7 @@ await withPanel(8830, async ({ page, base }) => {
   const compare = page.getByRole("region", { name: "运行中的虚拟机占用" });
   await compare.getByRole("link", { name: "Atlas Linux" }).waitFor();
   await compare.getByText("54.1 GiB").waitFor();
-  assert.notEqual(await colour(".meters .donut-value"), vmColour, "host and VM figures have different colours");
+  assert.notEqual(await colour(".meters .bar > span"), vmColour, "host and VM figures have different colours");
   await accessible(page, "overview-vms");
 
   // The list: a compact summary for a running VM only.

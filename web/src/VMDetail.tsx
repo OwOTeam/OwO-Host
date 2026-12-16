@@ -11,7 +11,6 @@ import {
 } from "./Inventory";
 import { OperationTable, useOperations } from "./Operations";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
-import { ScopeTag } from "./scope";
 import { VMUsage } from "./VMUsage";
 import { VMNetwork } from "./VMNetwork";
 import { VMNote } from "./VMNote";
@@ -46,66 +45,73 @@ function Detail({
   }, [vm.name]);
   return (
     <>
-      <PageHeader title={vm.name}>
-        <span className="identity">
-          <ScopeTag scope="vm" />
-          <span className={"pill " + (moving ? "hold" : (stateTone[vm.power] ?? ""))}>
-            <Dot />
-            {moving ? moving.label : (stateLabels[vm.power] ?? vm.power)}
-          </span>
-          {vm.protected && (
-            <span className="badge lock">
-              <Icon name="lock" />
-              {t.protected}
+      <PageHeader
+        title={vm.name}
+        status={
+          <span className="identity">
+            <span className={"pill " + (moving ? "hold" : (stateTone[vm.power] ?? ""))}>
+              <Dot />
+              {moving ? moving.label : (stateLabels[vm.power] ?? vm.power)}
             </span>
-          )}
-        </span>
+            {vm.protected && (
+              <span className="badge lock">
+                <Icon name="lock" />
+                {t.protected}
+              </span>
+            )}
+          </span>
+        }
+      >
+        {operable && (
+          <div className="identity-actions">
+            <QuickAction power={power} stale={stale} />
+            <PowerDialog power={power} />
+          </div>
+        )}
       </PageHeader>
       <code className="vm-path">{vm.path}</code>
-      <Connection tone={status === "connected" ? "ok" : "warn"}>
-        {t[status as keyof typeof t] as string}
-        {stale && " · " + t.stale}
-      </Connection>
-      {operable && (
-        <div className="identity-actions">
-          <QuickAction power={power} stale={stale} />
-          <PowerDialog power={power} />
-        </div>
-      )}
-      <section aria-labelledby="facts-title">
-        <h2 id="facts-title" className="sr-only">
-          {t.facts}
-        </h2>
-        <dl className="facts">
-          <div>
-            <dt>{t.cpu}</dt>
-            <dd>{vm.cpu ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>{t.memory}</dt>
-            <dd>{mebibytes(vm.memoryMiB)}</dd>
-          </div>
-          <div>
-            <dt>{t.source}</dt>
-            <dd className="text">{t[snapshot.source]}</dd>
-          </div>
-          <div>
-            <dt>{t.updated}</dt>
-            <dd className="text">
-              {snapshot.updatedAt ? clock(snapshot.updatedAt) : t.never}
-            </dd>
-          </div>
-        </dl>
-      </section>
       {vm.partial && <Notice>{t.partialRow}</Notice>}
-      <VMUsage vm={vm} />
-      {operable && <RiskActions power={power} stale={stale} />}
-      <VMNetwork key={vm.id + vm.power} id={vm.id} />
+      <div className="vm-columns">
+        <div>
+          <VMUsage vm={vm} />
+          <VMNetwork key={vm.id + vm.power} id={vm.id} />
+        </div>
+        <div>
+          <section className="card vm-facts" aria-labelledby="facts-title">
+            <div className="listHead">
+              <h2 id="facts-title">{t.facts}</h2>
+              <Connection tone={status === "connected" ? "ok" : "warn"}>
+                {t[status as keyof typeof t] as string}
+                {stale && " · " + t.stale}
+              </Connection>
+            </div>
+            <dl>
+              <div>
+                <dt>{t.cpu}</dt>
+                <dd>{vm.cpu ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>{t.memory}</dt>
+                <dd>{mebibytes(vm.memoryMiB)}</dd>
+              </div>
+              <div>
+                <dt>{t.source}</dt>
+                <dd>{t[snapshot.source]}</dd>
+              </div>
+              <div>
+                <dt>{t.updated}</dt>
+                <dd>{snapshot.updatedAt ? clock(snapshot.updatedAt) : t.never}</dd>
+              </div>
+            </dl>
+          </section>
+          {operable && <RiskActions power={power} stale={stale} />}
+          <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
+        </div>
+      </div>
       {manageable && <VMHardware vm={vm} />}
       {manageable && <VMSnapshots vm={vm} stale={stale} />}
       {manageable && <VMClone vm={vm} stale={stale} canCreate={!!caps?.canCreate} />}
       {manageable && <VMMaintain vm={vm} stale={stale} />}
-      <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
       <section className="card" aria-labelledby="vm-ops-title">
         <div className="listHead">
           <h2 id="vm-ops-title">{t.opThisVM}</h2>

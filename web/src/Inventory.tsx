@@ -272,34 +272,18 @@ export function Inventory() {
   const stale = valid && status !== "connected" && status !== "partial";
   const operable = !!snapshot?.canOperate;
   const stamp = snapshot?.updatedAt ? clock(snapshot.updatedAt) : t.never;
-  const counts = [
-    { label: t.total, count: rows.length, tone: "" },
-    {
-      label: t.running,
-      count: rows.filter((r) => r.power === "poweredOn").length,
-      tone: "on",
-    },
-    {
-      label: t.off,
-      count: rows.filter((r) => r.power === "poweredOff").length,
-      tone: "idle",
-    },
-    {
-      label: t.summaryHold,
-      count: rows.filter((r) => r.power === "paused" || r.power === "suspended")
-        .length,
-      tone: "hold",
-    },
-  ];
   return (
     <main>
-      <PageHeader title={t.title}>
+      <PageHeader
+        title={t.title}
+        status={
+          <Connection tone={status === "connected" ? "ok" : status === "loading" ? "idle" : "warn"}>
+            {t[status]}
+            {stale && " · " + t.stale}
+          </Connection>
+        }
+      >
         <span className="heading-tools">
-          {snapshot && (
-            <span className="source">
-              {t.source} · {t[snapshot.source]}
-            </span>
-          )}
           {manageable && <RegisterButton />}
           {manageable && (
             <a className="button primary" href="/vms/new">
@@ -308,37 +292,33 @@ export function Inventory() {
           )}
         </span>
       </PageHeader>
-      <Connection
-        tone={status === "connected" ? "ok" : status === "loading" ? "idle" : "warn"}
-      >
-        {t[status]}
-        {stale && " · " + t.stale}
-      </Connection>
-      <dl className="summary">
-        {counts.map(({ label, count, tone }) => (
-          <div key={label} className={tone}>
-            <dt>{label}</dt>
-            <dd>{valid ? count : "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="meta">
+        {snapshot && <span>{t.source + " · " + t[snapshot.source] + " · "}</span>}
+        {t.updated} <time dateTime={snapshot?.updatedAt ?? undefined}>{stamp}</time>
+      </p>
       <section
         className="card"
         id="inventory"
         tabIndex={-1}
         aria-labelledby="list-title"
       >
-        <div className="listHead">
-          <h2 id="list-title">{t.inventory}</h2>
-          <small>
-            {t.updated}{" "}
-            <time dateTime={snapshot?.updatedAt ?? undefined}>{stamp}</time>
-          </small>
-        </div>
+        <h2 id="list-title" className="sr-only">
+          {t.inventory}
+        </h2>
+        {rows.length > 0 && (
+          <div className="state-tabs" role="group" aria-label={t.power}>
+            {filters.map((f) => (
+              <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                {f.label}
+                <b>{rows.filter((vm) => f.test(vm.power)).length}</b>
+              </button>
+            ))}
+          </div>
+        )}
         {rows.length > 0 && (
           <div className="toolbar">
             <label className="search">
-              <span className="label-text">{t.search}</span>
+              <span className="sr-only">{t.search}</span>
               <input
                 type="search"
                 value={query}
@@ -346,18 +326,6 @@ export function Inventory() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            <div className="segments" role="group" aria-label={t.power}>
-              {filters.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  aria-pressed={filter === f.key}
-                  onClick={() => setFilter(f.key)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
             {snapshot?.canNote && (
               <button type="button" onClick={() => setCreating(true)}>
                 {t.gpNew}

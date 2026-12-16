@@ -1,149 +1,75 @@
-.overview .meta {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.meters,
-.charts {
-  display: grid;
-  gap: var(--s4);
-}
-/* Overview blocks share the card surface. */
-.meters > :is(div, li),
 .attention {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  box-shadow: var(--shadow);
-}
-/* Columns follow the content width, so each card keeps about 240px. */
-.meters {
-  grid-template-columns: minmax(0, 1fr);
-}
-@container stage (min-width: 36rem) {
-  .meters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container stage (min-width: 66rem) {
-  .meters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.meters > :is(div, li) {
-  padding: var(--s4) var(--s4);
   display: flex;
-  align-items: center;
-  gap: var(--s4);
-  min-width: 0;
-}
-.meters > :is(div, li) > div {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.meters h2 {
-  color: var(--muted);
-  font-size: var(--fs);
-  font-weight: 600;
-}
-.meters strong {
-  display: block;
-  color: var(--text);
-  font: 600 var(--fs-xl)/1.33 var(--body);
-  overflow-wrap: anywhere;
-}
-.meters > .high {
-  border-color: var(--alert);
-}
-.meters > .high strong {
-  color: var(--alert);
-}
-.meters > .full {
-  border-color: var(--danger);
-}
-.meters > .full strong {
-  color: var(--danger);
-}
-.meters small,
-.volume,
-.overview .panel label {
-  overflow-wrap: anywhere;
-}
-.mark {
-  display: grid;
-  place-items: center;
-  border-radius: 100%;
-  background: var(--accent-bg);
-  color: var(--primary);
-}
-.mark .icon {
-  width: 2.1rem;
-  height: 2.1rem;
-}
-.attention {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s4);
   padding: var(--s3) var(--s6);
-  border-color: var(--warn);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r);
 }
 .attention h2 {
   color: var(--warn);
-}
-.attention ul {
-  margin: var(--s1) 0 0;
-  padding-left: var(--s4);
-}
-.charts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.volume {
-  display: grid;
-  grid-template-columns: minmax(90px, 1fr) minmax(50px, 0.6fr) minmax(170px, 2fr);
-  align-items: center;
-  gap: var(--s3);
-  border-top: 1px solid var(--line);
-  padding-block: var(--s3);
   font-size: var(--fs);
 }
-.volume meter {
-  width: 100%;
-  accent-color: var(--primary);
+.attention ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
-.vmSummary .heading {
-  margin-bottom: var(--s3);
+.vm-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s8);
+  padding: var(--s3) var(--s6);
 }
-.vmSummary span:not(.mark) {
-  color: var(--muted);
+.vm-summary h2 {
+  font-size: var(--fs);
+  font-weight: 650;
 }
-.vmSummary a {
-  color: var(--primary);
-  font-weight: 600;
-}
-/* Three states side by side; the tile's colour follows its state. */
-.vmStates {
+.vm-summary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-@container stage (min-width: 36rem) {
-  .meters.vmStates {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.vm-summary li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
 }
-.vmStates h3 {
-  color: var(--muted);
-  font-size: var(--fs);
+.vm-summary strong {
+  font-size: var(--fs-l);
   font-weight: 600;
+  line-height: 1.35;
 }
-.vmStates li.on .mark {
-  background: var(--good-bg);
-  color: var(--good);
+.vm-summary a {
+  margin-left: auto;
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: none;
 }
-.vmStates li.idle .mark {
-  background: var(--surface-2);
-  color: var(--muted);
+.vm-summary a:hover {
+  text-decoration: underline;
 }
-.vmStates li.hold .mark {
-  background: var(--warn-bg);
-  color: var(--warn);
+.volume {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(50px, 1fr) minmax(170px, 1.2fr);
+  align-items: center;
+  gap: var(--s3) var(--s6);
+  border-top: 1px solid var(--line);
+  padding-block: var(--s3);
+  overflow-wrap: anywhere;
+}
+.volume > div:last-child {
+  text-align: right;
 }
 .titled {
   display: flex;
@@ -180,54 +106,27 @@
   padding: 0;
   list-style: none;
 }
-/* Receive and send each get a bordered area of their own, with their own colour. */
-.flow {
-  min-width: 0;
-  padding: var(--s3);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.flow h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-  font-size: var(--fs);
-  color: var(--primary);
-}
-.flow h3 strong {
-  flex-basis: 100%;
-  color: var(--text);
-  font: 600 var(--fs-xl)/1.33 var(--body);
-}
-.flow.tx h3 {
-  color: var(--good);
-}
-.flow.tx .series {
-  stroke: var(--good);
-}
-.flow.tx .area {
-  fill: var(--good);
-}
 .overview select {
   max-width: 100%;
 }
 .overview .panel label {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 649px) {
-  .charts,
   .volume {
     grid-template-columns: 1fr;
   }
-  .meters {
-    gap: var(--s2);
+  .volume > div:last-child {
+    text-align: left;
   }
-  .meters > :is(div, li) {
+  .vm-summary {
     padding: var(--s3);
   }
-  .overview .panel label {
+  .vm-summary a {
     margin-left: 0;
+  }
+  .overview .panel label {
     max-width: 100%;
   }
   .overview .panel select {

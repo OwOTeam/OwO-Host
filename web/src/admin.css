@@ -373,16 +373,14 @@ dialog.acc-dialog.wide {
   color: var(--muted);
   font-size: var(--fs-s);
 }
-/* Modal windows: the confirmation's glass, wider, and the body scrolls when taller than the window.
+/* Modal windows: like the confirmation, but wider, and the body scrolls when taller than the window.
    Not the confirm class itself: its rules for labels and buttons would reshape the forms inside. */
 dialog.adm-modal {
   color: var(--text);
-  background: var(--glass-thick);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  border: 1px solid var(--glass-edge);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--large);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--shadow);
   overflow-wrap: anywhere;
   width: min(44rem, calc(100vw - 32px));
   max-width: none;

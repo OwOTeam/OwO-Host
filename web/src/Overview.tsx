@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { bytes, clock, percent } from "./format";
-import { Donut, levelOf, Trend } from "./charts";
+import { Bar, levelOf, Meter, Trend } from "./charts";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { usePanelTitle } from "./panelTitle";
@@ -94,42 +94,39 @@ function useHost() {
   return { view, offline };
 }
 const states = [
-  { tone: "on", icon: "play", label: t.running, test: (p: string) => p === "poweredOn" },
-  { tone: "idle", icon: "power", label: t.off, test: (p: string) => p === "poweredOff" },
-  { tone: "hold", icon: "pause", label: t.summaryHold, test: (p: string) => p === "paused" || p === "suspended" },
+  { tone: "on", label: t.running, test: (p: string) => p === "poweredOn" },
+  { tone: "hold", label: t.summaryHold, test: (p: string) => p === "paused" || p === "suspended" },
+  { tone: "", label: t.off, test: (p: string) => p === "poweredOff" },
 ] as const;
 
-/** One card per power state, shaped like the host's meter cards so it is read at the same glance. */
+/** One line: how many machines there are and how they split by power state. */
 function VMwareSummary({ inventory }: { inventory: ReturnType<typeof useInventory> }) {
   const { snapshot, status } = inventory;
   const vms = snapshot?.updatedAt ? snapshot.vms : null;
+  const split = vms && states.map((state) => ({ ...state, count: vms.filter((vm) => state.test(vm.power)).length }));
   return (
-    <section className="vmSummary" aria-labelledby="vmware-title">
-      <div className="heading">
-        <div>
-          <h2 id="vmware-title">VMware Workstation</h2>
-          <span>
-            {t[status]}
-            {vms && " · " + vms.length + " " + t.machines}
-          </span>
-        </div>
-        <a href="/vms">{t.viewVMs} ›</a>
+    <section className="card vm-summary" aria-labelledby="vmware-title">
+      <div>
+        <h2 id="vmware-title">VMware Workstation</h2>
+        <small>
+          {t[status]}
+          {vms && " · " + vms.length + " " + t.machines}
+        </small>
       </div>
-      {vms && (
-        <ul className="meters vmStates">
-          {states.map((state) => (
-            <li key={state.tone} className={state.tone}>
-              <span className="donut mark" aria-hidden="true">
-                <Icon name={state.icon} />
+      {split && (
+        <ul>
+          {split.map((state) => (
+            <li key={state.label}>
+              <span className={"pill " + state.tone}>
+                <Dot />
+                {state.label}
               </span>
-              <div>
-                <h3>{state.label}</h3>
-                <strong>{vms.filter((vm) => state.test(vm.power)).length}</strong>
-              </div>
+              <strong>{state.count}</strong>
             </li>
           ))}
         </ul>
       )}
+      <a href="/vms">{t.viewVMs}</a>
     </section>
   );
 }
@@ -210,11 +207,11 @@ export function Overview() {
   if (faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
   return (
     <main className="overview" id="overview" tabIndex={-1}>
-      <PageHeader title={panelTitle || t.overview}>
-        <span className="heading-tags">
-          <ScopeTag scope="host" />
-          <Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>
-        </span>
+      <PageHeader
+        title={panelTitle || t.overview}
+        status={<Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>}
+      >
+        <ScopeTag scope="host" />
       </PageHeader>
       {host && (
         <p className="meta">
@@ -242,74 +239,43 @@ export function Overview() {
       <VMwareSummary inventory={inventory} />
       <VMComparison vms={inventory.snapshot?.vms ?? []} />
       <div className="meters">
-        {[
-          [
-            t.cpuUsage,
-            percent(cpu),
-            host ? host.cores + " " + t.cores : t.collecting,
-            cpu,
-          ],
-          [
-            t.memoryUsage,
-            percent(memoryPercent),
-            mem
-              ? fmt(t.availableOf, {
-                  free: bytes(mem.available),
-                  total: bytes(mem.total),
-                })
-              : t.unavailable,
-            memoryPercent,
-          ],
-          [
-            t.storage,
-            firstVolume?.capacity ? bytes(firstVolume.capacity.free) : "—",
+        <Meter
+          label={t.cpuUsage}
+          value={percent(cpu)}
+          detail={host ? host.cores + " " + t.cores : t.collecting}
+          ratio={cpu}
+          level={cpu != null ? levelOf(cpu) : ""}
+        />
+        <Meter
+          label={t.memoryUsage}
+          value={percent(memoryPercent)}
+          detail={mem ? fmt(t.availableOf, { free: bytes(mem.available), total: bytes(mem.total) }) : t.unavailable}
+          ratio={memoryPercent}
+          level={memoryPercent != null ? levelOf(memoryPercent) : ""}
+        />
+        <Meter
+          label={t.storage}
+          value={firstVolume?.capacity ? bytes(firstVolume.capacity.free) : "—"}
+          detail={
             firstVolume
               ? firstVolume.path +
                 " · " +
                 t.available +
-                (firstVolume.capacity
-                  ? " · " + t.used + " " + percent(firstVolume.capacity.percent)
-                  : "")
-              : t.localVolumes,
-            firstVolume?.capacity?.percent,
-          ],
-          [
-            t.network,
-            traffic ? bytes(traffic.rx) + "/s" : "—",
+                (firstVolume.capacity ? " · " + t.used + " " + percent(firstVolume.capacity.percent) : "")
+              : t.localVolumes
+          }
+          ratio={firstVolume?.capacity?.percent}
+          level={firstVolume?.capacity ? levelOf(firstVolume.capacity.percent) : ""}
+        />
+        <Meter
+          label={t.network}
+          value={traffic ? bytes(traffic.rx) + "/s" : "—"}
+          detail={
             selected
-              ? selected.name +
-                " · " +
-                t.receive +
-                (traffic ? " · " + t.send + " " + bytes(traffic.tx) + "/s" : "")
-              : t.waitSample,
-            undefined,
-          ],
-        ].map(([label, value, detail, ratio]) => {
-          const level = typeof ratio === "number" ? levelOf(ratio) : "";
-          return (
-            <div key={label as string} className={level}>
-              {typeof ratio === "number" ? (
-                <Donut percent={ratio} />
-              ) : (
-                <span className="donut mark" aria-hidden="true">
-                  <Icon name="network" />
-                </span>
-              )}
-              <div>
-                <h2>
-                  {label}
-                  {level && (
-                    <span className={"level " + level}>
-                      {level === "full" ? t.levelFull : t.levelHigh}
-                    </span>
-                  )}
-                </h2>
-                <strong>{value}</strong>
-                <small>{detail}</small>
-              </div>
-            </div>
-          );
-        })}
+              ? selected.name + " · " + t.receive + (traffic ? " · " + t.send + " " + bytes(traffic.tx) + "/s" : "")
+              : t.waitSample
+          }
+        />
       </div>
       <section className="panel">
         <div className="heading">
@@ -361,22 +327,21 @@ export function Overview() {
               {(["rx", "tx"] as const).map((key) => {
                 const label = key === "rx" ? t.receive : t.send;
                 return (
-                  <div key={key} className={"flow " + key}>
-                    <Trend
-                      format={rate}
-                      max={netMax}
-                      title={label}
-                      heading={
-                        <h3>
-                          <Icon name={key === "rx" ? "down" : "up"} />
-                          {label}
-                          <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
-                        </h3>
-                      }
-                      points={points}
-                      values={points.map((p) => flow(p)?.[key])}
-                    />
-                  </div>
+                  <Trend
+                    key={key}
+                    format={rate}
+                    max={netMax}
+                    title={label}
+                    heading={
+                      <h3>
+                        <Icon name={key === "rx" ? "down" : "up"} />
+                        {label}
+                        <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
+                      </h3>
+                    }
+                    points={points}
+                    values={points.map((p) => flow(p)?.[key])}
+                  />
                 );
               })}
             </div>
@@ -401,15 +366,7 @@ export function Overview() {
             </div>
             {v.capacity ? (
               <>
-                <meter
-                  aria-label={v.path}
-                  min={0}
-                  max={100}
-                  low={75}
-                  high={90}
-                  optimum={0}
-                  value={v.capacity.percent}
-                />
+                <Bar label={v.path} percent={v.capacity.percent} level={levelOf(v.capacity.percent)} />
                 <div>
                   <b>{percent(v.capacity.percent)}</b> ·{" "}
                   {fmt(t.volumeLine, {

@@ -403,12 +403,14 @@ function App() {
         </a>
       )}
       <div className="app">
-        <header className="top glass">
+        <header className={"top" + (rail ? " rail" : "") + (shown ? "" : " locked")}>
           <strong className="brand">
-            <span className="logo" aria-hidden="true">
-              <Icon name="logo" />
+            <span className="brand-mark">
+              <span className="logo" aria-hidden="true">
+                <Icon name="logo" />
+              </span>
+              <span className="brand-name">{t.brand}</span>
             </span>
-            <span>{t.brand}</span>
             {panelTitle ? (
               <small className="panel-name" title={panelTitle}>
                 {panelTitle}
@@ -457,7 +459,7 @@ function App() {
         </header>
         <div className={"body" + (shown ? "" : " locked") + (rail ? " rail" : "")}>
           {shown && (
-            <nav className="side glass" id="side-nav" aria-label={t.navigation}>
+            <nav className="side" id="side-nav" aria-label={t.navigation}>
               {groups.map((group) => {
                 const items = visible.filter((page) => page.group === group);
                 return (

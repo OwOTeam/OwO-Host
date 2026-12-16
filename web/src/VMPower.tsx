@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { t } from "./i18n";
 import { Outcome, type Report } from "./toast";
 
@@ -123,20 +124,22 @@ function ActionButton({
   power,
   action,
   disabled,
+  quick = false,
 }: {
   power: Power;
   action: Action;
   disabled: boolean;
+  /** The everyday action carries an icon. */
+  quick?: boolean;
 }) {
   return (
     <button
       type="button"
-      className={
-        action === "on" || action === "unpause" ? "primary" : action === "off" ? "caution" : ""
-      }
+      className={quick ? "quick" : action === "off" ? "caution" : ""}
       disabled={disabled || power.running}
       onClick={() => power.choose(action)}
     >
+      {quick && <Icon name={action === "shutdown" ? "power" : "play"} />}
       {labels[action]}
     </button>
   );
@@ -147,7 +150,7 @@ export function QuickAction({ power, stale }: { power: Power; stale: boolean }) 
   return (
     <>
       {power.quick && (
-        <ActionButton power={power} action={power.quick} disabled={stale} />
+        <ActionButton power={power} action={power.quick} disabled={stale} quick />
       )}
       {stale && <small className="hint">{t.stalePower}</small>}
       <Outcome report={power.message} className="result" />

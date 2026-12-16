@@ -1,4 +1,4 @@
-// Shell checks: no theme flash, breadcrumb, glass chrome, layout at narrow widths, device search.
+// Shell checks: no theme flash, breadcrumb, sidebar theme, layout at narrow widths, device search.
 // Needs a panel on :8780.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -11,14 +11,8 @@ const brightness = (rgb) => {
   const [r, g, b] = rgb.match(/[\d.]+/g).map(Number);
   return (r + g + b) / 3;
 };
-const alpha = (color) => Number(color.match(/[\d.]+/g)[3] ?? 1);
 const box = (page, selector) =>
   page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
-const material = (page, selector) =>
-  page.locator(selector).evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { filter: style.backdropFilter, background: style.backgroundColor };
-  });
 try {
   // The saved theme must apply from index.html alone, before any script bundle runs.
   const early = await browser.newPage({ colorScheme: "light" });
@@ -62,19 +56,15 @@ try {
   assert((await box(page, ".side")).width >= 200, "expanded sidebar is full width");
   await page.goto(base + "/vms");
 
-  // Navigation floats on glass; content stays solid.
-  for (const selector of [".top", ".side"]) {
-    const glass = await material(page, selector);
-    assert.match(glass.filter, /blur/, selector + " blurs what is behind it");
-    assert(alpha(glass.background) < 1, selector + " is translucent: " + glass.background);
-  }
-  const card = await page.locator("section.card").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-  assert.equal(alpha(card), 1, "content cards stay solid");
-  await page.emulateMedia({ contrast: "more" });
-  const solid = await material(page, ".top");
-  assert.equal(solid.filter, "none", "more contrast turns the glass off");
-  assert.equal(alpha(solid.background), 1, "more contrast makes the top bar solid");
-  await page.emulateMedia({ contrast: "no-preference" });
+  // The sidebar is flush with the window edge and the top bar, solid, and follows the theme.
+  const edge = await box(page, ".side");
+  assert.equal(edge.left, 0, "sidebar starts at the window edge");
+  assert.equal(edge.top, (await box(page, ".top")).bottom, "sidebar starts right under the top bar");
+  const sideColour = () => page.locator(".side").evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert(brightness(await sideColour()) > 230, "light sidebar in the light theme");
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert(brightness(await sideColour()) < 60, "dark sidebar in the dark theme");
+  await page.emulateMedia({ colorScheme: "light" });
 
   // Phone: the navigation sits right under the top bar and leaves the page title visible.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -121,7 +111,7 @@ try {
   assert.equal(await pci.locator("li").count(), 0);
   await page.getByLabel("搜索设备").fill("");
   assert.equal(await pci.locator("li").count(), total);
-  console.log("Theme before paint, breadcrumb, glass chrome, narrow layouts and device search passed");
+  console.log("Theme before paint, breadcrumb, sidebar theme, narrow layouts and device search passed");
 } finally {
   await browser.close();
 }

@@ -1,47 +1,39 @@
-/* What virtual machines use. Everything about a VM carries the --vm colour and the tag, so these
-   charts are never taken for the host's, which keep the brand blue. */
-.vm-usage {
+/* What virtual machines use. Their charts and bars carry the --vm colour and the tag names the machine,
+   so they are never taken for the host's, which keep the brand blue. */
+:is(.vm-usage, .vm-compare) {
   --primary: var(--vm);
-  --accent-bg: var(--vm-bg);
+}
+.vm-usage {
   display: grid;
   gap: var(--s4);
-  padding: var(--s4) var(--s6);
+  padding: var(--s3) var(--s6) var(--s4);
   background: var(--surface);
-  border: 1px solid var(--vm-line);
-  border-top: 4px solid var(--vm);
+  border: 1px solid var(--line);
   border-radius: var(--r);
-  box-shadow: var(--shadow);
 }
 .vm-usage.compact {
   margin-bottom: var(--s3);
-  padding: var(--s3) var(--s4);
-  box-shadow: none;
 }
 .vm-usage h2 {
-  font-size: var(--fs-m);
-  font-weight: 600;
+  font-size: var(--fs);
+  font-weight: 650;
 }
 .vm-usage .meters > div {
-  background: var(--vm-bg);
-  border-color: transparent;
-  box-shadow: none;
+  padding: var(--s3) var(--s4);
 }
-.vm-usage .meters > .high {
-  border-color: var(--alert);
+/* The usage card is one of two columns on a wide page, so four figures fit only when it has the room. */
+.vm-usage {
+  container: vm-usage / inline-size;
 }
-.vm-usage .meters > .full {
-  border-color: var(--danger);
+@container vm-usage (max-width: 56rem) {
+  .vm-usage .meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.vm-usage .meters h3 {
-  color: var(--muted);
-  font-size: var(--fs);
-  font-weight: 600;
-}
-.vm-usage .donut-track {
-  stroke: var(--surface);
-}
-.vm-usage .mark {
-  background: var(--surface);
+@container vm-usage (max-width: 30rem) {
+  .vm-usage .meters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .vm-usage-none {
   grid-column: 1 / -1;
@@ -69,9 +61,9 @@
 .vm-space-bar {
   display: flex;
   gap: 2px;
-  height: 12px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 100px;
+  border-radius: 2px;
 }
 .vm-space-bar span {
   min-width: 3px;
@@ -104,36 +96,21 @@
 .vm-space-key {
   width: 10px;
   height: 10px;
-  border-radius: 3px;
-}
-section.vm-compare {
-  border-color: var(--vm-line);
-  border-top: 4px solid var(--vm);
+  border-radius: 2px;
 }
 .vm-compare td a {
-  color: var(--vm);
+  color: var(--text);
   font-weight: 600;
+  text-decoration: none;
 }
-.vm-bar {
+.vm-compare td a:hover {
+  color: var(--vm);
+  text-decoration: underline;
+}
+.vm-share {
   display: grid;
   gap: var(--s1);
   max-width: 12rem;
-}
-.vm-bar-track {
-  height: 6px;
-  overflow: hidden;
-  background: var(--vm-bg);
-  border-radius: 100px;
-}
-.vm-bar-track span {
-  display: block;
-  height: 100%;
-  background: var(--vm);
-  border-radius: 100px;
-}
-/* The whole page of a VM glows in its colour instead of the host's. */
-:root:has(#vm-detail, #vm-edit) {
-  --canvas-tint: radial-gradient(70rem 45rem at 85% -15%, var(--vm-glow), transparent 70%);
 }
 @media (max-width: 649px) {
   .vm-usage {

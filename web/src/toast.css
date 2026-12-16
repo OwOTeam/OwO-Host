@@ -30,7 +30,7 @@
   border: 1px solid var(--line);
   border-left: 4px solid var(--good);
   border-radius: var(--small);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--shadow);
   pointer-events: auto;
 }
 .toast.failed {

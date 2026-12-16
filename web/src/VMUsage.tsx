@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Donut, levelOf, Trend } from "./charts";
+import { Bar, levelOf, Meter, Trend } from "./charts";
 import { bytes, percent } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
@@ -78,45 +78,28 @@ export function VMUsage({ vm, compact = false }: { vm: Machine; compact?: boolea
   );
 }
 
+/** Only a busy processor is worth a colour: guests keep the memory and disk space they once used. */
 function Meters({ data, last }: { data: Series; last: Point }) {
   const memory = share(last.memory, data.memoryLimit);
   const disk = data.space && share(data.space.disks + data.space.snapshots, data.space.capacity);
   const level = levelOf(last.cpu);
   return (
     <div className="meters">
-      <Meter label={t.cpuUsage} value={percent(last.cpu)} detail={fmt(t.vuVcpus, { n: data.vcpus })} ratio={last.cpu} level={level} />
-      <Meter label={t.vuMemory} value={bytes(last.memory)} detail={data.memoryLimit ? fmt(t.vuMemoryOf, { total: bytes(data.memoryLimit) }) : ""} ratio={memory} />
+      <Meter heading="h3" label={t.cpuUsage} value={percent(last.cpu)} detail={fmt(t.vuVcpus, { n: data.vcpus })} ratio={last.cpu} level={level} />
+      <Meter heading="h3" label={t.vuMemory} value={bytes(last.memory)} detail={data.memoryLimit ? fmt(t.vuMemoryOf, { total: bytes(data.memoryLimit) }) : ""} ratio={memory} />
       <Meter
+        heading="h3"
         label={t.vuSpace}
         value={data.space ? bytes(data.space.total) : "—"}
         detail={data.space?.capacity ? fmt(t.vuCapacity, { total: bytes(data.space.capacity) }) : t.waitSample}
         ratio={disk}
       />
       <Meter
+        heading="h3"
         label={t.network}
         value={last.received != null && last.sent != null ? packets(last.received + last.sent) : "—"}
         detail={data.netReason ? (netReasons[data.netReason] ?? t.vuNetNone) : last.received != null ? fmt(t.vuNetDetail, { rx: packets(last.received), tx: packets(last.sent ?? 0) }) : t.waitSample}
       />
-    </div>
-  );
-}
-
-/** Only a busy processor is worth a colour: guests keep the memory and disk space they once used. */
-function Meter({ label, value, detail, ratio, level = "" }: { label: string; value: string; detail: string; ratio?: number | null; level?: string }) {
-  return (
-    <div className={level}>
-      {ratio != null ? (
-        <Donut percent={ratio} plain={!level} />
-      ) : (
-        <span className="donut mark" aria-hidden="true">
-          <Icon name="network" />
-        </span>
-      )}
-      <div>
-        <h3>{label}</h3>
-        <strong>{value}</strong>
-        <small>{detail}</small>
-      </div>
     </div>
   );
 }
@@ -132,22 +115,21 @@ function Curves({ data, last }: { data: Series; last: Point }) {
       </div>
     ) : (
       [a, b].map((key, i) => (
-        <div key={key} className={"flow " + (i ? "tx" : "rx")}>
-          <Trend
-            title={labels[i]}
-            format={format}
-            max={top(a, b)}
-            heading={
-              <h3>
-                <Icon name={i ? "up" : "down"} />
-                {labels[i]}
-                <strong>{last[key] == null ? t.waitSample : format(Number(last[key]))}</strong>
-              </h3>
-            }
-            points={points}
-            values={points.map((p) => p[key] as number | null)}
-          />
-        </div>
+        <Trend
+          key={key}
+          title={labels[i]}
+          format={format}
+          max={top(a, b)}
+          heading={
+            <h3>
+              <Icon name={i ? "up" : "down"} />
+              {labels[i]}
+              <strong>{last[key] == null ? t.waitSample : format(Number(last[key]))}</strong>
+            </h3>
+          }
+          points={points}
+          values={points.map((p) => p[key] as number | null)}
+        />
       ))
     );
   return (
@@ -224,10 +206,10 @@ export function VMComparison({ vms }: { vms: Machine[] }) {
                   <a href={"/vms/" + encodeURIComponent(vm.id)}>{vm.name}</a>
                 </td>
                 <td data-label={t.cpuUsage}>
-                  <Bar label={vm.name + " " + t.cpuUsage} value={p?.cpu} text={p ? percent(p.cpu) : "—"} />
+                  <Share label={vm.name + " " + t.cpuUsage} value={p?.cpu} text={p ? percent(p.cpu) : "—"} />
                 </td>
                 <td data-label={t.vuMemory}>
-                  <Bar label={vm.name + " " + t.vuMemory} value={memory} text={p ? bytes(p.memory) : "—"} />
+                  <Share label={vm.name + " " + t.vuMemory} value={memory} text={p ? bytes(p.memory) : "—"} />
                 </td>
                 <td data-label={t.vuDiskIO}>{p?.diskRead != null && p.diskWrite != null ? rate(p.diskRead + p.diskWrite) : "—"}</td>
                 <td data-label={t.network}>{p?.received != null && p.sent != null ? packets(p.received + p.sent) : "—"}</td>
@@ -241,15 +223,11 @@ export function VMComparison({ vms }: { vms: Machine[] }) {
   );
 }
 
-function Bar({ label, value, text }: { label: string; value: number | null | undefined; text: string }) {
+function Share({ label, value, text }: { label: string; value: number | null | undefined; text: string }) {
   return (
-    <span className="vm-bar">
+    <span className="vm-share">
       <span>{text}</span>
-      {value != null && (
-        <span className="vm-bar-track" role="img" aria-label={label + " " + percent(value)}>
-          <span style={{ width: Math.min(100, value) + "%" }} />
-        </span>
-      )}
+      {value != null && <Bar percent={value} label={label} />}
     </span>
   );
 }

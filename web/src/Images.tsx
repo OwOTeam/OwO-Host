@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Confirm } from "./Confirm";
+import { Bar } from "./charts";
 import { bytes, percent } from "./format";
 import { Icon } from "./Icon";
 import { t, fmt } from "./i18n";
@@ -52,7 +53,7 @@ function Stats({ images, disk }: { images: ImageInfo[]; disk: { total: number; f
         <dd>{share === null ? "—" : share > 0 && share < 0.1 ? "<0.1%" : percent(share)}</dd>
         {share !== null && disk && (
           <dd className="share">
-            <meter aria-label={t.imgShare} min={0} max={100} value={share} />
+            <Bar label={t.imgShare} percent={share} />
             <small>{fmt(t.imgShareDetail, { size: bytes(size), total: bytes(disk.total), free: bytes(disk.free) })}</small>
           </dd>
         )}
