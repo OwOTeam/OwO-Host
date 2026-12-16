@@ -396,7 +396,8 @@ code {
   color: var(--text);
   background: var(--hover);
 }
-.github-mark {
+/* The GitHub mark is a filled shape; .icon comes later and would outline it instead. */
+.icon.github-mark {
   fill: currentColor;
   stroke: none;
 }
