@@ -186,3 +186,5 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 - 未验证：面板登录后的页面、SSH 证书登录、WireGuard 客户端连接；Windows 机器的迁移。
 
 同日再部署 `v0.6.1-dev.ed792de`（提交 ed792de，硬件卡片等高），两台机器都用 `owohostctl upgrade` 换程序、只重启 owohost：页面加载新样式，未登录接口 401，服务状态不变，生产机两台虚拟机未停。旧程序留作 `/usr/local/bin/owohost.previous`，回退用 `sudo owohostctl rollback && sudo systemctl restart owohost`。
+
+同日部署 `v0.6.0+e33d378`（提交 e33d378：面板标题，以及 owohostctl 的 vmrest 一步设置与体检修复）：两台机器都换了 owohost 和 owohostctl，只重启 owohost。未登录时 `GET /api/v1/title` 可读、`PUT` 返回 401，受保护接口 401，页面加载新样式，服务状态不变，生产机两台虚拟机未停。开发机此前跑的是从未提交工作区构建的 `v0.6.0+e1b0f7f.dirty`，现已换成干净构建。旧程序留作 `owohost.previous`、`owohostctl.previous`。
