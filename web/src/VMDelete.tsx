@@ -3,6 +3,7 @@ import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
 import { call, manageError } from "./manageApi";
+import { go } from "./nav";
 import { notify, Outcome, type Report } from "./toast";
 import "./manage.css";
 
@@ -19,7 +20,7 @@ export function VMDelete({ vm, stale }: { vm: Machine; stale: boolean }) {
     const result = await call("DELETE", "/api/v1/vms/" + encodeURIComponent(vm.id), { confirm: vm.name });
     if (result.ok) {
       notify(fmt(t.deletedVM, { name: vm.name }));
-      location.assign("/vms");
+      go("/vms");
       return;
     }
     setBusy(false);

@@ -3,6 +3,7 @@ import { bytes } from "./format";
 import { fmt, t } from "./i18n";
 import { PlaceSelect, usePlaces } from "./places";
 import { call, manageError, useImages, useManage, type Capabilities, type Guest } from "./manageApi";
+import { go } from "./nav";
 import { Notice, PageHeader } from "./ui";
 import { notify } from "./toast";
 import "./manage.css";
@@ -104,7 +105,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
     const result = await call<{ id: string }>("POST", "/api/v1/vms", plan);
     if (result.ok) {
       notify(fmt(t.createdVM, { name: plan.name }));
-      location.assign("/vms/" + encodeURIComponent(result.data.id));
+      go("/vms/" + encodeURIComponent(result.data.id));
       return;
     }
     setBusy(false);

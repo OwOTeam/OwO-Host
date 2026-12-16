@@ -3,6 +3,7 @@ import { clock, mebibytes } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { call, manageError, useManage } from "./manageApi";
+import { go } from "./nav";
 import { Clip, Connection, Dot, Notice, PageHeader } from "./ui";
 import { Confirm } from "./Confirm";
 import { notify } from "./toast";
@@ -567,7 +568,7 @@ function RegisterButton() {
     setBusy(false);
     if (!result.ok) return setError(manageError(result.error));
     notify(t.registeredVM);
-    location.assign("/vms/" + encodeURIComponent(result.data.id));
+    go("/vms/" + encodeURIComponent(result.data.id));
   }
   return (
     <>

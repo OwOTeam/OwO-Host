@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CLIGuide } from "./CLIGuide";
 import { Connections } from "./Connections";
@@ -24,6 +24,7 @@ import { Settings } from "./Settings";
 import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
+import { followLinks, useCurrentFirst, usePath, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
 import { Overview } from "./Overview";
@@ -367,14 +368,15 @@ function UserMenu({
 }
 
 function App() {
+  const path = usePath();
   // /vms/new, /vms/<id> and /vms/<id>/edit are sub-pages of "虚拟机", which the navigation keeps marked.
-  const sub = location.pathname.match(/^\/vms\/([^/]+)(\/edit)?\/?$/);
+  const sub = path.match(/^\/vms\/([^/]+)(\/edit)?\/?$/);
   const creating = sub?.[1] === "new" && !sub[2];
   const editId = sub?.[2] ? sub[1] : undefined;
   const detailId = sub && !creating && !editId ? sub[1] : undefined;
   const subTitle = creating ? t.newVM : editId ? t.editTitle : t.vmDetail;
   const current =
-    pages.find((page) => page.path === (sub ? "/vms" : location.pathname)) ??
+    pages.find((page) => page.path === (sub ? "/vms" : path)) ??
     pages[0];
   const { Page } = current;
   const [session, setSession] = useState<{
@@ -415,6 +417,7 @@ function App() {
   useEffect(() => {
     if (!detailId && !editId) setPageTitle(creating ? t.newVM : current.title);
   }, [current, detailId, editId, creating]);
+  useStartOfPage(path);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
   const admin = useAdminFeatures(!!session?.authenticated);
@@ -428,6 +431,8 @@ function App() {
   const visible = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
   const shown = !locked && !!session;
   useUsbChanges(shown && (!!session?.user?.super || levelRank[session?.permissions?.monitor ?? "none"] > 0));
+  const nav = useRef<HTMLElement>(null);
+  useCurrentFirst(nav, `${path} ${visible.length} ${shown}`);
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];
@@ -493,7 +498,7 @@ function App() {
         </header>
         <div className={"body" + (shown ? "" : " locked") + (rail ? " rail" : "")}>
           {shown && (
-            <nav className="side" id="side-nav" aria-label={t.navigation}>
+            <nav className="side" id="side-nav" aria-label={t.navigation} ref={nav}>
               {groups.map((group) => {
                 const items = visible.filter((page) => page.group === group);
                 return (
@@ -529,22 +534,25 @@ function App() {
                 <Login onDone={() => void checkSession()} />
               </div>
             ) : (
-              session &&
-              (!permitted(current) ? (
-                <main id={current.target.slice(1)} tabIndex={-1}>
-                  <Notice role="status">{t.noPermission}</Notice>
-                </main>
-              ) : creating ? (
-                <NewVM />
-              ) : editId ? (
-                <VMEdit id={decodeURIComponent(editId)} />
-              ) : detailId ? (
-                <VMDetail id={decodeURIComponent(detailId)} />
-              ) : (
-                <Suspense fallback={null}>
-                  <Page />
-                </Suspense>
-              ))
+              session && (
+                <Fragment key={path}>
+                  {!permitted(current) ? (
+                    <main id={current.target.slice(1)} tabIndex={-1}>
+                      <Notice role="status">{t.noPermission}</Notice>
+                    </main>
+                  ) : creating ? (
+                    <NewVM />
+                  ) : editId ? (
+                    <VMEdit id={decodeURIComponent(editId)} />
+                  ) : detailId ? (
+                    <VMDetail id={decodeURIComponent(detailId)} />
+                  ) : (
+                    <Suspense fallback={null}>
+                      <Page />
+                    </Suspense>
+                  )}
+                </Fragment>
+              )
             )}
           </div>
         </div>
@@ -553,4 +561,5 @@ function App() {
     </SessionContext.Provider>
   );
 }
+followLinks();
 createRoot(document.getElementById("root")!).render(<App />);

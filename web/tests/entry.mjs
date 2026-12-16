@@ -62,8 +62,8 @@ try {
   await ask.getByLabel("密码", { exact: true }).fill(password);
   await ask.getByRole("button", { name: "确认" }).click();
   // Straight to the new address, signed out.
+  await page.waitForURL(base + "/");
   await page.getByRole("button", { name: "登录" }).waitFor();
-  assert.equal(new URL(page.url()).pathname, "/");
   const stranger = await browser.newPage();
   assert.equal((await stranger.goto(base + "/first-door-1")).status(), 404, "the old entry is gone");
   assert.equal((await stranger.goto(base + "/second-door-2")).ok(), true);
