@@ -25,6 +25,10 @@ func Probe(baseURL string, timeout time.Duration) Health {
 		return Health{Err: err.Error()}
 	}
 	defer res.Body.Close()
+	// Without the login entry the panel answers 404 to everything: that is an answer too.
+	if res.StatusCode == http.StatusNotFound {
+		return Health{OK: true}
+	}
 	var body struct {
 		Authenticated bool `json:"authenticated"`
 	}

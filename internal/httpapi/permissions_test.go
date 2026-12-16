@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"owohost/internal/entry"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestAnOrdinaryUserGetsOnlyWhatTheirGroupGrants(t *testing.T) {
 	RegisterPower(mux, monitor, operations, record)
 	RegisterAccess(mux, gate, policy, nil, record)
 	RegisterForwards(mux, gate, nil, record)
-	server := httptest.NewServer(Secure(mux, gate, policy, []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	client := func(user string) *http.Client {
 		jar, _ := cookiejar.New(nil)

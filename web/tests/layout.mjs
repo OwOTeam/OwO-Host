@@ -25,7 +25,7 @@ const servers = [
   ]),
 ];
 const base = "http://127.0.0.1:8812";
-const routes = ["/", "/devices", "/alerts", "/vms", "/networks", "/connections", "/settings", "/cli", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update", "/forwards", "/ddns", "/health", "/processes"];
+const routes = ["/", "/devices", "/alerts", "/vms", "/networks", "/connections", "/settings", "/cli", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update", "/forwards", "/ddns", "/health", "/processes", "/access"];
 const widths = [390, 768, 1100, 1440, 2000];
 
 /** Runs in the page: every rule the frame promises, as a list of broken ones. */

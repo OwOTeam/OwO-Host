@@ -9,16 +9,27 @@ import (
 	"net/http"
 	"owohost/internal/access"
 	"owohost/internal/auth"
+	"owohost/internal/entry"
 	"owohost/internal/journal"
 	"slices"
 	"strings"
 )
 
-const sessionCookie = "owohost_session"
+const (
+	sessionCookie = "owohost_session"
+	entryCookie   = "owohost_entry"
+)
+
+func cookieValue(c *http.Cookie) string {
+	if c == nil {
+		return ""
+	}
+	return c.Value
+}
 
 // Secure wraps every request: it checks the Host header, refuses cross-origin writes and requires
 // a session for the API. The signed-in account travels in the request's context.
-func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, hosts []string, record *journal.Journal) http.Handler {
+func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *entry.Gate, hosts []string, record *journal.Journal) http.Handler {
 	registerSession(mux, gate, policy, record)
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +39,16 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, hosts []s
 		}
 		if !slices.Contains(hosts, strings.ToLower(name)) {
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
+			return
+		}
+		// Until a browser has opened the entry, the panel looks like nothing is there.
+		if cookie, _ := r.Cookie(entryCookie); !door.Passed(cookieValue(cookie)) {
+			if r.Method == http.MethodGet && door.IsEntry(r.URL.Path) {
+				http.SetCookie(w, &http.Cookie{Name: entryCookie, Value: door.Token(), Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+				http.Redirect(w, r, "/", http.StatusFound)
+				return
+			}
+			http.NotFound(w, r)
 			return
 		}
 		if account, ok := gate.Session(sessionToken(r)); ok {

@@ -280,8 +280,8 @@ func TestUpgradeRollbackLogsAndUsage(t *testing.T) {
 	}
 	out.Reset()
 	a.run(ctx, []string{"url"})
-	if strings.TrimSpace(out.String()) != "http://127.0.0.1:8780" {
-		t.Errorf("%q", out)
+	if !strings.HasPrefix(out.String(), "http://127.0.0.1:8780\n登录入口在面板第一次启动时生成") {
+		t.Errorf("before the panel made an entry: %q", out)
 	}
 	out.Reset()
 	a.run(ctx, nil)
@@ -716,5 +716,30 @@ func TestDoctorWaitsForVMRestToStartBeforeCallingItDown(t *testing.T) {
 	}
 	if slices.Contains(f.calls, "restart vmrest") || strings.Contains(out.String(), "[失败]") {
 		t.Errorf("a vmrest that is still starting must not be reported or restarted:\n%s", out)
+	}
+}
+
+func TestEntryShowsAndChangesTheLoginAddress(t *testing.T) {
+	a, f, out := newApp(t, ctl.State{Installed: true, Running: true})
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"entry", "set", "door-2026"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.calls, "restart") || !strings.Contains(out.String(), "http://127.0.0.1:8780/door-2026") || !strings.Contains(out.String(), "重新登录") {
+		t.Fatalf("%v\n%s", f.calls, out)
+	}
+	out.Reset()
+	if err := a.run(ctx, []string{"url"}); err != nil || strings.TrimSpace(out.String()) != "http://127.0.0.1:8780/door-2026" {
+		t.Fatalf("%v %q", err, out)
+	}
+	out.Reset()
+	a.run(ctx, []string{"entry", "reset"})
+	if strings.Contains(out.String(), "door-2026") || !strings.Contains(out.String(), "http://127.0.0.1:8780/") {
+		t.Fatalf("%s", out)
+	}
+	for _, bad := range [][]string{{"entry", "set", "api"}, {"entry", "set", "a b c d e"}, {"entry", "set"}} {
+		if err := a.run(ctx, bad); err == nil {
+			t.Errorf("%v must be refused", bad)
+		}
 	}
 }

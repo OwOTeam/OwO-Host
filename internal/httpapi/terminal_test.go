@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"owohost/internal/connections"
+	"owohost/internal/entry"
 	"owohost/internal/journal"
 	"owohost/internal/shell"
 	"owohost/internal/sshkeys"
@@ -32,7 +33,7 @@ func TestTerminalNeedsThePasswordAgainAndStaysWithItsOwner(t *testing.T) {
 		Connections: connections.Open(data), Keys: sshkeys.OpenStore(data),
 		KnownHosts: filepath.Join(data, "known_hosts"), Authorized: filepath.Join(data, "authorized_keys"),
 	})
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 
 	login := func() *http.Client {

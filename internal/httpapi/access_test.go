@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"owohost/internal/alert"
+	"owohost/internal/entry"
 	"owohost/internal/groups"
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
@@ -61,7 +62,7 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	RegisterTitle(mux, titles, record)
 	relay := localRelay(t)
 	RegisterUpdate(mux, update.New(update.Options{DataDir: t.TempDir(), Exe: "owohost"}), record, func() { t.Error("a refused install must not restart the panel") })
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertChannels } from "./AlertChannels";
 import { useAlerts } from "./Alerts";
 import { EmailSettings } from "./EmailSettings";
+import { EntryCard } from "./Entry";
 import { fmt, t } from "./i18n";
 import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
@@ -30,6 +31,7 @@ export function Settings() {
       <PageHeader title={t.settings} />
       {failed && !info && <Notice role="status">{t.apiError}</Notice>}
       <PanelTitleCard />
+      <EntryCard />
       <ListenCard />
       <VMRestAccountCard />
       <PlacesCard />

@@ -2162,3 +2162,15 @@ tr.vm-group-head > th {
   background: var(--accent-bg);
   outline-color: var(--primary);
 }
+
+/* Login entry card (Entry.tsx): the address with its copy button. */
+.entry-address {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.entry-address code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

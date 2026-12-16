@@ -55,6 +55,8 @@ var Sections = []Section{
 		{Name: "config", Usage: "owohostctl config alert list|add <格式>=<地址>|rm <序号>", Summary: "告警推送渠道",
 			Details:  "格式：json、text、wecom、dingtalk、feishu、slack、discord。地址里带密钥，只存放在仅 root 可读的文件（Windows 上加密），页面上只显示主机名。",
 			Examples: []string{"owohostctl config alert add wecom=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…", "owohostctl config alert rm 1"}, Admin: true},
+		{Name: "entry", Usage: "owohostctl entry [reset | set <入口>]", Summary: "查看或更换登录入口：浏览器要先打开 https://地址/<入口>，其他路径一律 404",
+			Details: "不带参数时显示完整的登录地址。reset 随机换一个，set 指定一个（6 到 64 个字母、数字、- 或 _）。换了以后面板重启，所有人从新地址重新登录。Linux 上要用 sudo。", Examples: []string{"sudo owohostctl entry", "sudo owohostctl entry reset"}, Admin: true},
 		{Name: "vmrest-setup", Usage: "owohostctl vmrest-setup", Summary: "设置 vmrest 的账号和密码，同时交给面板", Details: "以虚拟机所属用户写进 vmrest，保存到面板配置，再重启 vmrest 和面板。密码 8 到 12 位，含大写字母、小写字母、数字和符号。", Admin: true},
 	}},
 	{Title: "更新与回退", Program: "owohostctl", Commands: []Command{

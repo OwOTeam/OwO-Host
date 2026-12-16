@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"owohost/internal/entry"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,7 +77,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterManage(mux, monitor, manage.New(driver, operations, monitor, store, ""), store, record)
 	RegisterOperations(mux, record)
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}

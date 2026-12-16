@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"owohost/internal/entry"
 	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
 	"path/filepath"
@@ -56,7 +57,7 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterSettings(mux, false)
 	RegisterAdmin(mux, NewAdmin(gate, record, hostadmin.NewClient(socket)))
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}

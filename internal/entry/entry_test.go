@@ -1,0 +1,58 @@
+package entry
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestTheFirstStartMakesAnEntryThatSurvivesARestart(t *testing.T) {
+	dir := t.TempDir()
+	g, err := Open(dir)
+	if err != nil || Check(g.Path()) != nil {
+		t.Fatalf("%v %q", err, g.Path())
+	}
+	again, _ := Open(dir)
+	if again.Path() != g.Path() || again.Token() != g.Token() {
+		t.Fatal("the entry changed on restart")
+	}
+	if info, _ := os.Stat(filepath.Join(dir, FileName)); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode())
+	}
+}
+
+func TestTheCookieWorksOnlyForTheCurrentEntry(t *testing.T) {
+	g, _ := Open(t.TempDir())
+	old := g.Token()
+	if !g.Passed(old) || g.Passed("") || g.Passed("forged") {
+		t.Fatal("cookie check")
+	}
+	if !g.IsEntry("/"+g.Path()) || !g.IsEntry("/"+g.Path()+"/") || g.IsEntry("/") || g.IsEntry("/x"+g.Path()) {
+		t.Fatal("entry path")
+	}
+	if err := g.Change("my-secret-door"); err != nil {
+		t.Fatal(err)
+	}
+	if g.Passed(old) || !g.IsEntry("/my-secret-door") {
+		t.Fatal("the old cookie still works after a change")
+	}
+	for path, want := range map[string]error{"short": ErrInvalid, "has space x": ErrInvalid, "../etc/passwd": ErrInvalid, "Assets": ErrTaken, "settings": ErrTaken} {
+		if err := g.Change(path); !errors.Is(err, want) {
+			t.Errorf("%q: %v", path, err)
+		}
+	}
+}
+
+func TestAnEmptyEntryTurnsTheGateOff(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, FileName), []byte(`{"path":""}`), 0o600)
+	g, err := Open(dir)
+	if err != nil || g.Path() != "" || !g.Passed("") || g.IsEntry("/") {
+		t.Fatalf("%v %q", err, g.Path())
+	}
+	os.WriteFile(filepath.Join(dir, FileName), []byte(`{"path":"api"}`), 0o600)
+	if _, err := Open(dir); err == nil {
+		t.Fatal("a stored entry that clashes with the panel passed")
+	}
+}

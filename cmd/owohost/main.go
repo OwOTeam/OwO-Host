@@ -19,6 +19,7 @@ import (
 	"owohost/internal/ctl"
 	"owohost/internal/devices"
 	"owohost/internal/diskhealth"
+	"owohost/internal/entry"
 	"owohost/internal/host"
 	"owohost/internal/hostadmin"
 	"owohost/internal/httpapi"
@@ -135,6 +136,10 @@ func run() error {
 	accounts := sysauth.New(helper)
 	gate := auth.NewGate(accounts, func(a auth.Account) bool { return policy.Get().MaySignIn(a) })
 	forgetOldPassword(*dataDir)
+	door, err := entry.Open(*dataDir)
+	if err != nil {
+		return fmt.Errorf("login entry: %w", err)
+	}
 	// The settings page may have picked another address; one that cannot be used falls back.
 	choices := netcfg.Open(*dataDir)
 	address := net.ParseIP(choices.Effective(listenOption, time.Now(), func(ip string) bool {
@@ -295,6 +300,7 @@ func run() error {
 	httpapi.RegisterAdmin(mux, admin)
 	directory, _ := accounts.(httpapi.Directory)
 	httpapi.RegisterAccess(mux, gate, policy, directory, record)
+	httpapi.RegisterEntry(mux, gate, door, record)
 	forwards, err := openForwards(*dataDir)
 	if err != nil {
 		return fmt.Errorf("port forwards: %w", err)
@@ -326,7 +332,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	srv := http.Server{Handler: httpapi.Secure(mux, gate, policy, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: httpapi.Secure(mux, gate, policy, door, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)

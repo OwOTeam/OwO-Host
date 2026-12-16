@@ -67,7 +67,8 @@ func (a *app) status() error {
 		if h.OK {
 			answer = "正常"
 		}
-		fmt.Fprintf(a.out, "地址      %s\n面板响应  %s\n", c.URL(), answer)
+		a.showAddress("地址     ", c)
+		fmt.Fprintf(a.out, "面板响应  %s\n", answer)
 	} else {
 		fmt.Fprintf(a.out, "地址      不知道：%v\n", err)
 	}
@@ -406,7 +407,8 @@ func (a *app) afterInstall(c ctl.Config) error {
 		if saved, err := a.svc.Load(); err == nil {
 			c = saved // knows the data directory and the address picked there
 		}
-		fmt.Fprintln(a.out, "\n面板地址：", c.URL())
+		fmt.Fprintln(a.out)
+		a.showAddress("面板地址：", c)
 		fmt.Fprintln(a.out, "用这台主机的账户登录：设了密码的 root，或 sudo（wheel）组的成员；Windows 上是 Administrators 组的成员。")
 	}
 	return nil

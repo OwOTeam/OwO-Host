@@ -143,7 +143,13 @@ func (a *app) run(ctx context.Context, args []string) error {
 		if err := a.migrate(rest[0]); err != nil {
 			return err
 		}
-		return a.do("升级", func() error { return a.svc.Upgrade(rest[0]) })
+		if err := a.do("升级", func() error { return a.svc.Upgrade(rest[0]) }); err != nil {
+			return err
+		}
+		if c, err := a.svc.Load(); err == nil {
+			a.showAddress("登录地址：", c)
+		}
+		return nil
 	case "rollback":
 		return a.do("回退", a.svc.Rollback)
 	case "doctor":
@@ -153,8 +159,14 @@ func (a *app) run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(a.out, c.URL())
+		u, err := a.entryURL(c)
+		fmt.Fprintln(a.out, u)
+		if err != nil {
+			fmt.Fprintln(a.errOut, entryProblem(err))
+		}
 		return nil
+	case "entry":
+		return a.entry(rest)
 	case "run-panel":
 		return runPanel(ctx, a.svc, rest)
 	}

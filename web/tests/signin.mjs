@@ -1,6 +1,7 @@
 // Stands in for the root helper's sign-in operations, on a Unix socket like the real one, so a test
-// panel checks passwords without root. Only "admin" (a sudo member) and "viewer" (an ordinary user)
+// panel checks passwords without root. It also turns the login entry off in the panel's data folder. Only "admin" (a sudo member) and "viewer" (an ordinary user)
 // exist; both use the password given. Every other operation answers like a helper without it.
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import path from "node:path";
@@ -8,6 +9,8 @@ import path from "node:path";
 export const admin = "admin";
 
 export async function signInHelper(dir, password) {
+  // Test panels open at their root: the login entry is off unless a test sets one.
+  writeFileSync(path.join(dir, "entry.json"), '{"path":""}');
   const socket = path.join(dir, "helper.sock");
   const users = {
     admin: { name: "admin", uid: 1000, groups: ["admin", "sudo"], super: true },

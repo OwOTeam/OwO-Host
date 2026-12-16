@@ -7,6 +7,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"owohost/internal/entry"
 	"owohost/internal/journal"
 	"owohost/internal/netcfg"
 	"owohost/internal/vmrestaccount"
@@ -67,7 +68,7 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterSettings(mux, false)
 	RegisterSystem(mux, system)
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar, Timeout: 60 * time.Second}

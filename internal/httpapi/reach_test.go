@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"owohost/internal/ddns"
+	"owohost/internal/entry"
 	"owohost/internal/forward"
 	"owohost/internal/journal"
 	"strconv"
@@ -55,7 +56,7 @@ func TestForwardsAndDDNSAreGuarded(t *testing.T) {
 	RegisterSettings(mux, false)
 	RegisterForwards(mux, gate, forwards, record)
 	RegisterDDNS(mux, gate, dns, record)
-	server := httptest.NewServer(Secure(mux, gate, noGroups(), []string{"127.0.0.1"}, record))
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar}
