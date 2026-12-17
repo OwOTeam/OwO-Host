@@ -22,18 +22,27 @@ def run(*args, env=None, capture=False):
 def notices(env):
     dirs = run("go", "list", "-deps", "-f", "{{with .Module}}{{.Dir}}{{end}}",
                "./cmd/owohost", "./cmd/owohostctl", "./cmd/mock-vmrest", env=env, capture=True)
-    # Modules name the file LICENSE, LICENSE.txt or LICENSE.md.
-    sources = {next(f for f in (Path(p) / n for n in ("LICENSE", "LICENSE.txt", "LICENSE.md")) if f.exists())
-               for p in dirs.splitlines() if p and Path(p) != ROOT}
+    sources = {license_in(Path(p)) for p in dirs.splitlines() if p and Path(p) != ROOT}
     sources.add(Path(run("go", "env", "GOROOT", env=env, capture=True).strip()) / "LICENSE")
-    for package in ("react", "react-dom", "scheduler", "@xterm/xterm", "@xterm/addon-fit"):
-        sources.add(ROOT / "web/node_modules" / package / "LICENSE")
+    # The npm packages bundled into the page. noVNC brings pako with it, and its notice points to
+    # the MPL text in its docs folder.
+    for package in ("react", "react-dom", "scheduler", "@xterm/xterm", "@xterm/addon-fit",
+                    "@novnc/novnc", "@novnc/novnc/vendor/pako"):
+        sources.add(license_in(ROOT / "web/node_modules" / package))
+    sources.add(ROOT / "web/node_modules/@novnc/novnc/docs/LICENSE.MPL-2.0")
     return "\n\n".join(f"{label(p)}\n{p.read_text(encoding='utf-8')}" for p in sorted(sources))
+
+
+def license_in(folder):
+    """A package's licence file, named LICENSE, LICENSE.txt or LICENSE.md."""
+    return next(f for f in (folder / n for n in ("LICENSE", "LICENSE.txt", "LICENSE.md")) if f.exists())
 
 
 def label(license_file):
     """The package a LICENSE belongs to; scoped npm packages keep their scope, as @xterm/xterm."""
     folder = license_file.parent
+    if folder.name == "docs":  # noVNC keeps its full licence texts there
+        folder = folder.parent
     return f"{folder.parent.name}/{folder.name}" if folder.parent.name.startswith("@") else folder.name
 
 
