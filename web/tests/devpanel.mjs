@@ -18,7 +18,7 @@ const data = mkdtempSync(path.join(tmpdir(), "owohost-dev-"));
 const helper = await signInHelper(data, devPassword);
 const children = [
   spawn(bin("mock-vmrest"), ["-scenario", "cycle", "-port", String(port + 1)], { stdio: "inherit" }),
-  spawn(bin("owohost"), [...source, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms")], { stdio: "inherit" }),
+  spawn(bin("owohost"), [...source, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms"), "-openrgb", "mock"], { stdio: "inherit" }),
 ];
 console.log(`Panel on http://127.0.0.1:${port}; sign in as ${devUser} / ${devPassword}. Ctrl+C stops it.`);
 const stop = () => {

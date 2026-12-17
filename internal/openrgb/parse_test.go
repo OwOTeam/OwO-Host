@@ -1,0 +1,27 @@
+package openrgb
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestDeviceRoundTrip(t *testing.T) {
+	d := Device{Type: 5, Name: "Keyboard", Vendor: "V", Location: "HID",
+		Modes:      []Mode{{Name: "Direct", ColorMode: ModeColorsPerLED, Colors: []Color{}}, {Name: "Static", ColorMode: ModeColorsModeSpecific, ColorsMin: 1, ColorsMax: 1, Colors: []Color{{1, 2, 3}}}},
+		ActiveMode: 1,
+		Zones:      []Zone{{Name: "Keys", LEDsCount: 3, Height: 2, Width: 2, Matrix: []uint32{0, 1, 2, 0xFFFFFFFF}}},
+		LEDs:       []string{"A", "B", "C"}, Colors: []Color{{9, 8, 7}, {0, 0, 0}, {255, 255, 255}}}
+	got, err := parseDevice(encodeDevice(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, d) {
+		t.Fatalf("got %+v\nwant %+v", got, d)
+	}
+	data := encodeDevice(d)
+	for _, n := range []int{0, 10, len(data) / 2, len(data) - 1} {
+		if _, err := parseDevice(data[:n]); err != ErrBadReply {
+			t.Errorf("truncated at %d: %v", n, err)
+		}
+	}
+}

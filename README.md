@@ -43,6 +43,7 @@
 | 端口转发 | `/forwards` | 把宿主机的 TCP 或 UDP 端口转到局域网里另一台设备；添加前检测两端，展开可看状态、流量、速率和每个连接 |
 | 动态域名 | `/ddns` | 公网地址变化时自动更新 Cloudflare 上的 A 或 AAAA 记录 |
 | 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
+| 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
 | 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件 |
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
@@ -498,6 +499,33 @@ owohostctl restart
 
 `STARTTLS`（常用端口 587）和 `SSL/TLS`（常用端口 465）都校验服务器证书，服务器不支持 STARTTLS 时拒绝发送，不会退回明文。保存后的密码不再显示。
 
+### 灯光（实验性）
+
+面板不直接驱动硬件，而是连本机 OpenRGB 的服务端（`127.0.0.1:6742`，可用 `-openrgb` 改）。已实测的只有 Corsair Vengeance RGB Pro DDR4；其他 OpenRGB 支持的设备理论上可用，页面上标为“未实测”，完整列表见 [OpenRGB 设备列表](https://openrgb.org/devices.html)。
+
+Linux（以 Debian 13 为例）：
+
+1. 从 [OpenRGB 发布页](https://codeberg.org/OpenRGB/OpenRGB/releases) 下载 x86_64 AppImage，放到 `/opt/openrgb/OpenRGB.AppImage` 并加执行权限。Debian 13 源里的依赖太旧，`.deb` 装不上。无桌面的服务器还要 `sudo apt-get install libegl1 libglx0 libopengl0 libfontconfig1 libharfbuzz0b`。
+2. 内存灯接在主板 SMBus 上：`echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`。如果 `sudo dmesg | grep -i smbus` 提示 ACPI 资源冲突（常见于 AMD 主板），在 `/etc/default/grub` 的 `GRUB_CMDLINE_LINUX_DEFAULT` 里加 `acpi_enforce_resources=lax`，执行 `sudo update-grub` 后重启。
+3. 让 OpenRGB 服务端开机运行，只监听本机：
+
+   ```ini
+   # /etc/systemd/system/openrgb.service
+   [Unit]
+   Description=OpenRGB server
+   After=systemd-modules-load.service
+   [Service]
+   Environment=QT_QPA_PLATFORM=offscreen
+   ExecStart=/opt/openrgb/OpenRGB.AppImage --appimage-extract-and-run --server --server-host 127.0.0.1
+   Restart=on-failure
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   然后 `sudo systemctl enable --now openrgb.service`。以前自己写的开机关灯服务可以停用，改由面板保存设置。
+
+写 SMBus 有极小的概率写坏内存的 SPD，第一次请在维护窗口里操作。修改灯光需要“主机”板块的管理权限并再次输入密码，并写入操作记录。
+
 ### 操作记录
 
 “操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、设置和主机的改动、USB 设备接入和移除、软件更新。每条有时间、用户、来源地址、对象、动作和结果，不含密码、会话、登录入口和 vmrest 凭据。页面显示最近 500 条，重启后记录仍在。
@@ -521,6 +549,7 @@ owohostctl restart
 | `listen.json` | “设置”页选的监听地址和端口 |
 | `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
 | `notes.json` | 虚拟机备注 |
+| `rgb.json` | 灯光页保存的每台设备的设置 |
 | `alerts.jsonl` | 告警历史，保留最近 200 条 |
 | `email.json` | 邮件通知设置（密码在 Windows 上加密） |
 | `update/pending/` | 已验证、等待安装的更新包 |
@@ -553,6 +582,7 @@ owohost rollback                           换回更新前的程序
 | `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
 | `-images` | 数据目录下的 `images` | 系统镜像目录 |
 | `-update-check` | `true` | 是否向 GitHub 检测新版本 |
+| `-openrgb` | `127.0.0.1:6742` | OpenRGB 服务端地址（灯光页，实验性）；`mock` 用替身设备 |
 | `-admin-socket` | `/run/owohost-admin/agent.sock` | 特权服务的套接字（Linux 上也负责核对登录密码） |
 
 环境变量：`OWOHOST_VMREST_USER`、`OWOHOST_VMREST_PASSWORD`（vmrest 账号）、`OWOHOST_ALERT_WEBHOOKS`（告警渠道，多个用空格分隔）。
@@ -604,7 +634,7 @@ npm --prefix web run build
 | 测试 | 需要的服务 |
 |---|---|
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
-| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
+| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
 | `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |

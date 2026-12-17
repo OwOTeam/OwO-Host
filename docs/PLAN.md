@@ -230,3 +230,13 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M55 网页控制台，已完成（测试虚拟机验收待做）|FR-063|编辑页开关（端口、密码、只听本机，克隆时去掉）；面板代为完成 VNC 认证并转发 WebSocket；控制台页（noVNC）与入口。握手、转发、权限、跨站与会话失效测试，浏览器测试用替身 VNC；本机临时虚拟机上实测后再用测试虚拟机|
 
 2026-12-17 实现与自动验收：Go 测试（含竞态检测）、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查、`npm audit` 通过；浏览器测试新增 `console.mjs`，`manage.mjs` 加了开关，`layout`、`ops`、`browser`、`power`、`usage` 照常通过。本机临时虚拟机上的结果见 [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#网页控制台2026-12-17本机-ubuntuworkstation-2600)。
+
+## RGB 灯光（实验性）
+
+设计见 [DESIGN.md](DESIGN.md#rgb-灯光实验性fr-064)。
+
+|批次|功能|内容与退出条件|
+|---|---|---|
+|M56 RGB 灯光，实验性|FR-064|OpenRGB 协议适配器与替身服务；设备列表、关灯、单色、灯效；保存设置并在启动时再应用；灯光页与预览、支持范围说明。协议解析、登录与跨站测试，浏览器测试用替身；生产宿主机内存条实测|
+
+2026-12-18 实现与自动验收：Go 测试、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查通过；新增 `lighting.mjs`。Windows 开发机上没有替身登录服务，页面改用浏览器内的替身接口检查了 390–1440 宽度、浅色与深色、axe、关灯与改色流程。生产宿主机上用 OpenRGB 命令行验证了两条内存的关灯与开机自动关灯；面板本身还没有部署到宿主机实测。

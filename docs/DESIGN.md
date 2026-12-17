@@ -925,6 +925,58 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 不同步剪贴板；键盘布局按 VMware 默认的 `us`。Windows 宿主机没有验收。
 
+## RGB 灯光（实验性，FR-064）
+
+计划见 [PLAN.md](PLAN.md#rgb-灯光实验性)。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|064|列出本机 RGB 设备并预览当前颜色；逐台设为关灯、单色或设备自带灯效；记住设置，面板启动时再应用|openrgb、rgb、httpapi、Lighting|协议解析与替身服务测试、登录与跨站测试、浏览器测试（替身 OpenRGB）；生产宿主机内存条实测|
+
+起因：海盗船 RGB 内存断电后回到默认彩虹灯效，需要每次开机重新设置。面板本来就随宿主机开机启动，由它统一管理最自然。
+
+### 取舍
+
+|决定|理由|
+|---|---|
+|设备驱动全部交给 OpenRGB，面板只通过它的 SDK 协议（TCP，本机 6742）通信|内存、散热器、主板的灯控协议各不相同（SMBus、USB HID、私有协议），自己支持划不来，写错 SMBus 还可能损坏内存的 SPD|
+|OpenRGB 由用户另装并以 root 运行，面板不提权|访问 SMBus 和 HID 需要 root；面板只连本机端口|
+|协议用版本 3，不依赖第三方库|0.7 以来的 OpenRGB 都支持；解析在 `internal/openrgb` 适配器里|
+|单色优先用 Static，没有再用 Direct；关灯优先用设备的 Off 灯效，没有就设成黑色|Static 由设备自己保持；海盗船内存没有 Off，设成黑色在真机上验证过|
+|设置按“设备名称 + 位置”保存|OpenRGB 的设备序号会随检测顺序变化|
+
+### 规则
+
+|项|规则|
+|---|---|
+|权限|查看是“监控”板块的“查看”；修改是“主机”板块的“管理”，并要求再次输入密码|
+|记录|每次修改写入操作记录（类别 `rgb`，动作 `set`，内容是关灯、颜色或灯效名）|
+|开机|面板启动后每 30 秒尝试一次，最多 10 分钟，直到保存过的设备都已应用|
+|预览|显示 OpenRGB 记录的每颗灯的颜色，按灯区排列，矩阵灯区按行列排；彩虹等硬件灯效的动画不显示|
+|数据|`rgb.json`（数据目录，0600）|
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/rgb`|`{"available","error","devices","tested"}`；OpenRGB 不在时 `available` 为 false|
+|`PUT /api/v1/rgb/{id}`|`{"action":"off"}`、`{"action":"color","color":"#rrggbb"}` 或 `{"action":"mode","mode":"名称"}`。错误：400 `invalid`、404 `notFound`、503 `rgbUnavailable`、409 `rgbUnsupported`、502 `rgbFailed`|
+
+面板参数 `-openrgb`（默认 `127.0.0.1:6742`）；`mock` 用进程内的替身设备，供开发和测试。
+
+### 支持范围
+
+|类别|情况|
+|---|---|
+|已实测|Corsair Vengeance RGB Pro DDR4（Gigabyte X570 I AORUS PRO WIFI，Debian 13）：关灯、开机自动关灯|
+|内存（未实测）|Corsair、G.Skill、Kingston Fury、TeamGroup、ADATA XPG 等 OpenRGB 支持的型号|
+|散热器（未实测）|Corsair iCUE 水冷与风扇控制器、NZXT Kraken、Cooler Master、Thermaltake、Lian Li 等|
+|主板（未实测）|Gigabyte RGB Fusion 2、ASUS Aura、MSI Mystic Light、ASRock Polychrome|
+
+页面上每台设备标“已实测”或“未实测”。实测名单在 `internal/rgb` 的 `Tested`，新设备在真机上验证后再加入。
+
+### 限制
+
+内存灯接在主板 SMBus 上：Linux 要加载 `i2c-dev`；部分 AMD 主板因 ACPI 占用 SMBus 端口，还要在内核参数里加 `acpi_enforce_resources=lax`（会放开 BIOS 对这段端口的独占，读传感器时两边可能冲突）。不做自定义动画、跟随温度或音乐、多台主机同步。Windows 宿主机没有验收。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

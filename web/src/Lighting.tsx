@@ -1,0 +1,213 @@
+import { useId, useState } from "react";
+import { change, json, useElevation } from "./Elevate";
+import { fmt, t } from "./i18n";
+import { usePoll } from "./poll";
+import { notify } from "./toast";
+import { Notice, PageHeader } from "./ui";
+import "./lighting.css";
+
+interface Setting {
+  action: "off" | "color" | "mode";
+  color?: string;
+  mode?: string;
+}
+interface Zone {
+  name: string;
+  leds: number;
+  width?: number;
+  height?: number;
+  matrix?: number[];
+}
+interface Device {
+  id: number;
+  name: string;
+  vendor: string;
+  type: string;
+  location: string;
+  modes: string[];
+  mode: string;
+  zones: Zone[];
+  colors: string[];
+  tested: boolean;
+  saved: Setting | null;
+}
+interface Answer {
+  available: boolean;
+  devices: Device[] | null;
+  tested: string[];
+}
+
+const types: Record<string, string> = {
+  motherboard: t.rgbTypeMotherboard,
+  dram: t.rgbTypeDram,
+  gpu: t.rgbTypeGpu,
+  cooler: t.rgbTypeCooler,
+  ledstrip: t.rgbTypeStrip,
+  case: t.rgbTypeCase,
+};
+const errors = {
+  rgbUnavailable: t.rgbErrUnavailable,
+  rgbUnsupported: t.rgbErrUnsupported,
+  rgbFailed: t.rgbErrFailed,
+  notFound: t.rgbErrGone,
+  invalid: t.rgbErrInvalid,
+  saveFailed: t.rgbErrSave,
+};
+
+/** What the lights show now, zone by zone, as OpenRGB last set them. */
+function Preview({ device }: { device: Device }) {
+  let start = 0;
+  return (
+    <div className="rgb-preview" role="img" aria-label={fmt(t.rgbPreviewLabel, { name: device.name })}>
+      {device.zones.map((zone, z) => {
+        const colors = device.colors.slice(start, start + zone.leds);
+        start += zone.leds;
+        const grid = zone.width && zone.matrix ? zone.matrix.map((i) => (i < 0 ? null : colors[i])) : colors;
+        return (
+          <div key={z} className="rgb-zone">
+            <span className="rgb-zone-name">{zone.name}</span>
+            <div className={zone.width ? "rgb-leds matrix" : "rgb-leds"} style={zone.width ? { gridTemplateColumns: `repeat(${zone.width}, 14px)` } : undefined}>
+              {grid.map((color, i) => (
+                <span key={i} className={color ? "rgb-led" : "rgb-led gap"} style={color ? { background: color } : undefined} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function savedText(s: Setting | null) {
+  if (!s) return t.rgbSavedNone;
+  if (s.action === "off") return t.rgbSavedOff;
+  if (s.action === "color") return fmt(t.rgbSavedColor, { color: s.color ?? "" });
+  return fmt(t.rgbSavedMode, { mode: s.mode ?? "" });
+}
+
+function DeviceCard({ device, apply }: { device: Device; apply: (id: number, s: Setting) => Promise<void> }) {
+  const id = useId();
+  const [color, setColor] = useState(device.saved?.color ?? "#ffffff");
+  const [mode, setMode] = useState(device.mode);
+  const [busy, setBusy] = useState(false);
+  const run = async (s: Setting) => {
+    setBusy(true);
+    await apply(device.id, s);
+    setBusy(false);
+  };
+  return (
+    <section className="card rgb-device" aria-labelledby={id}>
+      <div className="listHead">
+        <h2 id={id}>{device.name}</h2>
+        {device.tested ? <span className="badge">{t.rgbTested}</span> : <span className="badge rgb-untested">{t.rgbUntested}</span>}
+      </div>
+      <div className="card-body">
+        <p className="rgb-meta">
+          {[types[device.type] ?? t.rgbTypeOther, device.vendor, device.location].filter(Boolean).join(" · ")}
+        </p>
+        <Preview device={device} />
+        <p className="rgb-meta">
+          {fmt(t.rgbNow, { mode: device.mode || "—" })} · {savedText(device.saved)}
+        </p>
+        <div className="rgb-controls">
+          <label className="rgb-color">
+            {t.rgbColor}
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+          </label>
+          <button disabled={busy} onClick={() => run({ action: "color", color })}>
+            {t.rgbApplyColor}
+          </button>
+          <button disabled={busy} onClick={() => run({ action: "off" })}>
+            {t.rgbOff}
+          </button>
+          <label className="rgb-mode">
+            {t.rgbMode}
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              {device.modes.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <button disabled={busy || !mode} onClick={() => run({ action: "mode", mode })}>
+            {t.rgbApplyMode}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Support({ tested }: { tested: string[] }) {
+  return (
+    <details className="card rgb-support">
+      <summary>{t.rgbSupportTitle}</summary>
+      <div className="card-body">
+        <p>{t.rgbSupportIntro}</p>
+        <table className="prose">
+          <thead>
+            <tr>
+              <th>{t.rgbSupportKind}</th>
+              <th>{t.rgbSupportWhat}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t.rgbSupportTested}</td>
+              <td>{tested.join("、")}</td>
+            </tr>
+            <tr>
+              <td>{t.rgbTypeDram}</td>
+              <td>{t.rgbVendorsDram}</td>
+            </tr>
+            <tr>
+              <td>{t.rgbTypeCooler}</td>
+              <td>{t.rgbVendorsCooler}</td>
+            </tr>
+            <tr>
+              <td>{t.rgbTypeMotherboard}</td>
+              <td>{t.rgbVendorsBoard}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          <a href="https://openrgb.org/devices.html" target="_blank" rel="noreferrer">
+            {t.rgbSupportList}
+          </a>
+        </p>
+      </div>
+    </details>
+  );
+}
+
+/** Experimental: the host's RGB lights, through an OpenRGB server on this host. */
+export function Lighting() {
+  const { data, failed, reload } = usePoll<Answer>("/api/v1/rgb", 5000);
+  const { send, dialog } = useElevation();
+  const apply = async (id: number, s: Setting) => {
+    const result = await change(send, `/api/v1/rgb/${id}`, json("PUT", s), errors, t.rgbDone);
+    if (result.message.text) notify(result.message.text, result.message.failed);
+    await reload();
+  };
+  return (
+    <main id="lighting" tabIndex={-1}>
+      <PageHeader title={t.lighting} status={<span className="badge">{t.experimental}</span>} />
+      <Notice>{t.rgbIntro}</Notice>
+      {!data && <Notice role="status">{failed ? t.apiError : t.rgbLoading}</Notice>}
+      {data && !data.available && (
+        <section className="card rgb-setup">
+          <div className="card-body">
+            <p>{t.rgbSetup}</p>
+            <pre>
+              <code>{"sudo QT_QPA_PLATFORM=offscreen openrgb --server --server-host 127.0.0.1"}</code>
+            </pre>
+            <p>{t.rgbSetupMore}</p>
+          </div>
+        </section>
+      )}
+      {data?.available && !data.devices?.length && <Notice>{t.rgbNone}</Notice>}
+      {data?.devices?.map((d) => <DeviceCard key={d.id + d.name} device={d} apply={apply} />)}
+      {data && <Support tested={data.tested} />}
+      {dialog}
+    </main>
+  );
+}

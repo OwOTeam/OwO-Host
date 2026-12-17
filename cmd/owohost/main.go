@@ -30,9 +30,11 @@ import (
 	"owohost/internal/monitor"
 	"owohost/internal/netcfg"
 	"owohost/internal/notes"
+	"owohost/internal/openrgb"
 	"owohost/internal/paneltitle"
 	"owohost/internal/places"
 	"owohost/internal/power"
+	"owohost/internal/rgb"
 	"owohost/internal/shell"
 	"owohost/internal/sshkeys"
 	"owohost/internal/sysauth"
@@ -96,6 +98,19 @@ func defaultVDiskManager() string {
 	return "vmware-vdiskmanager"
 }
 
+// openLights connects the lighting page to OpenRGB; mock serves made-up devices in this process.
+func openLights(address, dir string) (*rgb.Manager, error) {
+	if address == "mock" {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		go openrgb.NewFake().Serve(l)
+		address = l.Addr().String()
+	}
+	return rgb.Open(address, dir)
+}
+
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
@@ -111,6 +126,7 @@ func run() error {
 	vmDir := flag.String("vm-dir", "", "folder for new virtual machines; empty turns creation off")
 	imagesDir := flag.String("images", "", "folder for installer ISOs; default is images in the data directory")
 	terminalOn := flag.Bool("terminal", false, "offer a shell on this host and SSH connections in the browser; needs a password")
+	openRGB := flag.String("openrgb", openrgb.DefaultAddress, "OpenRGB SDK server for the lighting page (experimental), or mock")
 	adminSocket := flag.String("admin-socket", DefaultAdminSocket, "socket of the privileged helper for WireGuard, accounts, SSH and the firewall (owohostctl admin on)")
 	var names, protected list
 	flag.Var(&names, "host", "extra host name browsers may use (repeatable)")
@@ -327,7 +343,13 @@ func run() error {
 	deviceMonitor.OnUSB = func(c devices.Change) { reportUSB(ctx, c, record, alerts, notices) }
 	httpapi.RegisterNotices(mux, notices, record)
 	httpapi.RegisterDevices(mux, deviceMonitor, admin.Firmware)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	lights, err := openLights(*openRGB, *dataDir)
+	if err != nil {
+		return fmt.Errorf("lighting: %w", err)
+	}
+	go lights.Restore(ctx, 30*time.Second, 20)
+	httpapi.RegisterRGB(mux, gate, lights, record)
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

@@ -4,6 +4,7 @@ import { CLIGuide } from "./CLIGuide";
 import { Connections } from "./Connections";
 import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
+import { Lighting } from "./Lighting";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -202,6 +203,16 @@ const pages = [
     skip: t.skipDdns,
     target: "#ddns",
     Page: DDNS,
+  },
+  {
+    group: t.navSystem,
+    icon: "light",
+    path: "/lighting",
+    section: "monitor",
+    title: t.lighting,
+    skip: t.skipLighting,
+    target: "#lighting",
+    Page: Lighting,
   },
   {
     group: t.navSystem,
