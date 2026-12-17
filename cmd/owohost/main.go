@@ -15,6 +15,7 @@ import (
 	"owohost/internal/access"
 	"owohost/internal/alert"
 	"owohost/internal/auth"
+	"owohost/internal/buzzer"
 	"owohost/internal/connections"
 	"owohost/internal/ctl"
 	"owohost/internal/devices"
@@ -363,6 +364,13 @@ func run() error {
 	}
 	go lights.Restore(ctx, 30*time.Second, 20)
 	alerts.OnChange(func(active []alert.Alert) { lights.Alerts(ctx, worstSeverity(active)) })
+	play, speaker := httpapi.HelperBuzzer(helper)
+	beeper, err := buzzer.Open(*dataDir, play)
+	if err != nil {
+		return fmt.Errorf("buzzer: %w", err)
+	}
+	alerts.OnChange(func(active []alert.Alert) { beeper.Alerts(ctx, active) })
+	httpapi.RegisterBuzzer(mux, gate, beeper, speaker, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
 	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })

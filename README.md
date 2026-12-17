@@ -45,7 +45,7 @@
 | 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
 | 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
 | 存储清理 | `/cleanup` | 仅 Linux：软件包缓存、不再需要的软件包、旧系统日志、崩溃报告的大小，逐类确认后清理 |
-| 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件 |
+| 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件、蜂鸣器告警（实验性，仅 Linux，需要 `pcspkr` 模块和主板蜂鸣器） |
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
 
@@ -552,7 +552,8 @@ Linux（以 Debian 13 为例）：
 | `listen.json` | “设置”页选的监听地址和端口 |
 | `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
 | `notes.json` | 虚拟机备注 |
-| `rgb.json` | 灯光页保存的每台设备的设置 |
+| `rgb.json` | 灯光页保存的每台设备的设置和告警联动 |
+| `buzzer.json` | 蜂鸣器告警的设置 |
 | `alerts.jsonl` | 告警历史，保留最近 200 条 |
 | `email.json` | 邮件通知设置（密码在 Windows 上加密） |
 | `update/pending/` | 已验证、等待安装的更新包 |
@@ -639,6 +640,7 @@ npm --prefix web run build
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
 | `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
+| `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
 | `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |

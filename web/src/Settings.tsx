@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertChannels } from "./AlertChannels";
+import { BuzzerCard } from "./Buzzer";
 import { useAlerts } from "./Alerts";
 import { EmailSettings } from "./EmailSettings";
 import { EntryCard } from "./Entry";
@@ -53,6 +54,7 @@ export function Settings() {
         </section>
       )}
       <AlertChannels view={view} refresh={refresh} />
+      <BuzzerCard />
       <EmailSettings onChange={() => void refresh()} />
     </main>
   );

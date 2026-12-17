@@ -1003,6 +1003,28 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |`GET /api/v1/admin/cleanup`|`{"items":[{"id","bytes","count","names"}]}`，`names` 最多 20 个|
 |`POST /api/v1/admin/cleanup/{id}`|清理一类，回答清理后剩下的；失败 502 `cleanupFailed`，`detail` 是命令的最后一行输出|
 
+## 蜂鸣器告警（实验性，FR-066）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|066|有新的告警时让主板蜂鸣器按选定旋律响一次；预设旋律或自定义，可试听|buzzer、agent（beep）、httpapi、Buzzer（设置页）|特权服务测试（写入临时文件核对事件）、登录与跨站测试、浏览器测试（页面内替身）|
+
+|项|规则|
+|---|---|
+|发声|特权服务向内核 pcspkr 的输入设备（`/dev/input/by-path/platform-pcspkr-event-spkr`）写 `EV_SND`/`SND_TONE` 事件，结束时总是写 0 停声。没有这个设备时回 409 `noSpeaker`。主板上有没有蜂鸣器决定能否听到|
+|旋律|预设：三声短鸣、一声长鸣、上升音、SOS；自定义写成“频率:毫秒”。频率 100–5000 Hz（0 为停顿），每段 20–3000 毫秒，最多 32 段、共 10 秒；特权服务再查一遍|
+|触发|告警引擎每次有告警开始或结束时通知；对达到所选级别、之前没响过的告警响一次，不会一直响|
+|权限|“系统”板块：查看能看，修改和试听要管理权限并再次输入密码，写入操作记录（类别 `buzzer`）|
+|数据|`buzzer.json`（数据目录，0600）|
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/buzzer`|`{"present","error","settings","presets"}`；特权服务不在时 `error` 是 `agentOff`|
+|`PUT /api/v1/buzzer`|`{"enabled","level","pattern","notes"}`|
+|`POST /api/v1/buzzer/test`|`{"notes":[{"hz","ms"}]}`，试听|
+
+只在 Linux 上提供。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。
