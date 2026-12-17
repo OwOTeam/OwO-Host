@@ -6,6 +6,7 @@ import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
 import { Lighting } from "./Lighting";
 import { Cleanup } from "./Cleanup";
+import { Schedules } from "./Schedules";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -130,6 +131,16 @@ const pages = [
     target: "#networks",
     Page: Networks,
     manage: true,
+  },
+  {
+    group: t.navVirtual,
+    icon: "clock",
+    path: "/schedules",
+    section: "vms",
+    title: t.schedules,
+    skip: t.skipSchedules,
+    target: "#schedules",
+    Page: Schedules,
   },
   {
     group: t.navVirtual,

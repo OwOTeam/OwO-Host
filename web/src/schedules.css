@@ -1,0 +1,35 @@
+.sc-table tr.sc-off td {
+  color: var(--muted);
+}
+.sc-table td.sc-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+.sc-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sc-days legend {
+  margin-bottom: var(--s2);
+  padding: 0;
+}
+.sc-wake {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.sc-wake input {
+  width: 14rem;
+  max-width: 100%;
+}
+.sc-wake small {
+  flex-basis: 100%;
+  color: var(--muted);
+}

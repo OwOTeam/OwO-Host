@@ -32,6 +32,7 @@
 | 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new` |
 | 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
 | 控制台 | `/vms/<id>/console` | 在浏览器里看到并操作运行中虚拟机的画面，可发送 Ctrl+Alt+Del、缩放、全屏 |
+| 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器 |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
 | 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
@@ -554,6 +555,7 @@ Linux（以 Debian 13 为例）：
 | `notes.json` | 虚拟机备注 |
 | `rgb.json` | 灯光页保存的每台设备的设置和告警联动 |
 | `buzzer.json` | 蜂鸣器告警的设置 |
+| `schedules.json` | 计划任务 |
 | `alerts.jsonl` | 告警历史，保留最近 200 条 |
 | `email.json` | 邮件通知设置（密码在 Windows 上加密） |
 | `update/pending/` | 已验证、等待安装的更新包 |
@@ -640,6 +642,7 @@ npm --prefix web run build
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
 | `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
+| `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |

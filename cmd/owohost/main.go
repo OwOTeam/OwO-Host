@@ -36,6 +36,7 @@ import (
 	"owohost/internal/places"
 	"owohost/internal/power"
 	"owohost/internal/rgb"
+	"owohost/internal/schedule"
 	"owohost/internal/shell"
 	"owohost/internal/sshkeys"
 	"owohost/internal/sysauth"
@@ -371,8 +372,14 @@ func run() error {
 	}
 	alerts.OnChange(func(active []alert.Alert) { beeper.Alerts(ctx, active) })
 	httpapi.RegisterBuzzer(mux, gate, beeper, speaker, record)
+	planner := &httpapi.Schedules{Gate: gate, Machines: m, Operations: operations, Record: record, Wake: schedule.Wake}
+	if planner.Store, err = schedule.Open(*dataDir, planner.Run); err != nil {
+		return fmt.Errorf("schedules: %w", err)
+	}
+	go planner.Store.Run(ctx)
+	httpapi.RegisterSchedules(mux, planner)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
