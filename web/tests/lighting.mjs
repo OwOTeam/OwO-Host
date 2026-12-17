@@ -43,6 +43,12 @@ try {
   await cards.nth(0).getByRole("button", { name: "应用颜色" }).click();
   await cards.nth(0).getByText("开机时设为 #00ff80").waitFor();
   await cards.nth(0).getByText("当前灯效：Static").waitFor();
+  // Alert link: saved once, then shown on the page.
+  const alertCard = page.locator("main .rgb-alert");
+  await alertCard.getByLabel("开启告警联动").check();
+  await alertCard.getByLabel("触发级别").selectOption("warning");
+  await alertCard.getByRole("button", { name: "保存告警联动" }).click();
+  await page.getByText("告警联动已保存。").waitFor();
   console.log("Lighting: devices, tested marks, preview, widths, axe, password, off and colour passed");
 } finally {
   await browser.close();

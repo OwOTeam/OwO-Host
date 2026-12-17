@@ -1899,5 +1899,14 @@
   "clJournalAbout": "journald 归档的日志，保留最近 14 天",
   "clCrashTitle": "崩溃报告",
   "clCrashAbout": "/var/crash 里程序崩溃时留下的报告",
-  "clErrFailed": "清理没有完成"
+  "clErrFailed": "清理没有完成",
+  "rgbAlertTitle": "告警联动",
+  "rgbAlertShowing": "正在显示告警颜色",
+  "rgbAlertIntro": "有告警时把所有灯设成同一种颜色，告警全部恢复后换回原来的灯光。",
+  "rgbAlertEnable": "开启告警联动",
+  "rgbAlertLevel": "触发级别",
+  "rgbAlertCritical": "只有严重告警",
+  "rgbAlertWarning": "警告及以上",
+  "rgbAlertSave": "保存告警联动",
+  "rgbAlertSaved": "告警联动已保存。"
 }

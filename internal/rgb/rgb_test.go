@@ -91,7 +91,7 @@ func TestApplyRejects(t *testing.T) {
 
 func TestRestoreAppliesSavedSettings(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "rgb.json"), []byte(`{"Corsair Vengeance RGB Pro DDR4|I2C: /dev/i2c-0, address 0x5A":{"action":"off"}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "rgb.json"), []byte(`{"devices":{"Corsair Vengeance RGB Pro DDR4|I2C: /dev/i2c-0, address 0x5A":{"action":"off"}}}`), 0o600)
 	m, err := Open(fakeServer(t), dir)
 	if err != nil {
 		t.Fatal(err)
@@ -100,5 +100,40 @@ func TestRestoreAppliesSavedSettings(t *testing.T) {
 	devices, _ := m.List(context.Background())
 	if devices[1].Colors[0] != "#000000" || devices[0].Colors[0] == "#000000" {
 		t.Fatalf("restore: %v / %v", devices[1].Colors[0], devices[0].Colors[0])
+	}
+}
+
+func TestAlertColourAndBack(t *testing.T) {
+	m, _ := Open(fakeServer(t), t.TempDir())
+	ctx := context.Background()
+	m.Apply(ctx, 1, Setting{Action: "off"})
+	if code := m.SetAlert(ctx, AlertLight{Enabled: true, Color: "#ff0000", Level: "critical"}); code != "" {
+		t.Fatal(code)
+	}
+	m.Alerts(ctx, "warning") // below the level: nothing changes
+	if m.Alert().Showing {
+		t.Fatal("a warning must not light up a critical-only alert")
+	}
+	m.Alerts(ctx, "critical")
+	devices, _ := m.List(ctx)
+	for _, d := range devices {
+		if d.Colors[0] != "#ff0000" {
+			t.Fatalf("%s shows %s during the alert", d.Name, d.Colors[0])
+		}
+	}
+	if !m.Alert().Showing {
+		t.Fatal("showing")
+	}
+	m.Alerts(ctx, "")
+	devices, _ = m.List(ctx)
+	if devices[0].Mode != "Rainbow Wave" || devices[1].Colors[0] != "#000000" || devices[2].Mode != "Static" || m.Alert().Showing {
+		t.Fatalf("after the alert: %s %s %s", devices[0].Mode, devices[1].Colors[0], devices[2].Mode)
+	}
+	if code := m.SetAlert(ctx, AlertLight{Color: "red", Level: "critical"}); code != CodeInvalid {
+		t.Fatal(code)
+	}
+	again, _ := Open(m.address, filepath.Dir(m.file))
+	if !again.Alert().Enabled || len(again.saved) != 1 {
+		t.Fatalf("reopen: %+v %v", again.Alert(), again.saved)
 	}
 }

@@ -16,8 +16,33 @@ func RegisterRGB(mux *http.ServeMux, gate *auth.Gate, lights *rgb.Manager, recor
 	mux.HandleFunc("GET /api/v1/rgb", func(w http.ResponseWriter, r *http.Request) {
 		devices, code := lights.List(r.Context())
 		reply(w, http.StatusOK, map[string]any{
-			"schemaVersion": 1, "available": code == "", "error": code, "devices": devices, "tested": rgb.Tested,
+			"schemaVersion": 1, "available": code == "", "error": code, "devices": devices, "tested": rgb.Tested, "alert": lights.Alert(),
 		})
+	})
+	mux.HandleFunc("PUT /api/v1/rgb/alert", func(w http.ResponseWriter, r *http.Request) {
+		var a rgb.AlertLight
+		if !elevated(gate, w, r) || !decode(w, r, 1<<10, &a) {
+			return
+		}
+		code := lights.SetAlert(r.Context(), a)
+		if code == rgb.CodeInvalid {
+			reply(w, http.StatusBadRequest, map[string]string{"error": code})
+			return
+		}
+		result := code
+		if result == "" {
+			result = "ok"
+		}
+		detail := "off"
+		if a.Enabled {
+			detail = a.Level + " " + a.Color
+		}
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "rgb", Action: "alert", Detail: detail, Result: result})
+		if code != "" {
+			reply(w, http.StatusInternalServerError, map[string]string{"error": code})
+			return
+		}
+		reply(w, http.StatusOK, lights.Alert())
 	})
 	mux.HandleFunc("PUT /api/v1/rgb/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var setting rgb.Setting

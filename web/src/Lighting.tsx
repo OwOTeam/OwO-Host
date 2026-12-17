@@ -31,10 +31,17 @@ interface Device {
   tested: boolean;
   saved: Setting | null;
 }
+interface AlertLight {
+  enabled: boolean;
+  color: string;
+  level: "critical" | "warning";
+  showing: boolean;
+}
 interface Answer {
   available: boolean;
   devices: Device[] | null;
   tested: string[];
+  alert: AlertLight;
 }
 
 const types: Record<string, string> = {
@@ -137,6 +144,52 @@ function DeviceCard({ device, apply }: { device: Device; apply: (id: number, s: 
   );
 }
 
+/** All lights turn one colour while an alert is active, and back when it ends. */
+function AlertCard({ alert, save }: { alert: AlertLight; save: (a: Omit<AlertLight, "showing">) => Promise<void> }) {
+  const id = useId();
+  const [enabled, setEnabled] = useState(alert.enabled);
+  const [color, setColor] = useState(alert.color || "#ff0000");
+  const [level, setLevel] = useState(alert.level || "critical");
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="card rgb-alert" aria-labelledby={id}>
+      <div className="listHead">
+        <h2 id={id}>{t.rgbAlertTitle}</h2>
+        {alert.showing && <span className="badge">{t.rgbAlertShowing}</span>}
+      </div>
+      <form
+        className="card-body rgb-alert-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          await save({ enabled, color, level });
+          setBusy(false);
+        }}
+      >
+        <p>{t.rgbAlertIntro}</p>
+        <label className="check">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+          {t.rgbAlertEnable}
+        </label>
+        <label>
+          {t.rgbColor}
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+        </label>
+        <label>
+          {t.rgbAlertLevel}
+          <select value={level} onChange={(e) => setLevel(e.target.value as AlertLight["level"])}>
+            <option value="critical">{t.rgbAlertCritical}</option>
+            <option value="warning">{t.rgbAlertWarning}</option>
+          </select>
+        </label>
+        <button className="primary" disabled={busy}>
+          {t.rgbAlertSave}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 function Support({ tested }: { tested: string[] }) {
   return (
     <details className="card rgb-support">
@@ -188,6 +241,11 @@ export function Lighting() {
     if (result.message.text) notify(result.message.text, result.message.failed);
     await reload();
   };
+  const saveAlert = async (a: Omit<AlertLight, "showing">) => {
+    const result = await change(send, "/api/v1/rgb/alert", json("PUT", a), errors, t.rgbAlertSaved);
+    if (result.message.text) notify(result.message.text, result.message.failed);
+    await reload();
+  };
   return (
     <main id="lighting" tabIndex={-1}>
       <PageHeader title={t.lighting} status={<span className="badge">{t.experimental}</span>} />
@@ -206,6 +264,7 @@ export function Lighting() {
       )}
       {data?.available && !data.devices?.length && <Notice>{t.rgbNone}</Notice>}
       {data?.devices?.map((d) => <DeviceCard key={d.id + d.name} device={d} apply={apply} />)}
+      {data?.available && !!data.devices?.length && <AlertCard alert={data.alert} save={saveAlert} />}
       {data && <Support tested={data.tested} />}
       {dialog}
     </main>

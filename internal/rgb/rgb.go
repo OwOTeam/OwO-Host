@@ -85,6 +85,16 @@ type Manager struct {
 	file    string
 	mu      sync.Mutex
 	saved   map[string]Setting
+	alert   AlertLight
+
+	alertMu sync.Mutex // one alert change at a time
+	showing map[string]snapshot
+}
+
+// stored is rgb.json.
+type stored struct {
+	Devices map[string]Setting `json:"devices"`
+	Alert   AlertLight         `json:"alert"`
 }
 
 // Open reads the saved settings from dir/rgb.json.
@@ -94,9 +104,14 @@ func Open(address, dir string) (*Manager, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	}
+	var s stored
 	if err == nil {
-		err = json.Unmarshal(data, &m.saved)
+		err = json.Unmarshal(data, &s)
 	}
+	if s.Devices != nil {
+		m.saved = s.Devices
+	}
+	m.alert = s.Alert
 	return m, err
 }
 
@@ -192,7 +207,7 @@ func (m *Manager) Apply(ctx context.Context, id int, s Setting) (string, string)
 }
 
 func (m *Manager) save() error {
-	data, err := json.MarshalIndent(m.saved, "", "  ")
+	data, err := json.MarshalIndent(stored{Devices: m.saved, Alert: m.alert}, "", "  ")
 	if err != nil {
 		return err
 	}

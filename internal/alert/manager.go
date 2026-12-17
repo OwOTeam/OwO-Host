@@ -64,7 +64,12 @@ type Manager struct {
 	history  []Record
 	size     int64
 	lastTest time.Time
+	watchers []func([]Alert)
 }
+
+// OnChange calls f with the active alerts after every evaluation that started or ended one, from
+// the alert loop. Call it before Run.
+func (m *Manager) OnChange(f func([]Alert)) { m.watchers = append(m.watchers, f) }
 
 // sender is one way to reach the administrator.
 type sender interface {
@@ -137,11 +142,17 @@ func (m *Manager) Tick(ctx context.Context) {
 	in := m.Inputs(m.Now())
 	m.mu.Lock()
 	events := m.engine.Evaluate(in)
+	active := m.engine.Active()
 	m.mu.Unlock()
 	for _, e := range events {
 		delivered, failed := m.deliver(ctx, e)
 		slog.Info("alert", "kind", e.Kind, "key", e.Key, "severity", e.Severity, "delivered", delivered, "failed", failed)
 		m.record(Record{Event: e, Delivered: delivered, Failed: failed})
+	}
+	if len(events) > 0 {
+		for _, f := range m.watchers {
+			f(active)
+		}
 	}
 }
 

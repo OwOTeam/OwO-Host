@@ -953,11 +953,13 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |记录|每次修改写入操作记录（类别 `rgb`，动作 `set`，内容是关灯、颜色或灯效名）|
 |开机|面板启动后每 30 秒尝试一次，最多 10 分钟，直到保存过的设备都已应用|
 |预览|显示 OpenRGB 记录的每颗灯的颜色，按灯区排列，矩阵灯区按行列排；彩虹等硬件灯效的动画不显示|
-|数据|`rgb.json`（数据目录，0600）|
+|告警联动|开启后，有达到所选级别（只有严重，或警告及以上）的告警时，所有灯设成同一颜色；告警全部恢复后，保存过设置的设备按设置恢复，其余换回告警前的灯效和颜色。告警引擎每次有告警开始或结束时通知灯光模块|
+|数据|`rgb.json`（数据目录，0600）：每台设备的设置和告警联动|
 
 |接口|作用|
 |---|---|
 |`GET /api/v1/rgb`|`{"available","error","devices","tested"}`；OpenRGB 不在时 `available` 为 false|
+|`PUT /api/v1/rgb/alert`|`{"enabled","color","level"}`，`level` 是 `critical` 或 `warning`；回答带 `showing`（现在是否显示告警颜色）|
 |`PUT /api/v1/rgb/{id}`|`{"action":"off"}`、`{"action":"color","color":"#rrggbb"}` 或 `{"action":"mode","mode":"名称"}`。错误：400 `invalid`、404 `notFound`、503 `rgbUnavailable`、409 `rgbUnsupported`、502 `rgbFailed`|
 
 面板参数 `-openrgb`（默认 `127.0.0.1:6742`）；`mock` 用进程内的替身设备，供开发和测试。

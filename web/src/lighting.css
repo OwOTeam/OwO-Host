@@ -68,3 +68,23 @@
   font-weight: 600;
   cursor: pointer;
 }
+.rgb-alert .rgb-alert-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+}
+.rgb-alert .rgb-alert-form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rgb-alert .rgb-alert-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.rgb-alert input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+}

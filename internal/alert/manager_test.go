@@ -2,6 +2,7 @@ package alert
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -168,5 +169,22 @@ func TestFirstRunCreatesTheDataDirectory(t *testing.T) {
 	again, _ := newManager(t, dir)
 	if len(again.View().History) != 1 {
 		t.Fatal("the alert must be saved even though the directory did not exist")
+	}
+}
+
+func TestWatchersHearOnlyChanges(t *testing.T) {
+	m, in := newManager(t, t.TempDir())
+	var heard []int
+	m.OnChange(func(active []Alert) { heard = append(heard, len(active)) })
+	ctx := context.Background()
+	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
+	m.Tick(ctx)
+	in.Now, in.Machines = t0.Add(5*time.Second), []Machine{{ID: "1", Name: "prod", Power: "poweredOff", Protected: true}}
+	m.Tick(ctx)
+	m.Tick(ctx)
+	in.Now, in.Machines = t0.Add(time.Minute), []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
+	m.Tick(ctx)
+	if fmt.Sprint(heard) != "[1 0]" {
+		t.Fatalf("heard %v", heard)
 	}
 }

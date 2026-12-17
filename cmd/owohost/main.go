@@ -98,6 +98,20 @@ func defaultVDiskManager() string {
 	return "vmware-vdiskmanager"
 }
 
+// worstSeverity is "critical", "warning" or "" for the active alerts.
+func worstSeverity(active []alert.Alert) string {
+	worst := ""
+	for _, a := range active {
+		switch {
+		case a.Severity == alert.Critical:
+			return "critical"
+		case a.Severity == alert.Warning:
+			worst = "warning"
+		}
+	}
+	return worst
+}
+
 // openLights connects the lighting page to OpenRGB; mock serves made-up devices in this process.
 func openLights(address, dir string) (*rgb.Manager, error) {
 	if address == "mock" {
@@ -348,6 +362,7 @@ func run() error {
 		return fmt.Errorf("lighting: %w", err)
 	}
 	go lights.Restore(ctx, 30*time.Second, 20)
+	alerts.OnChange(func(active []alert.Alert) { lights.Alerts(ctx, worstSeverity(active)) })
 	httpapi.RegisterRGB(mux, gate, lights, record)
 	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })

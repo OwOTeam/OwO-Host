@@ -51,6 +51,7 @@ func TestRGBIsGuarded(t *testing.T) {
 	off := `{"action":"off"}`
 	expect(401, "loginRequired", "GET", "/api/v1/rgb", "")
 	expect(401, "loginRequired", "PUT", "/api/v1/rgb/0", off)
+	expect(401, "loginRequired", "PUT", "/api/v1/rgb/alert", `{"enabled":true,"color":"#ff0000","level":"critical"}`)
 	expect(200, "", "POST", "/api/v1/login", signIn)
 	expect(200, `"available":true`, "GET", "/api/v1/rgb", "")
 	expect(403, "elevationRequired", "PUT", "/api/v1/rgb/0", off)
@@ -62,7 +63,10 @@ func TestRGBIsGuarded(t *testing.T) {
 	expect(400, "invalid", "PUT", "/api/v1/rgb/0", `{"action":"color","color":"red"}`)
 	expect(404, "notFound", "PUT", "/api/v1/rgb/7", off)
 	expect(200, `"saved":{"action":"off"}`, "GET", "/api/v1/rgb", "")
-	if e := record.Recent("", 5); len(e) == 0 || e[0].Kind != "rgb" || e[0].VM != "Corsair Vengeance RGB Pro DDR4" || e[0].Result != "ok" || e[0].Detail != "off" {
+	expect(400, "invalid", "PUT", "/api/v1/rgb/alert", `{"enabled":true,"color":"#ff0000","level":"info"}`)
+	expect(200, `"showing":false`, "PUT", "/api/v1/rgb/alert", `{"enabled":true,"color":"#ff0000","level":"critical"}`)
+	expect(200, `"alert":{"enabled":true`, "GET", "/api/v1/rgb", "")
+	if e := record.Recent("", 5)[1:]; len(e) == 0 || e[0].Kind != "rgb" || e[0].VM != "Corsair Vengeance RGB Pro DDR4" || e[0].Result != "ok" || e[0].Detail != "off" {
 		t.Fatalf("journal: %+v", e)
 	}
 }
