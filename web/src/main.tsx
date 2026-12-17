@@ -31,6 +31,7 @@ import { Overview } from "./Overview";
 import { Processes } from "./Processes";
 import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
+import { VMConsole } from "./VMConsole";
 import { fmt, t } from "./i18n";
 import { Toasts } from "./toast";
 import { Notice } from "./ui";
@@ -369,12 +370,13 @@ function UserMenu({
 
 function App() {
   const path = usePath();
-  // /vms/new, /vms/<id> and /vms/<id>/edit are sub-pages of "虚拟机", which the navigation keeps marked.
-  const sub = path.match(/^\/vms\/([^/]+)(\/edit)?\/?$/);
+  // /vms/new, /vms/<id>, /vms/<id>/edit and /vms/<id>/console are sub-pages of "虚拟机", which the navigation keeps marked.
+  const sub = path.match(/^\/vms\/([^/]+)(\/edit|\/console)?\/?$/);
   const creating = sub?.[1] === "new" && !sub[2];
-  const editId = sub?.[2] ? sub[1] : undefined;
-  const detailId = sub && !creating && !editId ? sub[1] : undefined;
-  const subTitle = creating ? t.newVM : editId ? t.editTitle : t.vmDetail;
+  const editId = sub?.[2] === "/edit" ? sub[1] : undefined;
+  const consoleId = sub?.[2] === "/console" ? sub[1] : undefined;
+  const detailId = sub && !creating && !sub[2] ? sub[1] : undefined;
+  const subTitle = creating ? t.newVM : editId ? t.editTitle : consoleId ? t.console : t.vmDetail;
   const current =
     pages.find((page) => page.path === (sub ? "/vms" : path)) ??
     pages[0];
@@ -415,8 +417,8 @@ function App() {
   useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
   const rail = useMatch(railWidths) || collapsed;
   useEffect(() => {
-    if (!detailId && !editId) setPageTitle(creating ? t.newVM : current.title);
-  }, [current, detailId, editId, creating]);
+    if (!detailId && !editId && !consoleId) setPageTitle(creating ? t.newVM : current.title);
+  }, [current, detailId, editId, consoleId, creating]);
   useStartOfPage(path);
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
@@ -439,8 +441,8 @@ function App() {
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
       {!locked && (
-        <a className="skip" href={sub ? (creating ? "#new-vm" : editId ? "#vm-edit" : "#vm-detail") : current.target}>
-          {sub ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : t.skipVMDetail) : current.skip}
+        <a className="skip" href={sub ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
+          {sub ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
         </a>
       )}
       <div className="app">
@@ -544,6 +546,8 @@ function App() {
                     <NewVM />
                   ) : editId ? (
                     <VMEdit id={decodeURIComponent(editId)} />
+                  ) : consoleId ? (
+                    <VMConsole id={decodeURIComponent(consoleId)} />
                   ) : detailId ? (
                     <VMDetail id={decodeURIComponent(detailId)} />
                   ) : (

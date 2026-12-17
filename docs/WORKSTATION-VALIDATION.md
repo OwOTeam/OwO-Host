@@ -154,3 +154,15 @@ Debian 13 宿主机（无桌面），Workstation 26（vmrest 1.3.1，unix 套接
 | 保留 | 通过：确认后 `owohost-firewall.service` 启用，`ExecStart=/usr/sbin/nft -f /var/lib/owohost-admin/firewall.nft`；最后改回“默认放行、无规则”并保留 |
 
 未验：手机或电脑经 WireGuard 新建连接并访问局域网（需要用户的设备）；重启后由 `owohost-firewall.service` 加载规则（要重启宿主机，或运行 `sudo systemctl restart owohost-firewall`）；辅助服务在试用期间重启时恢复原规则（只有单元测试）；Windows 部分。
+
+## 网页控制台（2026-12-17，本机 Ubuntu、Workstation 26.0.0）
+
+用临时目录里一台不带硬盘的虚拟机（`vmrun start … nogui`，不进清单），用完已删除。
+
+| 项目 | 结果 |
+|---|---|
+| VMware 的 VNC | 通过：写入 `RemoteDisplay.vnc.enabled`、`ip = 127.0.0.1`、端口和密码后开机，VNC 只监听 `127.0.0.1`；要求 VNC 密码认证，开机时 VMware 自己补上加密的 `key` |
+| 认证 | 通过：面板算出的应答被接受；密码错误时 VMware 直接断开，不回结果 |
+| 经面板转发 | 通过：编辑页同一套代码写的 `.vmx`，经登录后的 WebSocket 打开，浏览器一侧收到“不需要认证”、720×400 的画面参数和画面更新；操作记录有打开 |
+
+未验：真实浏览器里 noVNC 显示 VMware 的画面（浏览器测试用的是替身 VNC）、装了系统的客户机、Windows 宿主机。

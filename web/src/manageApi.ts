@@ -62,6 +62,7 @@ export const manageMessages: Record<string, string> = {
   inUse: t.mgInUse,
   hasSnapshots: t.mgHasSnapshots,
   noSlot: t.mgNoSlot,
+  noConsolePort: t.mgNoConsolePort,
   tooLarge: t.mgTooLarge,
   unsupported: t.mgUnsupported,
   saveFailed: t.mgSaveFailed,

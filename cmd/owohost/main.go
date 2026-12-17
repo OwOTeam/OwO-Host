@@ -227,6 +227,7 @@ func run() error {
 		machines := manage.New(client, operations, m, library, *vmDir)
 		machines.UsePlaces(folders)
 		httpapi.RegisterManage(mux, m, machines, library, record)
+		httpapi.RegisterConsole(mux, &httpapi.Console{Gate: gate, Machines: m, Consoles: machines, Record: record})
 		httpapi.RegisterPlaces(mux, gate, folders, record)
 		httpapi.RegisterNetworks(mux, client, record)
 	}

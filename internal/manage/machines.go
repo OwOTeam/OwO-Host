@@ -206,14 +206,21 @@ func (s *Service) Maintain(ctx context.Context, id, action, confirm string) stri
 	return ""
 }
 
-// freshAddresses lets VMware generate new MAC addresses for a copy. vmrun keeps fixed ones, and two
-// machines with the same address on one network break each other's connection.
+// freshAddresses lets VMware generate new MAC addresses for a copy and turns its console off.
+// vmrun keeps fixed addresses, and two machines with the same MAC address on one network, or the
+// same console port, break each other.
 func freshAddresses(vmxPath string) string {
 	f, err := readVMX(vmxPath)
 	if err != nil {
 		return "unavailable"
 	}
 	changed := false
+	if on, _, _ := f.Console(); on {
+		if f.SetOption("console", "off") != nil {
+			return "saveFailed"
+		}
+		changed = true
+	}
 	for _, n := range f.Hardware().NICs {
 		if n.MAC != "" {
 			if f.SetNICMAC(n.Slot, "") != nil {

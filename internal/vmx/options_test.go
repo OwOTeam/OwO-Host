@@ -89,3 +89,37 @@ func TestUSBDropsDevicesOfARemovedController(t *testing.T) {
 		t.Fatalf("%s", text)
 	}
 }
+
+func TestConsole(t *testing.T) {
+	f := Parse(`displayName = "Lab"` + "\n")
+	if on, port, _ := f.Console(); on || port != 0 {
+		t.Fatal("a new machine has no console")
+	}
+	if err := f.SetOption("console", "on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SetConsole(5901, "Ab3dEf7h"); err != nil {
+		t.Fatal(err)
+	}
+	if on, port, password := f.Console(); !on || port != 5901 || password != "Ab3dEf7h" {
+		t.Fatalf("console %v %d %q", on, port, password)
+	}
+	if !strings.Contains(f.String(), `RemoteDisplay.vnc.ip = "127.0.0.1"`) {
+		t.Fatalf("console must listen on loopback only:\n%s", f)
+	}
+	// VMware adds its encrypted copy at power-on; a new password must drop it, the same one keeps it.
+	f.Set("RemoteDisplay.vnc.key", "abc")
+	f.SetConsole(5902, "Ab3dEf7h")
+	if _, ok := f.Get("RemoteDisplay.vnc.key"); !ok {
+		t.Fatal("same password dropped VMware's key")
+	}
+	f.SetConsole(5902, "Zz9yXw8v")
+	if _, ok := f.Get("RemoteDisplay.vnc.key"); ok {
+		t.Fatal("new password kept VMware's old key")
+	}
+	f.Set("RemoteDisplay.vnc.key", "abc")
+	f.SetOption("console", "off")
+	if strings.Contains(f.String(), "RemoteDisplay") || f.OptionValues()["console"] != "off" {
+		t.Fatalf("off left settings behind:\n%s", f)
+	}
+}

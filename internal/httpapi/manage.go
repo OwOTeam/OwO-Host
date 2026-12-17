@@ -34,6 +34,7 @@ var manageStatus = map[string]int{
 	"inUse":           http.StatusConflict,
 	"hasSnapshots":    http.StatusConflict,
 	"noSlot":          http.StatusConflict,
+	"noConsolePort":   http.StatusConflict,
 	"noVMDir":         http.StatusConflict,
 	"noSuchDisk":      http.StatusBadRequest,
 	"readOnlyDisk":    http.StatusConflict,

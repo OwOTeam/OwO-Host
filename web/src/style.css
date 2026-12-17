@@ -28,6 +28,8 @@
   --alert: light-dark(#c2410c, #ffa35c);
   --alert-bg: light-dark(#ffece0, #4a2a17);
   --danger: light-dark(#a3231c, #ffaba5);
+  /* Around a virtual machine's picture, which brings its own colours: the same on both themes. */
+  --screen-bg: #000;
   /* Terminal: background, text and the 16 ANSI colours, readable on either theme. */
   --term-bg: light-dark(#fbfcfe, #0b1320);
   --term-fg: light-dark(#14283f, #dbe6f5);

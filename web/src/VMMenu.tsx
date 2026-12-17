@@ -111,6 +111,7 @@ export function VMMenu({ vm, groups, canGroup, manageable, canCreate, stale, pow
       </button>
       <div ref={menu} id={id} popover="auto" role="menu" aria-label={fmt(t.gpMoreOf, { name: vm.name })} className="vm-menu" onKeyDown={onKey}>
         <a role="menuitem" href={page}>{t.vmDetail}</a>
+        {vm.power === "poweredOn" && <a role="menuitem" href={page + "/console"}>{t.console}</a>}
         {manageable && <a role="menuitem" href={page + "/edit"}>{t.editConfig}</a>}
         {manageable && <a role="menuitem" href={page + "#snapshots"}>{t.snapshots}</a>}
         {manageable && (

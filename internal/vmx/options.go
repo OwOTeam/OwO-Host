@@ -112,6 +112,48 @@ var Options = []Option{
 	},
 	// Next power-on opens the firmware setup once; VMware clears the key itself afterwards.
 	flag("enterSetup", "bios.forceSetupOnce"),
+	// The web console: VMware's VNC server, on the loopback address only. The port and password
+	// depend on the other machines, so manage fills them in (SetConsole).
+	{
+		ID: "console", Values: []string{"off", "on"}, Default: "off",
+		keys: map[string][]pair{
+			"on":  {{vncEnabled, "TRUE"}, {vncIP, "127.0.0.1"}},
+			"off": {{vncEnabled, ""}, {vncIP, ""}, {vncPort, ""}, {vncPassword, ""}, {vncKey, ""}},
+		},
+		read: func(f *File) string {
+			if f.truthy(vncEnabled) {
+				return "on"
+			}
+			return "off"
+		},
+	},
+}
+
+const (
+	vncEnabled  = "RemoteDisplay.vnc.enabled"
+	vncIP       = "RemoteDisplay.vnc.ip"
+	vncPort     = "RemoteDisplay.vnc.port"
+	vncPassword = "RemoteDisplay.vnc.password"
+	vncKey      = "RemoteDisplay.vnc.key" // VMware's encrypted copy of the password
+)
+
+// Console reads the web console settings; port is 0 when none is set.
+func (f *File) Console() (on bool, port int, password string) {
+	port, _ = f.number(vncPort, 0)
+	password, _ = f.Get(vncPassword)
+	return f.truthy(vncEnabled), port, password
+}
+
+// SetConsole sets the console's port and password. A new password drops VMware's copy, which it
+// makes again from the password at the next power-on.
+func (f *File) SetConsole(port int, password string) error {
+	if _, _, current := f.Console(); current != password {
+		f.Delete(vncKey)
+		if err := f.Set(vncPassword, password); err != nil {
+			return err
+		}
+	}
+	return f.Set(vncPort, strconv.Itoa(port))
 }
 
 // OptionValues reads every option's current value; a value outside the list is shown as it is.

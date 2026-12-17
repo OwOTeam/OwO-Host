@@ -65,6 +65,12 @@ function Detail({
         {operable && (
           <div className="identity-actions">
             <QuickAction power={power} stale={stale} />
+            {vm.power === "poweredOn" && (
+              <a className="button" href={`/vms/${encodeURIComponent(vm.id)}/console`}>
+                <Icon name="vms" />
+                {t.console}
+              </a>
+            )}
             <PowerDialog power={power} />
           </div>
         )}

@@ -1,0 +1,208 @@
+// The VM console page against a private mock and panel. The panel's VNC relay needs a running VMware
+// machine, so the console status and the WebSocket are faked in the browser: a small VNC server that
+// offers no authentication, as the relay does, draws a red screen and records the keys it gets.
+// Needs bin/owohost and bin/mock-vmrest.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { fillLogin, signInHelper } from "./signin.mjs";
+
+const require = createRequire(import.meta.url);
+const bin = (name) =>
+  fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
+  (process.platform === "win32" ? ".exe" : "");
+const password = randomBytes(12).toString("base64url");
+const data = mkdtempSync(path.join(tmpdir(), "owohost-console-"));
+const helper = await signInHelper(data, password);
+const servers = [
+  spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8821"]),
+  spawn(bin("owohost"), [
+    ..."-source mock -endpoint http://127.0.0.1:8821 -port 8822 -listen 127.0.0.1".split(" "),
+    "-data", data, "-admin-socket", helper.socket,
+  ]),
+];
+const base = "http://127.0.0.1:8822";
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+
+/** A VNC server after the relay's greeting: no password, one red 64×48 screen, keys recorded. */
+function fakeVNC(ws, keys) {
+  const [width, height] = [64, 48];
+  let stage = "version";
+  let pending = Buffer.alloc(0);
+  let drawn = false;
+  ws.send(Buffer.from("RFB 003.008\n"));
+  ws.onMessage((message) => {
+    pending = Buffer.concat([pending, Buffer.from(message)]);
+    for (;;) {
+      if (stage === "version" && pending.length >= 12) {
+        pending = pending.subarray(12);
+        ws.send(Buffer.from([1, 1]));
+        stage = "security";
+      } else if (stage === "security" && pending.length >= 1) {
+        pending = pending.subarray(1);
+        ws.send(Buffer.alloc(4));
+        stage = "init";
+      } else if (stage === "init" && pending.length >= 1) {
+        pending = pending.subarray(1);
+        const name = Buffer.from("Atlas Linux");
+        const init = Buffer.alloc(24);
+        init.writeUInt16BE(width, 0);
+        init.writeUInt16BE(height, 2);
+        Buffer.from([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]).copy(init, 4);
+        init.writeUInt32BE(name.length, 20);
+        ws.send(Buffer.concat([init, name]));
+        stage = "normal";
+      } else if (stage === "normal" && pending.length >= 1) {
+        const type = pending[0];
+        const size = { 0: 20, 3: 10, 4: 8, 5: 6 }[type] ?? (type === 2 && pending.length >= 4 ? 4 + 4 * pending.readUInt16BE(2) : type === 6 && pending.length >= 8 ? 8 + pending.readUInt32BE(4) : 0);
+        if (!size || pending.length < size) break;
+        if (type === 4) keys.push({ down: pending[1] === 1, keysym: pending.readUInt32BE(4) });
+        if (type === 3 && !drawn) {
+          drawn = true;
+          // Raw pixels in the format noVNC asked for: red in the lowest byte.
+          const head = Buffer.alloc(16);
+          head.writeUInt16BE(1, 2);
+          head.writeUInt16BE(width, 8);
+          head.writeUInt16BE(height, 10);
+          const pixels = Buffer.alloc(width * height * 4);
+          for (let i = 0; i < pixels.length; i += 4) pixels[i] = 255;
+          ws.send(Buffer.concat([head, pixels]));
+        }
+        pending = pending.subarray(size);
+      } else break;
+    }
+  });
+}
+
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(base + "/api/v1/session")).ok) break;
+    } catch (error) {
+      if (i > 50) throw error;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const page = await browser.newPage();
+  const accessible = async (label) => {
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const wide = await page.evaluate(() =>
+          document.documentElement.scrollWidth <= innerWidth
+            ? []
+            : [...document.querySelectorAll("body *")].filter((e) => !e.closest(".side")).filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map((e) => e.tagName + "." + e.className),
+        );
+        assert.deepEqual(wide, [], `${label} overflow ${theme} ${width}`);
+      }
+      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      const result = await page.evaluate(() =>
+        window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }),
+      );
+      assert.deepEqual(result.violations.map((v) => `${label} ${theme} ${v.id}: ${v.nodes.map((n) => n.target).join("; ")}`), []);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  const pill = page.locator(".console-bar .pill");
+
+  await page.goto(base + "/vms");
+  await fillLogin(page, password);
+  await page.getByRole("button", { name: "登录" }).click();
+
+  // The row menu offers the console for running machines only.
+  await page.getByRole("button", { name: "Atlas Linux 的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "控制台" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Windows Studio 的更多操作" }).click();
+  await page.getByRole("menuitem", { name: "虚拟机详情" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "控制台" }).count(), 0);
+  await page.keyboard.press("Escape");
+
+  // Against the real panel: the mock machine has no .vmx on disk, so the console cannot open.
+  await page.getByRole("link", { name: "Atlas Linux" }).click();
+  await page.getByRole("link", { name: "控制台" }).click();
+  await page.waitForURL("**/vms/vm-01/console");
+  await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
+  await page.getByRole("navigation", { name: "当前位置" }).getByText("控制台").waitFor();
+  await page.getByText("连不上控制台").waitFor();
+  assert.equal(await page.title().then((title) => title.startsWith("Atlas Linux · 控制台")), true);
+
+  let status = { schemaVersion: 1, enabled: false, running: true };
+  await page.route("**/api/v1/vms/vm-01/console", (route) => route.fulfill({ json: status }));
+  const keys = [];
+  let socket = null;
+  let sockets = 0;
+  await page.routeWebSocket("**/api/v1/vms/vm-01/console/ws", (ws) => {
+    sockets++;
+    socket = ws;
+    fakeVNC(ws, keys);
+  });
+  // noVNC checks that the socket has send() on its own prototype; Playwright's stand-in inherits it.
+  await page.evaluate(() => {
+    const own = WebSocket.prototype;
+    for (let p = Object.getPrototypeOf(own); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+      for (const name of Object.getOwnPropertyNames(p)) {
+        if (!Object.hasOwn(own, name)) Object.defineProperty(own, name, Object.getOwnPropertyDescriptor(p, name));
+      }
+    }
+  });
+
+  // Not turned on: say where to turn it on, and do not connect.
+  await page.getByRole("button", { name: "重新连接" }).click();
+  await page.getByText("关机后在“编辑配置”的高级选项里开启").waitFor();
+  assert.equal(await pill.innerText(), "已断开");
+  assert(await page.getByRole("button", { name: "发送 Ctrl+Alt+Del" }).isDisabled());
+  assert.equal(sockets, 0);
+
+  // On: the picture appears and keys reach the machine.
+  status = { ...status, enabled: true };
+  await page.getByRole("button", { name: "重新连接" }).click();
+  await page.locator(".console-bar .pill.on", { hasText: "已连接" }).waitFor();
+  await page.getByText("点一下画面再操作").waitFor();
+  const canvas = page.locator(".console-screen canvas");
+  await page.waitForFunction(() => {
+    const c = document.querySelector(".console-screen canvas");
+    if (!c || !c.width) return false;
+    const [r, g, b] = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
+    return r === 255 && g === 0 && b === 0;
+  });
+  const box = await canvas.boundingBox();
+  assert(box.width > 300, "the picture is scaled to the window: " + box.width);
+  await canvas.click();
+  await page.keyboard.press("a");
+  await page.getByRole("button", { name: "发送 Ctrl+Alt+Del" }).click();
+  for (let i = 0; i < 50 && !keys.some((k) => k.keysym === 0xffff); i++) await new Promise((done) => setTimeout(done, 50));
+  const pressed = keys.filter((k) => k.down).map((k) => k.keysym);
+  assert(pressed.includes(0x61), "the a key: " + pressed);
+  for (const keysym of [0xffe3, 0xffe9, 0xffff]) assert(pressed.includes(keysym), "Ctrl+Alt+Del: " + pressed.map((k) => k.toString(16)));
+
+  // Original size shows the guest's own pixels.
+  const fit = page.getByRole("button", { name: "适应窗口" });
+  assert.equal(await fit.getAttribute("aria-pressed"), "true");
+  await fit.click();
+  assert.equal(await fit.getAttribute("aria-pressed"), "false");
+  await page.waitForFunction(() => document.querySelector(".console-screen canvas")?.getBoundingClientRect().width === 64);
+  await fit.click();
+  await accessible("console");
+
+  // The machine stops: the relay ends and the page says why.
+  status = { ...status, running: false };
+  await socket.close();
+  await page.getByText("虚拟机没有运行，开机后再连接。").waitFor();
+  assert.equal(await pill.innerText(), "已断开");
+  assert.equal(await page.locator(".console-screen canvas").count(), 0);
+  await accessible("console stopped");
+  console.log("Console page: entry points, states, picture, keys, scaling and accessibility ok");
+} finally {
+  await browser.close();
+  for (const server of servers) server.kill();
+  helper.close();
+  rmSync(data, { recursive: true, force: true });
+}

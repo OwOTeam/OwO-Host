@@ -174,13 +174,14 @@ try {
     disks: [{ slot: "scsi0:0", file: "Windows Studio.vmdk", sizeBytes: 40 * 2 ** 30 }],
     cds: [{ slot: "sata0:0", image: path.join(data, "images", "debian.iso") }],
     nics: [{ slot: "ethernet0", type: "nat", model: "e1000e", vmnet: "", mac: "" }],
-    options: { firmware: "bios", secureBoot: "off", usb: "2.0", sound: "off", nestedVirtualization: "off", performanceCounters: "off", iommu: "off", accel3d: "off", graphicsMemory: "default", bootDelay: "0", enterSetup: "off" },
+    options: { firmware: "bios", secureBoot: "off", usb: "2.0", sound: "off", nestedVirtualization: "off", performanceCounters: "off", iommu: "off", accel3d: "off", graphicsMemory: "default", bootDelay: "0", enterSetup: "off", console: "off" },
     optionTable: [
       { id: "firmware", values: ["bios", "efi"], default: "bios" },
       { id: "secureBoot", values: ["off", "on"], default: "off", needEfi: true },
       { id: "usb", values: ["off", "2.0", "3.1"], default: "off" },
       { id: "nestedVirtualization", values: ["off", "on"], default: "off" },
       { id: "graphicsMemory", values: ["default", "256", "512", "1024"], default: "default" },
+      { id: "console", values: ["off", "on"], default: "off" },
     ],
     buses: ["scsi", "sata", "nvme"],
     nicModels: ["e1000e", "vmxnet3", "e1000"],
@@ -366,6 +367,8 @@ try {
   await page.getByLabel("固件", { exact: true }).selectOption("efi");
   await page.getByLabel("安全启动").selectOption("on");
   await page.getByLabel("嵌套虚拟化（VT-x / AMD-V）").selectOption("on");
+  await page.getByLabel("网页控制台").selectOption("on");
+  await page.getByText("在面板里操作这台虚拟机的画面，下次开机生效。").waitFor();
   // A fixed MAC outside VMware's range blocks applying until it is fixed or cleared.
   await page.getByLabel("MAC 地址").fill("00:0c:29:00:00:01");
   assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());
@@ -374,12 +377,12 @@ try {
   await page.getByRole("button", { name: "新增网卡" }).click();
   await page.locator("#new-nic-0").selectOption("hostonly");
   await page.locator("#cd-sata0\\:0").selectOption("");
-  await page.getByText("有 12 项待应用的更改").waitFor();
+  await page.getByText("有 13 项待应用的更改").waitFor();
   // The apply bar sticks to the bottom; check from the top, where nothing is under it yet.
   await page.evaluate(() => scrollTo(0, 0));
   await accessible("editor with options");
   await page.locator("li", { hasText: "ethernet0" }).getByRole("button", { name: "移除" }).click();
-  await page.getByText("有 11 项待应用的更改").waitFor();
+  await page.getByText("有 12 项待应用的更改").waitFor();
   await accessible("editor");
   await page.getByRole("button", { name: "应用更改" }).click();
   await dialog.getByText("硬盘 scsi0:0 扩容到 80 GiB").waitFor();
@@ -392,7 +395,7 @@ try {
     changes: [
       { op: "rename", name: "Studio 2" },
       { op: "option", slot: "firmware", type: "efi" }, { op: "option", slot: "secureBoot", type: "on" },
-      { op: "option", slot: "nestedVirtualization", type: "on" },
+      { op: "option", slot: "nestedVirtualization", type: "on" }, { op: "option", slot: "console", type: "on" },
       { op: "remove", slot: "ethernet0" }, { op: "cpu", value: 4 }, { op: "memory", value: 8192 },
       { op: "growDisk", slot: "scsi0:0", sizeGiB: 80 }, { op: "setCD", slot: "sata0:0", image: "" },
       { op: "addDisk", sizeGiB: 10, type: "nvme" }, { op: "addNIC", type: "hostonly" },

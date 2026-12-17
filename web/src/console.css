@@ -1,0 +1,38 @@
+/* 虚拟机控制台 */
+.console-page {
+  gap: var(--s3);
+}
+.console-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.console-bar h1 {
+  overflow-wrap: anywhere;
+}
+.console-bar .buttons {
+  margin-left: auto;
+}
+.console-hint {
+  margin: 0;
+  color: var(--muted);
+}
+/* The picture takes the rest of the window. */
+.console-stage {
+  display: flex;
+  height: max(320px, calc(100dvh - var(--head) - 12rem));
+  overflow: hidden;
+  background: var(--screen-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.console-stage:fullscreen {
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
+.console-screen {
+  flex: 1;
+  min-width: 0;
+}

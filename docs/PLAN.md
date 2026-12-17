@@ -220,3 +220,13 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 - M50：选用 `unix_chkpwd`（理由见 DESIGN.md 的系统账户登录）。它要求密码以 NUL 结尾，这一点由单元测试固定下来。
 - 测试虚拟机（Ubuntu 26.04，内核 7.0）上以 root 验收，14 项全部通过：辅助服务在带 `PrivateTmp` 的 systemd 单元里以 `-access auth` 运行，只提供登录；用 `unix_chkpwd` 核对临时测试账户的 yescrypt 密码，正确的通过、错误的和不存在的用户都是 401；加入 sudo 组后是超级管理员；锁定后不能登录也查不到；日志里没有密码。从同样带 `PrivateTmp` 的服务里用 `systemd-mount` 挂载 FAT 回环盘，宿主机上看得到，面板用户能写入，带 `nosuid,nodev`；`systemd-umount` 后宿主机上也卸掉了。临时账户、回环盘和临时文件事后都已清理。
 - 未验证：插真实 U 盘的列出、挂载和弹出（`device/delete` 与端口断电）；开着防火墙改端口。Windows 的 `LogonUserW` 登录和管理员判断只编译通过，没有在 Windows 上运行过。测试虚拟机的内核没有 `dummy_hcd`，没法凭空造一个 USB 盘，USB 部分要插真实的 U 盘验收。
+
+## 虚拟机网页控制台
+
+设计见 [DESIGN.md](DESIGN.md#虚拟机网页控制台fr-063)。
+
+|批次|功能|内容与退出条件|
+|---|---|---|
+|M55 网页控制台，已完成（测试虚拟机验收待做）|FR-063|编辑页开关（端口、密码、只听本机，克隆时去掉）；面板代为完成 VNC 认证并转发 WebSocket；控制台页（noVNC）与入口。握手、转发、权限、跨站与会话失效测试，浏览器测试用替身 VNC；本机临时虚拟机上实测后再用测试虚拟机|
+
+2026-12-17 实现与自动验收：Go 测试（含竞态检测）、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查、`npm audit` 通过；浏览器测试新增 `console.mjs`，`manage.mjs` 加了开关，`layout`、`ops`、`browser`、`power`、`usage` 照常通过。本机临时虚拟机上的结果见 [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#网页控制台2026-12-17本机-ubuntuworkstation-2600)。
