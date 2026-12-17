@@ -25,7 +25,7 @@
 
 | 页面 | 地址 | 内容 |
 |---|---|---|
-| 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要 |
+| 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要；运行中的虚拟机可按 CPU、内存、硬盘读写、网络或占用空间排序 |
 | 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出。Linux 上还能挂载、卸载、安全弹出 U 盘和移动硬盘；任何页面都会弹出 USB 设备接入、移除的提示 |
 | 系统健康 | `/health` | 硬盘健康和温度，每块硬盘的 SMART 属性和自检记录，最近的系统严重错误，没有正常关机的次数 |
 | 进程与服务 | `/processes` | 占用最高的进程；系统服务的状态，名单内的可以启停 |
@@ -642,6 +642,7 @@ npm --prefix web run build
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
 | `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
+| `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |

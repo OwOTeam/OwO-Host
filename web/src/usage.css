@@ -117,3 +117,11 @@
     padding: var(--s3);
   }
 }
+.vm-compare .vm-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-s);
+}

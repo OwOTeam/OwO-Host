@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Bar, levelOf, Meter, Trend } from "./charts";
 import { bytes, percent } from "./format";
 import { Icon } from "./Icon";
@@ -172,17 +172,55 @@ function SpaceBar({ space }: { space: Space }) {
   );
 }
 
-/** Every running VM side by side, for the host overview. */
+type RankBy = "name" | "cpu" | "memory" | "disk" | "net" | "space";
+const sum = (a: number | null | undefined, b: number | null | undefined) => (a != null && b != null ? a + b : null);
+
+/** What a VM is ranked by; null sorts last. */
+function measure(m: Now | undefined, by: RankBy): number | null {
+  const p = m?.point;
+  switch (by) {
+    case "cpu":
+      return p?.cpu ?? null;
+    case "memory":
+      return p?.memory ?? null;
+    case "disk":
+      return sum(p?.diskRead, p?.diskWrite);
+    case "net":
+      return sum(p?.received, p?.sent);
+    case "space":
+      return m?.space?.total ?? null;
+  }
+  return null;
+}
+
+/** Every running VM side by side for the host overview, ranked by the chosen measure. */
 export function VMComparison({ vms }: { vms: Machine[] }) {
-  const running = vms.filter((vm) => vm.power === "poweredOn");
+  const id = useId();
+  const [by, setBy] = useState<RankBy>("name");
   const { data } = usePoll<{ machines: Now[] }>("/api/v1/vms/usage", 2000);
-  if (!running.length) return null;
   const now = new Map(data?.machines.map((m) => [m.id, m]));
+  const running = vms
+    .filter((vm) => vm.power === "poweredOn")
+    .map((vm) => ({ vm, value: measure(now.get(vm.id), by) }))
+    .sort((a, b) => (by === "name" ? a.vm.name.localeCompare(b.vm.name) : (b.value ?? -1) - (a.value ?? -1)))
+    .map((r) => r.vm);
+  if (!running.length) return null;
   return (
     <section className="card vm-compare row-cards" aria-labelledby="vm-compare">
       <div className="listHead">
         <h2 id="vm-compare">{t.vuCompare}</h2>
         <ScopeTag scope="vm" />
+        <label className="vm-rank" htmlFor={id}>
+          {t.vuRankBy}
+          <select id={id} value={by} onChange={(e) => setBy(e.target.value as RankBy)}>
+            <option value="name">{t.vuRankName}</option>
+            <option value="cpu">{t.cpuUsage}</option>
+            <option value="memory">{t.vuMemory}</option>
+            <option value="disk">{t.vuDiskIO}</option>
+            <option value="net">{t.network}</option>
+            <option value="space">{t.vuSpace}</option>
+          </select>
+        </label>
       </div>
       <table className="ops">
         <thead>

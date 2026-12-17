@@ -1988,5 +1988,7 @@
   "scErrUnsupported": "面板没有连接 VMware，不能操作虚拟机。",
   "scErrInvalid": "填写不完整或格式不对：名称、时间、至少一天，以及虚拟机或 MAC 地址。",
   "scErrConfirm": "受保护的虚拟机需要输入名称确认。",
-  "scErrSave": "没能保存计划任务，详情见服务日志。"
+  "scErrSave": "没能保存计划任务，详情见服务日志。",
+  "vuRankBy": "排序",
+  "vuRankName": "名称"
 }
