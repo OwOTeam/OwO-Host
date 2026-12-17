@@ -56,3 +56,11 @@ func TestAnEmptyEntryTurnsTheGateOff(t *testing.T) {
 		t.Fatal("a stored entry that clashes with the panel passed")
 	}
 }
+
+func TestTheFirstStartMakesTheDataDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not", "yet")
+	g, err := Open(dir)
+	if err != nil || g.Path() == "" {
+		t.Fatalf("%v %q", err, g.Path())
+	}
+}

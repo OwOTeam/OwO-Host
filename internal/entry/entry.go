@@ -93,6 +93,10 @@ func Write(dir, path string) (File, error) {
 	}
 	f := File{Path: path, Key: newKey()}
 	raw, _ := json.Marshal(f)
+	// The first start may come before anything else made the data directory.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return File{}, err
+	}
 	tmp := filepath.Join(dir, FileName+".tmp")
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return File{}, err
