@@ -10,10 +10,10 @@
 sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
 sudo owohostctl vmrest-setup      # 设置 vmrest 账号，同时交给面板
 sudo owohostctl doctor            # 体检，能修的逐项询问
-sudo owohostctl url               # 打印面板地址
+sudo owohostctl url               # 打印登录地址（带登录入口）
 ```
 
-安装时会询问管理员密码。之后 `owohostctl` 在 `/usr/local/bin` 里，常用命令：
+用这台主机的账户登录，和 SSH 的用户名、密码相同：设了密码的 root，或 sudo（wheel）组的成员；其他用户由他们在面板的“访问控制”里放行。之后 `owohostctl` 在 `/usr/local/bin` 里，常用命令：
 
 | 命令 | 作用 |
 |---|---|
@@ -21,23 +21,30 @@ sudo owohostctl url               # 打印面板地址
 | `sudo owohostctl status`、`start`、`stop`、`restart` | 状态和启停，不影响运行中的虚拟机 |
 | `sudo owohostctl logs -f` | 看日志 |
 | `sudo owohostctl config` | 查看和修改配置 |
-| `sudo owohostctl passwd` | 改管理员密码 |
+| `sudo owohostctl entry` | 显示登录地址；`reset` 换一个随机入口 |
 | `sudo owohostctl update` | 更新面板 |
 | `sudo owohostctl rollback` | 换回更新前的程序 |
 
-要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。设了密码后，面板监听本机的局域网地址并使用 HTTPS，证书是自签的，浏览器第一次会警告。
+要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。面板监听本机的局域网地址并使用 HTTPS，证书是自签的，浏览器第一次会警告。不带登录入口打开任何路径都是 404。
 
 `deploy/` 目录是 `owohostctl install` 用的 systemd 服务和安装脚本，只在想手动安装时用：`sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>`。
 
 ## 不安装，先看看
 
+面板读不到 `/etc/shadow`，先在另一个终端用 root 运行只做登录的辅助服务：
+
 ```sh
-./owohost                          # 只看宿主机监控，打开 http://127.0.0.1:8780
-./mock-vmrest -scenario cycle &    # 没有 VMware 时模拟 vmrest
-./owohost -source mock             # 再打开 http://127.0.0.1:8780/vms
+sudo ./owohost admin-agent -user "$USER" -access auth -socket /tmp/owohost-try.sock -state /tmp/owohost-try
 ```
 
-Ctrl+C 退出。模拟器列出三台虚拟机，Atlas Linux 的电源状态每 10 秒切换一次。
+```sh
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # 只看宿主机监控
+./mock-vmrest -scenario cycle &                                              # 没有 VMware 时模拟 vmrest
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # 虚拟机页面用模拟数据
+grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # 登录入口
+```
+
+打开 `http://127.0.0.1:8780/<入口>`，用这台电脑的账户登录。Ctrl+C 退出。模拟器列出三台虚拟机，Atlas Linux 的电源状态每 10 秒切换一次。
 
 ## 许可
 

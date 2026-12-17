@@ -74,6 +74,8 @@ def status(base, path):
             return response.status
     except HTTPError as error:
         return error.code
+    except OSError:
+        return 0  # not listening yet
 
 
 @contextmanager
@@ -112,6 +114,7 @@ def sign_in_helper(path):
     finally:
         server.shutdown()
         server.server_close()
+        os.unlink(path)
 
 
 def wait_json(base, path, predicate, proc):
@@ -148,7 +151,7 @@ def verify(archive, browser_command):
         data.mkdir()
         (data / "entry.json").write_text(json.dumps({"path": ENTRY, "key": "release-check-key"}))
         helper = str(root / "helper.sock")
-        args = ["-port", http, "-data", str(data), "-admin-socket", helper]
+        args = ["-port", http, "-listen", "127.0.0.1", "-data", str(data), "-admin-socket", helper]
         with serve(app, work, *args) as proc:
             deadline = time.monotonic() + 35
             while status(base, "/") != 404:

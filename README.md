@@ -355,29 +355,35 @@ owohostctl admin on
 
 ## 不安装，先看看
 
-只想试一下、不装成服务时，解开发布包直接运行面板，浏览器打开 <http://127.0.0.1:8780>，Ctrl+C 退出。数据存在用户配置目录下的 `owohost`（Linux：`~/.config/owohost`，Windows：`%APPDATA%\owohost`）。没有 VMware 时用包里的模拟器 `mock-vmrest` 看虚拟机页面：它列出三台虚拟机，`cycle` 场景下 Atlas Linux 每 10 秒切换一次电源状态。
+只想试一下、不装成服务时，解开发布包直接运行面板，Ctrl+C 退出。下面都加了 `-listen 127.0.0.1`，只在本机打开。面板启动后先打开登录地址 `http://127.0.0.1:8780/<入口>`（入口的查法见下面的命令），再用这台电脑的账户登录。数据存在用户配置目录下的 `owohost`（Linux：`~/.config/owohost`，Windows：`%APPDATA%\owohost`），登录入口在其中的 `entry.json`。没有 VMware 时用包里的模拟器 `mock-vmrest` 看虚拟机页面：它列出三台虚拟机，`cycle` 场景下 Atlas Linux 每 10 秒切换一次电源状态。
 
-**Linux：**
+**Linux：** 面板读不到 `/etc/shadow`，要先在另一个终端用 root 运行一个只做登录的辅助服务：
 
 ```sh
-./owohost                          # 只看宿主机监控
-./mock-vmrest -scenario cycle &    # 模拟 vmrest，不需要 VMware
-./owohost -source mock             # 再打开 http://127.0.0.1:8780/vms
+sudo ./owohost admin-agent -user "$USER" -access auth -socket /tmp/owohost-try.sock -state /tmp/owohost-try
+```
+
+```sh
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # 只看宿主机监控
+./mock-vmrest -scenario cycle &                                              # 模拟 vmrest，不需要 VMware
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # 虚拟机页面用模拟数据
+grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # 登录入口
 ```
 
 接入真实的 vmrest：先用 `vmrest -C` 设好账号，再在另一个终端运行 `vmrest`（默认监听 `http://127.0.0.1:8697`）：
 
 ```sh
 export OWOHOST_VMREST_USER=账号 OWOHOST_VMREST_PASSWORD=密码
-./owohost -source vmware -endpoint http://127.0.0.1:8697
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source vmware -endpoint http://127.0.0.1:8697
 ```
 
 **Windows：**
 
 ```powershell
-.\owohost.exe                                # 只看宿主机监控
-.\mock-vmrest.exe -scenario cycle            # 模拟 vmrest（另开一个窗口），不需要 VMware
-.\owohost.exe -source mock                   # 再打开 http://127.0.0.1:8780/vms
+.\owohost.exe -listen 127.0.0.1                  # 只看宿主机监控
+.\mock-vmrest.exe -scenario cycle                # 模拟 vmrest（另开一个窗口），不需要 VMware
+.\owohost.exe -listen 127.0.0.1 -source mock     # 虚拟机页面用模拟数据
+Select-String '"path":"[^"]*"' "$env:APPDATA\owohost\entry.json"   # 登录入口
 ```
 
 接入真实的 vmrest：先运行 `& "C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe" -C` 设好账号，再不带 `-C` 运行一次 `vmrest.exe` 让它保持运行：
@@ -385,7 +391,7 @@ export OWOHOST_VMREST_USER=账号 OWOHOST_VMREST_PASSWORD=密码
 ```powershell
 $env:OWOHOST_VMREST_USER = "账号"
 $env:OWOHOST_VMREST_PASSWORD = "密码"
-.\owohost.exe -source vmware -endpoint http://127.0.0.1:8697
+.\owohost.exe -listen 127.0.0.1 -source vmware -endpoint http://127.0.0.1:8697
 ```
 
 模拟器的其他场景：`steady`（不变）、`empty`、`auth`（认证失败）、`timeout`、`missing`（虚拟机消失）。
