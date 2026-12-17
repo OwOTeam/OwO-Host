@@ -1,0 +1,12 @@
+.cl-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.cl-table td:last-child {
+  text-align: right;
+}
+.cl-names {
+  max-height: 240px;
+  margin: 0;
+  padding-left: var(--s5);
+  overflow-y: auto;
+}

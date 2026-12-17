@@ -977,6 +977,30 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 内存灯接在主板 SMBus 上：Linux 要加载 `i2c-dev`；部分 AMD 主板因 ACPI 占用 SMBus 端口，还要在内核参数里加 `acpi_enforce_resources=lax`（会放开 BIOS 对这段端口的独占，读传感器时两边可能冲突）。不做自定义动画、跟随温度或音乐、多台主机同步。Windows 宿主机没有验收。
 
+## 存储清理（FR-065）
+
+计划见 [PLAN.md](PLAN.md#存储清理)。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|065|列出宿主机上可以安全删除的几类文件及大小，逐类确认后由特权服务清理|agent（cleanup）、httpapi（admin 转发）、Cleanup|特权服务测试（替身程序）、浏览器测试（页面内替身）|
+
+只做在运行中的宿主机上删了也不会出问题的几类，每类都是固定命令，不接受路径：
+
+|类别|大小怎么算|清理|
+|---|---|---|
+|软件包缓存|`/var/cache/apt/archives` 下的 `.deb`|`apt-get clean`|
+|不再需要的软件包|`apt-get --simulate --purge autoremove` 列出的包，`dpkg-query` 取安装大小|`apt-get --yes --purge autoremove`（不会删正在运行的内核）|
+|旧系统日志|`/var/log/journal` 里已归档的文件，不含正在写的|`journalctl --vacuum-time=14d`|
+|崩溃报告|`/var/crash` 下的文件|逐个删除|
+
+不做：虚拟机目录、系统镜像（在“系统镜像”页删）、用户目录、`/tmp`；“释放内存”（Linux 把空闲内存当缓存，强制清空只会变慢）。只在 Linux 上提供。查看需要“主机访问”的查看权限，清理需要管理权限并再次输入密码，写入操作记录（动作 `cleanup`）。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin/cleanup`|`{"items":[{"id","bytes","count","names"}]}`，`names` 最多 20 个|
+|`POST /api/v1/admin/cleanup/{id}`|清理一类，回答清理后剩下的；失败 502 `cleanupFailed`，`detail` 是命令的最后一行输出|
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

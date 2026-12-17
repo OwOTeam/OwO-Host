@@ -22,29 +22,32 @@ import (
 
 // Paths are the files the helper reads and writes; tests point them at a scratch directory.
 type Paths struct {
-	State      string // the helper's own records, root only
-	WireGuard  string // wg-quick's configuration directory
-	Passwd     string
-	Group      string
-	Shadow     string
-	SSHDConfig string // the main sshd_config
-	DropIn     string // the file the panel owns in sshd_config.d
-	CAPublic   string // TrustedUserCAKeys
-	Revoked    string // RevokedKeys
-	WGClients  string // the old wireguard-manager.sh's client folder, read when adopting
-	GuardFile  string // the SSH/RDP guard script for a gateway interface
-	GuardUnit  string // its systemd unit
-	Sysctl     string // where IP forwarding is turned on for good
-	IPForward  string // the running kernel's setting
-	FwUnit     string // the systemd unit that loads the firewall at boot
-	SMBIOS     string // the firmware table, read for the device page's memory modules
-	Proc       string // the process table
-	Smartctl   string // the program that asks drives about their health
-	Sys        string // sysfs, where USB drives are found and switched off
-	UdevData   string // udev's database: file system types and labels
-	Mountinfo  string // the host's mount table
-	Media      string // where the panel mounts USB drives
-	Old        OldPaths
+	State       string // the helper's own records, root only
+	WireGuard   string // wg-quick's configuration directory
+	Passwd      string
+	Group       string
+	Shadow      string
+	SSHDConfig  string // the main sshd_config
+	DropIn      string // the file the panel owns in sshd_config.d
+	CAPublic    string // TrustedUserCAKeys
+	Revoked     string // RevokedKeys
+	WGClients   string // the old wireguard-manager.sh's client folder, read when adopting
+	GuardFile   string // the SSH/RDP guard script for a gateway interface
+	GuardUnit   string // its systemd unit
+	Sysctl      string // where IP forwarding is turned on for good
+	IPForward   string // the running kernel's setting
+	FwUnit      string // the systemd unit that loads the firewall at boot
+	SMBIOS      string // the firmware table, read for the device page's memory modules
+	Proc        string // the process table
+	Smartctl    string // the program that asks drives about their health
+	Sys         string // sysfs, where USB drives are found and switched off
+	UdevData    string // udev's database: file system types and labels
+	Mountinfo   string // the host's mount table
+	Media       string // where the panel mounts USB drives
+	AptArchives string // apt's downloaded packages
+	Journal     string // journald's files
+	Crash       string // crash reports
+	Old         OldPaths
 }
 
 // OldPaths are where the helper kept its host files before the rename to OwO! Host.
@@ -71,6 +74,7 @@ func DefaultPaths(state string) Paths {
 		FwUnit: "/etc/systemd/system/owohost-firewall.service",
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",
+		AptArchives: "/var/cache/apt/archives", Journal: "/var/log/journal", Crash: "/var/crash",
 		Old: OldPaths{
 			FwUnit: "/etc/systemd/system/owovm-firewall.service", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
 			CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
@@ -134,7 +138,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb"}
+	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -175,6 +179,8 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/usb/eject", a.ejectUSB)
 
 	read("GET /v1/vmio", a.vmio)
+	read("GET /v1/cleanup", a.cleanupList)
+	write("POST /v1/cleanup/{id}", a.cleanup)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)
 	write("POST /v1/wireguard/interfaces", a.createInterface)

@@ -80,6 +80,7 @@ export const adminMessages: Record<string, string> = {
   mountFailed: t.usbErrMount,
   unmountFailed: t.usbErrUnmount,
   ejectFailed: t.usbErrEject,
+  cleanupFailed: t.clErrFailed,
   failed: t.apiError,
 };
 

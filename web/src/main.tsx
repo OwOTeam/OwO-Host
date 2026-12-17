@@ -5,6 +5,7 @@ import { Connections } from "./Connections";
 import { DDNS } from "./DDNS";
 import { Devices } from "./Devices";
 import { Lighting } from "./Lighting";
+import { Cleanup } from "./Cleanup";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -213,6 +214,17 @@ const pages = [
     skip: t.skipLighting,
     target: "#lighting",
     Page: Lighting,
+  },
+  {
+    group: t.navSystem,
+    icon: "disc",
+    path: "/cleanup",
+    section: "access",
+    title: t.cleanup,
+    skip: t.skipCleanup,
+    target: "#cleanup",
+    Page: Cleanup,
+    feature: "cleanup",
   },
   {
     group: t.navSystem,
