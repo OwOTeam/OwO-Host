@@ -34,7 +34,7 @@ var Sections = []Section{
 		{Name: "install", Usage: "owohostctl install [-source vmware] [-listen <IP>] [-port 8780] [-protect <名称>]…", Summary: "安装并启动面板，缺少的信息会逐项询问",
 			Details:  "其他参数：-binary 要安装的程序，-endpoint vmrest 地址，-host 额外域名，-vm-user 与 -vm-dir（Linux），-manage-vmrest（Windows 由本工具启动 vmrest），-no-start 只安装，-autostart=false 不自启。可以重复运行。",
 			Examples: []string{"sudo owohostctl install -source vmware -listen 192.168.1.10 -protect owo-vm-production", "owohostctl install -source vmware -manage-vmrest"}},
-		{Name: "uninstall", Usage: "owohostctl uninstall [-purge] [-yes]", Summary: "卸载，默认保留数据", Details: "-purge 同时删除密码、记录、备注和配置，需要确认；脚本里加 -yes。Linux 上关机钩子只停用、不停止，运行中的虚拟机不受影响。", Admin: true},
+		{Name: "uninstall", Usage: "owohostctl uninstall [-purge] [-yes]", Summary: "卸载，默认保留数据", Details: "-purge 同时删除登录入口、权限组、记录、备注和配置，需要确认；脚本里加 -yes。Linux 上关机钩子只停用、不停止，运行中的虚拟机不受影响。", Admin: true},
 		{Name: "start", Usage: "owohostctl start", Summary: "启动面板", Admin: true},
 		{Name: "stop", Usage: "owohostctl stop", Summary: "停止面板，运行中的虚拟机不受影响", Admin: true},
 		{Name: "restart", Usage: "owohostctl restart", Summary: "重启面板，改配置后用它生效", Admin: true},
@@ -42,7 +42,7 @@ var Sections = []Section{
 		{Name: "status", Usage: "owohostctl status", Summary: "查看是否在运行、程序版本、地址和是否需要登录"},
 		{Name: "logs", Usage: "owohostctl logs [-n 100] [-f]", Summary: "查看面板日志", Details: "-n 行数，-f 持续输出，Ctrl+C 结束。", Examples: []string{"owohostctl logs -n 300", "owohostctl logs -f"}},
 		{Name: "url", Usage: "owohostctl url", Summary: "打印面板地址"},
-		{Name: "doctor", Usage: "owohostctl doctor", Summary: "体检；在终端里能修的逐项询问", Details: "会真的登录 vmrest。能自动修的有：启动面板、开启自启、设置管理员密码、设置 vmrest 账号、重启 vmrest；每修一项再体检一次。在脚本里只报告。"},
+		{Name: "doctor", Usage: "owohostctl doctor", Summary: "体检；在终端里能修的逐项询问", Details: "会真的登录 vmrest。能自动修的有：启动面板、开启自启、修复登录服务（Linux）、设置 vmrest 账号、重启 vmrest；每修一项再体检一次。在脚本里只报告。"},
 		{Name: "version", Usage: "owohostctl version", Summary: "打印本工具的版本"},
 		{Name: "help", Usage: "owohostctl help", Summary: "打印本帮助"},
 	}},
@@ -86,7 +86,7 @@ var Sections = []Section{
 var Settings = []Setting{
 	{"source", "数据来源：none、mock 或 vmware", "vmware"},
 	{"endpoint", "vmrest 地址，Linux 上可用 unix:/// 套接字", "http://127.0.0.1:8697"},
-	{"listen", "监听的 IP，或 auto：设了密码后用局域网地址，否则仅本机；局域网地址改用 HTTPS", "auto"},
+	{"listen", "监听的 IP，或 auto：默认路由所在的局域网地址；局域网地址改用 HTTPS", "auto"},
 	{"port", "端口", "8780"},
 	{"update-check", "是否每 6 小时检测新版本", "true"},
 	{"vmrun", "vmrun 程序路径", "/usr/bin/vmrun"},
@@ -96,7 +96,7 @@ var Settings = []Setting{
 	{"vmrest-password", "vmrest 密码，不带值时在终端里询问", ""},
 	{"manage-vmrest", "Windows：由本工具一并启动 vmrest", "true"},
 	{"vmrest-path", "Windows：vmrest 程序路径", `C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe`},
-	{"terminal", "网页终端、SSH 连接和密钥管理；需要管理员密码，默认关闭", "on"},
+	{"terminal", "网页终端、SSH 连接和密钥管理，只给超级管理员；默认关闭", "on"},
 }
 
 // SettingKeys lists the keys of Settings.

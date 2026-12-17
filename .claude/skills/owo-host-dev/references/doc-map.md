@@ -53,7 +53,7 @@ The same slug rule works for `README.md` anchors.
 
 ## Screenshots
 
-Take them from a throwaway mock panel, never from a real host: the overview, devices, port-forwarding and health pages show the real hostname, LAN IP, NIC names and hardware. Safe pages with mock data: `/vms`, `/vms/vm-01`, `/cli`, dark-theme variants. Recipe: build a clean worktree at `HEAD`, `mock-vmrest -scenario steady`, panel with `-source mock -listen 127.0.0.1 -data <tmp>` and a password set through `script -qec "owohost passwd -data <tmp>"`, then Playwright at 1440×900 (`colorScheme` light/dark), log in with the generated test password.
+Take them from a throwaway mock panel, never from a real host: the overview, devices, port-forwarding and health pages show the real hostname, LAN IP, NIC names and hardware. Safe pages with mock data: `/vms`, `/vms/vm-01`, `/cli`, dark-theme variants. Recipe: build a clean worktree at `HEAD` and `bin/`, run `node web/tests/devpanel.mjs <port>` (cycle mock on the next port, stand-in sign-in, user `admin` / `owohost-dev`, no login entry), then Playwright at 1440×900 (`colorScheme` light/dark).
 
 ## Facts that are easy to get wrong in docs
 
@@ -64,4 +64,4 @@ Take them from a throwaway mock panel, never from a real host: the overview, dev
 - Protected VMs: name required for shutdown, restart, suspend, force off, snapshot revert/delete and config edits; they cannot be deleted or renamed from the panel.
 - The vmrest account and password must be set together (`owohostctl vmrest-setup`, or `config set vmrest-user` which then prompts).
 - Windows: the panel runs as a **logon** scheduled task; the admin helper must be re-installed (`admin on`) after upgrades.
-- Known doc drift in `docs/DESIGN.md` (not yet fixed at the time of writing): it claims always-Secure cookies, one-by-one guest shutdown, 15 s storage refresh (code: 5 s) and local-only listening.
+- Since v0.8 there is no admin password: people sign in with host accounts (root, sudo/wheel, Administrators are super users; others via permission groups), the panel hides behind a login entry, and on Linux `owohost-admin` always runs (`-access auth`; `admin on` switches to `full`). Docs that mention `owohost passwd`, “设了密码” or a read-only mode are stale.

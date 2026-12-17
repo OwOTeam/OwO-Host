@@ -313,7 +313,7 @@ func (a *app) install(args []string) error {
 	binary := flags.String("binary", filepath.Join(exeDir(), "owohost"+exeSuffix()), "要安装的 owohost 程序")
 	source := flags.String("source", "", "none、mock 或 vmware")
 	endpoint := flags.String("endpoint", "", "vmrest 地址")
-	listen := flags.String("listen", "", "监听的 IP 或 auto（默认：设了密码后用局域网地址），局域网访问需要密码")
+	listen := flags.String("listen", "", "监听的 IP 或 auto（默认：局域网地址）")
 	port := flags.Int("port", 0, "端口")
 	manage := flags.Bool("manage-vmrest", false, "Windows：由本工具一并启动 vmrest")
 	vmUser := flags.String("vm-user", os.Getenv("SUDO_USER"), "Linux：虚拟机所属用户")
@@ -432,7 +432,7 @@ func (a *app) uninstall(args []string) error {
 	if !*yes {
 		question := "卸载面板（保留数据）"
 		if *purge {
-			question = "卸载面板并删除所有数据（密码、操作记录、备注）"
+			question = "卸载面板并删除所有数据（登录入口、权限组、操作记录、备注）"
 		}
 		if !a.interactive || !a.confirm(question+"，确定吗", false) {
 			return fmt.Errorf("已取消；非交互运行需要加 -yes")

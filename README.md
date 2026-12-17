@@ -432,7 +432,7 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 - 监听非本机地址时自动启用 HTTPS。
 - 没给证书时自动生成自签证书，浏览器会警告一次。要用自己的证书，给面板加参数 `-tls-cert 证书文件 -tls-key 私钥文件`。
 - 用域名访问时把域名加进允许列表：`owohostctl config host add <域名>`，否则会被当作未知主机拒绝。
-- 写请求有跨站保护，Cookie 带 HttpOnly、Secure、SameSite=Strict。
+- 写请求有跨站保护，Cookie 带 HttpOnly 和 SameSite=Strict，经 HTTPS 访问时再带 Secure。
 
 ### 电源操作
 
