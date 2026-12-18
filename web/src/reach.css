@@ -157,6 +157,54 @@ code.ddns-existing-ip {
 .ddns-existing-managed {
   padding: var(--s1) var(--s2);
 }
+.ddns-col-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+}
+.ddns-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.ddns-row-text {
+  min-width: 0;
+}
+.ddns-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s2) var(--s4);
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-s);
+}
+.ddns-existing .ddns-bulk-bar {
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.ddns-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.ddns-confirm-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s5);
+  max-height: 12rem;
+  overflow-y: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
 /* Six columns need room: in a narrow section each row becomes a card with labelled facts. */
 .reach-list {
   container-type: inline-size;

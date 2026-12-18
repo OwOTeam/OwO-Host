@@ -669,7 +669,7 @@ Public IP is queried sequentially from `www.cloudflare.com/cdn-cgi/trace` and `a
 |---|---|
 | Interval | 1, 5, 10, 30 or 60 minutes (default 5 min); manual "Check now." |
 | Update | Creates missing records; updates IP only on existing ones without altering proxy toggle, TTL or comments. New DNS-only records use 60 s TTL; proxied records use Auto. |
-| Disable / remove | Stops updating while leaving Cloudflare records intact. |
+| Disable / remove | Stops updating while leaving Cloudflare records intact. Existing zone records and managed bindings both support multi-select for batch adopt, enable, disable and remove. |
 | Failures | Surfaces reason and raw Cloudflare message, retries after 5 min (or shorter interval); logs to operation history only on state transitions to avoid spam. |
 | Token | Requires Zone:Read and DNS:Edit (recommended scoped to target zones). Verified against zone list before saving. Stored in `ddns.json` (`0600`, DPAPI on Windows, file permissions on Linux); never returned by APIs or logged. |
 

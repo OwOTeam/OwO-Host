@@ -79,6 +79,38 @@ async function ddnsChange(send: Send, path: string, init: RequestInit, done: str
   return result;
 }
 
+function toggleInSet(prev: Set<string>, id: string) {
+  const next = new Set(prev);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
+async function runBatch<T extends { id: string }>(
+  items: T[],
+  runItem: (item: T) => Promise<Awaited<ReturnType<typeof ddnsChange>>>,
+  doneText: string,
+): Promise<{ failedIds: Set<string>; message: Message }> {
+  const failedIds = new Set<string>();
+  let ok = 0;
+  let lastError = "";
+  for (let i = 0; i < items.length; i++) {
+    const result = await runItem(items[i]);
+    if (!result.ok && result.body.error === "elevationRequired") {
+      for (let j = i; j < items.length; j++) failedIds.add(items[j].id);
+      return { failedIds, message: ok > 0 ? { text: fmt(doneText, { n: ok }), failed: false } : none };
+    }
+    if (result.ok) ok++;
+    else {
+      failedIds.add(items[i].id);
+      lastError = result.message.text;
+    }
+  }
+  if (failedIds.size === 0) return { failedIds, message: { text: fmt(doneText, { n: ok }), failed: false } };
+  if (ok === 0) return { failedIds, message: { text: lastError || t.apiError, failed: true } };
+  return { failedIds, message: { text: fmt(t.ddnsBulkPartial, { ok, bad: failedIds.size, reason: lastError || t.apiError }), failed: true } };
+}
+
 export function DDNS() {
   const { data, failed, reload } = usePoll<View>(api, 5000);
   const { send, dialog } = useElevation();
@@ -180,9 +212,26 @@ function RecordState({ record: r }: { record: DNSRecord }) {
 function Records({ view, send, reload }: { view: View; send: Send; reload: Reload }) {
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const [removing, setRemoving] = useState<DNSRecord | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkRemoving, setBulkRemoving] = useState(false);
   const active = view.records.some((r) => r.enabled);
+  const validIds = new Set(view.records.map((r) => r.id));
+  const picked = view.records.filter((r) => selected.has(r.id));
+  const allChecked = view.records.length > 0 && picked.length === view.records.length;
+  const someChecked = picked.length > 0 && picked.length < view.records.length;
+  const hasDisabledPicked = picked.some((r) => !r.enabled);
+  const hasEnabledPicked = picked.some((r) => r.enabled);
+
+  useEffect(() => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set([...prev].filter((id) => validIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [view.records]);
 
   async function check() {
     setChecking(true);
@@ -199,11 +248,35 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
     setMessage(result.message);
     await reload();
   }
+  async function bulkToggle(enable: boolean) {
+    const targets = picked.filter((r) => r.enabled !== enable);
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    const { failedIds, message: msg } = await runBatch(
+      targets,
+      (r) => ddnsChange(send, "/records/" + r.id, json("PUT", { enabled: enable }), ""),
+      enable ? t.ddnsBulkEnabled : t.ddnsBulkDisabled,
+    );
+    setBulkBusy(false);
+    setMessage(msg);
+    setSelected(failedIds);
+    await reload();
+  }
+  async function bulkRemove() {
+    const targets = [...picked];
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    const { failedIds, message: msg } = await runBatch(targets, (r) => ddnsChange(send, "/records/" + r.id, { method: "DELETE" }, ""), t.ddnsBulkRemoved);
+    setBulkBusy(false);
+    setMessage(msg);
+    setSelected(failedIds);
+    await reload();
+  }
   return (
     <section className="card reach-list" aria-labelledby="ddns-list">
       <div className="listHead">
         <h2 id="ddns-list">{t.ddnsRecords}</h2>
-        <button type="button" disabled={checking || !active || !view.tokenSet} onClick={() => void check()}>
+        <button type="button" disabled={checking || bulkBusy || !active || !view.tokenSet} onClick={() => void check()}>
           {checking && <span className="spinner" aria-hidden="true" />}
           {t.ddnsCheckNow}
         </button>
@@ -229,13 +302,46 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
         </dl>
         <ResultLine message={message} />
       </div>
+      {picked.length > 0 && (
+        <div className="ddns-bulk-bar" role="region" aria-label={fmt(t.ddnsSelectedCount, { n: picked.length })}>
+          <span>{fmt(t.ddnsSelectedCount, { n: picked.length })}</span>
+          <div className="ddns-bulk-actions">
+            <button type="button" disabled={bulkBusy || !hasDisabledPicked} onClick={() => void bulkToggle(true)}>
+              {t.fwdEnable}
+            </button>
+            <button type="button" disabled={bulkBusy || !hasEnabledPicked} onClick={() => void bulkToggle(false)}>
+              {t.fwdDisable}
+            </button>
+            <button type="button" className="caution" disabled={bulkBusy} onClick={() => setBulkRemoving(true)}>
+              {t.ddnsRemove}
+            </button>
+            <button type="button" disabled={bulkBusy} onClick={() => setSelected(new Set())}>
+              {t.ddnsClearSelect}
+            </button>
+          </div>
+        </div>
+      )}
       {view.records.length === 0 ? (
         <p className="empty">{t.ddnsEmpty}</p>
       ) : (
         <table className="reach-table ddns-table">
           <thead>
             <tr>
-              <th scope="col" className="col-name">{t.ddnsDomain}</th>
+              <th scope="col" className="col-name">
+                <label className="ddns-col-head">
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someChecked;
+                    }}
+                    disabled={bulkBusy}
+                    aria-label={t.ddnsSelectAll}
+                    onChange={() => setSelected(allChecked ? new Set() : new Set(view.records.map((r) => r.id)))}
+                  />
+                  {t.ddnsDomain}
+                </label>
+              </th>
               <th scope="col" className="ddns-col-type">{t.netType}</th>
               <th scope="col">{t.ddnsAddress}</th>
               <th scope="col">{t.wgState}</th>
@@ -249,8 +355,19 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
             {view.records.map((r) => (
               <tr key={r.id}>
                 <th scope="row" className="reach-title">
-                  <strong className="fwd-name">{r.name}</strong>
-                  {r.proxied && <small className="adm-sub">{t.ddnsProxied}</small>}
+                  <div className="ddns-row-title">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(r.id)}
+                      disabled={bulkBusy}
+                      aria-label={fmt(t.ddnsSelectOne, { name: `${r.name} ${r.type}` })}
+                      onChange={() => setSelected((prev) => toggleInSet(prev, r.id))}
+                    />
+                    <div className="ddns-row-text">
+                      <strong className="fwd-name">{r.name}</strong>
+                      {r.proxied && <small className="adm-sub">{t.ddnsProxied}</small>}
+                    </div>
+                  </div>
                 </th>
                 <td data-label={t.netType}>{r.type}</td>
                 <td data-label={t.ddnsAddress}>
@@ -264,13 +381,13 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
                   <div className="fwd-actions">
                     <button
                       type="button"
-                      disabled={busy === r.id}
+                      disabled={busy === r.id || bulkBusy}
                       aria-label={(r.enabled ? t.fwdDisable : t.fwdEnable) + " " + r.name + " " + r.type}
                       onClick={() => void act(r, json("PUT", { enabled: !r.enabled }), fmt(r.enabled ? t.ddnsPaused : t.ddnsResumed, { name: r.name }))}
                     >
                       {r.enabled ? t.fwdDisable : t.fwdEnable}
                     </button>
-                    <button type="button" className="caution" disabled={busy === r.id} aria-label={t.ddnsRemove + " " + r.name + " " + r.type} onClick={() => setRemoving(r)}>
+                    <button type="button" className="caution" disabled={busy === r.id || bulkBusy} aria-label={t.ddnsRemove + " " + r.name + " " + r.type} onClick={() => setRemoving(r)}>
                       {t.ddnsRemove}
                     </button>
                   </div>
@@ -294,6 +411,26 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
           <p>{t.ddnsRemoveBody}</p>
         </Confirm>
       )}
+      {bulkRemoving && (
+        <Confirm
+          title={fmt(t.ddnsBulkRemoveTitle, { n: picked.length })}
+          label={t.ddnsRemove}
+          onYes={() => {
+            setBulkRemoving(false);
+            void bulkRemove();
+          }}
+          onNo={() => setBulkRemoving(false)}
+        >
+          <p>{t.ddnsRemoveBody}</p>
+          <ul className="ddns-confirm-list">
+            {picked.map((r) => (
+              <li key={r.id}>
+                {r.name} ({r.type})
+              </li>
+            ))}
+          </ul>
+        </Confirm>
+      )}
     </section>
   );
 }
@@ -304,6 +441,10 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
   const [zoneLoading, setZoneLoading] = useState(false);
   const [zoneError, setZoneError] = useState("");
   const [zoneTick, setZoneTick] = useState(0);
+  const [selectedZone, setSelectedZone] = useState<Set<string>>(() => new Set());
+  const [adopting, setAdopting] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState(none);
   const [form, setForm] = useState({ zoneId: "", name: "", type: "A", proxied: false });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
@@ -319,6 +460,8 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
     })();
   }, []);
   useEffect(() => {
+    setSelectedZone(new Set());
+    setBulkMessage(none);
     if (!form.zoneId) {
       setZoneRecords(null);
       setZoneError("");
@@ -347,12 +490,29 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
   const zone = zones?.find((z) => z.id === form.zoneId)?.name ?? "";
   const typed = form.name.trim().toLowerCase();
   const full = !typed || typed === "@" || typed === zone ? zone : typed.endsWith("." + zone) ? typed : typed + "." + zone;
+  const isManagedRecord = (r: ZoneRecord) => managed.some((m) => m.name.toLowerCase() === r.name.toLowerCase() && m.type === r.type);
+  const availableZone = (zoneRecords ?? []).filter((r) => !isManagedRecord(r));
+  const pickedZone = availableZone.filter((r) => selectedZone.has(r.id));
+  const allZoneChecked = availableZone.length > 0 && pickedZone.length === availableZone.length;
+  const someZoneChecked = pickedZone.length > 0 && pickedZone.length < availableZone.length;
 
-  function useZoneRecord(r: ZoneRecord) {
+  useEffect(() => {
+    setSelectedZone((prev) => {
+      if (prev.size === 0) return prev;
+      const availIds = new Set(availableZone.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => availIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [zoneRecords, managed]);
+
+  function shortRecordName(r: ZoneRecord) {
     const lowerName = r.name.toLowerCase();
     const lowerZone = zone.toLowerCase();
-    const shortName = lowerName === lowerZone ? "@" : lowerName.endsWith("." + lowerZone) ? r.name.slice(0, r.name.length - zone.length - 1) : r.name;
-    setForm((f) => ({ ...f, name: shortName, type: r.type, proxied: r.proxied }));
+    return lowerName === lowerZone ? "@" : lowerName.endsWith("." + lowerZone) ? r.name.slice(0, r.name.length - zone.length - 1) : r.name;
+  }
+
+  function useZoneRecord(r: ZoneRecord) {
+    setForm((f) => ({ ...f, name: shortRecordName(r), type: r.type, proxied: r.proxied }));
   }
 
   async function add(overwrite: boolean) {
@@ -366,6 +526,23 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
     setZoneTick((n) => n + 1);
     await reload();
   }
+
+  async function bulkAdopt() {
+    const targets = [...pickedZone];
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    const { failedIds, message: msg } = await runBatch(
+      targets,
+      (r) => ddnsChange(send, "/records", json("POST", { zoneId: form.zoneId, name: shortRecordName(r), type: r.type, proxied: r.proxied, overwrite: true }), ""),
+      t.ddnsBulkAdopted,
+    );
+    setBulkBusy(false);
+    setBulkMessage(msg);
+    setSelectedZone(failedIds);
+    setZoneTick((n) => n + 1);
+    await reload();
+  }
+
   return (
     <section className="card" aria-labelledby="ddns-add">
       <div className="listHead">
@@ -410,7 +587,7 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
           <small id="ddns-proxy-hint">{t.ddnsProxyHint}</small>
         </div>
         <div className="buttons wide">
-          <button className="primary" disabled={busy || !zones}>
+          <button className="primary" disabled={busy || bulkBusy || !zones}>
             {busy && <span className="spinner" aria-hidden="true" />}
             {t.ddnsAdd}
           </button>
@@ -421,11 +598,42 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
         <div className="card-body ddns-existing" aria-live="polite">
           <div className="ddns-existing-head">
             <h3>{t.ddnsZoneRecords}</h3>
-            <button type="button" disabled={zoneLoading} onClick={() => setZoneTick((n) => n + 1)}>
-              {zoneLoading && <span className="spinner" aria-hidden="true" />}
-              {t.ddnsZoneRefresh}
-            </button>
+            <div className="ddns-bulk-actions">
+              {availableZone.length > 0 && (
+                <label className="ddns-col-head">
+                  <input
+                    type="checkbox"
+                    checked={allZoneChecked}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someZoneChecked;
+                    }}
+                    disabled={bulkBusy}
+                    onChange={() => setSelectedZone(allZoneChecked ? new Set() : new Set(availableZone.map((r) => r.id)))}
+                  />
+                  {t.ddnsSelectAll}
+                </label>
+              )}
+              <button type="button" disabled={zoneLoading || bulkBusy} onClick={() => setZoneTick((n) => n + 1)}>
+                {zoneLoading && <span className="spinner" aria-hidden="true" />}
+                {t.ddnsZoneRefresh}
+              </button>
+            </div>
           </div>
+          {pickedZone.length > 0 && (
+            <div className="ddns-bulk-bar" role="region" aria-label={fmt(t.ddnsSelectedCount, { n: pickedZone.length })}>
+              <span>{fmt(t.ddnsSelectedCount, { n: pickedZone.length })}</span>
+              <div className="ddns-bulk-actions">
+                <button type="button" className="primary" disabled={bulkBusy} onClick={() => setAdopting(true)}>
+                  {bulkBusy && <span className="spinner" aria-hidden="true" />}
+                  {fmt(t.ddnsBulkAdopt, { n: pickedZone.length })}
+                </button>
+                <button type="button" disabled={bulkBusy} onClick={() => setSelectedZone(new Set())}>
+                  {t.ddnsClearSelect}
+                </button>
+              </div>
+            </div>
+          )}
+          <ResultLine message={bulkMessage} />
           {zoneError ? (
             <p className="result warn">{zoneError}</p>
           ) : zoneLoading && !zoneRecords ? (
@@ -436,10 +644,19 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
             zoneRecords && (
               <ul className="ddns-existing-list">
                 {zoneRecords.map((r) => {
-                  const isManaged = managed.some((m) => m.name.toLowerCase() === r.name.toLowerCase() && m.type === r.type);
+                  const isManaged = isManagedRecord(r);
                   return (
                     <li key={r.id}>
                       <div className="ddns-existing-main">
+                        {!isManaged && (
+                          <input
+                            type="checkbox"
+                            checked={selectedZone.has(r.id)}
+                            disabled={bulkBusy}
+                            aria-label={fmt(t.ddnsSelectOne, { name: `${r.name} ${r.type}` })}
+                            onChange={() => setSelectedZone((prev) => toggleInSet(prev, r.id))}
+                          />
+                        )}
                         <strong className="ddns-existing-name">{r.name}</strong>
                         <span className="ddns-existing-type">{r.type}</span>
                         <code className="ddns-existing-ip">{r.content}</code>
@@ -448,7 +665,7 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
                       {isManaged ? (
                         <span className="ddns-existing-managed">{t.ddnsZoneManaged}</span>
                       ) : (
-                        <button type="button" aria-label={`${t.ddnsZoneUse} ${r.name} ${r.type}`} onClick={() => useZoneRecord(r)}>
+                        <button type="button" disabled={bulkBusy} aria-label={`${t.ddnsZoneUse} ${r.name} ${r.type}`} onClick={() => useZoneRecord(r)}>
                           {t.ddnsZoneUse}
                         </button>
                       )}
@@ -471,6 +688,26 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
           onNo={() => setExisting("")}
         >
           <p>{fmt(t.ddnsOverwriteBody, { ip: existing })}</p>
+        </Confirm>
+      )}
+      {adopting && (
+        <Confirm
+          title={fmt(t.ddnsBulkAdoptTitle, { n: pickedZone.length })}
+          label={fmt(t.ddnsBulkAdopt, { n: pickedZone.length })}
+          onYes={() => {
+            setAdopting(false);
+            void bulkAdopt();
+          }}
+          onNo={() => setAdopting(false)}
+        >
+          <p>{t.ddnsBulkAdoptBody}</p>
+          <ul className="ddns-confirm-list">
+            {pickedZone.map((r) => (
+              <li key={r.id}>
+                {r.name} ({r.type} · {r.content})
+              </li>
+            ))}
+          </ul>
         </Confirm>
       )}
     </section>

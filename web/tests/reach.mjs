@@ -260,6 +260,23 @@ try {
   await page.getByRole("button", { name: "移除 www.example.com A" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "移除" }).click();
   await page.locator(".toasts").getByText("已移除 www.example.com。").waitFor();
+
+  // Multi-select: batch adopt from the zone list, then batch disable and remove.
+  await page.locator(".ddns-existing").getByLabel("全选").check();
+  await page.getByRole("button", { name: /接管所选（2）/ }).click();
+  await page.getByRole("dialog", { name: /把选中的 2 条记录改为指向这台主机/ }).getByRole("button", { name: /接管所选（2）/ }).click();
+  await page.locator(".toasts").getByText("已接管 2 条记录。").waitFor();
+  await page.getByLabel("选择 www.example.com A").check();
+  await page.getByLabel("选择 nas.example.com AAAA").check();
+  const bulkRegion = page.getByRole("region", { name: "已选 2 项" });
+  await bulkRegion.getByRole("button", { name: "停用" }).click();
+  await page.locator(".toasts").getByText("已停用 2 条记录。").waitFor();
+  await page.getByLabel("选择 www.example.com A").check();
+  await page.getByLabel("选择 nas.example.com AAAA").check();
+  await page.getByRole("region", { name: "已选 2 项" }).getByRole("button", { name: "移除" }).click();
+  await page.getByRole("dialog", { name: /不再更新选中的 2 条记录/ }).getByRole("button", { name: "移除" }).click();
+  await page.locator(".toasts").getByText("已移除 2 条记录。").waitFor();
+
   await page.getByLabel("检查间隔").selectOption("30");
   await page.locator(".toasts").getByText("已更改检查间隔。").waitFor();
   assert.equal(dns.intervalMinutes, 30);
