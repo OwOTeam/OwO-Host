@@ -2,6 +2,12 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.10.2 — 2026-12-18
+
+### Added
+
+- Dynamic DNS: multi-select support for both the selected domain's existing records and the managed bindings table, allowing batch adoption, enabling, disabling and removal with one confirmation.
+
 ## v0.10.1 — 2026-12-18
 
 ### Added
