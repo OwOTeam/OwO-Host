@@ -2,6 +2,12 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.10.3 — 2026-12-18
+
+### Changed
+
+- Dynamic DNS: aligned domain, type, IP address and proxy status into consistent columns in both the managed bindings and selected-domain tables, added Cloudflare-style orange/gray cloud proxy icons, and added an "Origin IP exposed" warning when an unproxied record shares an IP with a proxied record.
+
 ## v0.10.2 — 2026-12-18
 
 ### Added
