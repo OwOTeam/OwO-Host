@@ -32,8 +32,18 @@ interface Entry {
   comment: string;
   options?: string;
 }
+interface HostKey {
+  id: string;
+  name: string;
+  type: string;
+  fingerprint: string;
+  publicKey: string;
+  encrypted: boolean;
+}
 interface Keys {
   pairs: Pair[];
+  hostKeys: HostKey[];
+  hostKeyDir: string;
   authorized: { path: string; version: string; entries: Entry[] };
 }
 
@@ -65,9 +75,10 @@ export function Connections() {
       {failed === "off" && <TerminalOff />}
       {list && keys && (
         <>
-          <SavedConnections list={list} pairs={keys.pairs} send={send} reload={load} />
+          <SavedConnections list={list} pairs={keys.pairs} hostKeys={keys.hostKeys} send={send} reload={load} />
           <AuthorizedKeys keys={keys} send={send} reload={load} />
           <KeyPairs pairs={keys.pairs} send={send} reload={load} />
+          <HostKeys keys={keys} />
         </>
       )}
       {dialog}
@@ -83,7 +94,7 @@ const connErrors: Record<string, string> = {
   notFound: t.termErrNotFound,
 };
 
-function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; pairs: Pair[]; send: Send; reload: () => Promise<void> }) {
+function SavedConnections({ list, pairs, hostKeys, send, reload }: { list: Connection[]; pairs: Pair[]; hostKeys: HostKey[]; send: Send; reload: () => Promise<void> }) {
   const [form, setForm] = useState<Connection>(blank);
   const [args, setArgs] = useState("");
   const [message, setMessage] = useState<Message>({ text: "", failed: false });
@@ -91,7 +102,8 @@ function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; p
   const set = <K extends keyof Connection>(key: K, value: Connection[K]) => setForm((f) => ({ ...f, [key]: value }));
   const editing = form.id !== "";
   // A key made after this form appeared is offered too; until one is picked, the first is used.
-  const keyId = pairs.some((p) => p.id === form.keyId) ? form.keyId : (pairs[0]?.id ?? "");
+  const usable = [...pairs, ...hostKeys];
+  const keyId = usable.some((k) => k.id === form.keyId) ? form.keyId : (usable[0]?.id ?? "");
 
   function edit(c: Connection) {
     setForm({ ...blank, ...c });
@@ -151,7 +163,7 @@ function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; p
                   <code>{c.kind === "ssh" ? `${c.user}@${c.host}:${c.port}` : [c.program, ...(c.args ?? [])].join(" ")}</code>
                 </td>
                 <td data-label={t.connAuth}>
-                  {c.kind === "local" ? t.connLocal : c.auth === "key" ? (pairs.find((p) => p.id === c.keyId)?.name ?? t.connErrKey) : t.connAuthPassword}
+                  {c.kind === "local" ? t.connLocal : c.auth === "key" ? (usable.find((k) => k.id === c.keyId)?.name ?? t.connErrKey) : t.connAuthPassword}
                 </td>
                 <td className="conn-actions">
                   <button type="button" onClick={() => edit(c)}>
@@ -215,15 +227,28 @@ function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; p
             {form.auth === "key" && (
               <div className="field wide">
                 <label htmlFor="conn-key">{t.connKey}</label>
-                {pairs.length === 0 ? (
+                {usable.length === 0 ? (
                   <small id="conn-key">{t.connNoKey}</small>
                 ) : (
                   <select id="conn-key" value={keyId} onChange={(e) => set("keyId", e.target.value)}>
-                    {pairs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}（{p.type}）
-                      </option>
-                    ))}
+                    {pairs.length > 0 && (
+                      <optgroup label={t.keysPairs}>
+                        {pairs.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}（{p.type}）
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {hostKeys.length > 0 && (
+                      <optgroup label={t.keysHost}>
+                        {hostKeys.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.type ? `${k.name}（${k.type}）` : k.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 )}
               </div>
@@ -231,7 +256,7 @@ function SavedConnections({ list, pairs, send, reload }: { list: Connection[]; p
           </>
         )}
         <div className="buttons wide">
-          <button className="primary" disabled={form.kind === "ssh" && form.auth === "key" && pairs.length === 0}>
+          <button className="primary" disabled={form.kind === "ssh" && form.auth === "key" && usable.length === 0}>
             {t.connSave}
           </button>
           {editing && (
@@ -494,6 +519,47 @@ function KeyPairs({ pairs, send, reload }: { pairs: Pair[]; send: Send; reload: 
         >
           <p>{t.keysDeleteBody}</p>
         </Confirm>
+      )}
+    </section>
+  );
+}
+
+/** The private keys already on this host. Read only: the files stay where they are. */
+function HostKeys({ keys }: { keys: Keys }) {
+  return (
+    <section className="card" aria-labelledby="hostkeys-title">
+      <div className="listHead">
+        <h2 id="hostkeys-title">{t.keysHost}</h2>
+        <code className="conn-path">{keys.hostKeyDir}</code>
+      </div>
+      <p className="card-body conn-intro">{t.keysHostHint}</p>
+      {keys.hostKeys.length === 0 ? (
+        <p className="card-body conn-empty">{t.keysHostEmpty}</p>
+      ) : (
+        <table className="ops">
+          <thead>
+            <tr>
+              <th scope="col">{t.keysFile}</th>
+              <th scope="col">{t.keysType}</th>
+              <th scope="col">{t.keysFingerprint}</th>
+              <th scope="col">{t.keysProtection}</th>
+              <th scope="col">
+                <span className="sr-only">{t.actions}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.hostKeys.map((k) => (
+              <tr key={k.id}>
+                <td data-label={t.keysFile}>{k.name}</td>
+                <td data-label={t.keysType}>{k.type || "—"}</td>
+                <td data-label={t.keysFingerprint}>{k.fingerprint ? <code>{k.fingerprint}</code> : "—"}</td>
+                <td data-label={t.keysProtection}>{k.encrypted ? t.keysEncrypted : t.keysUnencrypted}</td>
+                <td className="conn-actions">{k.publicKey && <CopyButton text={k.publicKey} label={fmt(t.keysCopyPublic, { name: k.name })} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

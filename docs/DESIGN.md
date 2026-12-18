@@ -33,6 +33,7 @@ OwO! Host 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器�
 |005|主机身份（发行版与内核或版本号）、CPU、内存，2 秒采样和 5 分钟趋势|host、monitor|与操作系统工具交叉核对|
 |006|本地卷容量与读写速度每 5 秒刷新；网卡地址、状态与收发速率每 2 秒刷新|host|磁盘、传输和计数重置测试|
 |007|独立采集与 SSE 分发；多浏览器共享快照，重连补齐|monitor、httpapi|断线和多订阅测试|
+|073|连接可以用宿主机上已有的密钥：列出面板运行用户 `~/.ssh` 里的私钥，连接时现读，不复制|sshkeys、httpapi、Connections、Terminal|解析与接口测试、浏览器测试|
 |008|USB、PCI/PCIe 按系统报告枚举，约 5 秒刷新，标记缺失字段与权限|devices|两平台枚举与 USB 热插拔|
 |051|面板标题：设置页填写，显示在浏览器标签页最前、顶栏品牌旁和宿主机概览标题，用来区分多台机器|paneltitle、httpapi、Settings、main、Overview|单元测试、登录与跨站测试、浏览器测试|
 |050|改名为 OwO! Host，已装机器迁移到新名字；顶栏链接到 GitHub 仓库|ctl、admin-agent、firewall、web/main|迁移单元测试（Linux、Windows、防火墙、sshd）、浏览器测试；生产机迁移验收|
@@ -370,11 +371,25 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 |`POST /api/v1/elevate`|`{"password"}`，之后 5 分钟内敏感操作不再询问|
 |`GET /api/v1/cli`|命令行手册|
 |`GET /api/v1/terminal/targets`|本机检测到的 shell 和已保存的连接|
-|`POST /api/v1/terminal/sessions`|`{"target","cols","rows","password?","trust?"}`，返回 `id`；首次连接的主机返回 409 `unknownHost` 和指纹，确认后带 `trust` 重发|
+|`POST /api/v1/terminal/sessions`|`{"target","cols","rows","password?","passphrase?","trust?"}`，返回 `id`；首次连接的主机返回 409 `unknownHost` 和指纹，确认后带 `trust` 重发|
 |`GET /api/v1/terminal/sessions/{id}/io`|WebSocket；二进制帧是终端数据，文本帧 `{"type":"resize","cols","rows"}`；关闭原因为 `exited`、`idle`、`signedOut`、`closed`|
 |`POST`、`PUT`、`DELETE /api/v1/connections[/{id}]`|已保存的连接|
 |`GET`、`POST /api/v1/keys`、`DELETE /api/v1/keys/{id}`|密钥对；生成时可要求加入 authorized_keys 和下载一次私钥|
 |`POST /api/v1/keys/authorized`、`…/authorized/remove`|`{"version","line"}`、`{"version","fingerprint"}`；`version` 不符说明文件被别处改过，返回 409|
+
+### 主机上的密钥（FR-073）
+
+`GET /api/v1/keys` 另返回 `hostKeyDir` 和 `hostKeys`（`id`、`name`、`type`、`fingerprint`、`publicKey`、`encrypted`）。
+
+|项目|做法|
+|---|---|
+|来源|面板运行用户的 `~/.ssh`（`authorized_keys` 所在目录）。能解析的私钥文件都列出，不看文件名；超过 64 KiB 的不读|
+|引用|连接的 `keyId` 记 `host:<文件名>`，连接时现读，文件换了或删了随之变化。只接受目录内的文件名|
+|只读|面板不复制、不修改、不删除这些文件；接口只返回公钥和指纹|
+|口令|加密的私钥在连接时输一次：请求带 `passphrase`，缺少时返回 `passphraseRequired`，不对时返回 `badPassphrase`。只用来解锁，不保存、不记录，不发给对方主机|
+|旧格式|旧 PEM 格式的加密私钥旁边没有 `.pub` 时，类型和指纹为空，仍可使用|
+
+取舍：不导入副本，避免多出一份私钥和两边不一致。能用网页终端的人本来就能读这些文件、直接运行 `ssh`，所以没有新增权限。不读 `ssh-agent`、PuTTY 的 `.ppk` 和 `~/.ssh/config`。
 |`POST`、`GET /api/v1/vms/{id}/clone`|`{"name","linked","snapshot"}` 返回 202；`GET` 返回最近一次克隆的进度|
 |`POST /api/v1/vms/register`|`{"path"}`|
 |`POST /api/v1/vms/{id}/config`|新增更改 `rename`（`name`）、`option`（`slot` 为选项、`type` 为值）、`nicModel`、`nicVMnet`、`nicMAC`；`addDisk` 可带 `type` 总线。`GET` 多返回 `options`、`optionTable`、`buses`、`nicModels`|

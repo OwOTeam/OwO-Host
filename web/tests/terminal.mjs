@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { generateKeyPairSync } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -171,6 +172,16 @@ try {
   await saved.getByRole("button", { name: "保存连接" }).click();
   await page.locator(".toasts").getByText("连接已保存。").waitFor();
   await saved.getByRole("cell", { name: "admin@192.0.2.10:22" }).waitFor();
+  // A private key already in ~/.ssh is listed after a reload and can be chosen; it is never served.
+  mkdirSync(path.join(home, ".ssh"), { recursive: true });
+  const hostKey = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  writeFileSync(path.join(home, ".ssh", "host_key"), hostKey.privateKey, { mode: 0o600 });
+  await page.reload();
+  await page.getByRole("heading", { name: "主机上的密钥" }).waitFor();
+  await page.getByRole("cell", { name: "host_key", exact: true }).waitFor();
+  await saved.getByLabel("密钥", { exact: true }).selectOption("host:host_key");
+  const listed = await page.evaluate(async () => (await fetch("/api/v1/keys")).text());
+  assert(listed.includes("host:host_key") && !listed.includes("PRIVATE KEY"), "host keys are listed without their private half");
   await accessible("connections");
   await nav.getByRole("link", { name: "终端" }).click();
   await page.getByRole("option", { name: "test vm（admin@192.0.2.10）" }).waitFor({ state: "attached" });

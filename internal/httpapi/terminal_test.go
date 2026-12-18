@@ -2,11 +2,16 @@ package httpapi
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"encoding/pem"
+	"golang.org/x/crypto/ssh"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"owohost/internal/connections"
 	"owohost/internal/entry"
 	"owohost/internal/journal"
@@ -130,5 +135,87 @@ func TestTerminalNeedsThePasswordAgainAndStaysWithItsOwner(t *testing.T) {
 	}
 	if !opened || !closed {
 		t.Fatalf("opening and closing are recorded: %+v", log)
+	}
+}
+
+// A connection may use a key that stays in ~/.ssh. An encrypted one asks for its passphrase.
+func TestConnectionsCanUseTheHostsKeys(t *testing.T) {
+	gate := testGate()
+	record := journal.Open("")
+	data, sshDir := t.TempDir(), t.TempDir()
+	_, private, _ := ed25519.GenerateKey(rand.Reader)
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "", []byte("open sesame"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sshDir, "deploy"), pem.EncodeToMemory(locked), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterTerminal(mux, &Terminal{
+		Gate: gate, Table: terminal.NewTable(gate.Valid, ClosedFunc(record)), Record: record,
+		Connections: connections.Open(data), Keys: sshkeys.OpenStore(data),
+		KnownHosts: filepath.Join(data, "known_hosts"), Authorized: filepath.Join(sshDir, "authorized_keys"),
+	})
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
+	defer server.Close()
+
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	call := func(method, path, body string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	if status, _ := call("GET", "/api/v1/keys", ""); status != 401 {
+		t.Fatal("the keys need a login", status)
+	}
+	call("POST", "/api/v1/login", signIn)
+	call("POST", "/api/v1/elevate", `{"password":"long enough password"}`)
+
+	_, keys := call("GET", "/api/v1/keys", "")
+	listed, _ := keys["hostKeys"].([]any)
+	if len(listed) != 1 || listed[0].(map[string]any)["id"] != "host:deploy" {
+		t.Fatalf("%v", keys["hostKeys"])
+	}
+	if raw, _ := json.Marshal(keys); strings.Contains(string(raw), "PRIVATE KEY") {
+		t.Fatal("private keys are never served")
+	}
+	connection := func(keyID string) (int, map[string]any) {
+		return call("POST", "/api/v1/connections", `{"name":"vm","kind":"ssh","host":"127.0.0.1","port":1,"user":"a","auth":"key","keyId":"`+keyID+`"}`)
+	}
+	for _, id := range []string{"host:gone", "host:../deploy", "host:"} {
+		if status, body := connection(id); status != 400 || body["error"] != "keyMissing" {
+			t.Fatalf("%s: %d %v", id, status, body)
+		}
+	}
+	status, saved := connection("host:deploy")
+	if status != 200 {
+		t.Fatalf("%d %v", status, saved)
+	}
+	open := func(extra string) (int, map[string]any) {
+		return call("POST", "/api/v1/terminal/sessions", `{"target":"`+saved["id"].(string)+`","cols":80,"rows":24`+extra+`}`)
+	}
+	if _, body := open(""); body["error"] != "passphraseRequired" {
+		t.Fatal(body)
+	}
+	if _, body := open(`,"passphrase":"guess"`); body["error"] != "badPassphrase" {
+		t.Fatal(body)
+	}
+	// Unlocked, it goes on to connect; nothing listens on port 1.
+	if _, body := open(`,"passphrase":"open sesame"`); body["error"] != "unreachable" {
+		t.Fatal(body)
+	}
+	for _, entry := range record.Recent("vm", 20) {
+		if strings.Contains(entry.Detail+entry.Result, "sesame") {
+			t.Fatal("the passphrase must not be recorded")
+		}
 	}
 }

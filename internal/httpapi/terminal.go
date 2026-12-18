@@ -14,11 +14,13 @@ import (
 	"owohost/internal/sshconn"
 	"owohost/internal/sshkeys"
 	"owohost/internal/terminal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
+	"golang.org/x/crypto/ssh"
 )
 
 // Terminal is what the terminal, connection and key pages need. main builds it only when a
@@ -105,8 +107,8 @@ func (t *Terminal) registerSessions(mux *http.ServeMux) {
 			return
 		}
 		var body struct {
-			Target, Password, Trust string
-			Cols, Rows              int
+			Target, Password, Passphrase, Trust string
+			Cols, Rows                          int
 		}
 		if !decode(w, r, 8<<10, &body) {
 			return
@@ -116,7 +118,7 @@ func (t *Terminal) registerSessions(mux *http.ServeMux) {
 			reply(w, http.StatusNotFound, map[string]string{"error": "notFound"})
 			return
 		}
-		session, problem := t.open(r.Context(), to, body.Password, body.Trust, body.Cols, body.Rows)
+		session, problem := t.open(r.Context(), to, body.Password, body.Passphrase, body.Trust, body.Cols, body.Rows)
 		result := "ok"
 		if problem != nil {
 			result = problem["error"].(string)
@@ -168,7 +170,7 @@ func (t *Terminal) registerSessions(mux *http.ServeMux) {
 }
 
 // open starts the shell. A problem is the JSON error reply with its HTTP status under "status".
-func (t *Terminal) open(ctx context.Context, to target, password, trust string, cols, rows int) (terminal.Session, map[string]any) {
+func (t *Terminal) open(ctx context.Context, to target, password, passphrase, trust string, cols, rows int) (terminal.Session, map[string]any) {
 	fail := func(status int, code string) map[string]any { return map[string]any{"status": status, "error": code} }
 	if to.local != nil {
 		if !shell.Custom(to.local.Path) {
@@ -185,15 +187,23 @@ func (t *Terminal) open(ctx context.Context, to target, password, trust string, 
 		return p, nil
 	}
 	c := to.ssh
-	dest := sshconn.Target{Host: c.Host, Port: c.Port, User: c.User, Password: password, Trust: trust}
+	dest := sshconn.Target{Host: c.Host, Port: c.Port, User: c.User, Trust: trust}
 	if c.Auth == "key" {
-		signer, err := t.Keys.Signer(c.KeyID)
-		if err != nil {
+		signer, err := t.signer(c.KeyID, passphrase)
+		switch {
+		case errors.Is(err, sshkeys.ErrNeedsPassphrase):
+			return nil, fail(http.StatusBadRequest, "passphraseRequired")
+		case errors.Is(err, sshkeys.ErrPassphrase):
+			return nil, fail(http.StatusBadRequest, "badPassphrase")
+		case err != nil:
+			slog.Warn("ssh key", "key", c.KeyID, "error", err)
 			return nil, fail(http.StatusConflict, "keyMissing")
 		}
 		dest.Signer = signer
 	} else if password == "" {
 		return nil, fail(http.StatusBadRequest, "passwordRequired")
+	} else {
+		dest.Password = password // only a password connection may send one
 	}
 	dial, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
@@ -213,6 +223,17 @@ func (t *Terminal) open(ctx context.Context, to target, password, trust string, 
 		slog.Warn("ssh", "host", c.Host, "error", err)
 		return nil, fail(http.StatusBadGateway, "unreachable")
 	}
+}
+
+// hostKeyDir is the panel user's ~/.ssh, where authorized_keys is too.
+func (t *Terminal) hostKeyDir() string { return filepath.Dir(t.Authorized) }
+
+// signer unlocks the key a connection names: one of the panel's pairs, or a file in ~/.ssh.
+func (t *Terminal) signer(id, passphrase string) (ssh.Signer, error) {
+	if name, ok := strings.CutPrefix(id, sshkeys.HostKeyPrefix); ok {
+		return sshkeys.HostSigner(t.hostKeyDir(), name, passphrase)
+	}
+	return t.Keys.Signer(id)
 }
 
 // relay copies output to the browser as binary messages and input back; a text message is a
@@ -284,7 +305,8 @@ func (t *Terminal) registerConnections(mux *http.ServeMux) {
 			return
 		}
 		if c.Kind == "ssh" && c.Auth == "key" {
-			if _, err := t.Keys.Get(c.KeyID); err != nil {
+			// An encrypted key is there; it only needs its passphrase when connecting.
+			if _, err := t.signer(c.KeyID, ""); err != nil && !errors.Is(err, sshkeys.ErrNeedsPassphrase) {
 				reply(w, http.StatusBadRequest, map[string]string{"error": "keyMissing"})
 				return
 			}
@@ -363,7 +385,12 @@ func (t *Terminal) registerKeys(mux *http.ServeMux) {
 			keyError(w, err)
 			return
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "pairs": pairs, "authorized": authorized})
+		hostKeys, err := sshkeys.ListHost(t.hostKeyDir())
+		if err != nil {
+			keyError(w, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "pairs": pairs, "authorized": authorized, "hostKeys": hostKeys, "hostKeyDir": t.hostKeyDir()})
 	})
 
 	mux.HandleFunc("POST /api/v1/keys", func(w http.ResponseWriter, r *http.Request) {

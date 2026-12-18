@@ -18,6 +18,7 @@ interface Saved {
   host?: string;
   user?: string;
   auth?: "key" | "password";
+  keyId?: string;
 }
 interface Tab {
   key: number;
@@ -268,8 +269,9 @@ export function Terminal() {
   const [message, setMessage] = useState("");
   const [screenReader, setScreenReader] = useState(false);
   const [question, setQuestion] = useState<null | {
-    kind: "password" | "trust";
+    kind: "password" | "passphrase" | "trust";
     title: string;
+    body?: string;
     fingerprint?: string;
     keyType?: string;
     resolve: (value: string | null) => void;
@@ -313,7 +315,7 @@ export function Terminal() {
     setMessage(t.termOpening);
     const box = stage.current?.getBoundingClientRect();
     const size = { cols: Math.max(40, Math.floor((box?.width ?? 800) / 8.5)), rows: Math.max(10, Math.floor((box?.height ?? 480) / 17)) };
-    const extra: { password?: string; trust?: string } = {};
+    const extra: { password?: string; passphrase?: string; trust?: string } = {};
     const conn = saved.find((s) => s.id === chosen);
     try {
       if (conn?.kind === "ssh" && conn.auth === "password") {
@@ -334,6 +336,16 @@ export function Terminal() {
           return;
         }
         if (body.error === "elevationRequired") return setMessage("");
+        if (body.error === "passphraseRequired" || body.error === "badPassphrase") {
+          const passphrase = await ask({
+            kind: "passphrase",
+            title: fmt(t.termPassphraseTitle, { file: conn?.keyId?.replace(/^host:/, "") ?? "" }),
+            body: body.error === "badPassphrase" ? t.termPassphraseWrong : undefined,
+          });
+          if (passphrase === null) return setMessage("");
+          extra.passphrase = passphrase;
+          continue;
+        }
         if (body.error === "unknownHost") {
           const ok = await ask({ kind: "trust", title: fmt(t.termTrustTitle, { host: conn?.host ?? "" }), fingerprint: body.fingerprint, keyType: body.keyType });
           if (ok === null) return setMessage("");
@@ -485,16 +497,16 @@ export function Terminal() {
       {question && (
         <Ask
           title={question.title}
-          body={question.kind === "password" ? t.termPasswordBody : t.termTrustBody}
-          confirm={question.kind === "password" ? t.termConnect : t.termTrustConfirm}
+          body={question.body ?? { password: t.termPasswordBody, passphrase: t.termPassphraseBody, trust: t.termTrustBody }[question.kind]}
+          confirm={question.kind === "trust" ? t.termTrustConfirm : t.termConnect}
           onDone={(ok) => {
-            question.resolve(ok ? (question.kind === "password" ? answer : "yes") : null);
+            question.resolve(ok ? (question.kind === "trust" ? "yes" : answer) : null);
             setQuestion(null);
           }}
         >
-          {question.kind === "password" ? (
+          {question.kind !== "trust" ? (
             <label>
-              {t.termPassword}
+              {question.kind === "password" ? t.termPassword : t.termPassphrase}
               <input type="password" autoComplete="off" required autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} />
             </label>
           ) : (
