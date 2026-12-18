@@ -65,12 +65,12 @@ const errors = {
 const short = (fp: string) => fp.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
 const time = (s?: string) => (s ? new Date(s).toLocaleString(locale) : "—");
 
-function Gauge({ label, value }: { label: string; value: number | null }) {
+function Gauge({ label, value, unavailable }: { label: string; value: number | null; unavailable?: boolean }) {
   return (
     <div className="pr-gauge">
       <span>{label}</span>
-      <strong>{value == null ? "—" : percent(value)}</strong>
-      {value != null && <Bar percent={value} label={label} level={levelOf(value)} />}
+      <strong>{unavailable ? "N/A" : value == null ? "—" : percent(value)}</strong>
+      {!unavailable && value != null && <Bar percent={value} label={label} level={levelOf(value)} />}
     </div>
   );
 }
@@ -78,6 +78,7 @@ function Gauge({ label, value }: { label: string; value: number | null }) {
 function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => void; onRemove: () => void }) {
   const id = useId();
   const s = peer.status;
+  const offline = !peer.online;
   const running = s?.vms.filter((v) => v.power === "poweredOn").length ?? 0;
   return (
     <section className="card pr-peer" aria-labelledby={id}>
@@ -88,16 +89,31 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
           {peer.online ? t.prOnline : t.prOffline}
         </span>
         <div className="buttons pr-actions">
-          <a className="button" href={peer.url} target="_blank" rel="noreferrer">
-            {t.prOpen}
-          </a>
-          {s?.cockpit && (
-            <a className="button" href={s.cockpit} target="_blank" rel="noreferrer">
-              {t.cockpitOpen}
+          {peer.online ? (
+            <a className="button" href={peer.url} target="_blank" rel="noreferrer">
+              {t.prOpen}
             </a>
+          ) : (
+            <button type="button" disabled>
+              {t.prOpen}
+            </button>
           )}
-          <button onClick={onMessage}>{t.prMessage}</button>
-          <button onClick={onRemove}>{t.prUnpair}</button>
+          {s?.cockpit &&
+            (peer.online ? (
+              <a className="button" href={s.cockpit} target="_blank" rel="noreferrer">
+                {t.cockpitOpen}
+              </a>
+            ) : (
+              <button type="button" disabled>
+                {t.cockpitOpen}
+              </button>
+            ))}
+          <button type="button" disabled={offline} onClick={onMessage}>
+            {t.prMessage}
+          </button>
+          <button type="button" disabled={offline} onClick={onRemove}>
+            {t.prUnpair}
+          </button>
         </div>
       </div>
       {s ? (
@@ -105,11 +121,11 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
           <div className="pr-col">
             <h4>{t.prResources}</h4>
             <div className="pr-gauges">
-              <Gauge label={t.cpuUsage} value={s.cpu} />
-              <Gauge label={t.memoryUsage} value={s.memory} />
-              <Gauge label={fmt(t.prDisk, { path: s.diskPath ?? "" })} value={s.disk} />
+              <Gauge label={t.cpuUsage} value={offline ? null : s.cpu} unavailable={offline} />
+              <Gauge label={t.memoryUsage} value={offline ? null : s.memory} unavailable={offline} />
+              <Gauge label={fmt(t.prDisk, { path: s.diskPath ?? "" })} value={offline ? null : s.disk} unavailable={offline} />
               {s.gpus.map((g) => (
-                <Gauge key={g.name} label={fmt(t.gpuMeter, { name: g.name })} value={g.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null} />
+                <Gauge key={g.name} label={fmt(t.gpuMeter, { name: g.name })} value={!offline && g.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null} unavailable={offline} />
               ))}
             </div>
           </div>

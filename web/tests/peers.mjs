@@ -109,6 +109,20 @@ try {
     assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Offline peer: all four actions are disabled and every resource gauge reads N/A without a bar.
+  state.peers[0].online = false;
+  await page.reload();
+  await card.getByText("失联").waitFor();
+  for (const label of ["打开面板", "打开 Cockpit", "留言", "取消配对"]) {
+    assert.equal(await card.getByRole("button", { name: label }).isDisabled(), true, `${label} should be disabled offline`);
+  }
+  assert.equal(await card.getByRole("link", { name: "打开面板" }).count(), 0);
+  assert.equal(await card.getByRole("link", { name: "打开 Cockpit" }).count(), 0);
+  assert.deepEqual(await card.locator(".pr-gauge strong").allTextContents(), ["N/A", "N/A", "N/A", "N/A"]);
+  assert.equal(await card.locator(".pr-gauge [role='progressbar']").count(), 0);
+
+  state.peers[0].online = true;
+  await page.reload();
   await card.getByRole("button", { name: "取消配对" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "取消配对" }).click();
   await page.getByText("已和 ubuntu 取消配对。").waitFor();
