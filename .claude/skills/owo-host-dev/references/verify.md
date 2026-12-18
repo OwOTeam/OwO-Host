@@ -43,6 +43,14 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/terminal`, `/connections` | `terminal.mjs`, `shell.mjs` |
   | `/cli` | `cli.mjs` |
   | `/update` | `update.mjs` |
+  | `/lighting` | `lighting.mjs` (mock OpenRGB from `devpanel.mjs`) |
+  | `/cleanup` | `cleanup.mjs` |
+  | `/logs` | `logs.mjs` |
+  | `/schedules` | `schedules.mjs` |
+  | `/peers` | `peers.mjs` (pairing itself: `internal/httpapi/peers_test.go`, two TLS panels) |
+  | buzzer card on `/settings` | `buzzer.mjs` |
+  | overview GPU meters, Cockpit link | `gpu.mjs` |
+  | overview VM ranking | `ranking.mjs` |
   | every table (one-line cells) | `oneline.mjs` helper, used by `layout.mjs`, `admin.mjs`, `wireguard.mjs` |
   | every stylesheet | `css-scope.mjs` (no browser) |
 - Many tests cover several widths (390/768/1024/1280/1440), light and dark, and axe accessibility. When changing layout, also check the widths yourself — generic table styles have clipped action buttons at 1280 before.
