@@ -4,10 +4,10 @@
 
 - 运行在 Linux 或 Windows x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
 - 没有 VMware 也能用：宿主机监控独立工作。
-- 没设密码时只监听本机；设了密码后默认监听本机的局域网地址，强制使用 HTTPS。**不要暴露到公网。**
+- 默认监听本机的局域网地址，强制使用 HTTPS；先打开登录入口，再用这台主机的账户登录。**不要暴露到公网。**
 - 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
 
-当前状态：功能齐全，Windows 上已在真实 Workstation 上验证；Debian 宿主机上的整机重启、systemd 安装和局域网访问还没有验收，见[开发计划](docs/PLAN.md)。
+当前状态：功能齐全，Windows 和 Debian 上都在真实 Workstation 上验证过主要功能，Linux 上已作为 systemd 服务运行；整机重启，以及 USB 存储、改端口等较新功能的真机验收还没有完成，见[开发计划](docs/PLAN.md)和[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
 
 ## 演示
 
@@ -35,6 +35,7 @@
 | 控制台 | `/vms/<id>/console` | 在浏览器里看到并操作运行中虚拟机的画面，可发送 Ctrl+Alt+Del、缩放、全屏 |
 | 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器 |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
+| 虚拟网络 | `/networks` | VMware 的虚拟网络（VMnet）和 NAT 端口转发；Linux 上 vmrest 不能修改端口转发 |
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
 | 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
@@ -44,6 +45,9 @@
 | 防火墙 | `/firewall` | Linux 与 Windows：放行、拒绝规则，可选默认拒绝；每次修改先试用 90 秒，确认后才保留 |
 | 端口转发 | `/forwards` | 把宿主机的 TCP 或 UDP 端口转到局域网里另一台设备；添加前检测两端，展开可看状态、流量、速率和每个连接 |
 | 动态域名 | `/ddns` | 公网地址变化时自动更新 Cloudflare 上的 A 或 AAAA 记录 |
+| 终端 | `/terminal` | 默认关闭，只给超级管理员：在浏览器里打开这台主机的 shell 或 SSH 连接 |
+| 连接与密钥 | `/connections` | 随终端一起开启：保存 SSH 连接，管理 `authorized_keys` 和密钥对 |
+| 命令行手册 | `/cli` | `owohostctl` 和 `owohost` 的全部命令，可搜索和复制 |
 | 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
 | 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
 | 存储清理 | `/cleanup` | 仅 Linux：软件包缓存、不再需要的软件包、旧系统日志、崩溃报告的大小，逐类确认后清理 |
@@ -187,7 +191,7 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 
 ### 从 OwO! VM 升级（Linux）
 
-**从 v0.7 升级到这一版**，要在宿主机上运行一次 `sudo owohostctl upgrade <新的 owohost>`（或 `install`）：它让负责核对密码的 root 服务换上新程序。只在网页里更新的，登录页会提示运行 `sudo owohostctl doctor` 修复。升级后用 `sudo owohostctl url` 查看带登录入口的新地址。
+**从 v0.7 升级到 v0.8 或更新的版本**，要在宿主机上运行一次 `sudo owohostctl upgrade <新的 owohost>`（或 `install`）：它让负责核对密码的 root 服务换上新程序。只在网页里更新的，登录页会提示运行 `sudo owohostctl doctor` 修复。升级后用 `sudo owohostctl url` 查看带登录入口的新地址。
 
 改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `sudo ./owohostctl migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `/etc/owovm`、`/var/lib/owovm` 和 `owovm*` 服务改成 `owohost` 开头，原来开着的服务照样开着，虚拟机不停。root 辅助服务启动时再迁移防火墙表和 sshd 配置片段：新的生效后才删旧的，sshd 不接受就保留旧的。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
 
@@ -334,7 +338,7 @@ owohostctl admin on
 
 ### 从 OwO! VM 升级（Windows）
 
-从 v0.7 升级到这一版后，用 `owohostctl url` 查看带登录入口的新地址，用 Windows 账户登录。
+从 v0.7 升级到 v0.8 或更新的版本后，用 `owohostctl url` 查看带登录入口的新地址，用 Windows 账户登录。
 
 改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `.\owohostctl.exe migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `%LOCALAPPDATA%\OwOVM`、计划任务 `OwOVM` 和服务 `OwOVMAdmin` 改成 OwOHost 开头，防火墙规则组也随之改名，虚拟机不停。旧版装过防火墙服务时，要在“以管理员身份运行”的终端里执行。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
 
@@ -424,7 +428,7 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 | 主机访问 | 账户、SSH 证书、WireGuard、防火墙、转发、动态域名 | — | 修改它们 |
 | 系统 | 设置、软件更新 | — | 修改设置、告警渠道、面板标题，安装更新 |
 
-终端、SSH 连接和访问控制页只给超级管理员。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
+终端、SSH 连接和访问控制页只给超级管理员。终端默认关闭，用 `owohostctl config set terminal on` 开启，重启面板后生效。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
 
 ### 登录入口
 
@@ -587,10 +591,12 @@ owohost rollback                           换回更新前的程序
 | `-protect` | 无 | 需要输入名称确认的虚拟机，可重复 |
 | `-host` | 无 | 浏览器可以使用的额外主机名，可重复 |
 | `-vmrun` | 系统默认路径 | `vmrun` 可执行文件；快照和重启用它 |
+| `-vmrest` | 系统默认路径 | `vmrest` 可执行文件；在“设置”页设置 vmrest 账号时用它 |
 | `-vdiskmanager` | 系统默认路径 | `vmware-vdiskmanager` 可执行文件；新建和扩容磁盘用它 |
 | `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
 | `-images` | 数据目录下的 `images` | 系统镜像目录 |
 | `-update-check` | `true` | 是否向 GitHub 检测新版本 |
+| `-terminal` | `false` | 开启网页终端、SSH 连接和密钥管理 |
 | `-openrgb` | `127.0.0.1:6742` | OpenRGB 服务端地址（灯光页，实验性）；`mock` 用替身设备 |
 | `-admin-socket` | `/run/owohost-admin/agent.sock` | 特权服务的套接字（Linux 上也负责核对登录密码） |
 

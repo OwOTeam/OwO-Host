@@ -29,7 +29,10 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/vms`, `/vms/<id>` | `browser.mjs`, `power.mjs`, `ops.mjs`, `usage.mjs`, `vm-network.mjs`, `manage.mjs` |
   | `/vms/new`, edit, `/images`, `/networks`, VM folders in `/settings` | `manage.mjs` |
   | `/settings`, login, title | `settings.mjs` |
-  | `/devices` | `devices.mjs` |
+  | `/vms/<id>/console` | `console.mjs` |
+  | `/access` | `access.mjs` |
+  | login entry | `entry.mjs` |
+  | `/devices` | `devices.mjs`, `usb.mjs` |
   | `/health`, `/processes` | `health.mjs` |
   | `/alerts` | `alerts.mjs` |
   | `/operations` | `ops.mjs`, `usage.mjs` |
@@ -44,7 +47,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | every stylesheet | `css-scope.mjs` (no browser) |
 - Many tests cover several widths (390/768/1024/1280/1440), light and dark, and axe accessibility. When changing layout, also check the widths yourself — generic table styles have clipped action buttons at 1280 before.
 - The Playwright-bundled browser version is often not downloaded. Set `CHROMIUM_PATH` to an installed one (look in `~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell`, or `/usr/bin/google-chrome`) instead of downloading.
-- `web/tests/browser.mjs` (the `test:ui` script) has been failing at the "power state changes" wait on `main` since before the OwO! Host rename; it fails the same way without your change — check against `HEAD` before blaming your diff.
+- `web/tests/browser.mjs` (the `test:ui` script) used to fail at the "power state changes" wait; it passes since 2026-12-17 (see PLAN.md). If it fails again, compare against `HEAD` before blaming your diff.
 - `markdown.mjs` may not run on Node versions without TypeScript stripping; that is environmental.
 
 ## Ports and shared machines

@@ -57,7 +57,7 @@ Read `references/change-recipes.md` for the step lists. The short version:
 
 ## Verify before you claim
 
-Gate commands, browser-test setup (`CHROMIUM_PATH`, ports), isolated testing and release packaging are in `references/verify.md`. Two known non-regressions: `web/tests/browser.mjs` fails on `main` at the power-state wait, and `markdown.mjs` needs a Node with TypeScript stripping. Compare against `HEAD` before calling a failure yours. Report what you verified separately from what you could not.
+Gate commands, browser-test setup (`CHROMIUM_PATH`, ports), isolated testing and release packaging are in `references/verify.md`. Known non-regression: `markdown.mjs` needs a Node with TypeScript stripping. Compare against `HEAD` before calling a failure yours. Report what you verified separately from what you could not.
 
 ## Safety habits this user expects
 

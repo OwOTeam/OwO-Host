@@ -10,3 +10,25 @@ Go 使用 gofmt、标准库 HTTP 与显式错误；React 使用 TypeScript stric
 - 代码优先写清正常流程。保持简洁、安全、易复用、易维护；命名写明用途，抽象应解决已有的重复。
 - 在输入、网络和系统调用边界处理实际错误。避免层层重复校验、为假设场景预留分支或吞掉排障信息。
 - 评审时同时检查文字和实现。删去多余解释、重复逻辑、无调用方的通用层。
+
+## 设计规范与文档同步
+
+新对话、恢复的对话，以及长对话压缩之后都适用。
+
+动手之前先加载 skill：
+
+- 任何开发工作：`software-engineering`，以及本仓库的 `owo-host-dev`。
+- 涉及界面时再加 `ui-ux-design` 和 `owo-frontend-ui-release`。后者源自 OwO! TravelAI，它的品牌色、分支前缀和仓库路径不适用于这里，界面规则以 docs/DESIGN.md 为准。
+- 已经看不到 skill 正文时重新加载；加载不到就告诉用户。加载 skill 不代表获准提交、推送或部署。
+
+每次改动都在同一次工作中更新文档：
+
+| 改了什么 | 更新哪些文档 |
+|---|---|
+| 页面、命令、参数、安装步骤 | README.md 对应系统的章节、docs/PACKAGE-*.md、internal/manual/manual.go |
+| 接口、需求、界面规则 | docs/DESIGN.md |
+| 用户能感知的变化 | docs/CHANGELOG.md 的“未发布” |
+| 里程碑、真机验收 | docs/PLAN.md、docs/WORKSTATION-VALIDATION.md |
+| 测试、打包、开发流程 | README.md 的“开发与验证”、.claude/skills/owo-host-dev |
+
+完整对照见 .claude/skills/owo-host-dev/references/doc-map.md。完成时说明更新了哪些文档；没有需要更新的，说明原因。
