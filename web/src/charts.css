@@ -19,6 +19,15 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* Rows that fill themselves: as many cells as fit side by side, and the cells of a short row
+   share its width, so a fifth meter or a third chart never leaves empty cells beside it. */
+.meters.fill {
+  display: flex;
+  flex-wrap: wrap;
+}
+.meters.fill > div {
+  flex: 1 1 15rem;
+}
 .meters > div {
   display: flex;
   flex-direction: column;
@@ -81,6 +90,13 @@
   .charts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.charts.fill {
+  display: flex;
+  flex-wrap: wrap;
+}
+.charts.fill > .trend {
+  flex: 1 1 24rem;
 }
 .trend {
   min-width: 0;

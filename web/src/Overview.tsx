@@ -265,7 +265,7 @@ export function Overview() {
       )}
       {seesVMs && <VMwareSummary inventory={inventory} />}
       {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}
-      <div className="meters">
+      <div className="meters fill">
         <Meter
           label={t.cpuUsage}
           value={percent(cpu)}
@@ -319,7 +319,7 @@ export function Overview() {
           <h2>{t.fiveMinutes}</h2>
           <small>{point ? clock(point.at) : t.collecting}</small>
         </div>
-        <div className="charts">
+        <div className="charts fill">
           <Trend
             title={t.cpuUsage}
             points={points}
