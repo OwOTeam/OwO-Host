@@ -35,13 +35,23 @@ func (a *Agent) logs(r *http.Request) (any, error) {
 		}
 		return syslog.ParseJournal(out), nil
 	}
+	// boots tells which "open" sessions a reboot ended; without the list none are closed.
+	boots := func() []syslog.Boot {
+		out, err := a.run(ctx, 30*time.Second, "", "logsFailed", "journalctl", "--list-boots", "--output=json", "--no-pager")
+		if err != nil {
+			return nil
+		}
+		return syslog.Boots(out)
+	}
 	switch r.PathValue("kind") {
 	case "ssh":
 		e, err := journal("--identifier=sshd", "--identifier=sshd-session", "--lines=20000")
 		if err != nil {
 			return nil, err
 		}
-		return syslog.SSH(e), nil
+		r := syslog.SSH(e)
+		syslog.EndConnectionsAtShutdown(&r, boots())
+		return r, nil
 	case "sudo":
 		e, err := journal("--identifier=sudo", "--lines=5000")
 		if err != nil {
@@ -53,12 +63,9 @@ func (a *Agent) logs(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		to := a.Now().UTC()
-		length, ok := syslog.Lengths[q.Get("range")]
-		if !ok {
-			length = syslog.Lengths["24h"]
-		}
-		return map[string]any{"spans": syslog.Sessions(e), "from": to.Add(-length), "to": to}, nil
+		spans := syslog.Sessions(e)
+		syslog.EndSpansAtShutdown(spans, boots())
+		return map[string]any{"spans": spans}, nil
 	case "system", "kernel":
 		args := []string{"--lines=" + strconv.Itoa(syslog.MaxEntries)}
 		if r.PathValue("kind") == "kernel" {

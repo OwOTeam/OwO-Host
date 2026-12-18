@@ -185,3 +185,22 @@ func TestEmptyJournalIsAnEmptyList(t *testing.T) {
 		t.Fatalf("%s", data)
 	}
 }
+
+// A session or connection that began in an earlier boot and never ended was cut off by that
+// boot's shutdown; one in the running boot is still open.
+func TestShutdownEndsWhatARebootCutOff(t *testing.T) {
+	at := func(h int) *time.Time { v := time.Date(2026, 12, 17, h, 0, 0, 0, time.UTC); return &v }
+	later := at(23).Add(time.Minute)
+	boots := []Boot{{Index: 0, First: *at(23), Last: at(23).Add(time.Hour)}, {Index: -1, First: *at(1), Last: *at(22)}}
+	spans := []Span{{ID: "1", Start: at(5)}, {ID: "2", Start: &later}, {ID: "3", Start: at(4), End: at(6)}}
+	EndSpansAtShutdown(spans, boots)
+	if !spans[0].Shutdown || !spans[0].End.Equal(*at(22)) || spans[1].End != nil || spans[1].Shutdown || spans[2].Shutdown {
+		t.Fatalf("%+v", spans)
+	}
+	r := SSHReport{Connections: []Connection{{Start: at(2)}, {Start: nil}}}
+	EndConnectionsAtShutdown(&r, boots)
+	if !r.Connections[0].Shutdown || r.Connections[1].End != nil {
+		t.Fatalf("%+v", r.Connections)
+	}
+	EndSpansAtShutdown([]Span{{Start: at(5)}}, nil) // no boot list: nothing is closed
+}

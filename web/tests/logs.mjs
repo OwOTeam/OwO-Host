@@ -38,6 +38,7 @@ try {
         { id: "38", user: "root", start: local(18, 22, 0), end: local(20, 1, 0) },
         { id: "35", user: "hanskijay", start: local(17, 5, 0), end: local(17, 6, 0) },
         { id: "20", user: "root", start: null, end: local(16, 3, 0) },
+        { id: "12", user: "hanskijay", start: local(15, 20, 0), end: local(15, 23, 17), shutdown: true },
       ],
     },
     system: { entries: [{ at, priority: 3, source: "kernel", message: "a very long line ".repeat(30) }] },
@@ -85,7 +86,8 @@ try {
   await tab("登录会话").click();
   const days = page.locator(".lg-day");
   await days.first().waitFor();
-  assert.equal(await days.count(), 4, "one group per day");
+  assert.equal(await days.count(), 5, "one group per day");
+  await days.nth(4).getByText("23:17 关机时断开").waitFor();
   // 17:00–18:00 on the 20th and 05:00–06:00 on the 17th are both an hour: 1/24 of their day.
   for (const [n, hour] of [[0, 17], [2, 5]]) {
     const [l, w] = await geometry(days.nth(n).locator(".lg-tl-bar"));

@@ -2137,5 +2137,6 @@
   "lgPlusDays": "+{n} 天",
   "lgConnections": "连接",
   "lgFailedWith": "{method} 失败",
-  "lgConnLabel": "{user} 从 {ip}：{result}，{start}"
+  "lgConnLabel": "{user} 从 {ip}：{result}，{start}",
+  "lgShutdownAt": "{time} 关机时断开"
 }

@@ -16,9 +16,6 @@ import (
 // Ranges are the time spans offered, as journalctl --since values.
 var Ranges = map[string]string{"1h": "-1h", "24h": "-24h", "7d": "-7d", "30d": "-30d"}
 
-// Lengths are the same spans as durations, for drawing them.
-var Lengths = map[string]time.Duration{"1h": time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
-
 // MaxEntries bounds every answer.
 const MaxEntries = 1000
 
@@ -86,6 +83,9 @@ type Connection struct {
 	Start  *time.Time `json:"start"`
 	End    *time.Time `json:"end"`
 	Failed bool       `json:"failed,omitempty"`
+	// Shutdown is set when no end was logged because the host stopped; End is then the boot's
+	// last log line.
+	Shutdown bool `json:"shutdown,omitempty"`
 }
 
 // SSHReport counts and ranks the attempts of a period.
@@ -223,10 +223,11 @@ func Sudo(entries []Entry) []SudoEvent {
 // Span is one login session from systemd-logind (console, SSH or desktop), start to end. Start is
 // nil when it began before the period read; End is nil while it is still open.
 type Span struct {
-	ID    string     `json:"id"`
-	User  string     `json:"user"`
-	Start *time.Time `json:"start"`
-	End   *time.Time `json:"end"`
+	ID       string     `json:"id"`
+	User     string     `json:"user"`
+	Start    *time.Time `json:"start"`
+	End      *time.Time `json:"end"`
+	Shutdown bool       `json:"shutdown,omitempty"` // as on Connection
 }
 
 var (
@@ -338,4 +339,35 @@ func Boots(out string) []Boot {
 	}
 	slices.Reverse(list)
 	return list
+}
+
+// endAtShutdown ends what a reboot cut off: something still "open" that began during an earlier
+// boot ended when that boot did, at its last log line. Only the running boot can hold open ones.
+func endAtShutdown(boots []Boot, start, end **time.Time, shutdown *bool) {
+	if *start == nil || *end != nil {
+		return
+	}
+	for _, b := range boots {
+		if b.Index != 0 && !(*start).Before(b.First) && !(*start).After(b.Last) {
+			last := b.Last
+			*end, *shutdown = &last, true
+			return
+		}
+	}
+}
+
+// EndConnectionsAtShutdown applies endAtShutdown to SSH connections.
+func EndConnectionsAtShutdown(r *SSHReport, boots []Boot) {
+	for i := range r.Connections {
+		c := &r.Connections[i]
+		endAtShutdown(boots, &c.Start, &c.End, &c.Shutdown)
+	}
+}
+
+// EndSpansAtShutdown applies endAtShutdown to login sessions.
+func EndSpansAtShutdown(spans []Span, boots []Boot) {
+	for i := range spans {
+		s := &spans[i]
+		endAtShutdown(boots, &s.Start, &s.End, &s.Shutdown)
+	}
 }

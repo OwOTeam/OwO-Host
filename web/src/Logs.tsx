@@ -32,6 +32,7 @@ interface Connection {
   start: string | null;
   end: string | null;
   failed?: boolean;
+  shutdown?: boolean;
 }
 interface SSHReport {
   connections: Connection[];
@@ -70,6 +71,7 @@ interface Span {
   user: string;
   start: string | null;
   end: string | null;
+  shutdown?: boolean;
 }
 interface SessionData {
   spans: Span[];
@@ -197,10 +199,12 @@ function DayTimeline({ head, widths, rows }: { head: string[]; widths: string[];
   );
 }
 
-/** When a row ended, as read in its own day: a time, a later date and time, or still going. */
-function endText(start: number | null, end: number | null) {
+/** When a row ended, as read in its own day: a time, a later date and time, or still going. A
+ * reboot that cut it off is said so, with the boot's last log time. */
+function endText(start: number | null, end: number | null, shutdown?: boolean) {
   if (end == null) return t.lgStillOpen;
-  return start != null && dayOf(end) !== dayOf(start) ? new Date(end).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : clock(end);
+  const at = start != null && dayOf(end) !== dayOf(start) ? new Date(end).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : clock(end);
+  return shutdown ? fmt(t.lgShutdownAt, { time: at }) : at;
 }
 const ms = (s: string | null) => (s ? Date.parse(s) : null);
 
@@ -213,7 +217,7 @@ function Sessions({ data }: { data: SessionData }) {
       start,
       end,
       label: fmt(t.lgSpanLabel, { user: s.user || "—", id: s.id, start: s.start ? time(s.start) : t.lgBefore, end: s.end ? time(s.end) : t.lgStillOpen }),
-      cells: [<Clip text={s.user || "—"} />, s.id, start == null ? t.lgBefore : clock(start), endText(start, end), start == null ? "—" : duration((end ?? Date.now()) - start)],
+      cells: [<Clip text={s.user || "—"} />, s.id, start == null ? t.lgBefore : clock(start), endText(start, end, s.shutdown), start == null ? "—" : duration((end ?? Date.now()) - start)],
     };
   });
   return <DayTimeline head={[t.lgUser, t.lgSession, t.lgStart, t.lgEnd, t.lgDuration]} widths={["8rem", "3.5rem", "4rem", "7rem", "6.5rem"]} rows={rows} />;
@@ -284,7 +288,7 @@ function SSH({ data }: { data: SSHReport }) {
               <Clip text={c.ip} />,
               <span className={c.failed ? "lg-bad" : undefined}>{result}</span>,
               start == null ? t.lgBefore : clock(start),
-              c.failed ? "—" : endText(start, end),
+              c.failed ? "—" : endText(start, end, c.shutdown),
               c.failed || start == null ? "—" : duration((end ?? Date.now()) - start),
             ],
           };
