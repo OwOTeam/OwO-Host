@@ -1047,6 +1047,31 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |`DELETE /api/v1/schedules/{id}`|删除|
 |`POST /api/v1/schedules/wake`|`{"mac"}`，立即唤醒|
 
+## 系统日志（FR-068）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|068|在面板上查看宿主机自己的日志：SSH 登录（成功、失败、失败最多的来源）、sudo、登录会话、系统日志（级别、服务、关键字筛选）、内核、软件包变更、开机记录|syslog、agent（logs）、httpapi（admin 转发）、Logs|解析测试（真实格式样例）、特权服务测试（固定参数与筛选校验）、浏览器测试（页面内替身）；宿主机上核对真实日志|
+
+面板以普通用户运行，读不到全部日志，所以由特权服务以 root 调用 `journalctl --output=json` 并解析，只读。
+
+|类别|来源|
+|---|---|
+|SSH 登录|`--identifier=sshd --identifier=sshd-session`（Debian 13 起是 `sshd-session`）：登录成功、密码或密钥错误、不存在的用户、未完成认证、断开；按来源 IP 统计失败次数，列出前 10 个|
+|sudo|`--identifier=sudo`：谁以什么身份执行了什么命令，以及被拒绝和认证失败|
+|登录会话|`--identifier=systemd-logind` 的会话开始和结束，包括控制台和 SSH|
+|系统日志、内核|整个 journal 或 `--dmesg`；可选级别（`--priority=0..N`）、服务（`--unit`，只允许单元名字符）、关键字（转义后作为 `--grep`，不区分大小写，最长 100 字符）|
+|软件包变更|`/var/log/apt/history.log`：命令、执行者、安装、升级、删除|
+|开机记录|`journalctl --list-boots`|
+
+时间范围：1 小时、24 小时、7 天、30 天；每次最多 1000 条，新的在前。查看需要“主机访问”板块的查看权限（日志里有用户名、来源地址和命令）。只在 Linux 上提供。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin/logs/{kind}`|`kind` 是 `ssh`、`sudo`、`sessions`、`system`、`kernel`、`packages`、`boots`；查询参数 `range`、`priority`、`unit`、`q`。面板把查询参数原样转给特权服务|
+
+暂不做：防火墙丢弃记录（nftables 表目前不记日志）、导出、实时滚动、轮转后的旧 apt 记录。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

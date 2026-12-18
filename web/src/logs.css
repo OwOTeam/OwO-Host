@@ -1,0 +1,63 @@
+.lg-card .lg-tabs {
+  display: flex;
+  gap: var(--s1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.lg-card .lg-tabs button {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 var(--s4);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.lg-card .lg-tabs button[aria-selected="true"] {
+  color: var(--primary);
+  box-shadow: inset 0 -3px 0 var(--primary);
+}
+.lg-card .lg-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4);
+}
+.lg-card .lg-filters:empty {
+  display: none;
+}
+.lg-card .lg-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.lg-card .lg-filters input {
+  width: 12rem;
+  max-width: 100%;
+}
+.lg-card .lg-summary {
+  display: flex;
+  gap: var(--s5);
+  padding: var(--s3) var(--s4);
+  font-weight: 600;
+}
+.lg-card .lg-sub {
+  margin: var(--s3) var(--s4) var(--s2);
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.lg-card .lg-bad {
+  color: var(--danger);
+}
+.lg-card .lg-warn {
+  color: var(--warn);
+}
+.lg-card .lg-muted {
+  color: var(--muted);
+}
+.lg-card .lg-table td:last-child {
+  max-width: 0;
+  width: 50%;
+}

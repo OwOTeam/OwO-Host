@@ -79,6 +79,7 @@ var adminRoutes = []adminRoute{
 	{"POST", "/usb/unmount", "usbUnmount", 2 * time.Minute},
 	{"POST", "/usb/eject", "usbEject", 3 * time.Minute},
 	{"GET", "/cleanup", "", 0},
+	{"GET", "/logs/{kind}", "", 0},
 	{"POST", "/cleanup/{id}", "cleanup", 15 * time.Minute},
 }
 
@@ -88,7 +89,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup"}
+			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs"}
 		case "windows":
 			features = []string{"firewall", "disks", "events", "services"}
 		}
@@ -141,6 +142,9 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/admin")
+		if r.URL.RawQuery != "" { // filters, such as the logs page's
+			path += "?" + r.URL.RawQuery
+		}
 		status, answer, err := a.client.Do(ctx, r.Method, path, body)
 		if err != nil {
 			slog.Warn("admin helper unreachable", "error", err)

@@ -7,6 +7,7 @@ import { Devices } from "./Devices";
 import { Lighting } from "./Lighting";
 import { Cleanup } from "./Cleanup";
 import { Schedules } from "./Schedules";
+import { Logs } from "./Logs";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -99,6 +100,17 @@ const pages = [
     skip: t.skipProcesses,
     target: "#processes",
     Page: Processes,
+  },
+  {
+    group: t.navMonitor,
+    icon: "journal",
+    path: "/logs",
+    section: "access",
+    title: t.logs,
+    skip: t.skipLogs,
+    target: "#logs",
+    Page: Logs,
+    feature: "logs",
   },
   {
     group: t.navVirtual,

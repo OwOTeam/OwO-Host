@@ -48,6 +48,7 @@ type Paths struct {
 	Journal     string // journald's files
 	Crash       string // crash reports
 	Speaker     string // the PC speaker's input device (pcspkr)
+	AptHistory  string // apt's record of package changes
 	Old         OldPaths
 }
 
@@ -76,7 +77,7 @@ func DefaultPaths(state string) Paths {
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",
 		AptArchives: "/var/cache/apt/archives", Journal: "/var/log/journal", Crash: "/var/crash",
-		Speaker: "/dev/input/by-path/platform-pcspkr-event-spkr",
+		Speaker: "/dev/input/by-path/platform-pcspkr-event-spkr", AptHistory: "/var/log/apt/history.log",
 		Old: OldPaths{
 			FwUnit: "/etc/systemd/system/owovm-firewall.service", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
 			CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
@@ -140,7 +141,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer"}
+	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -184,6 +185,7 @@ func (a *Agent) Handler() http.Handler {
 	read("GET /v1/cleanup", a.cleanupList)
 	write("POST /v1/cleanup/{id}", a.cleanup)
 	read("GET /v1/buzzer", a.speaker)
+	read("GET /v1/logs/{kind}", a.logs)
 	write("POST /v1/buzzer", a.beep)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)
