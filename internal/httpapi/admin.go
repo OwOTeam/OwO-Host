@@ -82,6 +82,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/logs/{kind}", "", 0},
 	{"GET", "/cockpit", "", 0},
 	{"POST", "/cockpit/install", "cockpitInstall", 17 * time.Minute},
+	{"GET", "/backups", "", 0}, // deleting has its own route: it asks for the password every time
 	{"POST", "/cleanup/{id}", "cleanup", 15 * time.Minute},
 }
 
@@ -91,7 +92,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs", "cockpit"}
+			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs", "cockpit", "backups"}
 		case "windows":
 			features = []string{"firewall", "disks", "events", "services"}
 		}

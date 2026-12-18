@@ -335,6 +335,7 @@ func run() error {
 	httpapi.RegisterSystem(mux, system)
 	admin := httpapi.NewAdmin(gate, record, helper)
 	httpapi.RegisterAdmin(mux, admin)
+	httpapi.RegisterBackups(mux, admin)
 	directory, _ := accounts.(httpapi.Directory)
 	httpapi.RegisterAccess(mux, gate, policy, directory, record)
 	httpapi.RegisterEntry(mux, gate, door, record)
@@ -400,7 +401,7 @@ func run() error {
 	go found.Run(ctx)
 	httpapi.RegisterPeers(mux, gate, peers, found, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

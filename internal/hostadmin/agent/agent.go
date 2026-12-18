@@ -49,6 +49,8 @@ type Paths struct {
 	Crash       string // crash reports
 	Speaker     string // the PC speaker's input device (pcspkr)
 	AptHistory  string // apt's record of package changes
+	Backups     string // where installs, updates and deploys keep their backups
+	Uploads     string // deploy uploads; empty means owohost-deploy in the panel user's home
 	Old         OldPaths
 }
 
@@ -77,7 +79,7 @@ func DefaultPaths(state string) Paths {
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",
 		AptArchives: "/var/cache/apt/archives", Journal: "/var/log/journal", Crash: "/var/crash",
-		Speaker: "/dev/input/by-path/platform-pcspkr-event-spkr", AptHistory: "/var/log/apt/history.log",
+		Speaker: "/dev/input/by-path/platform-pcspkr-event-spkr", AptHistory: "/var/log/apt/history.log", Backups: "/var/backups",
 		Old: OldPaths{
 			FwUnit: "/etc/systemd/system/owovm-firewall.service", DropIn: "/etc/ssh/sshd_config.d/10-owovm.conf",
 			CAPublic: "/etc/ssh/owovm_user_ca.pub", Revoked: "/etc/ssh/owovm_revoked_keys",
@@ -141,7 +143,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit"}
+	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit", "backups"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -188,6 +190,8 @@ func (a *Agent) Handler() http.Handler {
 	read("GET /v1/logs/{kind}", a.logs)
 	read("GET /v1/cockpit", a.cockpitState)
 	write("POST /v1/cockpit/install", a.installCockpit)
+	read("GET /v1/backups", a.backups)
+	write("DELETE /v1/backups/{kind}/{name}", a.deleteBackup)
 	write("POST /v1/buzzer", a.beep)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)

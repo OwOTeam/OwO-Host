@@ -85,6 +85,8 @@ var permissions = map[string]need{
 	"PUT /api/v1/title":               {access.System, access.Manage},
 	"GET /api/v1/buzzer":              {access.System, access.View},
 	"GET /api/v1/peers":               {access.System, access.View},
+	"GET /api/v1/admin/backups":       {access.System, access.View},
+	"POST /api/v1/backups/delete":     {access.System, access.Manage},
 	"/api/v1/peers":                   {access.System, access.Manage},
 	"/api/v1/peers/":                  {access.System, access.Manage},
 	"/api/v1/buzzer":                  {access.System, access.Manage},
@@ -124,6 +126,8 @@ func adminFeatureSection(feature string) access.Section {
 	switch feature {
 	case "usb", "disks", "events", "services":
 		return access.Monitor
+	case "backups":
+		return access.System
 	}
 	return access.Host
 }

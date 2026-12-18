@@ -52,6 +52,7 @@
 | 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
 | 存储清理 | `/cleanup` | 仅 Linux：软件包缓存、不再需要的软件包、旧系统日志、崩溃报告的大小，逐类确认后清理 |
 | 节点 | `/peers` | 和局域网里的其他 OwO! Host 面板配对，互相查看主机、显卡、虚拟机和告警状态（只读），失联告警，管理员留言 |
+| 备份 | `/backups` | 仅 Linux：面板自己的部署前、更新、迁移备份和部署上传；可逐个删除，每次都要输入密码，当前回滚用的会保留 |
 | 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件、蜂鸣器告警（实验性，仅 Linux，需要 `pcspkr` 模块和主板蜂鸣器） |
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
@@ -653,6 +654,7 @@ npm --prefix web run build
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
+| `web/tests/backups.mjs` | `devpanel.mjs` 启动的面板；特权服务和删除由页面内的替身代替，不会删除任何文件 |
 | `web/tests/cockpit.mjs` | `devpanel.mjs` 启动的面板；检测和特权服务由页面内的替身代替，不会安装任何东西 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
 | `web/tests/peers.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会连接其他面板 |

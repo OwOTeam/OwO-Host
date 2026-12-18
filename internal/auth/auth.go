@@ -147,16 +147,23 @@ func (g *Gate) Valid(token string) bool {
 	return ok
 }
 
-// Elevate asks the signed-in user for their password again before a sensitive action; it then
-// holds for ElevatedTTL. Wrong guesses count towards the same lockout as logins.
-func (g *Gate) Elevate(ctx context.Context, token, client, password string) error {
+// Confirm checks the signed-in user's password for one action and grants nothing beyond it: for
+// actions that must ask every time. Wrong guesses count towards the same lockout as logins.
+func (g *Gate) Confirm(ctx context.Context, token, client, password string) error {
 	a, ok := g.Session(token)
 	if !ok {
 		return ErrNoSession
 	}
 	g.guess.Lock()
 	defer g.guess.Unlock()
-	if _, err := g.check(ctx, client, a.Name, password); err != nil {
+	_, err := g.check(ctx, client, a.Name, password)
+	return err
+}
+
+// Elevate asks the signed-in user for their password again before a sensitive action; it then
+// holds for ElevatedTTL.
+func (g *Gate) Elevate(ctx context.Context, token, client, password string) error {
+	if err := g.Confirm(ctx, token, client, password); err != nil {
 		return err
 	}
 	g.mu.Lock()

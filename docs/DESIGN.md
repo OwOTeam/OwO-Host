@@ -1135,6 +1135,33 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 软件包更新、存储和网络配置交给 Cockpit，面板不重复实现：它们都要 root，重写一遍只会多一份以 root 运行的代码。面板每 15 秒最多检查一次本机地址的 9090 端口能否连上，连上就给出 `https://<面板地址>:9090/`；不读 Cockpit 的配置，也不转发它的登录。`GET /api/v1/cockpit` 回 `{"url"}`（“监控”板块的查看权限）。
 
+## 备份管理（FR-072）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|072|列出面板自己的备份和上传文件，管理员可逐个删除；每次删除都要输入一次密码，不沿用 5 分钟免密|agent（backups）、auth（Confirm）、httpapi（backups）、Backups|特权服务测试（列出、保留、按 ID 删除、拒绝未列出的路径）、登录与跨站和“每次都要密码”测试、浏览器测试|
+
+|类型|位置|
+|---|---|
+|部署前备份|`/var/backups/owohost-<日期>-<时间>`|
+|更新备份|`/var/backups/owohost/<时间>`（owohostctl 安装和更新时留的）|
+|迁移备份|`/var/backups/owohost-migrate/<时间>`、`/var/backups/owovm/<时间>`（改名迁移时留的）|
+|部署上传|面板用户家目录下的 `owohost-deploy/<版本>`|
+
+|项|规则|
+|---|---|
+|保留|最新的部署前备份（当前版本的回滚靠它）和正在运行的版本对应的上传目录不能删，页面上标“保留”|
+|删除|浏览器只发备份的 ID（类型/名称），特权服务重新列一遍，按 ID 找到才删；名称里不能有路径分隔符或 `..`，未列出的一律 404|
+|密码|`POST /api/v1/backups/delete` 带 `{"id","password"}`，面板用 `Gate.Confirm` 核对这一次，不开启也不使用 5 分钟的再次验证；输错和登录失败一样计入锁定，写入操作记录（`login`/`confirm`）。删除写入操作记录（`admin`/`backupDelete`），不记密码|
+|权限|“系统”板块：查看能列出，管理才能删|
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin/backups`|`{"backups":[{"id","kind","path","bytes","modified","kept"}]}`，新的在前|
+|`POST /api/v1/backups/delete`|`{"id","password"}`；密码错 403 `wrongPassword`，要保留 409 `kept`，不存在 404 `notFound`|
+
+只在 Linux 上提供。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

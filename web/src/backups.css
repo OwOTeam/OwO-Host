@@ -1,0 +1,6 @@
+.bk-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.bk-table td:last-child {
+  text-align: right;
+}

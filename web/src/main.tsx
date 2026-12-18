@@ -9,6 +9,7 @@ import { Cleanup } from "./Cleanup";
 import { Schedules } from "./Schedules";
 import { Logs } from "./Logs";
 import { Peers } from "./Peers";
+import { Backups } from "./Backups";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -310,6 +311,17 @@ const pages = [
     skip: t.skipCli,
     target: "#cli",
     Page: CLIGuide,
+  },
+  {
+    group: t.navSystem,
+    icon: "folder",
+    path: "/backups",
+    section: "system",
+    title: t.backups,
+    skip: t.skipBackups,
+    target: "#backups",
+    Page: Backups,
+    feature: "backups",
   },
   {
     group: t.navSystem,
