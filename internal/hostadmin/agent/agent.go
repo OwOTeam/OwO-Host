@@ -141,7 +141,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs"}
+	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -186,6 +186,8 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/cleanup/{id}", a.cleanup)
 	read("GET /v1/buzzer", a.speaker)
 	read("GET /v1/logs/{kind}", a.logs)
+	read("GET /v1/cockpit", a.cockpitState)
+	write("POST /v1/cockpit/install", a.installCockpit)
 	write("POST /v1/buzzer", a.beep)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/install", a.installWireGuard)

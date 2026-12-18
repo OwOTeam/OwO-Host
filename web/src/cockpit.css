@@ -1,0 +1,19 @@
+.ck-card .ck-body {
+  display: grid;
+  gap: var(--s3);
+}
+.ck-card .ck-body p {
+  margin: 0;
+}
+.ck-card .ck-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.ck-card .ck-command code {
+  overflow-wrap: anywhere;
+}
+.ck-card .ck-muted {
+  color: var(--muted);
+}

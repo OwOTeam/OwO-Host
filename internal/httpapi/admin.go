@@ -80,6 +80,8 @@ var adminRoutes = []adminRoute{
 	{"POST", "/usb/eject", "usbEject", 3 * time.Minute},
 	{"GET", "/cleanup", "", 0},
 	{"GET", "/logs/{kind}", "", 0},
+	{"GET", "/cockpit", "", 0},
+	{"POST", "/cockpit/install", "cockpitInstall", 17 * time.Minute},
 	{"POST", "/cleanup/{id}", "cleanup", 15 * time.Minute},
 }
 
@@ -89,7 +91,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs"}
+			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs", "cockpit"}
 		case "windows":
 			features = []string{"firewall", "disks", "events", "services"}
 		}

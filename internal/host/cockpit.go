@@ -30,14 +30,15 @@ func dialable(address string) bool {
 	return true
 }
 
-// URL is the console's address, or "" when nothing answers. The answer is kept for a minute.
+// URL is the console's address, or "" when nothing answers. The answer is kept for 15 seconds,
+// so a fresh install shows up soon.
 func (c *Cockpit) URL() string {
 	if c.Host == "" {
 		return ""
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if time.Since(c.checked) > time.Minute {
+	if time.Since(c.checked) > 15*time.Second {
 		dial := c.Dial
 		if dial == nil {
 			dial = dialable

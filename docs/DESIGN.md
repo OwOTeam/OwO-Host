@@ -992,7 +992,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |---|---|---|
 |软件包缓存|`/var/cache/apt/archives` 下的 `.deb`|`apt-get clean`|
 |不再需要的软件包|`apt-get --simulate --purge autoremove` 列出的包，`dpkg-query` 取安装大小|`apt-get --yes --purge autoremove`（不会删正在运行的内核）|
-|旧系统日志|`/var/log/journal` 里已归档的文件，不含正在写的|`journalctl --vacuum-time=14d`|
+|旧系统日志|`/var/log/journal` 里已归档、且修改时间早于 14 天的文件，不含正在写的（只算清理真正会删掉的，清过之后显示为 0、按钮禁用）|`journalctl --vacuum-time=14d`|
 |崩溃报告|`/var/crash` 下的文件|逐个删除|
 
 不做：虚拟机目录、系统镜像（在“系统镜像”页删）、用户目录、`/tmp`；“释放内存”（Linux 把空闲内存当缓存，强制清空只会变慢）。只在 Linux 上提供。查看需要“主机访问”的查看权限，清理需要管理权限并再次输入密码，写入操作记录（动作 `cleanup`）。
@@ -1061,9 +1061,9 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |登录会话|`--identifier=systemd-logind` 的会话开始和结束，包括控制台和 SSH，配成一段段会话，像航班时刻表一样画在所选时间段的时间轴上：用户、会话号、开始、结束、时长和一条位置对应的条。在时间段之前开始的从左边截断，仍在进行的延伸到右边；默认显示最近 100 个|
 |系统日志、内核|整个 journal 或 `--dmesg`；可选级别（`--priority=0..N`）、服务（`--unit`，只允许单元名字符）、关键字（转义后作为 `--grep`，不区分大小写，最长 100 字符）|
 |软件包变更|`/var/log/apt/history.log`：命令、执行者、安装、升级、删除|
-|开机记录|`journalctl --list-boots`|
+|开机记录|`journalctl --list-boots`：每次开机的时间、运行到哪里、运行时长（本次算到现在，其他算到最后一条日志；断电没有关机记录），并用条形比较各次长短|
 
-时间范围：1 小时、24 小时、7 天、30 天；每次最多 1000 条，新的在前。查看需要“主机访问”板块的查看权限（日志里有用户名、来源地址和命令）。只在 Linux 上提供。
+时间范围：1 小时、24 小时、7 天、30 天；每次最多 1000 条，新的在前。没有匹配的记录时回空列表（不是 null）。查看需要“主机访问”板块的查看权限（日志里有用户名、来源地址和命令）。只在 Linux 上提供。
 
 |接口|作用|
 |---|---|
@@ -1131,7 +1131,9 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |---|---|---|---|
 |071|宿主机装有 Cockpit 时，概览标题行和配对节点的卡片上出现“打开 Cockpit”，在新窗口打开它|host（cockpit）、httpapi、Overview、Peers|单元测试、浏览器测试；T200 上实测|
 
-软件包更新、存储和网络配置交给 Cockpit，面板不重复实现：它们都要 root，重写一遍只会多一份以 root 运行的代码。面板每分钟最多检查一次本机地址的 9090 端口能否连上，连上就给出 `https://<面板地址>:9090/`；不读 Cockpit 的配置，也不转发它的登录。`GET /api/v1/cockpit` 回 `{"url"}`（“监控”板块的查看权限）。
+没检测到时，设置页的 Cockpit 卡片给出安装命令；特权服务开着时可以“在后台安装”（管理权限并再次输入密码，写入操作记录，动作 `cockpitInstall`）：`apt-get update`，`apt-get install -y --no-install-recommends cockpit cockpit-packagekit cockpit-storaged`，`systemctl enable --now cockpit.socket`。不装推荐包，因为推荐的 cockpit-networkmanager 会装入 NetworkManager，可能接管宿主机的网络配置；软件包更新靠 cockpit-packagekit。已装时只确保 socket 启用。接口：`GET /api/v1/admin/cockpit` → `{"installed","apt"}`，`POST /api/v1/admin/cockpit/install`。检测结果最多缓存 15 秒，装好后很快出现链接。
+
+软件包更新、存储和网络配置交给 Cockpit，面板不重复实现：它们都要 root，重写一遍只会多一份以 root 运行的代码。面板每 15 秒最多检查一次本机地址的 9090 端口能否连上，连上就给出 `https://<面板地址>:9090/`；不读 Cockpit 的配置，也不转发它的登录。`GET /api/v1/cockpit` 回 `{"url"}`（“监控”板块的查看权限）。
 
 ## 部署与管理工具 owohostctl
 

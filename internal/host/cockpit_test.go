@@ -12,7 +12,7 @@ func TestCockpitIsFoundByItsPort(t *testing.T) {
 	if u := c.URL(); u != "https://192.168.0.15:9090/" {
 		t.Fatal(u)
 	}
-	c.URL() // kept for a minute
+	c.URL() // kept for a while
 	if len(asked) != 1 || asked[0] != "192.168.0.15:9090" {
 		t.Fatalf("%v", asked)
 	}

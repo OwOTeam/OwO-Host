@@ -2050,7 +2050,7 @@
   "lgUpgraded": "升级",
   "lgRemoved": "删除",
   "lgBootStart": "开机时间",
-  "lgBootEnd": "最后一条日志",
+  "lgBootEnd": "运行到",
   "lgBootNote": "说明",
   "lgRunning": "仍在运行",
   "lgCurrentBoot": "本次开机",
@@ -2127,5 +2127,15 @@
   "prResources": "资源",
   "prAlerts": "告警",
   "cockpitOpen": "打开 Cockpit",
-  "cockpitHint": "在 Cockpit 里更新软件包、管理存储和网络"
+  "cockpitHint": "在 Cockpit 里更新软件包、管理存储和网络",
+  "ckFound": "这台主机装有 Cockpit。软件包更新、存储和网络配置在 Cockpit 里做，面板只负责打开它。",
+  "ckMissing": "这台主机没有检测到 Cockpit（9090 端口没有回应）。装上后可以在网页里更新软件包、管理存储，面板会自动出现“打开 Cockpit”。在宿主机上运行：",
+  "ckCopy": "复制命令",
+  "ckInstall": "在后台安装",
+  "ckInstalling": "正在安装，可能需要几分钟",
+  "ckInstalled": "Cockpit 已安装并启动。",
+  "ckNoHelper": "在后台安装需要特权服务：在宿主机上运行 sudo owohostctl admin on。",
+  "ckNoApt": "这台主机没有 apt，请按发行版的方式手动安装 Cockpit。",
+  "ckConfirmTitle": "安装 Cockpit？",
+  "ckConfirmBody": "特权服务会运行 apt-get update，安装 cockpit、cockpit-packagekit、cockpit-storaged（不装推荐包，以免装入可能接管网络配置的 NetworkManager），再启用 cockpit.socket。Cockpit 会在 9090 端口提供网页控制台，用这台主机的账户登录。安装需要几分钟，期间不影响虚拟机。"
 }

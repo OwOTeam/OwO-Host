@@ -49,6 +49,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/schedules` | `schedules.mjs` |
   | `/peers` | `peers.mjs` (pairing itself: `internal/httpapi/peers_test.go`, two TLS panels) |
   | buzzer card on `/settings` | `buzzer.mjs` |
+  | Cockpit card on `/settings` | `cockpit.mjs` |
   | overview GPU meters, Cockpit link | `gpu.mjs` |
   | overview VM ranking | `ranking.mjs` |
   | every table (one-line cells) | `oneline.mjs` helper, used by `layout.mjs`, `admin.mjs`, `wireguard.mjs` |
