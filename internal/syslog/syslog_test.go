@@ -60,8 +60,30 @@ func TestSudoAndSessions(t *testing.T) {
 		t.Fatalf("%+v", s[:2])
 	}
 	sessions := Sessions(entries)
-	if len(sessions) != 2 || sessions[0].Kind != "removed" || sessions[0].User != "hanskijay" || sessions[1].ID != "12" {
+	if len(sessions) != 1 || sessions[0].ID != "12" || sessions[0].User != "hanskijay" || sessions[0].Start == nil || sessions[0].End == nil {
 		t.Fatalf("%+v", sessions)
+	}
+}
+
+// Ends without a start began before the period; starts without an end are still open.
+func TestSessionSpans(t *testing.T) {
+	spans := Sessions(ParseJournal(strings.Join([]string{
+		line(1, "systemd-logind", "Removed session 3."),
+		line(2, "systemd-logind", "New session 4 of user alice."),
+		line(3, "systemd-logind", "New session 5 of user bob."),
+		line(4, "systemd-logind", "Removed session 4."),
+	}, "\n")))
+	if len(spans) != 3 {
+		t.Fatalf("%+v", spans)
+	}
+	if s := spans[0]; s.ID != "5" || s.End != nil || s.Start == nil {
+		t.Fatalf("open: %+v", s)
+	}
+	if s := spans[1]; s.ID != "4" || s.User != "alice" || s.End == nil {
+		t.Fatalf("closed: %+v", s)
+	}
+	if s := spans[2]; s.ID != "3" || s.Start != nil || s.End == nil {
+		t.Fatalf("began before: %+v", s)
 	}
 }
 
@@ -93,5 +115,35 @@ End-Date: 2026-12-18  00:40:30
 	boots := Boots(`[{"index":-1,"boot_id":"a","first_entry":1000000,"last_entry":2000000},{"index":0,"boot_id":"b","first_entry":3000000,"last_entry":4000000}]`)
 	if len(boots) != 2 || boots[0].Index != 0 || boots[1].Last.Unix() != 2 {
 		t.Fatalf("%+v", boots)
+	}
+}
+
+// A wrong password takes the command of sudo's next line for that user, whether the retry worked
+// or sudo gave up; sudo's own "incorrect password attempts" line is then not listed twice.
+func TestSudoFailureNamesTheCommand(t *testing.T) {
+	fail := "pam_unix(sudo:auth): authentication failure; logname=hanskijay uid=1000 euid=0 tty=/dev/pts/0 ruser=hanskijay rhost=  user=hanskijay"
+	s := Sudo(ParseJournal(strings.Join([]string{
+		line(1_000_000, "sudo", fail),
+		line(5_000_000, "sudo", "hanskijay : TTY=pts/0 ; PWD=/home/hanskijay ; USER=root ; COMMAND=/usr/bin/bash switch.sh"),
+		line(10_000_000, "sudo", fail),
+		line(12_000_000, "sudo", fail),
+		line(14_000_000, "sudo", "hanskijay : 2 incorrect password attempts ; TTY=pts/0 ; PWD=/home/hanskijay ; USER=root ; COMMAND=/usr/bin/apt-get upgrade"),
+		line(900_000_000, "sudo", fail),
+	}, "\n")))
+	if len(s) != 5 {
+		t.Fatalf("%+v", s)
+	}
+	// Newest first: the last failure has nothing after it.
+	if s[0].Command != "" || !s[0].Denied {
+		t.Fatalf("alone: %+v", s[0])
+	}
+	if s[1].Command != "/usr/bin/apt-get upgrade" || s[1].RetryOK || s[2].Command != "/usr/bin/apt-get upgrade" {
+		t.Fatalf("gave up: %+v %+v", s[1], s[2])
+	}
+	if s[3].Command != "/usr/bin/bash switch.sh" || s[3].Denied {
+		t.Fatalf("the run: %+v", s[3])
+	}
+	if s[4].Command != "/usr/bin/bash switch.sh" || !s[4].RetryOK || s[4].As != "root" {
+		t.Fatalf("typo then success: %+v", s[4])
 	}
 }

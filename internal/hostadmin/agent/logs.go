@@ -53,7 +53,12 @@ func (a *Agent) logs(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"events": syslog.Sessions(e)}, nil
+		to := a.Now().UTC()
+		length, ok := syslog.Lengths[q.Get("range")]
+		if !ok {
+			length = syslog.Lengths["24h"]
+		}
+		return map[string]any{"spans": syslog.Sessions(e), "from": to.Add(-length), "to": to}, nil
 	case "system", "kernel":
 		args := []string{"--lines=" + strconv.Itoa(syslog.MaxEntries)}
 		if r.PathValue("kind") == "kernel" {

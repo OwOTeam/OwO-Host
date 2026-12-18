@@ -56,7 +56,8 @@ try {
     state.peers = [{
       id: "p1", name: "ubuntu", url: body.url, fingerprint: fp, pairedAt: new Date().toISOString(), lastSeen: new Date().toISOString(), online: true,
       status: { name: "ubuntu", version: "v0.9.0+bb03de5", cpu: 4.4, memory: 8.2, disk: 89.6, diskPath: "/", gpus: [{ name: "NVIDIA GeForce RTX 3070", memoryUsed: 1.4 * GiB, memoryTotal: 8 * GiB }],
-        vms: [{ name: "build", power: "poweredOn" }, { name: "lab", power: "poweredOff" }], alerts: [{ severity: "warning", title: "磁盘 / 快满了" }] },
+        vms: [{ name: "build", power: "poweredOn" }, { name: "lab", power: "poweredOff" }], alerts: [{ severity: "warning", title: "磁盘 / 快满了" }],
+        cockpit: "https://192.168.0.5:9090/" },
     }];
     return ok({ name: "ubuntu" });
   });
@@ -84,6 +85,12 @@ try {
   await card.getByText("磁盘 / 快满了").waitFor();
   await card.getByText("显存 · NVIDIA GeForce RTX 3070").waitFor();
   assert.equal(await card.getByRole("link", { name: "打开面板" }).getAttribute("href"), "https://192.168.0.5:8780");
+  assert.equal(await card.getByRole("link", { name: "打开 Cockpit" }).getAttribute("href"), "https://192.168.0.5:9090/");
+  // Wide: resources on the left, VMs and alerts beside them, not below.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const [res, vms] = await card.locator(".pr-col").evaluateAll((cols) => cols.map((c) => c.getBoundingClientRect()));
+  assert(vms.left > res.right - 1 && Math.abs(vms.top - res.top) < 2, "two columns side by side");
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await card.getByRole("button", { name: "留言" }).click();
   await page.getByLabel("内容").fill("收到，谢谢");

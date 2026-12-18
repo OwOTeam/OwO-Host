@@ -136,3 +136,8 @@
     overflow-wrap: anywhere;
   }
 }
+.ov-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}

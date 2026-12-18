@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"owohost/internal/alert"
+	"owohost/internal/host"
 	"owohost/internal/inventory"
 	"owohost/internal/monitor"
 	"owohost/internal/peer"
@@ -28,9 +29,9 @@ func certFingerprint(file string) string {
 }
 
 // peerStatus is the read-only summary this panel gives its peers.
-func peerStatus(name func() string, hosts *monitor.Monitor, machines *inventory.Monitor, alerts *alert.Manager) func() peer.Status {
+func peerStatus(name func() string, hosts *monitor.Monitor, machines *inventory.Monitor, alerts *alert.Manager, cockpit *host.Cockpit) func() peer.Status {
 	return func() peer.Status {
-		s := peer.Status{Name: name(), Version: update.Version, GPUs: []peer.GPU{}, VMs: []peer.VM{}, Alerts: []peer.Alert{}}
+		s := peer.Status{Name: name(), Version: update.Version, GPUs: []peer.GPU{}, VMs: []peer.VM{}, Alerts: []peer.Alert{}, Cockpit: cockpit.URL()}
 		view, _ := hosts.View()
 		if n := len(view.History); n > 0 {
 			p := view.History[n-1]

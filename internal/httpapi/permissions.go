@@ -35,6 +35,7 @@ var permissions = map[string]need{
 	"GET /api/v1/devices":             {access.Monitor, access.View},
 	"GET /api/v1/devices/":            {access.Monitor, access.View},
 	"GET /api/v1/hardware":            {access.Monitor, access.View},
+	"GET /api/v1/cockpit":             {access.Monitor, access.View},
 	"GET /api/v1/alerts":              {access.Monitor, access.View},
 	"GET /api/v1/rgb":                 {access.Monitor, access.View},
 	"PUT /api/v1/rgb/{id}":            {access.Host, access.Manage},

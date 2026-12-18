@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"owohost/internal/host"
 	"owohost/internal/monitor"
 	"time"
 )
@@ -41,5 +42,12 @@ func registerSnapshot[T any](mux *http.ServeMux, path string, view func() (T, <-
 			case <-changed:
 			}
 		}
+	})
+}
+
+// RegisterCockpit tells the page where the host's Cockpit console is, if it has one.
+func RegisterCockpit(mux *http.ServeMux, cockpit *host.Cockpit) {
+	mux.HandleFunc("GET /api/v1/cockpit", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "url": cockpit.URL()})
 	})
 }

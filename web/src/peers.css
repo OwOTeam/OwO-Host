@@ -1,5 +1,4 @@
-.pr-self,
-.pr-peer .card-body {
+.pr-self {
   display: grid;
   gap: var(--s3);
 }
@@ -50,20 +49,50 @@
   gap: var(--s4);
 }
 .pr-grid > .pr-peer {
-  flex: 1 1 22rem;
+  flex: 1 1 36rem;
+  min-width: 0;
+  container: pr-peer / inline-size;
+}
+.pr-peer .pr-head {
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+}
+.pr-peer .pr-actions {
+  margin-left: auto;
+}
+.pr-peer .pr-body {
+  display: grid;
+  gap: var(--s4) var(--s8);
+  margin: 0;
+  padding: var(--s4) var(--s6);
+}
+@container pr-peer (min-width: 46rem) {
+  .pr-peer .pr-body {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.pr-peer .pr-col {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
   min-width: 0;
 }
-.pr-peer .listHead {
-  gap: var(--s3);
-}
-.pr-meta {
-  min-width: 0;
+.pr-peer h4 {
+  margin: 0;
   color: var(--muted);
   font-size: var(--fs-s);
+  font-weight: 600;
+}
+.pr-peer .pr-foot {
+  margin: 0;
+  padding: var(--s2) var(--s6);
+  color: var(--muted);
+  font-size: var(--fs-s);
+  border-top: 1px solid var(--line);
 }
 .pr-gauges {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--s3);
 }
 .pr-gauge {

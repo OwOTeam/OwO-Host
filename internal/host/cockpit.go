@@ -1,0 +1,51 @@
+package host
+
+import (
+	"net"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// CockpitPort is where Cockpit's web console listens by default.
+const CockpitPort = 9090
+
+// Cockpit finds the Cockpit web console on this host, so the panel can link to it instead of
+// doing package updates and the like itself. It only checks that the port answers.
+type Cockpit struct {
+	Host string // the address browsers reach this host at
+	Dial func(address string) bool
+
+	mu      sync.Mutex
+	checked time.Time
+	up      bool
+}
+
+func dialable(address string) bool {
+	c, err := net.DialTimeout("tcp", address, 300*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// URL is the console's address, or "" when nothing answers. The answer is kept for a minute.
+func (c *Cockpit) URL() string {
+	if c.Host == "" {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.checked) > time.Minute {
+		dial := c.Dial
+		if dial == nil {
+			dial = dialable
+		}
+		c.up, c.checked = dial(net.JoinHostPort(c.Host, strconv.Itoa(CockpitPort))), time.Now()
+	}
+	if !c.up {
+		return ""
+	}
+	return "https://" + net.JoinHostPort(c.Host, strconv.Itoa(CockpitPort)) + "/"
+}

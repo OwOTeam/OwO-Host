@@ -21,8 +21,23 @@ try {
         { at, kind: "accepted", user: "hanskijay", ip: "192.168.0.10", method: "publickey" },
       ],
     },
-    sudo: { events: [{ at, user: "hanskijay", as: "root", command: "/usr/bin/apt-get clean", denied: false }, { at, user: "alice", denied: true, reason: "user NOT in sudoers" }] },
-    sessions: { events: [{ at, kind: "new", id: "12", user: "hanskijay" }] },
+    sudo: {
+      events: [
+        { at, user: "hanskijay", as: "root", command: "/usr/bin/apt-get clean", denied: false },
+        { at, user: "hanskijay", as: "root", command: "/usr/bin/bash switch.sh", denied: true, reason: "wrong password", retryOk: true },
+        { at, user: "alice", as: "root", command: "/bin/bash", denied: true, reason: "user NOT in sudoers" },
+        { at, user: "bob", denied: true, reason: "wrong password" },
+      ],
+    },
+    sessions: {
+      from: "2026-12-17T00:18:00Z",
+      to: at,
+      spans: [
+        { id: "35", user: "hanskijay", start: "2026-12-17T23:00:00Z", end: null },
+        { id: "34", user: "hanskijay", start: "2026-12-17T12:00:00Z", end: "2026-12-17T18:00:00Z" },
+        { id: "20", user: "root", start: null, end: "2026-12-17T03:00:00Z" },
+      ],
+    },
     system: { entries: [{ at, priority: 3, source: "kernel", message: "a very long line ".repeat(30) }] },
     kernel: { entries: [] },
     packages: { changes: [{ at, command: "apt-get install -y libegl1", requestedBy: "hanskijay (1000)", install: ["libegl1 1.7.0-1+b2"], upgrade: [], remove: [] }] },
@@ -46,9 +61,20 @@ try {
   await page.getByText("失败 41 次").waitFor();
   assert(asked.includes("ssh?range=7d"), asked.join(" "));
   await tab("sudo").click();
-  await page.getByText("被拒绝：user NOT in sudoers").waitFor();
+  await page.getByText("不在 sudoers 里，被拒绝").waitFor();
+  await page.getByText("密码输错一次，随后执行成功").waitFor();
+  await page.getByRole("cell", { name: "/usr/bin/bash switch.sh" }).waitFor();
+  await page.getByText("（日志里没有记下命令）").waitFor();
   await tab("登录会话").click();
-  await page.getByRole("cell", { name: "开始" }).waitFor();
+  const bars = page.locator(".lg-tl-bar");
+  await bars.first().waitFor();
+  assert.equal(await bars.count(), 3);
+  // The 12:00–18:00 session sits in the middle of the 24 hours and is six hours wide.
+  const [left, width] = await bars.nth(1).evaluate((b) => [parseFloat(b.style.left), parseFloat(b.style.width)]);
+  assert(Math.abs(left - 48.75) < 0.5 && Math.abs(width - 25) < 0.5, `${left} ${width}`);
+  await page.getByText("6 小时 0 分").waitFor();
+  await page.getByText("仍在进行").waitFor();
+  await page.getByText("在此之前").first().waitFor();
   await tab("系统日志").click();
   await page.getByLabel("级别").selectOption("3");
   await page.getByLabel("服务").fill("ssh.service");

@@ -129,7 +129,10 @@ func TestPanelsPairReadEachOtherAndTalk(t *testing.T) {
 		t.Fatalf("a wrong token: %d", code)
 	}
 
-	// Pairing needs the code that a's administrator made; a wrong one fails and is journaled.
+	// Without a code waiting, a pairing request looks like an empty server.
+	if code, _ := stranger(t, a, "POST", "/peer/v1/pair", `{"code":"AAAAAAAA"}`, ""); code != 404 {
+		t.Fatalf("pairing without a code: %d", code)
+	}
 	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"AAAAAAAA"}`)
 	codeBody := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
 	code := strings.Split(strings.Split(codeBody, `"code":"`)[1], `"`)[0]
@@ -176,7 +179,7 @@ func TestPanelsPairReadEachOtherAndTalk(t *testing.T) {
 			tries++
 		}
 	}
-	if tries != 3 {
+	if tries != 1 { // only the try while a code was waiting reached the pairing
 		t.Fatalf("pairing tries journaled: %d", tries)
 	}
 }

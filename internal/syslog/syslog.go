@@ -16,6 +16,9 @@ import (
 // Ranges are the time spans offered, as journalctl --since values.
 var Ranges = map[string]string{"1h": "-1h", "24h": "-24h", "7d": "-7d", "30d": "-30d"}
 
+// Lengths are the same spans as durations, for drawing them.
+var Lengths = map[string]time.Duration{"1h": time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
+
 // MaxEntries bounds every answer.
 const MaxEntries = 1000
 
@@ -163,34 +166,57 @@ type SudoEvent struct {
 	Command string    `json:"command,omitempty"`
 	Denied  bool      `json:"denied"`
 	Reason  string    `json:"reason,omitempty"`
+	// RetryOK is set on a wrong password that the same command then got past.
+	RetryOK bool `json:"retryOk,omitempty"`
 }
+
+// retryWindow is how long after a wrong password sudo's own line for that command can come.
+const retryWindow = 2 * time.Minute
 
 var (
 	sudoRun  = regexp.MustCompile(`^\s*(\S+) : (?:(.*?) ; )?TTY=\S+ ; PWD=.* ; USER=(\S+) ;(?: .*;)? COMMAND=(.*)$`)
 	sudoFail = regexp.MustCompile(`^pam_unix\(sudo:auth\): authentication failure;.* user=(\S+)`)
 )
 
-// Sudo reads sudo's journal entries, newest first.
+// Sudo reads sudo's journal entries, newest first. PAM's "authentication failure" names no
+// command; sudo's own line for the same user soon after does, whether the retry worked or sudo
+// gave up ("3 incorrect password attempts"), so the failure takes its command from there.
 func Sudo(entries []Entry) []SudoEvent {
 	list := []SudoEvent{}
+	var waiting []int // wrong passwords still without a command
 	for _, e := range entries {
 		if m := sudoRun.FindStringSubmatch(e.Message); m != nil {
 			// "3 incorrect password attempts" and "user NOT in sudoers" come before TTY=.
-			list = append(list, SudoEvent{At: e.At, User: m[1], As: m[3], Command: m[4], Denied: m[2] != "", Reason: m[2]})
+			ev := SudoEvent{At: e.At, User: m[1], As: m[3], Command: m[4], Denied: m[2] != "", Reason: m[2]}
+			gaveUp := strings.Contains(ev.Reason, "incorrect password")
+			for _, i := range waiting {
+				if f := &list[i]; f.User == ev.User && f.Command == "" && ev.At.Sub(f.At) <= retryWindow {
+					f.Command, f.As, f.RetryOK = ev.Command, ev.As, !ev.Denied
+				}
+			}
+			waiting = waiting[:0]
+			// sudo's own summary repeats the failures already listed; keep it only when alone.
+			if !gaveUp || !slices.ContainsFunc(list, func(f SudoEvent) bool {
+				return f.User == ev.User && f.Command == ev.Command && f.Denied && ev.At.Sub(f.At) <= retryWindow
+			}) {
+				list = append(list, ev)
+			}
 		} else if m := sudoFail.FindStringSubmatch(e.Message); m != nil {
-			list = append(list, SudoEvent{At: e.At, User: m[1], Denied: true, Reason: "authentication failure"})
+			list = append(list, SudoEvent{At: e.At, User: m[1], Denied: true, Reason: "wrong password"})
+			waiting = append(waiting, len(list)-1)
 		}
 	}
 	slices.Reverse(list)
 	return list[:min(len(list), MaxEntries)]
 }
 
-// Session is a login session from systemd-logind: console, SSH or the desktop.
-type Session struct {
-	At   time.Time `json:"at"`
-	Kind string    `json:"kind"` // new or removed
-	ID   string    `json:"id"`
-	User string    `json:"user,omitempty"`
+// Span is one login session from systemd-logind (console, SSH or desktop), start to end. Start is
+// nil when it began before the period read; End is nil while it is still open.
+type Span struct {
+	ID    string     `json:"id"`
+	User  string     `json:"user"`
+	Start *time.Time `json:"start"`
+	End   *time.Time `json:"end"`
 }
 
 var (
@@ -198,16 +224,22 @@ var (
 	sessionRemoved = regexp.MustCompile(`^Removed session '?(\S+?)'?\.?$`)
 )
 
-// Sessions reads systemd-logind's entries, newest first; a removal names the user of its start.
-func Sessions(entries []Entry) []Session {
-	list := []Session{}
-	users := map[string]string{}
+// Sessions pairs logind's starts and ends into spans, the most recent start first.
+func Sessions(entries []Entry) []Span {
+	list := []Span{}
+	open := map[string]int{} // session id → index in list
 	for _, e := range entries {
+		at := e.At
 		if m := sessionNew.FindStringSubmatch(e.Message); m != nil {
-			users[m[1]] = m[2]
-			list = append(list, Session{At: e.At, Kind: "new", ID: m[1], User: m[2]})
+			list = append(list, Span{ID: m[1], User: m[2], Start: &at})
+			open[m[1]] = len(list) - 1
 		} else if m := sessionRemoved.FindStringSubmatch(e.Message); m != nil {
-			list = append(list, Session{At: e.At, Kind: "removed", ID: m[1], User: users[m[1]]})
+			if i, ok := open[m[1]]; ok {
+				list[i].End = &at
+				delete(open, m[1])
+			} else {
+				list = append(list, Span{ID: m[1], End: &at})
+			}
 		}
 	}
 	slices.Reverse(list)

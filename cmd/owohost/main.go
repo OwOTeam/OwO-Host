@@ -386,7 +386,9 @@ func run() error {
 		}
 		return hostIdentity.Name
 	}
-	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Status: peerStatus(panelName, hostMonitor, m, alerts)}
+	cockpit := &host.Cockpit{Host: address.String()}
+	httpapi.RegisterCockpit(mux, cockpit)
+	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
 	if !address.IsLoopback() && *certFile != "" {
 		peerOptions.URL, peerOptions.Fingerprint = peer.Address(address.String(), listenPort), certFingerprint(*certFile)
 	}

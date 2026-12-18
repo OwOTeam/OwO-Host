@@ -39,6 +39,7 @@ type Status struct {
 	GPUs     []GPU    `json:"gpus"`
 	VMs      []VM     `json:"vms"`
 	Alerts   []Alert  `json:"alerts"`
+	Cockpit  string   `json:"cockpit,omitempty"` // the host's Cockpit console, if it has one
 }
 
 type GPU struct {
@@ -318,7 +319,8 @@ func (s *Store) PairWith(ctx context.Context, now time.Time, address, code strin
 		return Peer{}, ErrSelf
 	}
 	if res.StatusCode != http.StatusOK {
-		if res.StatusCode == http.StatusForbidden {
+		// 403: wrong code; 404: no code waiting there (or no panel at all).
+		if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusNotFound {
 			return Peer{}, ErrCode
 		}
 		return Peer{}, fmt.Errorf("%w: HTTP %d", ErrRefused, res.StatusCode)

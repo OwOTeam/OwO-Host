@@ -51,6 +51,105 @@ interface Entry {
   message: string;
 }
 
+interface SudoEvent {
+  at: string;
+  user: string;
+  as?: string;
+  command?: string;
+  denied: boolean;
+  reason?: string;
+  retryOk?: boolean;
+}
+function sudoResult(e: SudoEvent) {
+  if (!e.denied) return t.lgAllowed;
+  if (e.retryOk) return t.lgRetryOk;
+  if (e.reason === "wrong password") return t.lgWrongPassword;
+  const tries = e.reason?.match(/^(\d+) incorrect password attempts?$/);
+  if (tries) return fmt(t.lgGaveUp, { n: tries[1] });
+  if (e.reason?.includes("NOT in sudoers")) return t.lgNotSudoer;
+  return fmt(t.lgDenied, { reason: e.reason ?? "" });
+}
+
+interface Span {
+  id: string;
+  user: string;
+  start: string | null;
+  end: string | null;
+}
+interface SessionData {
+  spans: Span[];
+  from: string;
+  to: string;
+}
+function duration(ms: number) {
+  const m = Math.round(ms / 60000);
+  if (m < 60) return fmt(t.lgMinutes, { m });
+  const h = Math.floor(m / 60);
+  return h < 48 ? fmt(t.lgHours, { h, m: m % 60 }) : fmt(t.lgDays, { d: Math.floor(h / 24), h: h % 24 });
+}
+
+/** Sessions as bars along the chosen period, like a departures board: who, which session, from
+ * when to when and for how long, and where it sits in time. */
+function Timeline({ data }: { data: SessionData }) {
+  const [all, setAll] = useState(false);
+  const from = Date.parse(data.from);
+  const to = Date.parse(data.to);
+  const span = Math.max(1, to - from);
+  const at = (ms: number) => (100 * (Math.min(to, Math.max(from, ms)) - from)) / span;
+  const shown = all ? data.spans : data.spans.slice(0, 100);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => from + f * span);
+  if (!data.spans.length) return <p className="card-body">{t.lgNone}</p>;
+  return (
+    <div className="lg-timeline">
+      <div className="lg-tl-row lg-tl-head" aria-hidden="true">
+        <span>{t.lgUser}</span>
+        <span>{t.lgSession}</span>
+        <span>{t.lgStart}</span>
+        <span>{t.lgEnd}</span>
+        <span>{t.lgDuration}</span>
+        <span className="lg-tl-axis">
+          {ticks.map((tick, i) => (
+            <small key={i} style={{ left: i * 25 + "%" }}>
+              {new Date(tick).toLocaleString([], span > 2 * 86400000 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" })}
+            </small>
+          ))}
+        </span>
+      </div>
+      <ul>
+        {shown.map((s, i) => {
+          const start = s.start ? Date.parse(s.start) : from;
+          const end = s.end ? Date.parse(s.end) : to;
+          const left = at(start);
+          const width = Math.max(0.4, at(end) - left);
+          const label = fmt(t.lgSpanLabel, {
+            user: s.user || "—",
+            id: s.id,
+            start: s.start ? time(s.start) : t.lgBefore,
+            end: s.end ? time(s.end) : t.lgStillOpen,
+          });
+          return (
+            <li key={s.id + "-" + i} className="lg-tl-row" aria-label={label}>
+              <Clip text={s.user || "—"} />
+              <span>{s.id}</span>
+              <Clip text={s.start ? time(s.start) : t.lgBefore} />
+              <Clip text={s.end ? time(s.end) : t.lgStillOpen} />
+              <span>{s.start ? duration(end - start) : "—"}</span>
+              <span className="lg-tl-track">
+                <span className={"lg-tl-bar" + (s.end ? "" : " open") + (s.start ? "" : " cut")} style={{ left: left + "%", width: width + "%" }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {data.spans.length > shown.length && (
+        <button className="lg-tl-more" onClick={() => setAll(true)}>
+          {fmt(t.lgShowAll, { n: data.spans.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** A table whose cells are one line each; the full text shows on hover. */
 function Table({ head, rows, empty }: { head: string[]; rows: ReactNode[][]; empty: string }) {
   if (!rows.length) return <p className="card-body">{empty}</p>;
@@ -141,29 +240,18 @@ function Panel({ kind, query }: { kind: Kind; query: string }) {
             return (
               <Table
                 head={[t.lgTime, t.lgUser, t.lgResult, t.lgAs, t.lgCommand]}
-                rows={(data.events as { at: string; user: string; as?: string; command?: string; denied: boolean; reason?: string }[]).map((e) => [
+                rows={(data.events as SudoEvent[]).map((e) => [
                   <Clip text={time(e.at)} />,
                   <Clip text={e.user} />,
-                  e.denied ? <span className="lg-bad">{fmt(t.lgDenied, { reason: e.reason ?? "" })}</span> : t.lgAllowed,
+                  <span className={e.denied && !e.retryOk ? "lg-bad" : e.retryOk ? "lg-warn" : undefined}>{sudoResult(e)}</span>,
                   <Clip text={e.as ?? ""} />,
-                  <Clip text={e.command ?? ""} />,
+                  <Clip text={e.command || t.lgNoCommand} />,
                 ])}
                 empty={t.lgNone}
               />
             );
           case "sessions":
-            return (
-              <Table
-                head={[t.lgTime, t.lgResult, t.lgUser, t.lgSession]}
-                rows={(data.events as { at: string; kind: string; id: string; user?: string }[]).map((e) => [
-                  <Clip text={time(e.at)} />,
-                  e.kind === "new" ? t.lgSessionNew : t.lgSessionEnd,
-                  <Clip text={e.user ?? "—"} />,
-                  e.id,
-                ])}
-                empty={t.lgNone}
-              />
-            );
+            return <Timeline data={data as unknown as SessionData} />;
           case "packages":
             return (
               <Table

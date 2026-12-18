@@ -115,6 +115,17 @@ function useHost() {
   }, []);
   return { view, offline };
 }
+/** The host's Cockpit console, when one answers; the panel links to it rather than doing package
+ * updates itself. */
+function useCockpit() {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    fetch("/api/v1/cockpit")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setUrl(d?.url ?? ""), () => setUrl(""));
+  }, []);
+  return url;
+}
 const states = [
   { tone: "on", label: t.running, test: (p: string) => p === "poweredOn" },
   { tone: "hold", label: t.summaryHold, test: (p: string) => p === "paused" || p === "suspended" },
@@ -217,6 +228,7 @@ export function Overview() {
     ...points.flatMap((p) => [flow(p)?.rx ?? 0, flow(p)?.tx ?? 0]),
   );
   const memoryPercent = memoryUse(point);
+  const cockpit = useCockpit();
   const issues: string[] = [];
   if (cpu != null && cpu >= 90) issues.push(fmt(t.attentionCpu, { value: percent(cpu) }));
   if (memoryPercent != null && memoryPercent >= 90)
@@ -238,7 +250,14 @@ export function Overview() {
         title={panelTitle || t.overview}
         status={<Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>}
       >
-        <ScopeTag scope="host" />
+        <span className="ov-actions">
+          {cockpit && (
+            <a className="button" href={cockpit} target="_blank" rel="noreferrer" title={t.cockpitHint}>
+              {t.cockpitOpen}
+            </a>
+          )}
+          <ScopeTag scope="host" />
+        </span>
       </PageHeader>
       {host && (
         <p className="meta">

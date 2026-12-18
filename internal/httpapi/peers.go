@@ -28,6 +28,12 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 		return p, ok
 	}
 	mux.HandleFunc("POST /peer/v1/pair", func(w http.ResponseWriter, r *http.Request) {
+		// Without a code waiting there is nothing to pair with: answer like an empty server, so a
+		// scan does not learn that a panel is here.
+		if active, _ := store.CodeActive(time.Now().UTC()); !active {
+			http.NotFound(w, r)
+			return
+		}
 		var req peer.PairRequest
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req) != nil {
 			http.NotFound(w, r)

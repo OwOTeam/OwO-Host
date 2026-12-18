@@ -19,6 +19,7 @@ interface Status {
   gpus: { name: string; memoryUsed: number; memoryTotal: number }[];
   vms: { name: string; power: string }[];
   alerts: { severity: string; title: string }[];
+  cockpit?: string;
 }
 interface Peer {
   id: string;
@@ -80,19 +81,29 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
   const running = s?.vms.filter((v) => v.power === "poweredOn").length ?? 0;
   return (
     <section className="card pr-peer" aria-labelledby={id}>
-      <div className="listHead">
+      <div className="listHead pr-head">
         <h3 id={id}>{peer.name}</h3>
         <span className={"pill " + (peer.online ? "on" : "warn")}>
           <Dot />
           {peer.online ? t.prOnline : t.prOffline}
         </span>
+        <div className="buttons pr-actions">
+          <a className="button" href={peer.url} target="_blank" rel="noreferrer">
+            {t.prOpen}
+          </a>
+          {s?.cockpit && (
+            <a className="button" href={s.cockpit} target="_blank" rel="noreferrer">
+              {t.cockpitOpen}
+            </a>
+          )}
+          <button onClick={onMessage}>{t.prMessage}</button>
+          <button onClick={onRemove}>{t.prUnpair}</button>
+        </div>
       </div>
-      <div className="card-body">
-        <p className="pr-meta">
-          <Clip text={[peer.url, s?.version, fmt(t.prLastSeen, { time: time(peer.lastSeen) })].filter(Boolean).join(" · ")} />
-        </p>
-        {s ? (
-          <>
+      {s ? (
+        <div className="pr-body">
+          <div className="pr-col">
+            <h4>{t.prResources}</h4>
             <div className="pr-gauges">
               <Gauge label={t.cpuUsage} value={s.cpu} />
               <Gauge label={t.memoryUsage} value={s.memory} />
@@ -101,7 +112,9 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
                 <Gauge key={g.name} label={fmt(t.gpuMeter, { name: g.name })} value={g.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null} />
               ))}
             </div>
-            <p>{fmt(t.prVMs, { running, total: s.vms.length })}</p>
+          </div>
+          <div className="pr-col">
+            <h4>{fmt(t.prVMs, { running, total: s.vms.length })}</h4>
             {s.vms.length > 0 && (
               <ul className="pr-vms">
                 {s.vms.map((v) => (
@@ -112,6 +125,7 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
                 ))}
               </ul>
             )}
+            <h4>{t.prAlerts}</h4>
             {s.alerts.length > 0 ? (
               <ul className="pr-alerts">
                 {s.alerts.map((a) => (
@@ -123,19 +137,14 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
             ) : (
               <p className="pr-muted">{t.prNoAlerts}</p>
             )}
-          </>
-        ) : (
-          <p className="pr-muted">{t.prWaiting}</p>
-        )}
-        <div className="buttons">
-          <a className="button" href={peer.url} target="_blank" rel="noreferrer">
-            {t.prOpen}
-          </a>
-          <button onClick={onMessage}>{t.prMessage}</button>
-          <button onClick={onRemove}>{t.prUnpair}</button>
+          </div>
         </div>
-        <small className="pr-muted">{fmt(t.prFingerprint, { fp: short(peer.fingerprint) })}</small>
-      </div>
+      ) : (
+        <p className="pr-body pr-muted">{t.prWaiting}</p>
+      )}
+      <p className="pr-foot">
+        <Clip text={[peer.url, s?.version, fmt(t.prLastSeen, { time: time(peer.lastSeen) }), fmt(t.prFingerprint, { fp: short(peer.fingerprint) })].filter(Boolean).join(" · ")} />
+      </p>
     </section>
   );
 }
