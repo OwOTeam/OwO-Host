@@ -301,14 +301,15 @@ export function Overview() {
         />
         <Meter
           label={t.storage}
-          value={firstVolume?.capacity ? bytes(firstVolume.capacity.free) : "—"}
+          value={firstVolume?.capacity ? bytes(firstVolume.capacity.used) : "—"}
           detail={
-            firstVolume
-              ? firstVolume.path +
-                " · " +
-                t.available +
-                (firstVolume.capacity ? " · " + t.used + " " + percent(firstVolume.capacity.percent) : "")
-              : t.localVolumes
+            firstVolume?.capacity
+              ? [
+                  firstVolume.path,
+                  t.used + " " + percent(firstVolume.capacity.percent),
+                  fmt(t.availableOf, { free: bytes(firstVolume.capacity.free), total: bytes(firstVolume.capacity.total) }),
+                ].join(" · ")
+              : firstVolume?.path ?? t.localVolumes
           }
           ratio={firstVolume?.capacity?.percent}
           level={firstVolume?.capacity ? levelOf(firstVolume.capacity.percent) : ""}
