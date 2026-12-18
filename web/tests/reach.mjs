@@ -43,6 +43,8 @@ const fakeDNS = async (route) => {
   const fail = (status, error, detail = "") => route.fulfill({ status, json: { error, detail } });
   if (p === "") return ok();
   if (p === "/zones") return ok({ schemaVersion: 1, zones: [{ id: "z1", name: "example.com" }, { id: "z2", name: "a-rather-long-domain-name-for-a-homelab.example.org" }] });
+  if (p === "/zones/z1/records") return ok({ schemaVersion: 1, records: [{ id: "zr1", type: "A", name: "www.example.com", content: dns.existing["www.example.com"], proxied: true }, { id: "zr2", type: "AAAA", name: "nas.example.com", content: "2001:db8::42", proxied: false }] });
+  if (p === "/zones/z2/records") return ok({ schemaVersion: 1, records: [{ id: "zr3", type: "A", name: "a-rather-long-domain-name-for-a-homelab.example.org", content: "198.51.100.99", proxied: false }] });
   if (p === "/token" && method === "DELETE") return (dns.tokenSet = false), ok();
   if (p === "/token") {
     if (body.token !== "good-token-0123456789") return fail(502, "tokenRejected", "Invalid access token (9109)");
@@ -220,6 +222,13 @@ try {
   assert.equal(await page.getByRole("heading", { name: "连接 Cloudflare" }).count(), 0);
 
   const record = page.getByRole("form", { name: "添加记录" });
+  // Existing records in the selected zone load automatically and can be picked in one click.
+  await page.getByText("该域名已解析的记录").waitFor();
+  await page.getByText("2001:db8::42").waitFor();
+  await page.getByRole("button", { name: "选用 nas.example.com AAAA" }).click();
+  assert.equal(await record.getByLabel("名称").inputValue(), "nas");
+  assert.equal(await record.getByLabel("地址类型").inputValue(), "AAAA");
+  await record.getByLabel("地址类型").selectOption("A");
   await record.getByLabel("名称").fill("home");
   await record.getByText("完整域名：home.example.com").waitFor();
   await record.getByRole("button", { name: "添加记录" }).click();
@@ -227,7 +236,10 @@ try {
   await page.getByRole("row", { name: /home\.example\.com/ }).getByText("已同步").waitFor();
 
   // A name already in use is taken over only after a yes.
-  await record.getByLabel("名称").fill("www");
+  await page.getByRole("button", { name: "选用 www.example.com A" }).click();
+  assert.equal(await record.getByLabel("名称").inputValue(), "www");
+  assert.equal(await record.getByLabel("经 Cloudflare 代理").isChecked(), true);
+  await record.getByLabel("经 Cloudflare 代理").uncheck();
   await record.getByRole("button", { name: "添加记录" }).click();
   const overwrite = page.getByRole("dialog", { name: /www\.example\.com 已有记录/ });
   await overwrite.getByText("198.51.100.4").waitFor();

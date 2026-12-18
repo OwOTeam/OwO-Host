@@ -28,6 +28,9 @@ func (f *fakeDNS) Zones(_ context.Context, t string) ([]Zone, error) {
 	}
 	return []Zone{{"z1", "example.com"}}, f.err
 }
+func (f *fakeDNS) List(_ context.Context, _, _ string) ([]Record, error) {
+	return f.records, f.err
+}
 func (f *fakeDNS) Find(_ context.Context, _, _, kind, name string) ([]Record, error) {
 	var out []Record
 	for _, r := range f.records {
@@ -231,5 +234,25 @@ func TestPublicAddressSources(t *testing.T) {
 		if (err == nil) != want || (want && ip.String() != "203.0.113.7") {
 			t.Errorf("%q: %v %v", answer, ip, err)
 		}
+	}
+}
+
+func TestZoneRecordsSortedAndGuarded(t *testing.T) {
+	f := start(t, t.TempDir(), &fakeDNS{records: []Record{
+		{ID: "r2", Type: "AAAA", Name: "www.example.com", Content: "2001:db8::1"},
+		{ID: "r1", Type: "A", Name: "api.example.com", Content: "203.0.113.5"},
+	}})
+	if _, err := f.ZoneRecords(t.Context(), "z1"); code(err) != CodeNoToken {
+		t.Fatalf("expected noToken, got %v", err)
+	}
+	if err := f.SetToken(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ZoneRecords(t.Context(), ""); code(err) != CodeZone {
+		t.Fatalf("expected zone error, got %v", err)
+	}
+	got, err := f.ZoneRecords(t.Context(), "z1")
+	if err != nil || len(got) != 2 || got[0].Name != "api.example.com" || got[1].Name != "www.example.com" {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

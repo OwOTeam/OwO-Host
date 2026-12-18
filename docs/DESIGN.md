@@ -690,6 +690,7 @@ All require sign-in; `*` routes also require elevation. Errors use `{"error":"co
 | `PUT`, `DELETE /api/v1/ddns/token` * | `{"token"}`; remove token |
 | `PUT /api/v1/ddns/interval` * | `{"minutes"}` |
 | `GET /api/v1/ddns/zones` | Zones accessible by the token |
+| `GET /api/v1/ddns/zones/{id}/records` | Existing A and AAAA records in the selected zone |
 | `POST /api/v1/ddns/records` * | `{"zoneId","name","type","proxied","overwrite"}`; returns 409 with current value if record exists without `overwrite` |
 | `PUT`, `DELETE /api/v1/ddns/records/{id}` * | `{"enabled"}`; remove |
 | `POST /api/v1/ddns/check` | Check now |

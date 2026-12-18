@@ -85,6 +85,78 @@ dl.fwd-facts {
   align-items: center;
   gap: var(--s3);
 }
+.ddns-existing {
+  display: grid;
+  gap: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.ddns-existing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.ddns-existing-head h3 {
+  margin: 0;
+  font-size: var(--fs);
+  font-weight: 600;
+}
+.ddns-existing-empty {
+  margin: 0;
+  color: var(--muted);
+}
+.ddns-existing-list {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ddns-existing-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s2) var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.ddns-existing-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+.ddns-existing-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ddns-existing-type {
+  padding: 0 var(--s2);
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+code.ddns-existing-ip {
+  display: inline;
+  margin: 0;
+  color: var(--text);
+}
+.ddns-existing-proxy,
+.ddns-existing-managed {
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.ddns-existing-managed {
+  padding: var(--s1) var(--s2);
+}
 /* Six columns need room: in a narrow section each row becomes a card with labelled facts. */
 .reach-list {
   container-type: inline-size;

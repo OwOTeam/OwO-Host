@@ -57,13 +57,18 @@ type Zone struct {
 
 // Record is an A or AAAA record at the provider.
 type Record struct {
-	ID, Type, Name, Content string
-	Proxied                 bool
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	Content string `json:"content"`
+	Proxied bool   `json:"proxied"`
 }
 
 // Provider is a DNS host. Failures are *Error.
 type Provider interface {
 	Zones(ctx context.Context, token string) ([]Zone, error)
+	// List returns the A and AAAA records in a zone.
+	List(ctx context.Context, token, zoneID string) ([]Record, error)
 	// Find returns the records with exactly this type and name.
 	Find(ctx context.Context, token, zoneID, kind, name string) ([]Record, error)
 	Create(ctx context.Context, token, zoneID string, r Record) error

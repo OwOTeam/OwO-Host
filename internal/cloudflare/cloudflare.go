@@ -139,6 +139,27 @@ func (c *Client) Zones(ctx context.Context, token string) ([]ddns.Zone, error) {
 	return zones, nil
 }
 
+func (c *Client) List(ctx context.Context, token, zoneID string) ([]ddns.Record, error) {
+	out := []ddns.Record{}
+	for page := 1; page <= maxPages; page++ {
+		var found []record
+		pages, err := c.call(ctx, token, http.MethodGet, records(zoneID)+"?per_page=100&page="+strconv.Itoa(page), nil, &found)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range found {
+			if r.Type != "A" && r.Type != "AAAA" {
+				continue
+			}
+			out = append(out, ddns.Record{ID: r.ID, Type: r.Type, Name: r.Name, Content: r.Content, Proxied: r.Proxied != nil && *r.Proxied})
+		}
+		if page >= pages {
+			break
+		}
+	}
+	return out, nil
+}
+
 func (c *Client) Find(ctx context.Context, token, zoneID, kind, name string) ([]ddns.Record, error) {
 	query := url.Values{"type": {kind}, "name.exact": {name}}
 	var found []record

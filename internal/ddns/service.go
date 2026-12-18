@@ -335,6 +335,32 @@ func (s *Service) Zones(ctx context.Context) ([]Zone, error) {
 	return s.opts.Provider.Zones(ctx, token)
 }
 
+// ZoneRecords lists existing A and AAAA records in the selected zone.
+func (s *Service) ZoneRecords(ctx context.Context, zoneID string) ([]Record, error) {
+	token, err := s.currentToken()
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(zoneID) == "" {
+		return nil, fail(CodeZone)
+	}
+	found, err := s.opts.Provider.List(ctx, token, zoneID)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(found)
+	if out == nil {
+		out = []Record{}
+	}
+	slices.SortFunc(out, func(a, b Record) int {
+		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Type, b.Type)
+	})
+	return out, nil
+}
+
 // NewBinding is what the page asks for.
 type NewBinding struct {
 	ZoneID    string `json:"zoneId"`

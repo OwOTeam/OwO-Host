@@ -35,6 +35,13 @@ interface Zone {
   id: string;
   name: string;
 }
+interface ZoneRecord {
+  id: string;
+  type: "A" | "AAAA";
+  name: string;
+  content: string;
+  proxied: boolean;
+}
 type Reload = () => Promise<void>;
 
 const none: Message = { text: "", failed: false };
@@ -85,7 +92,7 @@ export function DDNS() {
         <>
           {!data.tokenSet && <TokenCard send={send} reload={reload} />}
           {(data.tokenSet || data.records.length > 0) && <Records view={data} send={send} reload={reload} />}
-          {data.tokenSet && <AddRecord send={send} reload={reload} />}
+          {data.tokenSet && <AddRecord managed={data.records} send={send} reload={reload} />}
           {data.tokenSet && <Options view={data} send={send} reload={reload} />}
         </>
       ) : (
@@ -291,8 +298,12 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
   );
 }
 
-function AddRecord({ send, reload }: { send: Send; reload: Reload }) {
+function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send; reload: Reload }) {
   const [zones, setZones] = useState<Zone[] | null>(null);
+  const [zoneRecords, setZoneRecords] = useState<ZoneRecord[] | null>(null);
+  const [zoneLoading, setZoneLoading] = useState(false);
+  const [zoneError, setZoneError] = useState("");
+  const [zoneTick, setZoneTick] = useState(0);
   const [form, setForm] = useState({ zoneId: "", name: "", type: "A", proxied: false });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
@@ -307,9 +318,42 @@ function AddRecord({ send, reload }: { send: Send; reload: Reload }) {
       setForm((f) => ({ ...f, zoneId: body.zones[0]?.id ?? "" }));
     })();
   }, []);
+  useEffect(() => {
+    if (!form.zoneId) {
+      setZoneRecords(null);
+      setZoneError("");
+      setZoneLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setZoneLoading(true);
+    setZoneError("");
+    void (async () => {
+      const response = await fetch(`${api}/zones/${encodeURIComponent(form.zoneId)}/records`).catch(() => null);
+      const body = await response?.json().catch(() => ({}));
+      if (cancelled) return;
+      setZoneLoading(false);
+      if (!response?.ok) {
+        setZoneRecords([]);
+        setZoneError(reason(body?.error ?? "", body?.detail));
+        return;
+      }
+      setZoneRecords(Array.isArray(body.records) ? (body.records as ZoneRecord[]) : []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [form.zoneId, zoneTick]);
   const zone = zones?.find((z) => z.id === form.zoneId)?.name ?? "";
   const typed = form.name.trim().toLowerCase();
   const full = !typed || typed === "@" || typed === zone ? zone : typed.endsWith("." + zone) ? typed : typed + "." + zone;
+
+  function useZoneRecord(r: ZoneRecord) {
+    const lowerName = r.name.toLowerCase();
+    const lowerZone = zone.toLowerCase();
+    const shortName = lowerName === lowerZone ? "@" : lowerName.endsWith("." + lowerZone) ? r.name.slice(0, r.name.length - zone.length - 1) : r.name;
+    setForm((f) => ({ ...f, name: shortName, type: r.type, proxied: r.proxied }));
+  }
 
   async function add(overwrite: boolean) {
     setBusy(true);
@@ -319,6 +363,7 @@ function AddRecord({ send, reload }: { send: Send; reload: Reload }) {
     setMessage(result.message);
     if (!result.ok) return;
     set("name", "");
+    setZoneTick((n) => n + 1);
     await reload();
   }
   return (
@@ -372,6 +417,49 @@ function AddRecord({ send, reload }: { send: Send; reload: Reload }) {
         </div>
         <ResultLine message={message} />
       </form>
+      {form.zoneId && (
+        <div className="card-body ddns-existing" aria-live="polite">
+          <div className="ddns-existing-head">
+            <h3>{t.ddnsZoneRecords}</h3>
+            <button type="button" disabled={zoneLoading} onClick={() => setZoneTick((n) => n + 1)}>
+              {zoneLoading && <span className="spinner" aria-hidden="true" />}
+              {t.ddnsZoneRefresh}
+            </button>
+          </div>
+          {zoneError ? (
+            <p className="result warn">{zoneError}</p>
+          ) : zoneLoading && !zoneRecords ? (
+            <p className="ddns-existing-empty">{t.admLoading}</p>
+          ) : zoneRecords && zoneRecords.length === 0 ? (
+            <p className="ddns-existing-empty">{t.ddnsZoneEmpty}</p>
+          ) : (
+            zoneRecords && (
+              <ul className="ddns-existing-list">
+                {zoneRecords.map((r) => {
+                  const isManaged = managed.some((m) => m.name.toLowerCase() === r.name.toLowerCase() && m.type === r.type);
+                  return (
+                    <li key={r.id}>
+                      <div className="ddns-existing-main">
+                        <strong className="ddns-existing-name">{r.name}</strong>
+                        <span className="ddns-existing-type">{r.type}</span>
+                        <code className="ddns-existing-ip">{r.content}</code>
+                        {r.proxied && <small className="ddns-existing-proxy">{t.ddnsProxied}</small>}
+                      </div>
+                      {isManaged ? (
+                        <span className="ddns-existing-managed">{t.ddnsZoneManaged}</span>
+                      ) : (
+                        <button type="button" aria-label={`${t.ddnsZoneUse} ${r.name} ${r.type}`} onClick={() => useZoneRecord(r)}>
+                          {t.ddnsZoneUse}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          )}
+        </div>
+      )}
       {existing && (
         <Confirm
           title={fmt(t.ddnsOverwriteTitle, { name: full })}

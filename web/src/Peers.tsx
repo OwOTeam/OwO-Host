@@ -200,8 +200,9 @@ export function Peers() {
   const codeShown = code && data?.codeActive ? code : null;
   return (
     <main id="peers" tabIndex={-1}>
-      <PageHeader title={t.peers} />
-      <Notice>{t.prIntro}</Notice>
+      <PageHeader title={t.peers}>
+        <small>{t.prIntro}</small>
+      </PageHeader>
       {!data && <Notice role="status">{failed ? t.apiError : t.prLoading}</Notice>}
       {data && !data.enabled && <Notice>{t.prOff}</Notice>}
       {data?.enabled && (
@@ -211,23 +212,42 @@ export function Peers() {
               <h2 id={id + "self"}>{t.prSelf}</h2>
             </div>
             <div className="card-body pr-self">
-              <p>
-                <strong>{data.self.name}</strong> · <code>{data.self.url}</code> <CopyButton text={data.self.url} label={t.prCopyAddress} />
-              </p>
-              <small className="pr-muted">{fmt(t.prFingerprint, { fp: short(data.self.fingerprint) })}</small>
-              {codeShown ? (
-                <div className="pr-code" role="status">
-                  <span>{t.prCodeIs}</span>
-                  <strong>{codeShown.code}</strong>
-                  <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString(locale) })}</small>
+              <dl className="pr-facts">
+                <div>
+                  <dt>{t.prSelfName}</dt>
+                  <dd>
+                    <strong>{data.self.name}</strong>
+                  </dd>
                 </div>
-              ) : (
-                <p className="pr-muted">{t.prCodeHint}</p>
-              )}
-              <div className="buttons">
-                <button disabled={busy} onClick={makeCode}>
-                  {codeShown ? t.prNewCode : t.prMakeCode}
-                </button>
+                <div>
+                  <dt>{t.prSelfAddress}</dt>
+                  <dd className="pr-url">
+                    <code className="pr-code-inline">{data.self.url}</code>
+                    <CopyButton text={data.self.url} label={t.prCopyAddress} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t.prSelfFingerprint}</dt>
+                  <dd>
+                    <code className="pr-code-inline">{short(data.self.fingerprint)}</code>
+                  </dd>
+                </div>
+              </dl>
+              <div className="pr-pair-bar">
+                {codeShown ? (
+                  <div className="pr-code" role="status">
+                    <span>{t.prCodeIs}</span>
+                    <strong>{codeShown.code}</strong>
+                    <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString(locale) })}</small>
+                  </div>
+                ) : (
+                  <p className="pr-muted">{t.prCodeHint}</p>
+                )}
+                <div className="buttons pr-pair-actions">
+                  <button disabled={busy} onClick={makeCode}>
+                    {codeShown ? t.prNewCode : t.prMakeCode}
+                  </button>
+                </div>
               </div>
             </div>
           </section>

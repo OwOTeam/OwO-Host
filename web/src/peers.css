@@ -1,6 +1,56 @@
 .pr-self {
   display: grid;
-  gap: var(--s3);
+  gap: var(--s4);
+}
+.pr-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--s3) var(--s6);
+  margin: 0;
+}
+.pr-facts > div {
+  min-width: 0;
+}
+.pr-facts dt {
+  margin-bottom: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.pr-facts dd {
+  margin: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.pr-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.pr-url button.copy {
+  margin-left: 0;
+}
+code.pr-code-inline {
+  display: inline;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs);
+}
+.pr-pair-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+.pr-pair-bar > :first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+.pr-pair-actions {
+  margin: 0;
 }
 .pr-self p,
 .pr-peer p {
@@ -16,6 +66,7 @@
   gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s4);
   background: var(--surface-2);
+  border: 1px solid var(--line);
   border-radius: var(--small);
 }
 .pr-code strong {
@@ -31,9 +82,14 @@
 }
 .pr-found li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2) var(--s3);
   min-width: 0;
+  padding: var(--s2) var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--small);
 }
 .pr-found li > :first-child {
   flex: 1;

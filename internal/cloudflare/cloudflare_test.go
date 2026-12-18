@@ -112,3 +112,20 @@ func TestZonesFollowPages(t *testing.T) {
 		t.Fatalf("%v %v", zones, err)
 	}
 }
+
+func TestListKeepsAddressRecordsAcrossPages(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			io.WriteString(w, `{"success":true,"result":[{"id":"r1","type":"A","name":"home.example.com","content":"203.0.113.1","proxied":false},{"id":"r2","type":"CNAME","name":"blog.example.com","content":"example.com"}],"result_info":{"total_pages":2}}`)
+			return
+		}
+		io.WriteString(w, `{"success":true,"result":[{"id":"r3","type":"AAAA","name":"home.example.com","content":"2001:db8::1","proxied":true},{"id":"r4","type":"TXT","name":"example.com","content":"v=spf1"}],"result_info":{"total_pages":2}}`)
+	}))
+	defer server.Close()
+	c := New()
+	c.Base = server.URL
+	got, err := c.List(t.Context(), token, "z1")
+	if err != nil || len(got) != 2 || got[0].ID != "r1" || got[1].ID != "r3" || !got[1].Proxied {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

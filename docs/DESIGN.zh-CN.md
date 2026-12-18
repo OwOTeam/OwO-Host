@@ -691,8 +691,9 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET /api/v1/ddns`|是否有令牌、间隔、公网地址、检查时间、全部记录|
 |`PUT`、`DELETE /api/v1/ddns/token` *|`{"token"}`；移除令牌|
 |`PUT /api/v1/ddns/interval` *|`{"minutes"}`|
-|`GET /api/v1/ddns/zones`|令牌能管理的域名|
-|`POST /api/v1/ddns/records` *|`{"zoneId","name","type","proxied","overwrite"}`；已有记录且没带 `overwrite` 时返回 409 和现值|
+| `GET /api/v1/ddns/zones` | 令牌能管理的域名 |
+| `GET /api/v1/ddns/zones/{id}/records` | 所选域名下已有的 A 和 AAAA 记录 |
+| `POST /api/v1/ddns/records` * | `{"zoneId","name","type","proxied","overwrite"}`；已有记录且没带 `overwrite` 时返回 409 和现值 |
 |`PUT`、`DELETE /api/v1/ddns/records/{id}` *|`{"enabled"}`；移除|
 |`POST /api/v1/ddns/check`|立即检查|
 

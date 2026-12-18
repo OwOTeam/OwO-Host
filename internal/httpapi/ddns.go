@@ -43,6 +43,14 @@ func RegisterDDNS(mux *http.ServeMux, gate *auth.Gate, s *ddns.Service, record *
 		}
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "zones": zones})
 	})
+	mux.HandleFunc("GET /api/v1/ddns/zones/{id}/records", func(w http.ResponseWriter, r *http.Request) {
+		records, err := s.ZoneRecords(r.Context(), r.PathValue("id"))
+		if err != nil {
+			ddnsFailed(w, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "records": records})
+	})
 	mux.HandleFunc("PUT /api/v1/ddns/token", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Token string }
 		if elevated(gate, w, r) && decode(w, r, 4<<10, &body) {

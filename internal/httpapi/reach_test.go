@@ -23,6 +23,9 @@ type oneZone struct{ records []ddns.Record }
 func (z *oneZone) Zones(context.Context, string) ([]ddns.Zone, error) {
 	return []ddns.Zone{{ID: "z1", Name: "example.com"}}, nil
 }
+func (z *oneZone) List(context.Context, string, string) ([]ddns.Record, error) {
+	return z.records, nil
+}
 func (z *oneZone) Find(context.Context, string, string, string, string) ([]ddns.Record, error) {
 	return z.records, nil
 }
@@ -127,9 +130,11 @@ func TestForwardsAndDDNSAreGuarded(t *testing.T) {
 	expect(200, "", "DELETE", "/api/v1/forwards/"+added.ID, "")
 
 	expect(409, "noToken", "GET", "/api/v1/ddns/zones", "")
+	expect(409, "noToken", "GET", "/api/v1/ddns/zones/z1/records", "")
 	expect(400, "tokenFormat", "PUT", "/api/v1/ddns/token", `{"token":"no"}`)
 	expect(200, `"tokenSet":true`, "PUT", "/api/v1/ddns/token", `{"token":"`+secret+`"}`)
 	expect(200, "example.com", "GET", "/api/v1/ddns/zones", "")
+	expect(200, `"name":"www.example.com"`, "GET", "/api/v1/ddns/zones/z1/records", "")
 	expect(409, `"detail":"198.51.100.1"`, "POST", "/api/v1/ddns/records", `{"zoneId":"z1","name":"www","type":"A"}`)
 	expect(200, `"ip":"203.0.113.7"`, "POST", "/api/v1/ddns/records", `{"zoneId":"z1","name":"www","type":"A","overwrite":true}`)
 	expect(400, "invalid", "PUT", "/api/v1/ddns/interval", `{"minutes":0}`)

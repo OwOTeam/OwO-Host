@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- Dynamic DNS: lists existing A and AAAA records in the selected domain so you can inspect current addresses and pick one into the form with one click.
+
+### Changed
+
+- Nodes: aligned the "This panel" summary card in a structured facts grid with an inline address copy button and pairing action bar.
+
 ## v0.10.0 — 2026-12-18
 
 ### Added
