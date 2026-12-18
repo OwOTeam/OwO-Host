@@ -1,6 +1,7 @@
 package syslog
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,5 +146,13 @@ func TestSudoFailureNamesTheCommand(t *testing.T) {
 	}
 	if s[4].Command != "/usr/bin/bash switch.sh" || !s[4].RetryOK || s[4].As != "root" {
 		t.Fatalf("typo then success: %+v", s[4])
+	}
+}
+
+// No matching lines is an empty list, not JSON null, which the page cannot list.
+func TestEmptyJournalIsAnEmptyList(t *testing.T) {
+	data, _ := json.Marshal(ParseJournal(""))
+	if string(data) != "[]" {
+		t.Fatalf("%s", data)
 	}
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAdmin } from "./adminApi";
+import { Bar } from "./charts";
 import { AdminState } from "./adminUi";
 import { fmt, t } from "./i18n";
 import { Clip, Notice, PageHeader } from "./ui";
@@ -81,6 +82,35 @@ interface SessionData {
   from: string;
   to: string;
 }
+interface Boot {
+  index: number;
+  first: string;
+  last: string;
+}
+
+/** Each start of the host and how long it ran: the current one up to now, the others up to
+ * their last log line (a hard power-off leaves no shutdown line). The bar compares the runs. */
+function Boots({ boots }: { boots: Boot[] }) {
+  const now = Date.now();
+  const runs = boots.map((b) => ({ ...b, ms: Math.max(0, (b.index === 0 ? now : Date.parse(b.last)) - Date.parse(b.first)) }));
+  const longest = Math.max(1, ...runs.map((r) => r.ms));
+  return (
+    <Table
+      head={[t.lgBootStart, t.lgBootEnd, t.lgDuration, t.lgBootNote]}
+      rows={runs.map((b) => [
+        <Clip text={time(b.first)} />,
+        <Clip text={b.index === 0 ? t.lgRunning : time(b.last)} />,
+        <span className="lg-run">
+          <span>{duration(b.ms)}</span>
+          <Bar percent={(100 * b.ms) / longest} />
+        </span>,
+        b.index === 0 ? t.lgCurrentBoot : "",
+      ])}
+      empty={t.lgNone}
+    />
+  );
+}
+
 function duration(ms: number) {
   const m = Math.round(ms / 60000);
   if (m < 60) return fmt(t.lgMinutes, { m });
@@ -268,17 +298,7 @@ function Panel({ kind, query }: { kind: Kind; query: string }) {
               />
             );
           case "boots":
-            return (
-              <Table
-                head={[t.lgBootStart, t.lgBootEnd, t.lgBootNote]}
-                rows={(data.boots as { index: number; first: string; last: string }[]).map((b) => [
-                  <Clip text={time(b.first)} />,
-                  <Clip text={b.index === 0 ? t.lgRunning : time(b.last)} />,
-                  b.index === 0 ? t.lgCurrentBoot : "",
-                ])}
-                empty={t.lgNone}
-              />
-            );
+            return <Boots boots={data.boots as Boot[]} />;
         }
         return <Entries entries={data.entries as Entry[]} />;
       }}

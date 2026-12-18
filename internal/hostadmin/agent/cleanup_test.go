@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"owohost/internal/hostadmin"
 )
@@ -21,6 +22,14 @@ func cleanupAgent(t *testing.T) (*Agent, *fake) {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o755)
 		os.WriteFile(filepath.Join(dir, path), make([]byte, size), 0o644)
 	}
+	// The archived journal files are 30 days old, except one from yesterday, which stays.
+	old := a.Now().Add(-30 * 24 * time.Hour)
+	for _, name := range []string{"journal/m/system@0001.journal", "journal/m/user-1000.journal~", "journal/m/system.journal"} {
+		os.Chtimes(filepath.Join(dir, name), old, old)
+	}
+	os.WriteFile(filepath.Join(dir, "journal/m/system@0002.journal"), make([]byte, 77), 0o644)
+	recent := a.Now().Add(-24 * time.Hour)
+	os.Chtimes(filepath.Join(dir, "journal/m/system@0002.journal"), recent, recent)
 	f.answers["apt-get --simulate --purge autoremove"] = "Reading package lists...\nPurg linux-image-6.12.100-amd64 [6.12.100-1]\nPurg libold1 [1.0]\n"
 	f.answers["dpkg-query --show --showformat=${Installed-Size}\n linux-image-6.12.100-amd64 libold1"] = "400000\n12\n"
 	return a, f

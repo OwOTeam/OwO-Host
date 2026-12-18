@@ -32,7 +32,7 @@ type Entry struct {
 
 // ParseJournal reads journalctl -o json output, one object per line, newest last.
 func ParseJournal(out string) []Entry {
-	var list []Entry
+	list := []Entry{} // never null in JSON: the page lists it
 	sc := bufio.NewScanner(strings.NewReader(out))
 	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for sc.Scan() {

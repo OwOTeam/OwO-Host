@@ -41,7 +41,13 @@ try {
     system: { entries: [{ at, priority: 3, source: "kernel", message: "a very long line ".repeat(30) }] },
     kernel: { entries: [] },
     packages: { changes: [{ at, command: "apt-get install -y libegl1", requestedBy: "hanskijay (1000)", install: ["libegl1 1.7.0-1+b2"], upgrade: [], remove: [] }] },
-    boots: { boots: [{ index: 0, first: at, last: at }, { index: -1, first: at, last: at }] },
+    boots: {
+      boots: [
+        { index: 0, first: new Date(Date.now() - 37 * 60000).toISOString(), last: new Date().toISOString() },
+        { index: -1, first: "2026-12-17T02:01:29Z", last: "2026-12-17T23:17:49Z" },
+        { index: -2, first: "2026-12-10T08:00:00Z", last: "2026-12-14T11:30:00Z" },
+      ],
+    },
   };
   await page.route(/\/api\/v1\/admin/, (route) => {
     const url = new URL(route.request().url());
@@ -88,6 +94,10 @@ try {
   await page.getByRole("cell", { name: "libegl1 1.7.0-1+b2" }).waitFor();
   await tab("开机记录").click();
   await page.getByRole("cell", { name: "本次开机" }).waitFor();
+  // Each run's length: the current one up to now, the others up to their last line.
+  await page.getByText("37 分钟").waitFor();
+  await page.getByText("21 小时 16 分").waitFor();
+  await page.getByText("4 天 3 小时").waitFor();
 
   await tab("系统日志").click();
   for (const theme of ["light", "dark"]) {

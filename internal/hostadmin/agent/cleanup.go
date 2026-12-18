@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"owohost/internal/hostadmin"
 )
@@ -24,6 +25,9 @@ type CleanupItem struct {
 // (never the running kernel), journald keeps the last two weeks, crash reports are only reports.
 var cleanups = []string{"aptCache", "autoremove", "journal", "crash"}
 
+// journalKeep is how much of the journal stays.
+const journalKeep = 14 * 24 * time.Hour
+
 func (a *Agent) cleanupList(r *http.Request) (any, error) {
 	items := make([]CleanupItem, 0, len(cleanups))
 	for _, id := range cleanups {
@@ -36,11 +40,15 @@ func (a *Agent) measure(r *http.Request, id string) CleanupItem {
 	item := CleanupItem{ID: id}
 	switch id {
 	case "aptCache":
-		item.Bytes, item.Count, item.Names = dirUsage(a.Paths.AptArchives, func(name string) bool { return strings.HasSuffix(name, ".deb") })
+		item.Bytes, item.Count, item.Names = dirUsage(a.Paths.AptArchives, func(name string, _ time.Time) bool { return strings.HasSuffix(name, ".deb") })
 	case "journal":
-		item.Bytes, item.Count, _ = dirUsage(a.Paths.Journal, func(name string) bool { return strings.HasSuffix(name, ".journal~") || strings.Contains(name, "@") })
+		// What --vacuum-time removes: archived files whose newest entry is older than the cut-off.
+		cutoff := a.Now().Add(-journalKeep)
+		item.Bytes, item.Count, _ = dirUsage(a.Paths.Journal, func(name string, modified time.Time) bool {
+			return (strings.HasSuffix(name, ".journal~") || strings.Contains(name, "@")) && modified.Before(cutoff)
+		})
 	case "crash":
-		item.Bytes, item.Count, item.Names = dirUsage(a.Paths.Crash, func(string) bool { return true })
+		item.Bytes, item.Count, item.Names = dirUsage(a.Paths.Crash, func(string, time.Time) bool { return true })
 	case "autoremove":
 		if !a.Run.Has("apt-get") {
 			return item
@@ -68,17 +76,17 @@ func (a *Agent) measure(r *http.Request, id string) CleanupItem {
 	return item
 }
 
-// dirUsage adds up the regular files under dir that keep accepts by name. Only archived journal
-// files count for the journal: the active ones are not removed.
-func dirUsage(dir string, keep func(string) bool) (int64, int, []string) {
+// dirUsage adds up the regular files under dir that keep accepts by name and modification time.
+// Each kind must count only what its cleanup removes, or the page keeps offering an empty clean-up.
+func dirUsage(dir string, keep func(name string, modified time.Time) bool) (int64, int, []string) {
 	var total int64
 	var count int
 	var names []string
 	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() || !keep(d.Name()) {
+		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
+		if info, err := d.Info(); err == nil && keep(d.Name(), info.ModTime()) {
 			total += info.Size()
 			count++
 			if len(names) < 20 {
@@ -101,7 +109,7 @@ func (a *Agent) cleanup(r *http.Request) (any, error) {
 	case "autoremove":
 		out, err = a.Run.Run(r.Context(), "", "apt-get", "--yes", "--purge", "autoremove")
 	case "journal":
-		out, err = a.Run.Run(r.Context(), "", "journalctl", "--vacuum-time=14d")
+		out, err = a.Run.Run(r.Context(), "", "journalctl", "--vacuum-time="+strconv.Itoa(int(journalKeep.Hours()/24))+"d")
 	case "crash":
 		entries, _ := os.ReadDir(a.Paths.Crash)
 		for _, e := range entries {

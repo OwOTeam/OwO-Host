@@ -132,3 +132,9 @@
     display: none;
   }
 }
+.lg-card .lg-run {
+  display: grid;
+  grid-template-columns: 7rem minmax(4rem, 1fr);
+  align-items: center;
+  gap: var(--s3);
+}
