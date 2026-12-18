@@ -114,6 +114,11 @@ async function runBatch<T extends { id: string }>(
 export function DDNS() {
   const { data, failed, reload } = usePoll<View>(api, 5000);
   const { send, dialog } = useElevation();
+  const [zoneProxied, setZoneProxied] = useState<string[]>([]);
+  const proxiedIPs = new Set<string>(zoneProxied);
+  for (const r of data?.records ?? []) {
+    if (r.proxied && r.ip) proxiedIPs.add(r.ip.trim().toLowerCase());
+  }
   return (
     <main id="ddns" tabIndex={-1}>
       <PageHeader title={t.ddns}>
@@ -123,8 +128,8 @@ export function DDNS() {
       {data ? (
         <>
           {!data.tokenSet && <TokenCard send={send} reload={reload} />}
-          {(data.tokenSet || data.records.length > 0) && <Records view={data} send={send} reload={reload} />}
-          {data.tokenSet && <AddRecord managed={data.records} send={send} reload={reload} />}
+          {(data.tokenSet || data.records.length > 0) && <Records view={data} proxiedIPs={proxiedIPs} send={send} reload={reload} />}
+          {data.tokenSet && <AddRecord managed={data.records} proxiedIPs={proxiedIPs} onZoneProxied={setZoneProxied} send={send} reload={reload} />}
           {data.tokenSet && <Options view={data} send={send} reload={reload} />}
         </>
       ) : (
@@ -134,6 +139,29 @@ export function DDNS() {
     </main>
   );
 }
+
+function ProxyStatus({ proxied, exposed }: { proxied: boolean; exposed: boolean }) {
+  return (
+    <div className="ddns-proxy-wrap">
+      <span className="ddns-proxy">
+        <svg className={"ddns-cloud " + (proxied ? "ddns-cloud-on" : "ddns-cloud-off")} width="22" height="14" viewBox="0 0 24 15" fill="currentColor" aria-hidden="true">
+          <path d="M19.2 6.4A5.5 5.5 0 0 0 8.8 4.4 4 4 0 0 0 4.5 7.5 3.5 3.5 0 0 0 4.5 14.5h14.3a4.2 4.2 0 0 0 .4-8.1Z" />
+        </svg>
+        <span>{proxied ? t.ddnsProxiedShort : t.ddnsDnsOnly}</span>
+      </span>
+      {!proxied && exposed && (
+        <span className="ddns-exposed" title={t.ddnsIpExposedHint}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 1.5 1.1 13.8c-.3.5.1 1.2.7 1.2h12.4c.6 0 1-.7.7-1.2L8 1.5Zm-.8 4.5h1.6v4.3H7.2V6Zm0 5.5h1.6V13H7.2v-1.5Z" />
+          </svg>
+          {t.ddnsIpExposed}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const isIPExposed = (ip: string, proxied: boolean, proxiedIPs: Set<string>) => !proxied && !!ip && proxiedIPs.has(ip.trim().toLowerCase());
 
 function TokenForm({ send, reload, onDone }: { send: Send; reload: Reload; onDone?: () => void }) {
   const [token, setToken] = useState("");
@@ -209,7 +237,7 @@ function RecordState({ record: r }: { record: DNSRecord }) {
   );
 }
 
-function Records({ view, send, reload }: { view: View; send: Send; reload: Reload }) {
+function Records({ view, proxiedIPs, send, reload }: { view: View; proxiedIPs: Set<string>; send: Send; reload: Reload }) {
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -343,7 +371,8 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
                 </label>
               </th>
               <th scope="col" className="ddns-col-type">{t.netType}</th>
-              <th scope="col">{t.ddnsAddress}</th>
+              <th scope="col" className="ddns-col-ip">{t.ddnsAddress}</th>
+              <th scope="col" className="ddns-col-proxy">{t.ddnsProxyStatus}</th>
               <th scope="col">{t.wgState}</th>
               <th scope="col" className="ddns-col-time">{t.ddnsUpdatedAt}</th>
               <th scope="col" className="fwd-col-actions">
@@ -363,15 +392,17 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
                       aria-label={fmt(t.ddnsSelectOne, { name: `${r.name} ${r.type}` })}
                       onChange={() => setSelected((prev) => toggleInSet(prev, r.id))}
                     />
-                    <div className="ddns-row-text">
-                      <strong className="fwd-name">{r.name}</strong>
-                      {r.proxied && <small className="adm-sub">{t.ddnsProxied}</small>}
-                    </div>
+                    <strong className="fwd-name">{r.name}</strong>
                   </div>
                 </th>
-                <td data-label={t.netType}>{r.type}</td>
+                <td data-label={t.netType}>
+                  <span className="ddns-existing-type">{r.type}</span>
+                </td>
                 <td data-label={t.ddnsAddress}>
                   <code className="fwd-address">{r.ip || "—"}</code>
+                </td>
+                <td className="reach-wide" data-label={t.ddnsProxyStatus}>
+                  <ProxyStatus proxied={r.proxied} exposed={isIPExposed(r.ip, r.proxied, proxiedIPs)} />
                 </td>
                 <td className="reach-wide" data-label={t.wgState}>
                   <RecordState record={r} />
@@ -435,7 +466,19 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
   );
 }
 
-function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send; reload: Reload }) {
+function AddRecord({
+  managed,
+  proxiedIPs,
+  onZoneProxied,
+  send,
+  reload,
+}: {
+  managed: DNSRecord[];
+  proxiedIPs: Set<string>;
+  onZoneProxied: (ips: string[]) => void;
+  send: Send;
+  reload: Reload;
+}) {
   const [zones, setZones] = useState<Zone[] | null>(null);
   const [zoneRecords, setZoneRecords] = useState<ZoneRecord[] | null>(null);
   const [zoneLoading, setZoneLoading] = useState(false);
@@ -464,6 +507,7 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
     setBulkMessage(none);
     if (!form.zoneId) {
       setZoneRecords(null);
+      onZoneProxied([]);
       setZoneError("");
       setZoneLoading(false);
       return;
@@ -478,10 +522,13 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
       setZoneLoading(false);
       if (!response?.ok) {
         setZoneRecords([]);
+        onZoneProxied([]);
         setZoneError(reason(body?.error ?? "", body?.detail));
         return;
       }
-      setZoneRecords(Array.isArray(body.records) ? (body.records as ZoneRecord[]) : []);
+      const list = Array.isArray(body.records) ? (body.records as ZoneRecord[]) : [];
+      setZoneRecords(list);
+      onZoneProxied(list.filter((r) => r.proxied && r.content).map((r) => r.content.trim().toLowerCase()));
     })();
     return () => {
       cancelled = true;
@@ -544,7 +591,7 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
   }
 
   return (
-    <section className="card" aria-labelledby="ddns-add">
+    <section className="card reach-list" aria-labelledby="ddns-add">
       <div className="listHead">
         <h2 id="ddns-add">{t.ddnsAdd}</h2>
       </div>
@@ -595,85 +642,113 @@ function AddRecord({ managed, send, reload }: { managed: DNSRecord[]; send: Send
         <ResultLine message={message} />
       </form>
       {form.zoneId && (
-        <div className="card-body ddns-existing" aria-live="polite">
-          <div className="ddns-existing-head">
-            <h3>{t.ddnsZoneRecords}</h3>
-            <div className="ddns-bulk-actions">
-              {availableZone.length > 0 && (
-                <label className="ddns-col-head">
-                  <input
-                    type="checkbox"
-                    checked={allZoneChecked}
-                    ref={(el) => {
-                      if (el) el.indeterminate = someZoneChecked;
-                    }}
-                    disabled={bulkBusy}
-                    onChange={() => setSelectedZone(allZoneChecked ? new Set() : new Set(availableZone.map((r) => r.id)))}
-                  />
-                  {t.ddnsSelectAll}
-                </label>
-              )}
+        <div className="ddns-existing" aria-live="polite">
+          <div className="card-body ddns-existing-top">
+            <div className="ddns-existing-head">
+              <h3>{t.ddnsZoneRecords}</h3>
               <button type="button" disabled={zoneLoading || bulkBusy} onClick={() => setZoneTick((n) => n + 1)}>
                 {zoneLoading && <span className="spinner" aria-hidden="true" />}
                 {t.ddnsZoneRefresh}
               </button>
             </div>
-          </div>
-          {pickedZone.length > 0 && (
-            <div className="ddns-bulk-bar" role="region" aria-label={fmt(t.ddnsSelectedCount, { n: pickedZone.length })}>
-              <span>{fmt(t.ddnsSelectedCount, { n: pickedZone.length })}</span>
-              <div className="ddns-bulk-actions">
-                <button type="button" className="primary" disabled={bulkBusy} onClick={() => setAdopting(true)}>
-                  {bulkBusy && <span className="spinner" aria-hidden="true" />}
-                  {fmt(t.ddnsBulkAdopt, { n: pickedZone.length })}
-                </button>
-                <button type="button" disabled={bulkBusy} onClick={() => setSelectedZone(new Set())}>
-                  {t.ddnsClearSelect}
-                </button>
+            {pickedZone.length > 0 && (
+              <div className="ddns-bulk-bar" role="region" aria-label={fmt(t.ddnsSelectedCount, { n: pickedZone.length })}>
+                <span>{fmt(t.ddnsSelectedCount, { n: pickedZone.length })}</span>
+                <div className="ddns-bulk-actions">
+                  <button type="button" className="primary" disabled={bulkBusy} onClick={() => setAdopting(true)}>
+                    {bulkBusy && <span className="spinner" aria-hidden="true" />}
+                    {fmt(t.ddnsBulkAdopt, { n: pickedZone.length })}
+                  </button>
+                  <button type="button" disabled={bulkBusy} onClick={() => setSelectedZone(new Set())}>
+                    {t.ddnsClearSelect}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-          <ResultLine message={bulkMessage} />
-          {zoneError ? (
-            <p className="result warn">{zoneError}</p>
-          ) : zoneLoading && !zoneRecords ? (
-            <p className="ddns-existing-empty">{t.admLoading}</p>
-          ) : zoneRecords && zoneRecords.length === 0 ? (
-            <p className="ddns-existing-empty">{t.ddnsZoneEmpty}</p>
-          ) : (
-            zoneRecords && (
-              <ul className="ddns-existing-list">
+            )}
+            <ResultLine message={bulkMessage} />
+            {zoneError ? (
+              <p className="result warn">{zoneError}</p>
+            ) : zoneLoading && !zoneRecords ? (
+              <p className="ddns-existing-empty">{t.admLoading}</p>
+            ) : (
+              zoneRecords && zoneRecords.length === 0 && <p className="ddns-existing-empty">{t.ddnsZoneEmpty}</p>
+            )}
+          </div>
+          {zoneRecords && zoneRecords.length > 0 && (
+            <table className="reach-table ddns-zone-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="col-name">
+                    {availableZone.length > 0 ? (
+                      <label className="ddns-col-head">
+                        <input
+                          type="checkbox"
+                          checked={allZoneChecked}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someZoneChecked;
+                          }}
+                          disabled={bulkBusy}
+                          aria-label={t.ddnsSelectAll}
+                          onChange={() => setSelectedZone(allZoneChecked ? new Set() : new Set(availableZone.map((r) => r.id)))}
+                        />
+                        {t.ddnsDomain}
+                      </label>
+                    ) : (
+                      t.ddnsDomain
+                    )}
+                  </th>
+                  <th scope="col" className="ddns-col-type">{t.netType}</th>
+                  <th scope="col" className="ddns-col-ip">{t.ddnsAddress}</th>
+                  <th scope="col" className="ddns-col-proxy">{t.ddnsProxyStatus}</th>
+                  <th scope="col" className="ddns-col-zone-actions">
+                    <span className="sr-only">{t.actions}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
                 {zoneRecords.map((r) => {
                   const isManaged = isManagedRecord(r);
                   return (
-                    <li key={r.id}>
-                      <div className="ddns-existing-main">
-                        {!isManaged && (
-                          <input
-                            type="checkbox"
-                            checked={selectedZone.has(r.id)}
-                            disabled={bulkBusy}
-                            aria-label={fmt(t.ddnsSelectOne, { name: `${r.name} ${r.type}` })}
-                            onChange={() => setSelectedZone((prev) => toggleInSet(prev, r.id))}
-                          />
-                        )}
-                        <strong className="ddns-existing-name">{r.name}</strong>
+                    <tr key={r.id}>
+                      <th scope="row" className="reach-title">
+                        <div className="ddns-row-title">
+                          {!isManaged && (
+                            <input
+                              type="checkbox"
+                              checked={selectedZone.has(r.id)}
+                              disabled={bulkBusy}
+                              aria-label={fmt(t.ddnsSelectOne, { name: `${r.name} ${r.type}` })}
+                              onChange={() => setSelectedZone((prev) => toggleInSet(prev, r.id))}
+                            />
+                          )}
+                          <strong className="fwd-name">{r.name}</strong>
+                        </div>
+                      </th>
+                      <td data-label={t.netType}>
                         <span className="ddns-existing-type">{r.type}</span>
+                      </td>
+                      <td data-label={t.ddnsAddress}>
                         <code className="ddns-existing-ip">{r.content}</code>
-                        {r.proxied && <small className="ddns-existing-proxy">{t.ddnsProxied}</small>}
-                      </div>
-                      {isManaged ? (
-                        <span className="ddns-existing-managed">{t.ddnsZoneManaged}</span>
-                      ) : (
-                        <button type="button" disabled={bulkBusy} aria-label={`${t.ddnsZoneUse} ${r.name} ${r.type}`} onClick={() => useZoneRecord(r)}>
-                          {t.ddnsZoneUse}
-                        </button>
-                      )}
-                    </li>
+                      </td>
+                      <td className="reach-wide" data-label={t.ddnsProxyStatus}>
+                        <ProxyStatus proxied={r.proxied} exposed={isIPExposed(r.content, r.proxied, proxiedIPs)} />
+                      </td>
+                      <td className="actions">
+                        <div className="fwd-actions">
+                          {isManaged ? (
+                            <span className="ddns-existing-managed">{t.ddnsZoneManaged}</span>
+                          ) : (
+                            <button type="button" disabled={bulkBusy} aria-label={`${t.ddnsZoneUse} ${r.name} ${r.type}`} onClick={() => useZoneRecord(r)}>
+                              {t.ddnsZoneUse}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })}
-              </ul>
-            )
+              </tbody>
+            </table>
           )}
         </div>
       )}

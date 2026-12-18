@@ -43,7 +43,7 @@ const fakeDNS = async (route) => {
   const fail = (status, error, detail = "") => route.fulfill({ status, json: { error, detail } });
   if (p === "") return ok();
   if (p === "/zones") return ok({ schemaVersion: 1, zones: [{ id: "z1", name: "example.com" }, { id: "z2", name: "a-rather-long-domain-name-for-a-homelab.example.org" }] });
-  if (p === "/zones/z1/records") return ok({ schemaVersion: 1, records: [{ id: "zr1", type: "A", name: "www.example.com", content: dns.existing["www.example.com"], proxied: true }, { id: "zr2", type: "AAAA", name: "nas.example.com", content: "2001:db8::42", proxied: false }] });
+  if (p === "/zones/z1/records") return ok({ schemaVersion: 1, records: [{ id: "zr1", type: "A", name: "www.example.com", content: dns.existing["www.example.com"], proxied: true }, { id: "zr4", type: "A", name: "direct.example.com", content: dns.existing["www.example.com"], proxied: false }, { id: "zr2", type: "AAAA", name: "nas.example.com", content: "2001:db8::42", proxied: false }] });
   if (p === "/zones/z2/records") return ok({ schemaVersion: 1, records: [{ id: "zr3", type: "A", name: "a-rather-long-domain-name-for-a-homelab.example.org", content: "198.51.100.99", proxied: false }] });
   if (p === "/token" && method === "DELETE") return (dns.tokenSet = false), ok();
   if (p === "/token") {
@@ -225,6 +225,9 @@ try {
   // Existing records in the selected zone load automatically and can be picked in one click.
   await page.getByText("该域名已解析的记录").waitFor();
   await page.getByText("2001:db8::42").waitFor();
+  const zoneTable = page.locator(".ddns-zone-table");
+  await zoneTable.getByRole("row", { name: /www\.example\.com/ }).getByText("已代理").waitFor();
+  await zoneTable.getByRole("row", { name: /direct\.example\.com/ }).getByText("公网 IP 已暴露").waitFor();
   await page.getByRole("button", { name: "选用 nas.example.com AAAA" }).click();
   assert.equal(await record.getByLabel("名称").inputValue(), "nas");
   assert.equal(await record.getByLabel("地址类型").inputValue(), "AAAA");
@@ -233,7 +236,7 @@ try {
   await record.getByText("完整域名：home.example.com").waitFor();
   await record.getByRole("button", { name: "添加记录" }).click();
   await page.locator(".toasts").getByText("home.example.com 已指向这台主机的公网地址。").waitFor();
-  await page.getByRole("row", { name: /home\.example\.com/ }).getByText("已同步").waitFor();
+  await page.locator(".ddns-table").getByRole("row", { name: /home\.example\.com/ }).getByText("已同步").waitFor();
 
   // A name already in use is taken over only after a yes.
   await page.getByRole("button", { name: "选用 www.example.com A" }).click();
@@ -248,7 +251,7 @@ try {
   await record.getByLabel("经 Cloudflare 代理").check();
   await record.getByRole("button", { name: "添加记录" }).click();
   await overwrite.getByRole("button", { name: "改为这台主机" }).click();
-  await page.getByRole("row", { name: /www\.example\.com/ }).getByText("已同步").waitFor();
+  await page.locator(".ddns-table").getByRole("row", { name: /www\.example\.com/ }).getByText("已同步").waitFor();
   assert.deepEqual(dns.sent.at(-1).body, { zoneId: "z1", name: "www", type: "A", proxied: true, overwrite: true });
 
   await page.getByRole("button", { name: "立即检查" }).click();
@@ -262,10 +265,10 @@ try {
   await page.locator(".toasts").getByText("已移除 www.example.com。").waitFor();
 
   // Multi-select: batch adopt from the zone list, then batch disable and remove.
-  await page.locator(".ddns-existing").getByLabel("全选").check();
-  await page.getByRole("button", { name: /接管所选（2）/ }).click();
-  await page.getByRole("dialog", { name: /把选中的 2 条记录改为指向这台主机/ }).getByRole("button", { name: /接管所选（2）/ }).click();
-  await page.locator(".toasts").getByText("已接管 2 条记录。").waitFor();
+  await page.locator(".ddns-zone-table").getByLabel("全选").check();
+  await page.getByRole("button", { name: /接管所选（3）/ }).click();
+  await page.getByRole("dialog", { name: /把选中的 3 条记录改为指向这台主机/ }).getByRole("button", { name: /接管所选（3）/ }).click();
+  await page.locator(".toasts").getByText("已接管 3 条记录。").waitFor();
   await page.getByLabel("选择 www.example.com A").check();
   await page.getByLabel("选择 nas.example.com AAAA").check();
   const bulkRegion = page.getByRole("region", { name: "已选 2 项" });

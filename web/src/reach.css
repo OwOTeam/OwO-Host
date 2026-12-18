@@ -36,8 +36,15 @@ code.fwd-address {
 table.fwd-clients thead th:first-child {
   width: 40%;
 }
+table.ddns-table,
+table.ddns-zone-table {
+  table-layout: fixed;
+}
 table.ddns-table thead th:first-child {
-  width: 26%;
+  width: 19%;
+}
+table.ddns-zone-table thead th:first-child {
+  width: 30%;
 }
 dl.fwd-facts {
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
@@ -56,10 +63,23 @@ dl.fwd-facts {
   gap: var(--s1) var(--s3);
 }
 .ddns-col-type {
-  width: 5.5rem;
+  width: 4.5rem;
+}
+.ddns-col-ip {
+  width: 10rem;
+}
+.ddns-col-proxy {
+  width: 11.5rem;
 }
 .ddns-col-time {
-  width: 8rem;
+  width: 7.2rem;
+  white-space: nowrap;
+}
+table.ddns-table .fwd-col-actions {
+  width: 9rem;
+}
+.ddns-col-zone-actions {
+  width: 6rem;
 }
 .ddns-steps {
   display: grid;
@@ -86,9 +106,11 @@ dl.fwd-facts {
   gap: var(--s3);
 }
 .ddns-existing {
+  border-top: 1px solid var(--line);
+}
+.ddns-existing-top {
   display: grid;
   gap: var(--s3);
-  border-top: 1px solid var(--line);
 }
 .ddns-existing-head {
   display: flex;
@@ -106,41 +128,13 @@ dl.fwd-facts {
   margin: 0;
   color: var(--muted);
 }
-.ddns-existing-list {
-  display: grid;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ddns-existing-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2) var(--s4);
-  padding: var(--s2) var(--s3);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--small);
-}
-.ddns-existing-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  min-width: 0;
-}
-.ddns-existing-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
 .ddns-existing-type {
+  display: inline-block;
   padding: 0 var(--s2);
   font-size: var(--fs-s);
   font-weight: 600;
   color: var(--muted);
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--small);
 }
@@ -149,13 +143,44 @@ code.ddns-existing-ip {
   margin: 0;
   color: var(--text);
 }
-.ddns-existing-proxy,
 .ddns-existing-managed {
+  display: inline-block;
+  padding: var(--s1) var(--s2);
   font-size: var(--fs-s);
   color: var(--muted);
 }
-.ddns-existing-managed {
-  padding: var(--s1) var(--s2);
+.ddns-proxy-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.ddns-proxy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+.ddns-cloud {
+  flex-shrink: 0;
+}
+.ddns-cloud-on {
+  color: #f38020;
+}
+.ddns-cloud-off {
+  color: var(--muted);
+}
+.ddns-exposed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 1px var(--s2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: var(--small);
+  white-space: nowrap;
 }
 .ddns-col-head {
   display: inline-flex;
@@ -210,6 +235,10 @@ code.ddns-existing-ip {
   container-type: inline-size;
 }
 @container (max-width: 60rem) {
+  table.ddns-table,
+  table.ddns-zone-table {
+    table-layout: auto;
+  }
   .reach-table > thead {
     position: absolute;
     width: 1px;
