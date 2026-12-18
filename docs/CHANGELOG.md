@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.10.4 — 2026-12-18
+
+### Added
+
+- Alerts: configurable performance metric thresholds for the host (CPU, memory, disk usage across any volume, peak interface network upload/download in MiB/s) and individually per VM (CPU, memory, host disk file usage in GiB, virtual switch network upload/download in pps), with sustained duration, severity (`warning`/`critical`), hysteresis, and automatic delivery through existing in-panel alerts, SMTP email, and webhooks (`GET/PUT /api/v1/alerts/thresholds`, stored in `thresholds.json`).
+
+### Changed
+
+- Nodes (Peers): when a paired node is unreachable, disable all four card actions (`Open panel`, `Open Cockpit`, `Message`, `Unpair`) and display `N/A` without progress bars for CPU, memory, disk, and GPU gauges.
+
 ## v0.10.3 — 2026-12-18
 
 ### Changed
