@@ -1,9 +1,9 @@
 package ctl
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strings"
 
@@ -23,17 +23,17 @@ func (w *winTask) adminProgram() string {
 // one running it, and only that user (with SYSTEM and Administrators) may reach the service.
 func (w *winTask) SetAdmin(on bool) error {
 	if w.elevated == nil || !w.elevated() {
-		return errors.New("需要管理员权限：请在“以管理员身份运行”的终端里执行")
+		return i18n.Errorf("administrator rights are needed: run this in a terminal opened with \"Run as administrator\"")
 	}
 	if !on {
 		w.run.Output("sc.exe", "stop", AdminServiceName)
 		if out, err := w.run.Output("sc.exe", "delete", AdminServiceName); err != nil && !strings.Contains(out, "1060") {
-			return fmt.Errorf("删除服务失败：%s", out)
+			return i18n.Errorf("deleting the service failed: %s", out)
 		}
 		return nil
 	}
 	if w.programFiles == "" {
-		return errors.New("找不到 Program Files 目录")
+		return i18n.Errorf("cannot find the Program Files directory")
 	}
 	port := 8780
 	if c, err := w.Load(); err == nil && c.ListenPort() > 0 {
@@ -46,18 +46,18 @@ func (w *winTask) SetAdmin(on bool) error {
 		return err
 	}
 	if err := copyFile(w.Paths().Binary, program); err != nil {
-		return fmt.Errorf("复制程序失败：%w", err)
+		return i18n.Errorf("copying the program failed: %w", err)
 	}
 	binPath := fmt.Sprintf(`"%s" admin-agent -user "%s" -panel-port %d`, program, w.user, port)
 	verb := "config"
 	if _, err := w.run.Output("sc.exe", "query", AdminServiceName); err != nil {
 		verb = "create"
 	}
-	if out, err := w.run.Output("sc.exe", verb, AdminServiceName, "binPath=", binPath, "start=", "auto", "DisplayName=", "OwO! Host 防火墙管理"); err != nil {
-		return fmt.Errorf("sc %s 失败：%s", verb, out)
+	if out, err := w.run.Output("sc.exe", verb, AdminServiceName, "binPath=", binPath, "start=", "auto", "DisplayName=", i18n.T("OwO! Host firewall management")); err != nil {
+		return i18n.Errorf("sc %s failed: %s", verb, out)
 	}
 	if out, err := w.run.Output("sc.exe", "start", AdminServiceName); err != nil && !strings.Contains(out, "1056") {
-		return fmt.Errorf("启动服务失败：%s", out)
+		return i18n.Errorf("starting the service failed: %s", out)
 	}
 	return nil
 }
@@ -74,7 +74,7 @@ func (w *winTask) AllowedServices() ([]string, error) { return services.Allowed(
 
 func (w *winTask) SetAllowedServices(names []string) error {
 	if w.elevated == nil || !w.elevated() {
-		return errors.New("需要管理员权限：请在“以管理员身份运行”的终端里执行")
+		return i18n.Errorf("administrator rights are needed: run this in a terminal opened with \"Run as administrator\"")
 	}
 	return services.SetAllowed(w.adminState(), names)
 }

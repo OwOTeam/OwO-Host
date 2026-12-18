@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { labels } from "./VMPower";
-import { t } from "./i18n";
+import { t, locale } from "./i18n";
 import { manageMessages } from "./manageApi";
 import { adminMessages } from "./adminApi";
 import { ddnsMessages } from "./DDNS";
@@ -166,7 +166,10 @@ function resultLabel(e: Entry) {
   const own = e.kind === "forward" ? forwardMessages : e.kind === "ddns" ? ddnsMessages : {};
   return own[e.result] ?? results[e.result] ?? t.opFailed + " · " + e.result;
 }
-const when = new Intl.DateTimeFormat("zh-CN", {
+/** Settings entries name their target by code; older journals hold the words themselves. */
+const settingsTargets: Record<string, string> = { notices: t.opNotices, email: t.opMailTarget, access: t.accessTitle };
+
+const when = new Intl.DateTimeFormat(locale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
@@ -241,7 +244,7 @@ export function OperationTable({
             </td>
             {showTarget && (
               <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.kind === "forward" ? t.opForward + " " + e.vm : e.kind === "ddns" ? e.vm || t.ddns : e.vm}
+                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.kind === "forward" ? t.opForward + " " + e.vm : e.kind === "ddns" ? e.vm || t.ddns : e.kind === "settings" ? (settingsTargets[e.vm ?? ""] ?? e.vm) : e.vm}
               </td>
             )}
             <td data-label={t.opAction}>

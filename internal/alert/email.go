@@ -16,6 +16,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -47,7 +48,7 @@ const (
 func (s EmailSettings) Configured() bool { return s.Enabled && s.Validate() == nil }
 
 // Label is what the page shows for this channel: the server, never the account.
-func (s EmailSettings) Label() string { return "邮件 · " + s.Host }
+func (s EmailSettings) Label() string { return i18n.T("Email · %s", s.Host) }
 
 func clean(field string) bool { return !strings.ContainsAny(field, "\r\n\x00") }
 
@@ -64,37 +65,37 @@ func (s *EmailSettings) Validate() error {
 	s.Host = strings.TrimSpace(s.Host)
 	switch {
 	case s.Host == "" || len(s.Host) > 253 || strings.ContainsAny(s.Host, " /\\@?#\"'<>") || !clean(s.Host):
-		return errors.New("服务器地址不正确，填主机名或 IP，例如 smtp.example.com")
+		return i18n.Errorf("the server address is wrong; give a host name or IP, such as smtp.example.com")
 	case s.Port < 1 || s.Port > 65535:
-		return errors.New("端口必须在 1 到 65535 之间")
+		return i18n.Errorf("the port must be between 1 and 65535")
 	case s.Security != "starttls" && s.Security != "tls" && s.Security != "none":
-		return errors.New("加密方式只能是 STARTTLS、SSL/TLS 或不加密")
+		return i18n.Errorf("encryption must be STARTTLS, SSL/TLS or none")
 	case !clean(s.Username) || len(s.Username) > 256:
-		return errors.New("用户名不正确")
+		return i18n.Errorf("the username is not valid")
 	case !clean(s.Password) || len(s.Password) > 512:
-		return errors.New("密码不正确")
+		return i18n.Errorf("the password is not valid")
 	case s.Username == "" && s.Password != "":
-		return errors.New("设置了密码就需要用户名")
+		return i18n.Errorf("a password needs a username")
 	case s.Username != "" && s.Security == "none" && !isLoopback(s.Host):
-		return errors.New("不加密的连接不能发送用户名和密码，请改用 STARTTLS 或 SSL/TLS")
+		return i18n.Errorf("an unencrypted connection cannot send a username and password; use STARTTLS or SSL/TLS")
 	}
 	from, err := mail.ParseAddress(strings.TrimSpace(s.From))
 	if err != nil || !clean(s.From) {
-		return errors.New("发件人不是有效的邮箱地址")
+		return i18n.Errorf("the sender is not a valid email address")
 	}
 	s.From = from.Address
 	if len(s.To) == 0 {
-		return errors.New("至少填写一个收件人")
+		return i18n.Errorf("give at least one recipient")
 	}
 	if len(s.To) > maxRecipients {
-		return fmt.Errorf("收件人最多 %d 个", maxRecipients)
+		return i18n.Errorf("at most %d recipients", maxRecipients)
 	}
 	seen := map[string]bool{}
 	to := make([]string, 0, len(s.To))
 	for _, raw := range s.To {
 		addr, err := mail.ParseAddress(strings.TrimSpace(raw))
 		if err != nil || !clean(raw) {
-			return fmt.Errorf("收件人 %q 不是有效的邮箱地址", truncate(raw, 60))
+			return i18n.Errorf("recipient %q is not a valid email address", truncate(raw, 60))
 		}
 		if key := strings.ToLower(addr.Address); !seen[key] {
 			seen[key] = true
@@ -125,16 +126,16 @@ func (e EmailSender) Label() string { return e.S.Label() }
 
 // Send mails an alert event.
 func (e EmailSender) Send(ctx context.Context, host string, ev Event) error {
-	tag := "告警"
+	tag := i18n.T("Alert")
 	switch ev.Kind {
 	case "resolved":
-		tag = "恢复"
+		tag = i18n.T("Resolved")
 	case Notice:
-		tag = "通知"
+		tag = i18n.T("Notice")
 	}
 	subject := fmt.Sprintf("[OwO! Host %s] %s", tag, ev.Title)
 	if ev.Severity == Critical && ev.Kind != "resolved" {
-		subject = fmt.Sprintf("[OwO! Host 严重] %s", ev.Title)
+		subject = i18n.T("[OwO! Host Critical] %s", ev.Title)
 	}
 	return e.SendMessage(ctx, subject, text(host, ev))
 }
@@ -175,7 +176,7 @@ func (e EmailSender) SendMessage(ctx context.Context, subject, body string) (err
 	if s.Security == "starttls" {
 		// Never fall back to plain text: a server that cannot encrypt is not used.
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return errors.New("服务器不支持 STARTTLS：为了不让密码和告警明文传输，已拒绝发送。可改用 SSL/TLS（通常端口 465）")
+			return i18n.Errorf("the server does not support STARTTLS; nothing was sent so that the password and alerts do not travel in clear text. Use SSL/TLS instead (usually port 465)")
 		}
 		if err := c.StartTLS(cfg); err != nil {
 			return friendly(err, s)
@@ -195,7 +196,7 @@ func (e EmailSender) SendMessage(ctx context.Context, subject, body string) (err
 	}
 	for _, to := range s.To {
 		if err := c.Rcpt(to); err != nil {
-			return fmt.Errorf("收件人 %s：%w", to, friendly(err, s))
+			return i18n.Errorf("recipient %s: %w", to, friendly(err, s))
 		}
 	}
 	w, err := c.Data()
@@ -247,7 +248,7 @@ func localName() string {
 func chooseAuth(c *smtp.Client, s EmailSettings) (smtp.Auth, error) {
 	ok, offered := c.Extension("AUTH")
 	if !ok {
-		return nil, errors.New("服务器不要求登录，但这里填了用户名；请清空用户名和密码，或确认服务器地址和端口")
+		return nil, i18n.Errorf("the server does not ask for sign-in but a username is set; clear the username and password, or check the server address and port")
 	}
 	offered = strings.ToUpper(offered)
 	switch {
@@ -258,7 +259,7 @@ func chooseAuth(c *smtp.Client, s EmailSettings) (smtp.Auth, error) {
 	case strings.Contains(offered, "CRAM-MD5"):
 		return smtp.CRAMMD5Auth(s.Username, s.Password), nil
 	}
-	return nil, fmt.Errorf("服务器只支持 %s 这些登录方式，面板支持不了", truncate(offered, 60))
+	return nil, i18n.Errorf("the server only offers these sign-in methods, which the panel does not support: %s", truncate(offered, 60))
 }
 
 // loginAuth is the LOGIN mechanism, which some mail systems offer instead of PLAIN.
@@ -266,7 +267,7 @@ type loginAuth struct{ user, pass string }
 
 func (a loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
 	if !server.TLS && !isLoopback(server.Name) {
-		return "", nil, errors.New("不加密的连接不能发送密码")
+		return "", nil, i18n.Errorf("an unencrypted connection cannot send a password")
 	}
 	return "LOGIN", nil, nil
 }
@@ -281,7 +282,7 @@ func (a loginAuth) Next(from []byte, more bool) ([]byte, error) {
 	case "password:":
 		return []byte(a.pass), nil
 	}
-	return nil, errors.New("服务器的登录提示无法识别")
+	return nil, i18n.Errorf("the server's sign-in prompt is not recognized")
 }
 
 // buildMessage makes the message text: UTF-8 everywhere, the body in base64, and no way for
@@ -326,26 +327,26 @@ func friendly(err error, s EmailSettings) error {
 	var tp *textproto.Error
 	switch {
 	case errors.As(err, &tp):
-		reason := fmt.Sprintf("服务器回复 %d：%s", tp.Code, truncate(strings.TrimSpace(tp.Msg), 160))
+		reason := i18n.T("the server replied %d: %s", tp.Code, truncate(strings.TrimSpace(tp.Msg), 160))
 		switch {
 		case tp.Code == 535 || tp.Code == 534 || tp.Code == 530 || tp.Code == 454:
-			return fmt.Errorf("登录失败。检查用户名和密码；QQ、163、Gmail 等通常要用“授权码”或“应用专用密码”，不是登录密码（%s）", reason)
+			return i18n.Errorf("sign-in failed. Check the username and password; QQ, 163, Gmail and others usually need an app password or authorization code, not the sign-in password (%s)", reason)
 		case tp.Code == 550 || tp.Code == 551 || tp.Code == 553 || tp.Code == 554 || tp.Code == 552:
-			return fmt.Errorf("服务器拒绝了这封邮件，常见原因是发件人与登录账号不一致，或收件人不被接受（%s）", reason)
+			return i18n.Errorf("the server rejected this message; usually the sender differs from the sign-in account, or a recipient is not accepted (%s)", reason)
 		}
 		return errors.New(reason)
 	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "i/o timeout"):
-		return fmt.Errorf("连接 %s:%d 超时，检查地址、端口和网络", s.Host, s.Port)
+		return i18n.Errorf("connecting to %s:%d timed out; check the address, port and network", s.Host, s.Port)
 	case strings.Contains(msg, "connection refused") || strings.Contains(msg, "actively refused"):
-		return fmt.Errorf("%s:%d 拒绝了连接，端口不对或服务没有开", s.Host, s.Port)
+		return i18n.Errorf("%s:%d refused the connection; wrong port or the service is off", s.Host, s.Port)
 	case strings.Contains(msg, "no such host") || strings.Contains(msg, "server misbehaving"):
-		return fmt.Errorf("找不到主机 %s，检查拼写和 DNS", s.Host)
+		return i18n.Errorf("host %s was not found; check the spelling and DNS", s.Host)
 	case strings.Contains(msg, "first record does not look like a TLS handshake"):
-		return errors.New("对方不是 SSL/TLS 端口。这个端口应该选 STARTTLS（587）或不加密（25），SSL/TLS 通常用 465")
+		return i18n.Errorf("that is not an SSL/TLS port. Choose STARTTLS (587) or no encryption (25); SSL/TLS usually uses 465")
 	case strings.Contains(msg, "x509:") || strings.Contains(msg, "tls:"):
-		return fmt.Errorf("加密连接失败：%s。服务器证书不被信任，或证书里的域名和“%s”对不上", truncate(strings.TrimPrefix(msg, "tls: "), 140), s.Host)
+		return i18n.Errorf("the encrypted connection failed: %s. The server certificate is not trusted, or its domain does not match \"%s\"", truncate(strings.TrimPrefix(msg, "tls: "), 140), s.Host)
 	case errors.Is(err, io.EOF) || strings.Contains(msg, "unexpected EOF") || strings.Contains(msg, "connection reset"):
-		return errors.New("服务器中途断开了连接。常见于端口和加密方式不匹配（465 用 SSL/TLS，587 用 STARTTLS）")
+		return i18n.Errorf("the server closed the connection midway, often because port and encryption do not match (465 takes SSL/TLS, 587 takes STARTTLS)")
 	}
 	return errors.New(truncate(msg, 200))
 }
@@ -440,7 +441,7 @@ func (s *EmailStore) write(c EmailSettings) error {
 	if c.Password != "" {
 		blob, kind, err := secret.Protect([]byte(c.Password))
 		if err != nil {
-			return fmt.Errorf("无法保护密码：%w", err)
+			return i18n.Errorf("cannot protect the password: %w", err)
 		}
 		f.Secret = &struct {
 			Kind string `json:"kind"`

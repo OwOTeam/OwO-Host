@@ -53,7 +53,7 @@ const up = async (page, url) => {
   }
 };
 try {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ locale: "zh-CN", ignoreHTTPSErrors: true });
   const page = await context.newPage();
   const signIn = async () => {
     await fillLogin(page, password);
@@ -99,7 +99,7 @@ try {
   assert.equal(await page.locator(".brand .panel-name").innerText(), "测试机 · 机房 A");
   await page.getByRole("link", { name: "宿主机概览" }).click();
   await page.getByRole("heading", { level: 1, name: "测试机 · 机房 A" }).waitFor();
-  const stranger = await browser.newContext({ ignoreHTTPSErrors: true });
+  const stranger = await browser.newContext({ locale: "zh-CN", ignoreHTTPSErrors: true });
   const login = await stranger.newPage();
   await login.goto(local + "/");
   await login.getByLabel("密码", { exact: true }).waitFor();

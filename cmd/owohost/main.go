@@ -24,6 +24,7 @@ import (
 	"owohost/internal/host"
 	"owohost/internal/hostadmin"
 	"owohost/internal/httpapi"
+	"owohost/internal/i18n"
 	"owohost/internal/images"
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
@@ -454,6 +455,7 @@ func run() error {
 }
 
 func main() {
+	i18n.SetDefault(i18n.Detect())
 	var err error
 	command := ""
 	if len(os.Args) > 1 {

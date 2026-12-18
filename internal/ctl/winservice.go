@@ -5,10 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -49,7 +49,7 @@ type winTask struct {
 func (w *winTask) p(parts ...string) string {
 	return filepath.Join(append([]string{w.root}, parts...)...)
 }
-func (w *winTask) Name() string { return "计划任务" }
+func (w *winTask) Name() string { return i18n.T("Scheduled task") }
 func (w *winTask) Paths() Paths {
 	return Paths{Binary: w.p("bin", "owohost.exe"), Data: w.p("data"), Logs: w.p("logs", "owohost.log"), Config: w.p("config.json")}
 }
@@ -68,11 +68,11 @@ func (w *winTask) Install(o InstallOptions) error {
 		return err
 	}
 	if _, err := w.version(o.Binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", o.Binary, err)
+		return i18n.Errorf("%s is not a runnable owohost program: %w", o.Binary, err)
 	}
 	if c.ManageVMRest {
 		if _, err := os.Stat(c.VMRestPath); err != nil {
-			return fmt.Errorf("找不到 vmrest：%s", c.VMRestPath)
+			return i18n.Errorf("cannot find vmrest: %s", c.VMRestPath)
 		}
 	}
 	if running, _ := w.running(); running {
@@ -116,7 +116,7 @@ func (w *winTask) createTask() error {
 	}
 	defer os.Remove(file)
 	if out, err := w.run.Output("schtasks", "/Create", "/TN", taskName, "/XML", file, "/F"); err != nil {
-		return fmt.Errorf("创建计划任务失败：%s", out)
+		return i18n.Errorf("creating the scheduled task failed: %s", out)
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func (w *winTask) SetAutostart(on bool) error {
 		flag = "/ENABLE"
 	}
 	if out, err := w.run.Output("schtasks", "/Change", "/TN", taskName, flag); err != nil {
-		return fmt.Errorf("修改计划任务失败（可能还没有安装）：%s", out)
+		return i18n.Errorf("changing the scheduled task failed (it may not be installed): %s", out)
 	}
 	return nil
 }
@@ -142,7 +142,7 @@ func (w *winTask) Uninstall(purge bool) error {
 	}
 	if st, _ := w.State(); st.Installed {
 		if out, err := w.run.Output("schtasks", "/Delete", "/TN", taskName, "/F"); err != nil {
-			return fmt.Errorf("删除计划任务失败：%s", out)
+			return i18n.Errorf("deleting the scheduled task failed: %s", out)
 		}
 	}
 	if purge {
@@ -173,7 +173,7 @@ func (w *winTask) Start() error {
 		return nil
 	}
 	if out, err := w.run.Output("schtasks", "/Run", "/TN", taskName); err != nil {
-		return fmt.Errorf("启动失败（可能还没有安装）：%s", out)
+		return i18n.Errorf("start failed (it may not be installed): %s", out)
 	}
 	for range 40 {
 		if running, _ := w.running(); running {
@@ -181,7 +181,7 @@ func (w *winTask) Start() error {
 		}
 		w.wait(250 * time.Millisecond)
 	}
-	return errors.New("计划任务已触发，但 10 秒内没有看到程序运行，请看 owohostctl logs")
+	return i18n.Errorf("the scheduled task was triggered but the program did not appear within 10 seconds; check owohostctl logs")
 }
 
 func (w *winTask) Stop() error {
@@ -197,7 +197,7 @@ func (w *winTask) Stop() error {
 		w.wait(250 * time.Millisecond)
 	}
 	if err := w.kill(pid); err != nil {
-		return fmt.Errorf("无法停止进程 %d：%w", pid, err)
+		return i18n.Errorf("cannot stop process %d: %w", pid, err)
 	}
 	return nil
 }
@@ -233,12 +233,12 @@ func (w *winTask) Logs(ctx context.Context, lines int, follow bool, out io.Write
 func (w *winTask) Load() (Config, error) {
 	raw, err := os.ReadFile(w.Paths().Config)
 	if err != nil {
-		return Config{}, fmt.Errorf("读不到 %s，还没有安装：%w", w.Paths().Config, err)
+		return Config{}, i18n.Errorf("cannot read %s; not installed yet: %w", w.Paths().Config, err)
 	}
 	c := DefaultConfig()
 	c.DataDir = w.Paths().Data
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return c, fmt.Errorf("配置文件已损坏：%w", err)
+		return c, i18n.Errorf("the configuration file is damaged: %w", err)
 	}
 	if secret, err := os.ReadFile(w.p("config.secret")); err == nil {
 		blob, derr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(secret)))
@@ -287,14 +287,14 @@ func (w *winTask) Save(c Config) error {
 	}
 	blob, err := w.protect(plain)
 	if err != nil {
-		return fmt.Errorf("无法加密 vmrest 密码：%w", err)
+		return i18n.Errorf("cannot encrypt the vmrest password: %w", err)
 	}
 	return writeAtomic(secret, []byte(base64.StdEncoding.EncodeToString(blob)))
 }
 
 func (w *winTask) Upgrade(binary string) error {
 	if _, err := w.version(binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
+		return i18n.Errorf("%s is not a runnable owohost program: %w", binary, err)
 	}
 	was, _ := w.running()
 	if err := w.Stop(); err != nil {
@@ -330,7 +330,7 @@ func (w *winTask) VMRestCommand() (command, env []string, err error) {
 		path = c.VMRestPath
 	}
 	if _, err := os.Stat(path); err != nil {
-		return nil, nil, fmt.Errorf("找不到 vmrest：%s", path)
+		return nil, nil, i18n.Errorf("cannot find vmrest: %s", path)
 	}
 	return []string{path}, os.Environ(), nil
 }
@@ -345,7 +345,7 @@ func (w *winTask) RestartVMRest() error {
 		return err
 	}
 	if !c.ManageVMRest {
-		return errors.New("vmrest 不是由 owohostctl 启动的：请手动重启 vmrest，新账号才生效")
+		return i18n.Errorf("vmrest was not started by owohostctl: restart vmrest yourself to apply the new account")
 	}
 	return nil
 }
@@ -353,7 +353,7 @@ func (w *winTask) RestartVMRest() error {
 // RunPanel is what the scheduled task starts: it keeps the panel running until it is stopped.
 func (w *winTask) RunPanel(ctx context.Context) error {
 	if running, pid := w.running(); running && pid != os.Getpid() {
-		return fmt.Errorf("已有一个管理程序在运行（进程 %d）", pid)
+		return i18n.Errorf("a supervisor is already running (process %d)", pid)
 	}
 	c, err := w.Load()
 	if err != nil {
@@ -371,6 +371,9 @@ func (w *winTask) RunPanel(ctx context.Context) error {
 	env := []string{"OWOHOST_SUPERVISED=1"}
 	if c.VMRestUser != "" {
 		env = append(env, "OWOHOST_VMREST_USER="+c.VMRestUser, "OWOHOST_VMREST_PASSWORD="+c.VMRestPassword)
+	}
+	if c.Language != "" {
+		env = append(env, "OWOHOST_LANG="+c.Language)
 	}
 	if len(c.AlertWebhooks) > 0 {
 		env = append(env, "OWOHOST_ALERT_WEBHOOKS="+strings.Join(c.AlertWebhooks, " "))
@@ -424,7 +427,7 @@ func copyFile(from, to string) error {
 func tailFile(ctx context.Context, path string, lines int, follow bool, out io.Writer) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("还没有日志：%w", err)
+		return i18n.Errorf("no log yet: %w", err)
 	}
 	defer f.Close()
 	var ring []string

@@ -26,7 +26,7 @@ async function read(): Promise<ListenInfo | null> {
 
 /**
  * Shown on every page while a new address is on trial: signing in there proved it works, and
- * without "保留" the panel goes back.
+ * without "Keep" the panel goes back.
  */
 export function ListenTrial() {
   const [info, setInfo] = useState<ListenInfo | null>(null);

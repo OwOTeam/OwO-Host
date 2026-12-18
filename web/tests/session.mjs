@@ -19,7 +19,7 @@ export async function signedIn(browser) {
   };
   return {
     cookie: name + "=" + value,
-    newContext: async (options) => add(await browser.newContext(options)),
-    newPage: async (options) => (await add(await browser.newContext(options))).newPage(),
+    newContext: async (options) => add(await browser.newContext({ locale: "zh-CN", ...options })),
+    newPage: async (options) => (await add(await browser.newContext({ locale: "zh-CN", ...options }))).newPage(),
   };
 }

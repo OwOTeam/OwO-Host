@@ -26,11 +26,11 @@ interface Form {
 }
 
 const presets: { key: string; label: string; host: string; port: number; security: Settings["security"]; hint: string }[] = [
-  { key: "qq", label: "QQ 邮箱", host: "smtp.qq.com", port: 465, security: "tls", hint: t.mailHintQQ },
-  { key: "163", label: "163 邮箱", host: "smtp.163.com", port: 465, security: "tls", hint: t.mailHint163 },
+  { key: "qq", label: t.mailPresetQQ, host: "smtp.qq.com", port: 465, security: "tls", hint: t.mailHintQQ },
+  { key: "163", label: t.mailPreset163, host: "smtp.163.com", port: 465, security: "tls", hint: t.mailHint163 },
   { key: "gmail", label: "Gmail", host: "smtp.gmail.com", port: 587, security: "starttls", hint: t.mailHintGmail },
   { key: "outlook", label: "Outlook / Microsoft 365", host: "smtp.office365.com", port: 587, security: "starttls", hint: t.mailHintOutlook },
-  { key: "aliyun", label: "阿里企业邮箱", host: "smtp.qiye.aliyun.com", port: 465, security: "tls", hint: t.mailHintAliyun },
+  { key: "aliyun", label: t.mailPresetAliyun, host: "smtp.qiye.aliyun.com", port: 465, security: "tls", hint: t.mailHintAliyun },
 ];
 const defaultPorts: Record<Settings["security"], number> = { starttls: 587, tls: 465, none: 25 };
 

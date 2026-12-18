@@ -3,14 +3,14 @@ import { Confirm } from "./Confirm";
 import { Bar } from "./charts";
 import { bytes, percent } from "./format";
 import { Icon } from "./Icon";
-import { t, fmt } from "./i18n";
+import { t, fmt, locale } from "./i18n";
 import { manageError, useImages, useManage, type ImageInfo } from "./manageApi";
 import { call } from "./manageApi";
 import { Notice, PageHeader } from "./ui";
 import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
-const stamp = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short", hour12: false });
+const stamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", hour12: false });
 
 /** Uploads with progress; fetch cannot report how much of a multi-gigabyte body has been sent. */
 function upload(file: File, onProgress: (done: number) => void): Promise<string> {

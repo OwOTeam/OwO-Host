@@ -1,60 +1,64 @@
-# OwO! Host（Linux 包）
+# OwO! Host (Linux package)
 
-这是 Linux x64 版本，适用于 Debian、Ubuntu 等 systemd 系统。命令都在本目录的终端里运行。完整说明见项目 README 的“Linux 部署指南”：<https://github.com/OwOTeam/OwO-Host#linux-部署指南>。
+English · [简体中文](README.zh-CN.md)
 
-## 安装为系统服务（推荐）
+This is the Linux x64 build, for systemd systems such as Debian and Ubuntu. Run the commands in a terminal in this directory. Full instructions are in the "Linux deployment guide" of the project README: <https://github.com/OwOTeam/OwO-Host#linux-deployment-guide>.
 
-需要先装好 VMware Workstation，并有 `sudo` 权限。
+## Install as a system service (recommended)
+
+VMware Workstation must be installed, and you need `sudo`.
 
 ```sh
-sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
-sudo owohostctl vmrest-setup      # 设置 vmrest 账号，同时交给面板
-sudo owohostctl doctor            # 体检，能修的逐项询问
-sudo owohostctl url               # 打印登录地址（带登录入口）
+sudo ./owohostctl install -vm-user <user who owns the VMs> -vm-dir <VM directory>
+sudo owohostctl vmrest-setup      # set up the vmrest account and hand it to the panel
+sudo owohostctl doctor            # health check, offers to repair what it can
+sudo owohostctl url               # print the sign-in address (with the sign-in entry)
 ```
 
-用这台主机的账户登录，和 SSH 的用户名、密码相同：设了密码的 root，或 sudo（wheel）组的成员；其他用户由他们在面板的“访问控制”里放行。之后 `owohostctl` 在 `/usr/local/bin` 里，常用命令：
+Sign in with an account on this host, the same username and password as for SSH: root with a password set, or a member of sudo (wheel); they allow other users under "Access control" in the panel. `owohostctl` is then in `/usr/local/bin`. Common commands:
 
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `sudo owohostctl` | 交互菜单 |
-| `sudo owohostctl status`、`start`、`stop`、`restart` | 状态和启停，不影响运行中的虚拟机 |
-| `sudo owohostctl logs -f` | 看日志 |
-| `sudo owohostctl config` | 查看和修改配置 |
-| `sudo owohostctl entry` | 显示登录地址；`reset` 换一个随机入口 |
-| `sudo owohostctl update` | 更新面板 |
-| `sudo owohostctl rollback` | 换回更新前的程序 |
+| `sudo owohostctl` | Interactive menu |
+| `sudo owohostctl status`, `start`, `stop`, `restart` | Status, start and stop; running VMs are not affected |
+| `sudo owohostctl logs -f` | Watch the log |
+| `sudo owohostctl config` | Show and change configuration |
+| `sudo owohostctl entry` | Show the sign-in address; `reset` picks a new random entry |
+| `sudo owohostctl update` | Update the panel |
+| `sudo owohostctl rollback` | Switch back to the previous program |
 
-要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。面板监听本机的局域网地址并使用 HTTPS，证书是自签的，浏览器第一次会警告。不带登录入口打开任何路径都是 404。
+To create or register VMs in the panel, also run `sudo owohostctl config set vm-dir <VM directory>`. The panel listens on the LAN address over HTTPS with a self-signed certificate, so the browser warns the first time. Without the sign-in entry every path returns 404.
 
-可选功能需要宿主机这边准备：
+The interface follows the browser's language (English or Chinese) and can be switched at the top right. Alerts and email use the system language; set it with `sudo owohostctl config set language en|zh-CN`.
 
-| 功能 | 准备 |
+Optional functions need preparation on the host:
+
+| Function | Preparation |
 |---|---|
-| 灯光（实验性） | 安装 OpenRGB 并让它的服务端只监听本机（`127.0.0.1:6742`），步骤见项目 README 的“灯光（实验性）” |
-| 蜂鸣器告警（实验性） | `sudo modprobe pcspkr`，主板上要有蜂鸣器 |
-| 节点（面板互联） | 局域网里的其他面板走面板端口；自动发现用 UDP 8781，面板的防火墙默认拒绝时会自动放行 |
-| Cockpit 快捷入口 | 装了 Cockpit（9090 端口）就会出现；没装时可在“设置”页一键安装，或运行 `sudo apt install --no-install-recommends cockpit cockpit-packagekit cockpit-storaged` |
+| Lighting (experimental) | Install OpenRGB with its server on localhost only (`127.0.0.1:6742`); steps under "Lighting (experimental)" in the project README |
+| Buzzer alerts (experimental) | `sudo modprobe pcspkr`; the motherboard needs a buzzer |
+| Nodes (linked panels) | Other panels on the LAN use the panel port; discovery uses UDP 8781, allowed automatically when the panel's firewall denies by default |
+| Cockpit shortcut | Appears when Cockpit (port 9090) is installed; otherwise install it from "Settings" or run `sudo apt install --no-install-recommends cockpit cockpit-packagekit cockpit-storaged` |
 
-`deploy/` 目录是 `owohostctl install` 用的 systemd 服务和安装脚本，只在想手动安装时用：`sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>`。
+The `deploy/` directory holds the systemd services and install script used by `owohostctl install`; use it only to install by hand: `sudo bash deploy/install.sh ./owohost <user who owns the VMs> <VM directory>`.
 
-## 不安装，先看看
+## Try it without installing
 
-面板读不到 `/etc/shadow`，先在另一个终端用 root 运行只做登录的辅助服务：
+The panel cannot read `/etc/shadow`, so first run a sign-in-only helper as root in another terminal:
 
 ```sh
 sudo ./owohost admin-agent -user "$USER" -access auth -socket /tmp/owohost-try.sock -state /tmp/owohost-try
 ```
 
 ```sh
-./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # 只看宿主机监控
-./mock-vmrest -scenario cycle &                                              # 没有 VMware 时模拟 vmrest
-./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # 虚拟机页面用模拟数据
-grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # 登录入口
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # host monitoring only
+./mock-vmrest -scenario cycle &                                              # simulated vmrest without VMware
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # VM pages with mock data
+grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # sign-in entry
 ```
 
-打开 `http://127.0.0.1:8780/<入口>`，用这台电脑的账户登录。Ctrl+C 退出。模拟器列出三台虚拟机，Atlas Linux 的电源状态每 10 秒切换一次。
+Open `http://127.0.0.1:8780/<entry>` and sign in with an account on this computer. Ctrl+C exits. The simulator lists three VMs; Atlas Linux changes power state every 10 seconds.
 
-## 许可
+## License
 
-本软件以 AGPL-3.0 发布，全文见包里的 `LICENSE`；按原样提供，不作任何担保。第三方组件的许可见 `THIRD-PARTY.txt`。管理虚拟机需要你自己安装并合法授权的 VMware Workstation。
+Released under AGPL-3.0, full text in `LICENSE`; provided as is, without warranty. Third-party licenses are in `THIRD-PARTY.txt`. Managing VMs needs your own licensed VMware Workstation installation.

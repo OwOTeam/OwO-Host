@@ -11,7 +11,7 @@ const browser = await chromium.launch({
 const fixture = createServer();
 try {
   const session = await signedIn(browser);
-  const page = await session.newPage();
+  const page = await session.newPage({ locale: "zh-CN" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/devices");

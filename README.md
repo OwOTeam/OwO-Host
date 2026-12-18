@@ -1,486 +1,495 @@
 # OwO! Host
 
-装在宿主机上的管理面板（原名 OwO! VM）。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和硬件，管理 VMware Workstation 虚拟机，管理主机访问（WireGuard、账户、SSH 证书、防火墙、端口转发和动态域名），记录谁做过什么操作，并能从 GitHub 更新自己。源代码：<https://github.com/OwOTeam/OwO-Host>，以 AGPL-3.0 开源，见[许可](#许可)。
+English · [简体中文](README.zh-CN.md)
 
-- 运行在 Linux 或 Windows x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
-- 没有 VMware 也能用：宿主机监控独立工作。
-- 默认监听本机的局域网地址，强制使用 HTTPS；先打开登录入口，再用这台主机的账户登录。**不要暴露到公网。**
-- 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
+A management panel installed on the host (formerly OwO! VM). From a browser you can see the machine's CPU, memory, disks, network adapters and hardware, manage VMware Workstation virtual machines, manage host access (WireGuard, accounts, SSH certificates, firewall, port forwarding and dynamic DNS), see who did what, and let it update itself from GitHub. Source code: <https://github.com/OwOTeam/OwO-Host>, open source under AGPL-3.0, see [License](#license).
 
-当前状态：功能齐全，Windows 和 Debian 上都在真实 Workstation 上验证过主要功能，Linux 上已作为 systemd 服务运行；整机重启，以及 USB 存储、改端口等较新功能的真机验收还没有完成，见[开发计划](docs/PLAN.md)和[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+- Runs on Linux or Windows x64 as a single program with the web pages built in; no Node.js or Go needed.
+- Works without VMware too: host monitoring stands on its own.
+- Listens on the machine's LAN address by default and requires HTTPS there. Open the sign-in entry first, then sign in with an account on the host. **Do not expose it to the internet.**
+- Running VMs are not affected when the panel or vmrest stops or is upgraded.
+- The interface is available in English and Simplified Chinese, see [Language](#language).
 
-## 演示
+Current state: feature complete. The main functions have been verified against a real Workstation on Windows and Debian, and it runs as a systemd service on Linux. A full host reboot and on-hardware acceptance of newer functions such as USB storage and port changes are still open; see the [plan](docs/PLAN.md) and the [on-hardware checklist](docs/WORKSTATION-VALIDATION.md).
 
-截图用的是模拟数据（`mock-vmrest`），虚拟机名称和路径都是示例。
+## Screenshots
 
-![虚拟机清单：电源状态、搜索、筛选，每行一个常用电源按钮](docs/images/vms.png)
+The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. They show the Chinese interface.
 
-| 虚拟机详情 | 深色外观 |
+![VM inventory: power state, search, filters, one common power button per row](docs/images/vms.png)
+
+| VM details | Dark appearance |
 |---|---|
-| ![虚拟机详情：属性、电源操作、高风险操作和网络](docs/images/vm-detail.png) | ![深色外观下的虚拟机清单](docs/images/vms-dark.png) |
+| ![VM details: properties, power actions, high-risk actions and network](docs/images/vm-detail.png) | ![VM inventory in the dark appearance](docs/images/vms-dark.png) |
 
-![命令行手册：owohostctl 的每条命令都能搜索和复制](docs/images/cli.png)
+![CLI reference: every owohostctl command can be searched and copied](docs/images/cli.png)
 
-## 功能
+## Features
 
-| 页面 | 地址 | 内容 |
+| Page | Path | Content |
 |---|---|---|
-| 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要；运行中的虚拟机可按 CPU、内存、硬盘读写、网络或占用空间排序；有独立显卡时显示显存占用、负载、温度和功耗；装有 Cockpit 时可一键打开它（没装时“设置”页给出安装命令或在后台安装） |
-| 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出。Linux 上还能挂载、卸载、安全弹出 U 盘和移动硬盘；任何页面都会弹出 USB 设备接入、移除的提示 |
-| 系统健康 | `/health` | 硬盘健康和温度，每块硬盘的 SMART 属性和自检记录，最近的系统严重错误，没有正常关机的次数 |
-| 系统日志 | `/logs` | 仅 Linux：SSH 登录（含失败最多的来源 IP）、sudo、登录会话、系统和内核日志（按级别、服务、关键字筛选）、软件包变更、开机记录 |
-| 进程与服务 | `/processes` | 占用最高的进程；系统服务的状态，名单内的可以启停 |
-| 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new` |
-| 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
-| 控制台 | `/vms/<id>/console` | 在浏览器里看到并操作运行中虚拟机的画面，可发送 Ctrl+Alt+Del、缩放、全屏 |
-| 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器 |
-| 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
-| 虚拟网络 | `/networks` | VMware 的虚拟网络（VMnet）和 NAT 端口转发；Linux 上 vmrest 不能修改端口转发 |
-| 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
-| 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
-| 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
-| 主机账户 | `/accounts` | 仅 Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
-| SSH 证书 | `/ssh-certs` | 仅 Linux：建用户 CA，为用户签发证书，私钥必须设密码才导出；吊销 |
-| WireGuard | `/wireguard` | 仅 Linux：安装 WireGuard，新建或接管接口（可作局域网网关），添加、停用、删除用户，随时下载客户端配置和二维码，启停、诊断和修复 |
-| 防火墙 | `/firewall` | Linux 与 Windows：放行、拒绝规则，可选默认拒绝；每次修改先试用 90 秒，确认后才保留 |
-| 端口转发 | `/forwards` | 把宿主机的 TCP 或 UDP 端口转到局域网里另一台设备；添加前检测两端，展开可看状态、流量、速率和每个连接 |
-| 动态域名 | `/ddns` | 公网地址变化时自动更新 Cloudflare 上的 A 或 AAAA 记录 |
-| 终端 | `/terminal` | 默认关闭，只给超级管理员：在浏览器里打开这台主机的 shell 或 SSH 连接 |
-| 连接与密钥 | `/connections` | 随终端一起开启：保存 SSH 连接（可用 `~/.ssh` 里已有的私钥），管理 `authorized_keys` 和密钥对 |
-| 命令行手册 | `/cli` | `owohostctl` 和 `owohost` 的全部命令，可搜索和复制 |
-| 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
-| 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
-| 存储清理 | `/cleanup` | 仅 Linux：软件包缓存、不再需要的软件包、旧系统日志、崩溃报告的大小，逐类确认后清理 |
-| 节点 | `/peers` | 和局域网里的其他 OwO! Host 面板配对，互相查看主机、显卡、虚拟机和告警状态（只读），失联告警，管理员留言 |
-| 备份 | `/backups` | 仅 Linux：面板自己的部署前、更新、迁移备份和部署上传；可逐个删除，每次都要输入密码，当前回滚用的会保留 |
-| 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件、蜂鸣器告警（实验性，仅 Linux，需要 `pcspkr` 模块和主板蜂鸣器） |
+| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of network adapters; "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background) |
+| Devices | `/devices` | USB and PCI/PCIe devices, refreshed every 5 seconds, searchable; devices without a name or permission are marked. On Linux, mount, unmount and safely eject USB sticks and external drives; every page shows a notice when a USB device is plugged in or removed |
+| System health | `/health` | Drive health and temperature, SMART attributes and self-test log of each drive, recent serious system errors, number of unclean shutdowns |
+| System logs | `/logs` | Linux only: SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes, boot history |
+| Processes and services | `/processes` | Top processes; state of system services, those on the allowed list can be started and stopped |
+| Virtual machines | `/vms` | Inventory, power state, search, filters, sorting, notes; one common power button per row; "New VM" opens the wizard at `/vms/new` |
+| VM details | `/vms/<id>` | Properties, power actions, CPU usage, network, hardware, snapshots, note, this VM's operation history, delete; "Edit settings" opens `/vms/<id>/edit` |
+| Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, full screen |
+| Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once |
+| System images | `/images` | Install ISOs in one directory: upload, view, delete, use them when creating or editing VMs |
+| Virtual networks | `/networks` | VMware virtual networks (VMnet) and NAT port forwarding; on Linux vmrest cannot change port forwarding |
+| Alerts | `/alerts` | Current alerts, notification channel status, history; send a test message |
+| Operation history | `/operations` | Who did what and when: power actions (blocked ones included), sign-ins, setting changes, USB connect and remove, updates, newest first |
+| Software update | `/update` | Check GitHub for a new version, read the release notes, update in one click |
+| Host accounts | `/accounts` | Linux only: create and delete users and groups, change group members; per user, whether and how they may sign in over SSH |
+| SSH certificates | `/ssh-certs` | Linux only: create a user CA, issue certificates (the private key is exported only with a passphrase), revoke |
+| WireGuard | `/wireguard` | Linux only: install WireGuard, create or adopt interfaces (optionally a LAN gateway), add, disable and delete users, download client configurations and QR codes at any time, start/stop, diagnose and repair |
+| Firewall | `/firewall` | Linux and Windows: allow and deny rules, optional deny by default; every change is a 90-second trial kept only when you confirm |
+| Port forwarding | `/forwards` | Forward a TCP or UDP port of the host to another LAN device; both ends are checked before adding; expand for status, traffic, rates and connections |
+| Dynamic DNS | `/ddns` | Update Cloudflare A or AAAA records when the public address changes |
+| Terminal | `/terminal` | Off by default, super administrators only: a shell or SSH connection from this host in the browser |
+| Connections and keys | `/connections` | Turned on with the terminal: saved SSH connections (can use private keys already in `~/.ssh`), `authorized_keys` and key pairs |
+| CLI reference | `/cli` | Every `owohostctl` and `owohost` command, searchable and copyable |
+| Access control | `/access` | Super administrators only: permission groups that decide which users and groups on the host can sign in and which areas they can use |
+| Lighting (experimental) | `/lighting` | RGB lights of memory, coolers and motherboard through a local OpenRGB: preview, off, single color, effects; settings are applied again when the panel starts. Setup under [Lighting](#lighting-experimental) |
+| Storage cleanup | `/cleanup` | Linux only: size of the package cache, unneeded packages, old system logs and crash reports; clean each category after confirming |
+| Nodes | `/peers` | Pair with other OwO! Host panels on the LAN to see their host, GPU, VM and alert status (read only), get an alert when one is unreachable, leave messages for its administrator |
+| Backups | `/backups` | Linux only: the panel's own pre-deploy, update and migration backups and deploy uploads; delete one at a time, with your password each time; the current rollback copy is kept |
+| Settings | `/settings` | Panel title, sign-in entry, listen address and port, vmrest account, VM folders, alert channels and email, buzzer alerts (experimental, Linux only, needs the `pcspkr` module and a motherboard buzzer) |
 
-界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
+The interface has light, dark and system appearances; on narrow screens the navigation moves to the top.
 
-## 开始之前：选你的系统
+## Language
 
-部署步骤按系统分开写，照着你那台宿主机的系统看一份就够了：
+- **Web panel:** follows the browser's language; anything other than Chinese shows English. Switch it in the menu at the top right. The choice is remembered per browser.
+- **`owohostctl`:** follows the terminal's locale (`LANG`, `LC_ALL`) or, on Windows, the display language. Set `OWOHOST_LANG=en` or `zh-CN` to override.
+- **Alerts, email and notifications** have no reader of their own: they use the system language of the service, or what you set with `owohostctl config set language en|zh-CN|auto`.
 
-- **[Linux 部署指南](#linux-部署指南)**：Debian、Ubuntu 等 systemd 系统。面板装成系统服务，开机自启，宿主机关机前先把虚拟机正常关掉。
-- **[Windows 部署指南](#windows-部署指南)**：Windows 10、11。面板装成登录后自动运行的计划任务，不需要管理员权限。
+## Before you start: pick your system
 
-装好以后的用法两个系统一样，见[使用面板](#使用面板两个系统通用)。只想先试一下、不安装，见[不安装，先看看](#不安装先看看)。
+The deployment steps are written per system; read only the one for your host:
+
+- **[Linux deployment guide](#linux-deployment-guide)**: Debian, Ubuntu and other systemd systems. The panel runs as a system service, starts at boot, and shuts VMs down cleanly before the host powers off.
+- **[Windows deployment guide](#windows-deployment-guide)**: Windows 10 and 11. The panel runs as a scheduled task after sign-in; no administrator rights needed.
+
+Using the panel afterwards is the same on both, see [Using the panel](#using-the-panel-both-systems). To try it without installing, see [Try it without installing](#try-it-without-installing).
 
 ---
 
-## Linux 部署指南
+## Linux deployment guide
 
-适用于 Debian、Ubuntu 等使用 systemd 的 x64 系统。下文的命令都在宿主机的终端里运行。
+For x64 systems with systemd such as Debian and Ubuntu. Run the commands below in a terminal on the host.
 
-### 1. 准备
+### 1. Prepare
 
-- 宿主机上装好 VMware Workstation（自带 `vmrest`、`vmrun`）。
-- 一个能用 `sudo` 的账户。
-- 想好两件事：虚拟机归哪个用户所有（通常就是你自己的用户），以及虚拟机放在哪个目录。
+- VMware Workstation installed on the host (it ships `vmrest` and `vmrun`).
+- An account that can use `sudo`.
+- Decide which user owns the VMs (usually your own) and which directory holds them.
 
-### 2. 安装（二选一）
+### 2. Install (pick one)
 
-#### 方式 A：用发布包（推荐）
+#### Option A: release package (recommended)
 
-1. 从 [GitHub 发布页](https://github.com/OwOTeam/OwO-Host/releases)下载 `owo-host-<版本>-linux-x64.tar.gz` 和同一页的 `SHA256SUMS.txt`，校验并解压：
+1. Download `owo-host-<version>-linux-x64.tar.gz` and `SHA256SUMS.txt` from the [GitHub releases page](https://github.com/OwOTeam/OwO-Host/releases), verify and unpack:
 
    ```sh
    sha256sum -c SHA256SUMS.txt --ignore-missing
-   tar xzf owo-host-<版本>-linux-x64.tar.gz
-   cd owo-host-<版本>-linux-x64
+   tar xzf owo-host-<version>-linux-x64.tar.gz
+   cd owo-host-<version>-linux-x64
    ```
 
-2. 安装：
+2. Install:
 
    ```sh
-   sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
+   sudo ./owohostctl install -vm-user <user who owns the VMs> -vm-dir <VM directory>
    ```
 
-   `-vm-dir` 可以写多次。安装过程中会问要保护的虚拟机（可直接回车），最后启动面板并打印登录地址。装好后 `owohostctl` 在 `/usr/local/bin` 里，之后直接用 `sudo owohostctl …`。
+   `-vm-dir` may be repeated. The installer asks which VM to protect (Enter to skip), starts the panel and prints the sign-in address. `owohostctl` is then in `/usr/local/bin`, so later use `sudo owohostctl …`.
 
-#### 方式 B：从源码一键部署
+#### Option B: deploy from source
 
-需要 Go 1.26+、Node.js 22.12+、npm 和 git。在仓库目录里用普通用户运行，需要 root 的步骤脚本会自己调用 `sudo`：
+Needs Go 1.26+, Node.js 22.12+, npm and git. Run as a regular user in the repository; the script calls `sudo` where root is needed:
 
 ```sh
-scripts/deploy-linux.sh -vm-dir /srv/vms    # 第一次
-scripts/deploy-linux.sh                     # 以后更新
+scripts/deploy-linux.sh -vm-dir /srv/vms    # first time
+scripts/deploy-linux.sh                     # later updates
 ```
 
-它依次构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor` 体检。可以反复运行：配置和数据都保留，重新安装沿用上次的用户和目录，OwO! VM 的旧安装会先迁移。脚本后面的参数原样交给 `install`。
+It builds the web pages and both programs (the version is the latest release plus the commit), runs `owohostctl install`, then `owohostctl doctor`. Safe to repeat: configuration and data are kept, a reinstall keeps the previous user and directories, and an old OwO! VM installation is migrated first. Arguments after the script name are passed to `install`.
 
-### 3. 设置 vmrest 账号
+### 3. Set up the vmrest account
 
-面板通过 vmrest 读取和操作虚拟机，vmrest 需要一个账号：
+The panel reads and controls VMs through vmrest, which needs an account:
 
 ```sh
 sudo owohostctl vmrest-setup
 ```
 
-它问一次账号和密码，以虚拟机所属用户写进 vmrest，同时交给面板，再重启两者。密码要 8 到 12 位，含大写字母、小写字母、数字和符号。也可以登录面板后在“设置”页里做。
+It asks once for an account and password, writes them into vmrest as the VM owner, hands them to the panel and restarts both. The password needs 8 to 12 characters with uppercase, lowercase, digits and symbols. You can also do this on the panel's "Settings" page after signing in.
 
-### 4. 让面板列出虚拟机
+### 4. Make the panel list your VMs
 
-- **要在面板里新建、克隆或登记虚拟机**，先告诉它虚拟机放在哪：
+- **To create, clone or register VMs in the panel**, tell it where they live:
 
   ```sh
-  sudo owohostctl config set vm-dir <虚拟机所在目录>
+  sudo owohostctl config set vm-dir <VM directory>
   ```
 
-- **已有的虚拟机**要登记一次才会出现在清单里。有桌面时在 Workstation 里打开一次即可；没有桌面时在面板的“虚拟机”页点“登记已有虚拟机”，填 `.vmx` 的完整路径（必须在上面设置的目录里）。
+- **Existing VMs** must be registered once to appear. With a desktop, open each once in Workstation; without one, choose "Register existing VM" on the panel's "Virtual machines" page and enter the full `.vmx` path (inside the directory above).
 
-### 5. 打开面板并体检
+### 5. Open the panel and run the health check
 
 ```sh
-sudo owohostctl url       # 打印登录地址，带登录入口
-sudo owohostctl doctor    # 体检，能自动修的会逐项询问
+sudo owohostctl url       # prints the sign-in address with the sign-in entry
+sudo owohostctl doctor    # health check; offers to repair what it can
 ```
 
-面板监听本机的局域网地址并使用 HTTPS，登录地址形如 `https://192.168.1.10:8780/k3f9x2ab`：最后一段是登录入口，不带它打开任何路径都是 404。证书是自签的，浏览器第一次会警告，确认即可。
+The panel listens on the LAN address over HTTPS. The sign-in address looks like `https://192.168.1.10:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
 
-用这台主机的账户登录，和 SSH 登录的用户名、密码相同：设了密码的 root，或 sudo（wheel）组的成员。其他用户要由他们在“访问控制”页加进权限组，见[登录与权限](#登录与权限)。
+Sign in with an account on the host, the same username and password as for SSH: root with a password set, or a member of sudo (wheel). Other users must be added to a permission group on the "Access control" page, see [Sign-in and permissions](#sign-in-and-permissions).
 
-Linux 上面板的配置只有 root 能读，所以 `owohostctl` 的命令都要加 `sudo`。
+On Linux only root can read the panel's configuration, so put `sudo` before every `owohostctl` command.
 
-### 日常管理（Linux）
+### Everyday management (Linux)
 
 ```text
-sudo owohostctl                     交互菜单，常用操作都能选
-sudo owohostctl status              状态、地址、面板是否响应
+sudo owohostctl                     interactive menu with the common actions
+sudo owohostctl status              status, address, whether the panel answers
 sudo owohostctl start | stop | restart
-sudo owohostctl logs [-n 100] [-f]  日志（来自 systemd 日志）
-sudo owohostctl config              查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
-sudo owohostctl entry [reset]       显示登录地址；reset 换一个随机入口
-sudo owohostctl autostart on|off    开机自启
-sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
+sudo owohostctl logs [-n 100] [-f]  logs (from the systemd journal)
+sudo owohostctl config              show configuration; config set <key> <value>; config protect add|rm <name>; config host add|rm <domain>
+sudo owohostctl entry [reset]       show the sign-in address; reset picks a new random entry
+sudo owohostctl autostart on|off    start at boot
+sudo owohostctl uninstall [-purge]  uninstall; data is kept unless -purge
 ```
 
-完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
+All commands and flags are on the panel's "CLI reference" page or in `owohostctl help`. Stopping, restarting or uninstalling the panel **does not affect running VMs**. Configuration changes apply after a restart, and `config set` offers to restart.
 
-安装后有这些服务：
+Installed services:
 
-| 服务 | 作用 |
+| Service | Purpose |
 |---|---|
-| `owohost` | 面板，以虚拟机所属用户运行 |
-| `owohost-vmrest` | 以虚拟机所属用户运行 vmrest，只开 Unix 套接字 |
-| `owohost-guests` | 宿主机关机时，对仍在运行的虚拟机同时正常关机（需要 VMware Tools） |
-| `owohost-update.path` | 安装面板下载并验证过的更新，见[更新与回退](#更新与回退linux) |
-| `owohost-admin` | root 服务：核对登录密码，开启主机访问管理后还做那几页的操作，见下文 |
+| `owohost` | The panel, running as the VM owner |
+| `owohost-vmrest` | vmrest running as the VM owner, on a Unix socket only |
+| `owohost-guests` | Shuts down all still-running VMs together when the host powers off (needs VMware Tools) |
+| `owohost-update.path` | Installs updates the panel has downloaded and verified, see [Update and rollback](#update-and-rollback-linux) |
+| `owohost-admin` | Root service: checks sign-in passwords and, with host access management on, performs the actions of those pages, see below |
 
-`uninstall` 不会停止 `owohost-guests`，因为它停止时会把所有运行中的虚拟机关机。
+`uninstall` does not stop `owohost-guests`, because stopping it powers off every running VM.
 
-### 主机访问功能（Linux）
+### Host access functions (Linux)
 
-root 服务 `owohost-admin` 一直运行：面板以普通用户运行，读不到 `/etc/shadow`，登录密码由它用系统的 `unix_chkpwd` 核对。它没有运行时没有人能登录，`sudo owohostctl doctor` 会发现并修复。
+The root service `owohost-admin` always runs: the panel runs as a regular user and cannot read `/etc/shadow`, so this service checks sign-in passwords with the system's `unix_chkpwd`. Nobody can sign in while it is down; `sudo owohostctl doctor` detects and repairs that.
 
-主机账户、SSH 证书、WireGuard、防火墙和 USB 存储这几项要另外开启：
+Host accounts, SSH certificates, WireGuard, firewall and USB storage must be turned on separately:
 
 ```sh
-sudo owohostctl admin on     # off 只关掉这几项，不影响登录
+sudo owohostctl admin on     # off turns off only these; sign-in is unaffected
 ```
 
-这个服务只接受面板用户的连接，只做这几页上的操作。每次修改都要再输一次自己的密码，并写入操作记录。防火墙使用面板自己的 nftables 表，面板换端口时新旧端口都会放行；默认拒绝时，节点发现用的 UDP 8781 也会放行。“进程与服务”页能启停哪些系统服务，用 `sudo owohostctl services add|rm <服务>` 决定，默认一个都不能。端口转发和动态域名不需要开启。
+The service accepts only the panel user and performs only the actions of those pages. Each change asks for your password again and is written to the operation history. The firewall uses the panel's own nftables table; when the panel changes port, both ports are allowed; with deny by default, UDP 8781 for node discovery is also allowed. `sudo owohostctl services add|rm <service>` decides which system services the "Processes and services" page may start and stop; none by default. Port forwarding and dynamic DNS need nothing turned on.
 
-### 更新与回退（Linux）
+### Update and rollback (Linux)
 
-- **在网页里**：“软件更新”页点“下载并更新”。面板下载并验证，root 辅助服务（`owohost-update.path`）再次验证签名和版本后替换程序并重启面板，全程不用输 root 密码。关掉这个辅助服务用 `sudo owohostctl autoapply off`，此后页面只下载并验证，再给出 `sudo owohost apply-update -data /var/lib/owohost`，在终端里运行后 `sudo owohostctl restart`。
-- **在终端里**：`sudo owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
-- **从源码部署的**：拉取新代码后再运行一次 `scripts/deploy-linux.sh`。
-- **回退**：`sudo owohostctl rollback` 换回更新前的程序（`/usr/local/bin/owohost.previous`），再 `sudo owohostctl restart`；再运行一次又换回来。
+- **In the web page:** choose "Download and update" on the "Software update" page. The panel downloads and verifies, the root helper (`owohost-update.path`) verifies the signature and version again, replaces the program and restarts the panel; no root password needed. `sudo owohostctl autoapply off` turns the helper off; the page then only downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`; run it in a terminal, then `sudo owohostctl restart`.
+- **In a terminal:** `sudo owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
+- **Deployed from source:** pull the new code and run `scripts/deploy-linux.sh` again.
+- **Rollback:** `sudo owohostctl rollback` switches back to the previous program (`/usr/local/bin/owohost.previous`), then `sudo owohostctl restart`; run it again to switch forward.
 
-更新的验证过程见[软件更新](#软件更新)。
+How updates are verified is under [Software update](#software-update).
 
-### 从 OwO! VM 升级（Linux）
+### Upgrading from OwO! VM (Linux)
 
-**从 v0.7 升级到 v0.8 或更新的版本**，要在宿主机上运行一次 `sudo owohostctl upgrade <新的 owohost>`（或 `install`）：它让负责核对密码的 root 服务换上新程序。只在网页里更新的，登录页会提示运行 `sudo owohostctl doctor` 修复。升级后用 `sudo owohostctl url` 查看带登录入口的新地址。
+**Upgrading from v0.7 to v0.8 or later**, run `sudo owohostctl upgrade <new owohost>` (or `install`) once on the host: it gives the root password-checking service the new program. If you only updated in the web page, the sign-in page asks you to run `sudo owohostctl doctor` to repair it. Afterwards, `sudo owohostctl url` shows the new address with the sign-in entry.
 
-改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `sudo ./owohostctl migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `/etc/owovm`、`/var/lib/owovm` 和 `owovm*` 服务改成 `owohost` 开头，原来开着的服务照样开着，虚拟机不停。root 辅助服务启动时再迁移防火墙表和 sshd 配置片段：新的生效后才删旧的，sshd 不接受就保留旧的。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
+Versions from before the rename cannot find the new releases in the web page and need one manual upgrade: unpack the new release and run `sudo ./owohostctl migrate` in it (`install` and `upgrade` do this first too). It renames `/etc/owovm`, `/var/lib/owovm` and the `owovm*` services to `owohost`; services that were on stay on and VMs keep running. The root helper then migrates the firewall table and sshd configuration fragment on start: the old ones are removed only after the new ones are in effect, and kept if sshd rejects them. Sign in again afterwards. The old commands `owovm`, `owovmctl` and `OWOVM_*` environment variables work until the next version.
 
-### 文件位置（Linux）
+### File locations (Linux)
 
-| 内容 | 位置 |
+| Content | Location |
 |---|---|
-| 程序 | `/usr/local/bin/owohost`、`/usr/local/bin/owohostctl` |
-| 配置（vmrest 账号、监听地址、额外参数，仅 root 可读） | `/etc/owohost/env` |
-| 数据（证书、登录入口、权限组、记录、备注等） | `/var/lib/owohost` |
-| 日志 | systemd 日志：`sudo owohostctl logs` 或 `journalctl -u owohost` |
+| Programs | `/usr/local/bin/owohost`, `/usr/local/bin/owohostctl` |
+| Configuration (vmrest account, listen address, extra arguments; root-readable only) | `/etc/owohost/env` |
+| Data (certificate, sign-in entry, permission groups, records, notes and so on) | `/var/lib/owohost` |
+| Logs | systemd journal: `sudo owohostctl logs` or `journalctl -u owohost` |
 
-`/etc/owohost/env` 里 `OWOHOST_LISTEN` 是浏览器使用的地址，`OWOHOST_ARGS` 放 `-protect "名称"`、`-host 域名` 这类额外参数。一般用 `owohostctl config` 修改，不必手动编辑。
+In `/etc/owohost/env`, `OWOHOST_LISTEN` is the address browsers use, `OWOHOST_LANG` is the language of alerts and email, and `OWOHOST_ARGS` holds extra arguments such as `-protect "name"` and `-host domain`. Use `owohostctl config` rather than editing by hand.
 
-### 手动安装（不用 owohostctl）
+### Manual installation (without owohostctl)
 
-`owohostctl install` 做的就是下面这些，只在需要自己控制每一步时才用：
+`owohostctl install` does the following; use this only when you need to control each step:
 
-1. 把 `owohost` 和发布包里的 `deploy/` 目录复制到宿主机，运行：
+1. Copy `owohost` and the release's `deploy/` directory to the host and run:
 
    ```sh
-   sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>
+   sudo bash deploy/install.sh ./owohost <user who owns the VMs> <VM directory>
    ```
 
-   可以列多个目录。脚本可重复运行，已有的 `/etc/owohost/env` 会保留。
-2. 设置 vmrest 账号，开启登录服务，再启动：
+   Several directories may be listed. The script can be run again and keeps an existing `/etc/owohost/env`.
+2. Set up the vmrest account, turn on the sign-in service, then start:
 
    ```sh
-   sudo owohostctl admin off        # 写入并启动 owohost-admin，只做登录
-   sudo -u <用户> -H vmrest -C
-   sudo nano /etc/owohost/env       # 填 vmrest 账号、监听地址、-protect 等
+   sudo owohostctl admin off        # writes and starts owohost-admin, sign-in only
+   sudo -u <user> -H vmrest -C
+   sudo nano /etc/owohost/env       # vmrest account, listen address, -protect and so on
    sudo systemctl start owohost-vmrest owohost
    ```
 
-### Linux 常见问题
+### Linux troubleshooting
 
-| 现象 | 原因与做法 |
+| Symptom | Cause and fix |
 |---|---|
-| `owohostctl status` 没有地址，或提示没有权限 | 配置只有 root 能读，加 `sudo` |
-| 面板显示 vmrest 未授权 | `sudo owohostctl vmrest-setup` |
-| 面板显示无法连接 vmrest | `sudo systemctl status owohost-vmrest` 看原因；`sudo owohostctl doctor` 可以重启它 |
-| 虚拟机没出现在清单里 | 还没登记，见[第 4 步](#4-让面板列出虚拟机) |
-| 登录页说登录服务没有运行 | `sudo owohostctl doctor`，它会重新安装并启动 `owohost-admin` |
-| 部署脚本提示缺少 npm | 当前终端找不到 npm；装好 Node.js，或把 npm 所在目录加进 `PATH` |
-| 宿主机关机时虚拟机没有正常关闭 | 客户机里需要运行 VMware Tools |
+| `owohostctl status` shows no address or a permission error | Only root can read the configuration; use `sudo` |
+| The panel says vmrest is unauthorized | `sudo owohostctl vmrest-setup` |
+| The panel cannot reach vmrest | See why with `sudo systemctl status owohost-vmrest`; `sudo owohostctl doctor` can restart it |
+| A VM is missing from the inventory | It is not registered yet, see [step 4](#4-make-the-panel-list-your-vms) |
+| The sign-in page says the sign-in service is not running | `sudo owohostctl doctor` reinstalls and starts `owohost-admin` |
+| The deploy script says npm is missing | This terminal cannot find npm; install Node.js or add npm's directory to `PATH` |
+| VMs were not shut down cleanly when the host powered off | VMware Tools must be running in the guest |
 
 ---
 
-## Windows 部署指南
+## Windows deployment guide
 
-适用于 Windows 10、11 x64。下文的命令都在 PowerShell 里运行。
+For Windows 10 and 11 x64. Run the commands below in PowerShell.
 
-### 1. 准备
+### 1. Prepare
 
-- 装好 VMware Workstation Pro（自带 `vmrest.exe`、`vmrun.exe`）。
-- 普通用户即可，不需要管理员权限。用你平时运行虚拟机的那个 Windows 账户安装。
+- VMware Workstation Pro installed (it ships `vmrest.exe` and `vmrun.exe`).
+- A regular user is enough; no administrator rights. Install with the Windows account you normally run VMs with.
 
-### 2. 安装
+### 2. Install
 
-1. 从 [GitHub 发布页](https://github.com/OwOTeam/OwO-Host/releases)下载 `owo-host-<版本>-windows-x64.zip` 和同一页的 `SHA256SUMS.txt`，核对哈希：
+1. Download `owo-host-<version>-windows-x64.zip` and `SHA256SUMS.txt` from the [GitHub releases page](https://github.com/OwOTeam/OwO-Host/releases) and check the hash:
 
    ```powershell
-   Get-FileHash .\owo-host-<版本>-windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\owo-host-<version>-windows-x64.zip -Algorithm SHA256
    ```
 
-   输出的值应与 `SHA256SUMS.txt` 里对应的一行相同。然后解压。
-2. 在解压后的目录里安装：
+   The value must equal the matching line in `SHA256SUMS.txt`. Then unpack.
+2. Install from the unpacked directory:
 
    ```powershell
    .\owohostctl.exe install -source vmware -manage-vmrest
    ```
 
-   `-manage-vmrest` 让 owohostctl 顺带启动并守护 vmrest，推荐加上；不加的话 vmrest 要你自己运行（默认监听 `127.0.0.1:8697`）。安装过程中会问 vmrest 地址和要保护的虚拟机，直接回车用默认值即可。
+   `-manage-vmrest` makes owohostctl start and watch vmrest as well (recommended); without it you run vmrest yourself (it listens on `127.0.0.1:8697` by default). The installer asks for the vmrest address and a VM to protect; press Enter for the defaults.
 
-它做了这些事：
+It does the following:
 
-- 把 `owohost.exe`、`owohostctl.exe` 复制到 `%LOCALAPPDATA%\OwOHost\bin`。
-- 注册一个隐藏的计划任务 `OwOHost`：你**登录**后自动运行，运行在你的会话里（Workstation 的虚拟机也在这里）。没有人登录时不会运行；想开机就运行，请为这个账户设置 Windows 自动登录。
-- 任务运行一个小守护程序：面板（以及加了 `-manage-vmrest` 时的 vmrest）崩溃后自动重启，间隔 2 秒起、最多 60 秒。
-- vmrest 密码用 Windows 数据保护（DPAPI）加密保存，只有你这个账户能解开。
+- Copies `owohost.exe` and `owohostctl.exe` to `%LOCALAPPDATA%\OwOHost\bin`.
+- Registers a hidden scheduled task `OwOHost` that runs after you **sign in**, in your session (where Workstation's VMs live). It does not run while nobody is signed in; to run from boot, set up Windows automatic sign-in for this account.
+- The task runs a small supervisor that restarts the panel (and vmrest with `-manage-vmrest`) after a crash, after 2 seconds at first and at most 60.
+- The vmrest password is encrypted with Windows data protection (DPAPI); only your account can decrypt it.
 
-装好后用 `%LOCALAPPDATA%\OwOHost\bin\owohostctl.exe` 管理，也可以把这个目录加进 `PATH`。下文写作 `owohostctl`。
+Afterwards manage it with `%LOCALAPPDATA%\OwOHost\bin\owohostctl.exe`, or add that directory to `PATH`. Below it is written `owohostctl`.
 
-### 3. 设置 vmrest 账号
+### 3. Set up the vmrest account
 
 ```powershell
 owohostctl vmrest-setup
 ```
 
-它问一次账号和密码，写进 vmrest，同时交给面板，再重启面板（加了 `-manage-vmrest` 时连同 vmrest；没加时它会提醒你手动重启 vmrest）。密码要 8 到 12 位，含大写字母、小写字母、数字和符号。也可以登录面板后在“设置”页里做。
+It asks once for an account and password, writes them into vmrest, hands them to the panel and restarts the panel (with `-manage-vmrest`, vmrest too; without it, it reminds you to restart vmrest). The password needs 8 to 12 characters with uppercase, lowercase, digits and symbols. You can also do this on the "Settings" page.
 
-### 4. 让面板列出虚拟机
+### 4. Make the panel list your VMs
 
-- 在 Workstation 里打开过的虚拟机会自动登记，出现在清单里。
-- 要在面板里新建、克隆或登记虚拟机，先设置虚拟机目录：
+- VMs you have opened in Workstation are registered automatically and appear in the inventory.
+- To create, clone or register VMs in the panel, set the VM directory first:
 
   ```powershell
   owohostctl config set vm-dir D:\VMs
   ```
 
-### 5. 打开面板并体检
+### 5. Open the panel and run the health check
 
 ```powershell
-owohostctl url       # 打印登录地址，带登录入口
-owohostctl doctor    # 体检，能自动修的会逐项询问
+owohostctl url       # prints the sign-in address with the sign-in entry
+owohostctl doctor    # health check; offers to repair what it can
 ```
 
-面板监听本机的局域网地址并使用 HTTPS，登录地址形如 `https://192.168.1.20:8780/k3f9x2ab`：最后一段是登录入口，不带它打开任何路径都是 404。证书是自签的，浏览器第一次会警告，确认即可。
+The panel listens on the LAN address over HTTPS. The sign-in address looks like `https://192.168.1.20:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
 
-用这台电脑的本地账户登录，和登录 Windows 的用户名、密码相同（不能用 PIN）：Administrators 组的成员能管理全部，其他用户要由他们在“访问控制”页加进权限组，见[登录与权限](#登录与权限)。
+Sign in with a local account of this computer, the same username and password as for Windows (not the PIN): members of Administrators manage everything; other users must be added to a permission group on the "Access control" page, see [Sign-in and permissions](#sign-in-and-permissions).
 
-### 日常管理（Windows）
+### Everyday management (Windows)
 
 ```text
-owohostctl                     交互菜单，常用操作都能选
-owohostctl status              状态、地址、面板是否响应
+owohostctl                     interactive menu with the common actions
+owohostctl status              status, address, whether the panel answers
 owohostctl start | stop | restart
-owohostctl logs [-n 100] [-f]  日志
-owohostctl config              查看配置；config set <项> <值>；config protect add|rm <名称>；config host add|rm <域名>
-owohostctl entry [reset]       显示登录地址；reset 换一个随机入口
-owohostctl autostart on|off    登录后自启；off 只是禁用计划任务，不删除
-owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
+owohostctl logs [-n 100] [-f]  logs
+owohostctl config              show configuration; config set <key> <value>; config protect add|rm <name>; config host add|rm <domain>
+owohostctl entry [reset]       show the sign-in address; reset picks a new random entry
+owohostctl autostart on|off    start after sign-in; off only disables the scheduled task
+owohostctl uninstall [-purge]  uninstall; data is kept unless -purge
 ```
 
-完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
+All commands and flags are on the panel's "CLI reference" page or in `owohostctl help`. Stopping, restarting or uninstalling the panel **does not affect running VMs**. Configuration changes apply after a restart, and `config set` offers to restart.
 
-### 主机访问功能（Windows）
+### Host access functions (Windows)
 
-Windows 上只有防火墙页面需要额外的服务，它使用 Windows 防火墙。在“以管理员身份运行”的 PowerShell 里开启：
+On Windows only the firewall page needs an extra service; it uses Windows Firewall. Turn it on in PowerShell opened with "Run as administrator":
 
 ```powershell
 owohostctl admin on
 ```
 
-这会安装 `OwOHostAdmin` 服务。面板升级后要再运行一次。主机账户、SSH 证书、WireGuard 和 USB 存储只在 Linux 上提供。登录、端口转发和动态域名不需要这个服务。
+This installs the `OwOHostAdmin` service. Run it again after upgrading the panel. Host accounts, SSH certificates, WireGuard and USB storage are Linux only. Sign-in, port forwarding and dynamic DNS do not need this service.
 
-### 更新与回退（Windows）
+### Update and rollback (Windows)
 
-- **在网页里**：“软件更新”页点“下载并更新”，面板下载、验证、替换并重启自己，页面自动刷新。
-- **在终端里**：`owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
-- **回退**：`owohostctl rollback` 换回更新前的程序，再 `owohostctl restart`；再运行一次又换回来。
+- **In the web page:** choose "Download and update" on the "Software update" page; the panel downloads, verifies, replaces and restarts itself, and the page reloads.
+- **In a terminal:** `owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
+- **Rollback:** `owohostctl rollback` switches back to the previous program, then `owohostctl restart`; run it again to switch forward.
 
-更新的验证过程见[软件更新](#软件更新)。
+How updates are verified is under [Software update](#software-update).
 
-### 从 OwO! VM 升级（Windows）
+### Upgrading from OwO! VM (Windows)
 
-从 v0.7 升级到 v0.8 或更新的版本后，用 `owohostctl url` 查看带登录入口的新地址，用 Windows 账户登录。
+After upgrading from v0.7 to v0.8 or later, `owohostctl url` shows the new address with the sign-in entry; sign in with a Windows account.
 
-改名前的版本在网页里找不到新版本，需要手动升级一次：解开新版发布包，在包目录里运行 `.\owohostctl.exe migrate`（`install` 和 `upgrade` 也会先做这一步）。它把 `%LOCALAPPDATA%\OwOVM`、计划任务 `OwOVM` 和服务 `OwOVMAdmin` 改成 OwOHost 开头，防火墙规则组也随之改名，虚拟机不停。旧版装过防火墙服务时，要在“以管理员身份运行”的终端里执行。迁移后浏览器要重新登录。旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量下个版本前仍可用。
+Versions from before the rename cannot find the new releases in the web page and need one manual upgrade: unpack the new release and run `.\owohostctl.exe migrate` in it (`install` and `upgrade` do this first too). It renames `%LOCALAPPDATA%\OwOVM`, the scheduled task `OwOVM` and the service `OwOVMAdmin` to OwOHost, along with the firewall rule group; VMs keep running. If the old version installed the firewall service, run it in a terminal opened with "Run as administrator". Sign in again afterwards. The old commands `owovm`, `owovmctl` and `OWOVM_*` environment variables work until the next version.
 
-### 文件位置（Windows）
+### File locations (Windows)
 
-| 内容 | 位置 |
+| Content | Location |
 |---|---|
-| 程序 | `%LOCALAPPDATA%\OwOHost\bin` |
-| 配置（vmrest 密码和告警地址加密保存） | `%LOCALAPPDATA%\OwOHost\config.json` |
-| 数据（证书、登录入口、权限组、记录、备注等） | `%LOCALAPPDATA%\OwOHost\data` |
-| 日志 | `%LOCALAPPDATA%\OwOHost\logs\owohost.log`，或 `owohostctl logs` |
+| Programs | `%LOCALAPPDATA%\OwOHost\bin` |
+| Configuration (vmrest password and alert addresses are encrypted) | `%LOCALAPPDATA%\OwOHost\config.json` |
+| Data (certificate, sign-in entry, permission groups, records, notes and so on) | `%LOCALAPPDATA%\OwOHost\data` |
+| Logs | `%LOCALAPPDATA%\OwOHost\logs\owohost.log`, or `owohostctl logs` |
 
-### Windows 常见问题
+### Windows troubleshooting
 
-| 现象 | 原因与做法 |
+| Symptom | Cause and fix |
 |---|---|
-| 重启电脑后面板没有运行 | 计划任务在**登录**后才运行；登录后用 `owohostctl status` 和 `owohostctl logs` 看原因 |
-| 面板显示无法连接 vmrest | vmrest 没运行：`owohostctl config set manage-vmrest on` 让 owohostctl 守护它，或自己启动 `vmrest.exe` |
-| 面板显示 vmrest 未授权 | `owohostctl vmrest-setup` |
-| 局域网里别的电脑打不开 | 地址少了登录入口（`owohostctl url`），或 Windows 防火墙没有放行面板的端口 |
-| `admin on` 失败 | 没有在“以管理员身份运行”的终端里执行 |
+| The panel is not running after a reboot | The scheduled task runs only after **sign-in**; then check `owohostctl status` and `owohostctl logs` |
+| The panel cannot reach vmrest | vmrest is not running: `owohostctl config set manage-vmrest on` to have owohostctl watch it, or start `vmrest.exe` yourself |
+| The panel says vmrest is unauthorized | `owohostctl vmrest-setup` |
+| Other computers on the LAN cannot open it | The address lacks the sign-in entry (`owohostctl url`), or Windows Firewall does not allow the panel's port |
+| `admin on` fails | It was not run in a terminal opened with "Run as administrator" |
 
 ---
 
-## 不安装，先看看
+## Try it without installing
 
-只想试一下、不装成服务时，解开发布包直接运行面板，Ctrl+C 退出。下面都加了 `-listen 127.0.0.1`，只在本机打开。面板启动后先打开登录地址 `http://127.0.0.1:8780/<入口>`（入口的查法见下面的命令），再用这台电脑的账户登录。数据存在用户配置目录下的 `owohost`（Linux：`~/.config/owohost`，Windows：`%APPDATA%\owohost`），登录入口在其中的 `entry.json`。没有 VMware 时用包里的模拟器 `mock-vmrest` 看虚拟机页面：它列出三台虚拟机，`cycle` 场景下 Atlas Linux 每 10 秒切换一次电源状态。
+To try it without installing a service, unpack the release and run the panel directly; Ctrl+C exits. The commands add `-listen 127.0.0.1` so it opens only on this machine. After it starts, first open the sign-in address `http://127.0.0.1:8780/<entry>` (the commands below show how to find the entry), then sign in with an account on this computer. Data goes to `owohost` in the user configuration directory (Linux: `~/.config/owohost`, Windows: `%APPDATA%\owohost`); the sign-in entry is in its `entry.json`. Without VMware, use the bundled simulator `mock-vmrest` for the VM pages: it lists three VMs, and in the `cycle` scenario Atlas Linux changes power state every 10 seconds.
 
-**Linux：** 面板读不到 `/etc/shadow`，要先在另一个终端用 root 运行一个只做登录的辅助服务：
+**Linux:** the panel cannot read `/etc/shadow`, so first run a sign-in-only helper as root in another terminal:
 
 ```sh
 sudo ./owohost admin-agent -user "$USER" -access auth -socket /tmp/owohost-try.sock -state /tmp/owohost-try
 ```
 
 ```sh
-./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # 只看宿主机监控
-./mock-vmrest -scenario cycle &                                              # 模拟 vmrest，不需要 VMware
-./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # 虚拟机页面用模拟数据
-grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # 登录入口
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock                # host monitoring only
+./mock-vmrest -scenario cycle &                                              # simulated vmrest, no VMware needed
+./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source mock   # VM pages with mock data
+grep -o '"path":"[^"]*"' ~/.config/owohost/entry.json                        # sign-in entry
 ```
 
-接入真实的 vmrest：先用 `vmrest -C` 设好账号，再在另一个终端运行 `vmrest`（默认监听 `http://127.0.0.1:8697`）：
+With a real vmrest: set up its account with `vmrest -C`, run `vmrest` in another terminal (it listens on `http://127.0.0.1:8697`), then:
 
 ```sh
-export OWOHOST_VMREST_USER=账号 OWOHOST_VMREST_PASSWORD=密码
+export OWOHOST_VMREST_USER=account OWOHOST_VMREST_PASSWORD=password
 ./owohost -listen 127.0.0.1 -admin-socket /tmp/owohost-try.sock -source vmware -endpoint http://127.0.0.1:8697
 ```
 
-**Windows：**
+**Windows:**
 
 ```powershell
-.\owohost.exe -listen 127.0.0.1                  # 只看宿主机监控
-.\mock-vmrest.exe -scenario cycle                # 模拟 vmrest（另开一个窗口），不需要 VMware
-.\owohost.exe -listen 127.0.0.1 -source mock     # 虚拟机页面用模拟数据
-Select-String '"path":"[^"]*"' "$env:APPDATA\owohost\entry.json"   # 登录入口
+.\owohost.exe -listen 127.0.0.1                  # host monitoring only
+.\mock-vmrest.exe -scenario cycle                # simulated vmrest (in another window), no VMware needed
+.\owohost.exe -listen 127.0.0.1 -source mock     # VM pages with mock data
+Select-String '"path":"[^"]*"' "$env:APPDATA\owohost\entry.json"   # sign-in entry
 ```
 
-接入真实的 vmrest：先运行 `& "C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe" -C` 设好账号，再不带 `-C` 运行一次 `vmrest.exe` 让它保持运行：
+With a real vmrest: set up its account with `& "C:\Program Files (x86)\VMware\VMware Workstation\vmrest.exe" -C`, run `vmrest.exe` once more without `-C` and leave it running, then:
 
 ```powershell
-$env:OWOHOST_VMREST_USER = "账号"
-$env:OWOHOST_VMREST_PASSWORD = "密码"
+$env:OWOHOST_VMREST_USER = "account"
+$env:OWOHOST_VMREST_PASSWORD = "password"
 .\owohost.exe -listen 127.0.0.1 -source vmware -endpoint http://127.0.0.1:8697
 ```
 
-模拟器的其他场景：`steady`（不变）、`empty`、`auth`（认证失败）、`timeout`、`missing`（虚拟机消失）。
+Other simulator scenarios: `steady` (nothing changes), `empty`, `auth` (authentication fails), `timeout`, `missing` (a VM disappears).
 
 ---
 
-## 使用面板（两个系统通用）
+## Using the panel (both systems)
 
-下面出现的 `owohostctl` 命令，Linux 上都要加 `sudo`。
+`owohostctl` commands below need `sudo` on Linux.
 
-### 登录与权限
+### Sign-in and permissions
 
-用这台主机的账户登录，用户名和密码与 SSH 或桌面登录相同；面板自己不存密码。能登录的有：
+Sign in with an account on the host, using the same username and password as for SSH or the desktop; the panel stores no passwords. These can sign in:
 
-- 设了密码的 root；sudo 或 wheel 组的成员；Windows 上 Administrators 组的成员。他们是超级管理员，可以使用全部功能。
-- 超级管理员在“访问控制”页加进权限组的用户，或某个系统用户组的全部成员。
+- root with a password set; members of sudo or wheel; on Windows, members of Administrators. They are super administrators and can use everything.
+- Users, or all members of a system group, that a super administrator added to a permission group on the "Access control" page.
 
-权限组按四个板块给权限，每个板块选“无、查看、操作、管理”之一：
+A permission group grants one of "None, View, Operate, Manage" in each of four areas:
 
-| 板块 | 查看 | 操作 | 管理 |
+| Area | View | Operate | Manage |
 |---|---|---|---|
-| 监控 | 概览、设备、告警、系统健康、进程 | 挂载、弹出 USB 存储，启停名单里的服务 | — |
-| 虚拟机 | 虚拟机、镜像、网络、操作记录 | 开关机、备注、分类 | 新建、修改、快照、删除 |
-| 主机访问 | 账户、SSH 证书、WireGuard、防火墙、转发、动态域名 | — | 修改它们 |
-| 系统 | 设置、软件更新 | — | 修改设置、告警渠道、面板标题，安装更新 |
+| Monitoring | Overview, devices, alerts, system health, processes | Mount and eject USB storage, start and stop listed services | — |
+| Virtual machines | VMs, images, networks, operation history | Power, notes, VM groups | Create, change, snapshot, delete |
+| Host access | Accounts, SSH certificates, WireGuard, firewall, forwarding, dynamic DNS | — | Change them |
+| System | Settings, software update | — | Change settings, alert channels and panel title, install updates |
 
-终端、SSH 连接和访问控制页只给超级管理员。终端默认关闭，用 `owohostctl config set terminal on` 开启，重启面板后生效。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
+The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
 
-### 登录入口
+### Sign-in entry
 
-面板只在打开过登录入口的浏览器里出现：先打开 `https://地址:端口/<入口>`，之后直接访问其他页面；没打开过的浏览器访问任何路径（包括接口）都是普通的 404。入口在第一次启动时随机生成，在“设置”页或用 `owohostctl entry set <入口>` 更换，`owohostctl entry` 查看。更换后所有人从新地址重新登录。入口只防扫描，保护面板的仍是登录。
+The panel appears only in a browser that has opened the sign-in entry: open `https://address:port/<entry>` first, then use any page; a browser that has not gets a plain 404 on every path, including the API. The entry is random on first start; change it on the "Settings" page or with `owohostctl entry set <entry>`, and view it with `owohostctl entry`. After a change everyone signs in again at the new address. The entry only hides the panel from scans; signing in is what protects it.
 
-### 局域网访问
+### LAN access
 
-监听地址默认是 `auto`：监听默认路由所在的局域网地址。可以在“设置”页换成别的网卡地址或别的端口（1024 到 65535）：面板重启到新地址，所有人重新登录；90 秒内要从新地址登录并点“保留”，证明它能访问到，否则自动换回。面板管理防火墙时，试用期间新旧端口都放行。也可以用 `owohostctl config set listen <IP>`、`config set port <端口>` 固定。
+The listen address is `auto` by default: the LAN address of the default route. On the "Settings" page you can pick another adapter's address or another port (1024 to 65535): the panel restarts on it and everyone signs in again; within 90 seconds sign in at the new address and choose "Keep" to prove it is reachable, otherwise it switches back. If the panel manages the firewall, both ports stay open during the trial. `owohostctl config set listen <IP>` and `config set port <port>` pin them.
 
-- 监听非本机地址时自动启用 HTTPS。
-- 没给证书时自动生成自签证书，浏览器会警告一次。要用自己的证书，给面板加参数 `-tls-cert 证书文件 -tls-key 私钥文件`。
-- 用域名访问时把域名加进允许列表：`owohostctl config host add <域名>`，否则会被当作未知主机拒绝。
-- 写请求有跨站保护，Cookie 带 HttpOnly 和 SameSite=Strict，经 HTTPS 访问时再带 Secure。
+- HTTPS is turned on automatically when listening on a non-local address.
+- Without a certificate a self-signed one is generated, and the browser warns once. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
+- To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host.
+- Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS.
 
-### 电源操作
+### Power actions
 
-| 操作 | 可用状态 | 说明 |
+| Action | Available when | Notes |
 |---|---|---|
-| 开机 | 已关机、已挂起 | 直接执行 |
-| 正常关机 | 运行中 | 需要 VMware Tools |
-| 重启 | 运行中 | 通过 `vmrun` 软重启，需要 VMware Tools |
-| 挂起 | 运行中 | |
-| 强制关机 | 运行中、已暂停 | 相当于断电，任何虚拟机都要二次确认 |
+| Power on | Powered off, suspended | Runs at once |
+| Shut down | Running | Needs VMware Tools |
+| Restart | Running | Soft reset through `vmrun`, needs VMware Tools |
+| Suspend | Running | |
+| Force power off | Running, paused | Like pulling the plug; every VM asks for confirmation |
 
-列表每行只放一个常用按钮；重启、挂起、强制关机在详情页的“高风险操作”里。点击后状态点显示“正在关机”等，直到下一轮采集看到真实状态。同一台虚拟机同时只执行一个操作。
+The list shows one common button per row; restart, suspend and force power off are under "High-risk actions" on the details page. After a click the status shows "Shutting down" and so on until the next reading sees the real state. One VM runs one operation at a time.
 
-**受保护的虚拟机**用 `owohostctl config protect add "名称"` 添加。对它关机、重启、挂起、强制关机前，必须输入和页面显示一致的名称，由服务端核对，直接调用接口缺名称也会被拒绝。名称旁有锁形徽章。
+Add **protected VMs** with `owohostctl config protect add "name"`. Before shutting down, restarting, suspending or forcing one off, you must type the name as shown; the server checks it, and calling the API without the name is refused. A lock badge marks the name.
 
-### 虚拟机页面
+### VM pages
 
-- **搜索与筛选：** 搜索框匹配名称、路径和备注，空格分隔的词都要命中；可按状态筛选，按名称、状态或配置内存排序。
-- **备注：** 在详情页给每台虚拟机写不超过 200 字的备注，列表里会显示。备注只存在面板的数据目录，不改虚拟机的文件。
-- **CPU 占用：** 运行中的虚拟机显示环形图和 5 分钟趋势。这是**宿主机视角**：面板读取运行这台虚拟机的 `vmware-vmx` 进程用掉的 CPU 时间，按 vCPU 数折算成 0–100%，不是客户机内部的负载。
-- **网络：** 展开后按需读取网卡类型、VMnet、MAC 和客户机 IP。客户机没有 VMware Tools 时读不到 IP，但网卡仍能看到。
-- **控制台：** 先在“编辑配置”的高级选项里开启“网页控制台”（关机时改，下次开机生效），之后详情页和列表行的“更多操作”里有“控制台”。用的是 Workstation 自带的 VNC，只监听宿主机本机，由面板登录后转发，局域网里连不到 VNC 端口；需要“虚拟机”板块的“操作”权限。点一下画面再打字，浏览器自己的组合键（如 Ctrl+W）发不过去，Ctrl+Alt+Del 用工具栏按钮。剪贴板不同步。
+- **Search and filters:** the search box matches name, path and note; all space-separated words must match. Filter by state; sort by name, state or configured memory.
+- **Notes:** up to 200 characters per VM on its details page, shown in the list. Stored only in the panel's data directory; VM files are not changed.
+- **CPU usage:** running VMs show a ring and a 5-minute trend. This is **the host's view**: the CPU time used by the `vmware-vmx` process of the VM, scaled by vCPUs to 0–100%, not the load inside the guest.
+- **Network:** expand to read adapter type, VMnet, MAC and guest IP. Without VMware Tools the IP cannot be read, but the adapters still show.
+- **Console:** first enable "Web console" under the advanced options of "Edit settings" (change while off; takes effect at the next power-on). Then "Console" appears on the details page and under a row's "More actions". It uses Workstation's built-in VNC, listening on the host only and relayed by the panel after sign-in, so the LAN cannot reach the VNC port. Needs "Operate" on virtual machines. Click the screen before typing; the browser keeps shortcuts such as Ctrl+W, and Ctrl+Alt+Del has a toolbar button. The clipboard is not shared.
 
-### 告警
+### Alerts
 
-面板每 5 秒检查一次，**只在状态变化时**通知（出现一次、恢复一次），页面上随时能看到当前告警，顶栏有“N 个告警”的提示。
+The panel checks every 5 seconds and notifies **only when a state changes** (once when it appears, once when it clears). Current alerts are always visible, and the top bar shows their count.
 
-| 告警 | 条件 | 级别 |
+| Alert | Condition | Severity |
 |---|---|---|
-| 虚拟机意外停止 | 在运行的虚拟机停了，而且 10 分钟内没有从本面板做过电源操作 | 受保护的虚拟机为严重，其他为警告 |
-| 读不到虚拟机清单 | vmrest 离线、认证失败等，持续 2 分钟 | 严重 |
-| 磁盘将满 | 某个卷已用 90% 以上（降到 85% 以下才算恢复） | 警告 |
-| 反复登录失败 | 10 分钟内输错密码 5 次以上 | 警告 |
-| 有新版本 | 每个版本提示一次 | 提示 |
+| VM stopped unexpectedly | A running VM stopped and this panel did no power action on it in the last 10 minutes | Critical for protected VMs, otherwise warning |
+| Cannot read the VM inventory | vmrest offline, authentication failure and so on, for 2 minutes | Critical |
+| Disk almost full | A volume over 90% used (cleared below 85%) | Warning |
+| Repeated sign-in failures | 5 or more wrong passwords within 10 minutes | Warning |
+| New version | Once per version | Info |
 
-从 Workstation 里手动关掉虚拟机也会触发“意外停止”，因为面板只能分辨是不是自己做的。
+Shutting a VM down by hand in Workstation also raises "stopped unexpectedly", because the panel only knows whether it did it itself.
 
-**Webhook 通知：** 渠道写成 `格式=地址`，在宿主机上添加：
+**Webhook notifications:** a channel is `format=address`, added on the host:
 
 ```text
 owohostctl config alert add wecom=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...
@@ -489,34 +498,34 @@ owohostctl config alert list
 owohostctl restart
 ```
 
-| 格式 | 用于 |
+| Format | For |
 |---|---|
-| `wecom`、`dingtalk` | 企业微信、钉钉群机器人（钉钉机器人要求关键词时填 `OwO! Host`） |
-| `feishu` | 飞书群机器人 |
-| `slack`、`discord` | Slack、Discord 的 Incoming Webhook |
-| `text` | 纯文本，例如 ntfy |
-| `json`（省略格式时） | 通用 JSON，字段：`schemaVersion`、`event`（`firing` 或 `resolved`）、`key`、`severity`、`title`、`detail`、`time`、`host` |
+| `wecom`, `dingtalk` | WeCom and DingTalk group robots (if a DingTalk robot requires a keyword, use `OwO! Host`) |
+| `feishu` | Feishu group robots |
+| `slack`, `discord` | Slack and Discord incoming webhooks |
+| `text` | Plain text, such as ntfy |
+| `json` (when the format is omitted) | Generic JSON with `schemaVersion`, `event` (`firing` or `resolved`), `key`, `severity`, `title`, `detail`, `time`, `host` |
 
-重启后打开“告警”页，点**发送测试**确认能收到。机器人地址里带着密钥，不会出现在命令行、页面或日志里，页面上只显示格式和主机名。
+After restarting, open the "Alerts" page and choose **Send test** to confirm delivery. Robot addresses contain a key; they never appear on command lines, pages or logs, and pages show only the format and host name.
 
-**邮件通知：** 在“告警”页下方的“邮件通知（SMTP）”里配置。
+**Email notifications:** set up under "Email notifications (SMTP)" at the bottom of the "Alerts" page.
 
-1. 在“常用邮箱”里选你的邮箱（QQ、163、Gmail、Outlook、阿里企业邮箱），服务器、端口和加密方式会自动填好。
-2. 填用户名和**密码或授权码**。QQ、163 要用邮箱设置里生成的“授权码”，Gmail 要用“应用专用密码”。
-3. 填发件人（很多服务要求和登录账号一致）和收件人（每行一个，最多 10 个）。
-4. 点**发送测试邮件**，成功后勾选“启用邮件通知”并保存。
+1. Pick your provider (QQ, 163, Gmail, Outlook, Alibaba Mail); server, port and encryption are filled in.
+2. Enter the username and the **password or app password**. QQ and 163 need the authorization code from the mailbox settings, Gmail an app password.
+3. Enter the sender (many services require it to match the account) and recipients (one per line, up to 10).
+4. Choose **Send test email**; when it works, tick "Enable email notifications" and save.
 
-`STARTTLS`（常用端口 587）和 `SSL/TLS`（常用端口 465）都校验服务器证书，服务器不支持 STARTTLS 时拒绝发送，不会退回明文。保存后的密码不再显示。
+`STARTTLS` (usually port 587) and `SSL/TLS` (usually 465) both verify the server certificate; a server without STARTTLS is refused rather than falling back to clear text. A saved password is never shown again.
 
-### 灯光（实验性）
+### Lighting (experimental)
 
-面板不直接驱动硬件，而是连本机 OpenRGB 的服务端（`127.0.0.1:6742`，可用 `-openrgb` 改）。已实测的只有 Corsair Vengeance RGB Pro DDR4；其他 OpenRGB 支持的设备理论上可用，页面上标为“未实测”，完整列表见 [OpenRGB 设备列表](https://openrgb.org/devices.html)。
+The panel does not drive hardware itself; it connects to a local OpenRGB server (`127.0.0.1:6742`, change with `-openrgb`). Only Corsair Vengeance RGB Pro DDR4 has been tested; other devices OpenRGB supports should work and are marked "Untested". Full list: [OpenRGB devices](https://openrgb.org/devices.html).
 
-Linux（以 Debian 13 为例）：
+Linux (Debian 13 as an example):
 
-1. 从 [OpenRGB 发布页](https://codeberg.org/OpenRGB/OpenRGB/releases) 下载 x86_64 AppImage，放到 `/opt/openrgb/OpenRGB.AppImage` 并加执行权限。Debian 13 源里的依赖太旧，`.deb` 装不上。无桌面的服务器还要 `sudo apt-get install libegl1 libglx0 libopengl0 libfontconfig1 libharfbuzz0b`。
-2. 内存灯接在主板 SMBus 上：`echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`。如果 `sudo dmesg | grep -i smbus` 提示 ACPI 资源冲突（常见于 AMD 主板），在 `/etc/default/grub` 的 `GRUB_CMDLINE_LINUX_DEFAULT` 里加 `acpi_enforce_resources=lax`，执行 `sudo update-grub` 后重启。
-3. 让 OpenRGB 服务端开机运行，只监听本机：
+1. Download the x86_64 AppImage from [OpenRGB releases](https://codeberg.org/OpenRGB/OpenRGB/releases) to `/opt/openrgb/OpenRGB.AppImage` and make it executable. Debian 13's libraries are too old for the `.deb`. A headless server also needs `sudo apt-get install libegl1 libglx0 libopengl0 libfontconfig1 libharfbuzz0b`.
+2. Memory lights sit on the motherboard's SMBus: `echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf`. If `sudo dmesg | grep -i smbus` reports an ACPI resource conflict (common on AMD boards), add `acpi_enforce_resources=lax` to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, run `sudo update-grub` and reboot.
+3. Run the OpenRGB server at boot, listening on localhost only:
 
    ```ini
    # /etc/systemd/system/openrgb.service
@@ -531,105 +540,105 @@ Linux（以 Debian 13 为例）：
    WantedBy=multi-user.target
    ```
 
-   然后 `sudo systemctl enable --now openrgb.service`。以前自己写的开机关灯服务可以停用，改由面板保存设置。
+   Then `sudo systemctl enable --now openrgb.service`. An older boot-time "lights off" service of your own can be disabled and replaced by the panel's saved settings.
 
-“告警联动”可以在有告警时把所有灯设成指定颜色，告警恢复后自动换回。
+"Alert link" sets all lights to a chosen color while there are alerts and restores them afterwards.
 
-写 SMBus 有极小的概率写坏内存的 SPD，第一次请在维护窗口里操作。修改灯光需要“主机”板块的管理权限并再次输入密码，并写入操作记录。
+Writing to the SMBus has a very small chance of corrupting a memory module's SPD, so try it in a maintenance window first. Changing lights needs "Manage" on the host area and your password again, and is recorded.
 
-### 操作记录
+### Operation history
 
-“操作记录”页和各虚拟机详情页列出：电源操作（包括被名称确认拦截的）、登录成功 / 密码错误 / 被限速、设置和主机的改动、USB 设备接入和移除、软件更新。每条有时间、用户、来源地址、对象、动作和结果，不含密码、会话、登录入口和 vmrest 凭据。页面显示最近 500 条，重启后记录仍在。
+The "Operation history" page and each VM's details page list power actions (including those blocked by name confirmation), sign-ins (success, wrong password, rate limited), setting and host changes, USB connect and remove, and software updates. Each entry has time, user, source address, target, action and result, without passwords, sessions, the sign-in entry or vmrest credentials. The page shows the latest 500; records survive restarts.
 
-### 软件更新
+### Software update
 
-面板启动时和之后每 6 小时向 GitHub 发布页查询最新的稳定版，请求里没有本机信息。有新版本时顶栏出现“新版本 vX”，“软件更新”页显示版本和更新说明。
+The panel asks GitHub releases for the latest stable version at startup and every 6 hours, sending nothing about this machine. When there is one, the top bar shows it and the "Software update" page shows the version and notes.
 
-在页面里更新需要：“系统”板块的管理权限；这个发布带 ed25519 签名（`SHA256SUMS.txt.sig`），且你的面板编入了对应的公钥；不是开发版。点“下载并更新”后，面板下载发布包 → 验证校验清单的签名 → 核对压缩包哈希 → 只取出面板程序 → 运行新程序确认版本 → 换入 → 重启。任何一步不符都拒绝并保持原样。运行中的虚拟机不受影响，重启后要重新登录。
+Updating in the page needs: "Manage" on the system area; a release with an ed25519 signature (`SHA256SUMS.txt.sig`) and the matching public key built into your panel; not a development build. On "Download and update" the panel downloads the release → verifies the checksum list's signature → checks the archive hash → extracts only the panel program → runs it to confirm the version → swaps it in → restarts. Any mismatch is refused and nothing changes. Running VMs are not affected; sign in again after the restart.
 
-关闭检测：`owohostctl config set update-check off`，此后面板不联系 GitHub。各系统的更新和回退命令见 [Linux](#更新与回退linux)、[Windows](#更新与回退windows)。
+Turn checks off with `owohostctl config set update-check off`; the panel then never contacts GitHub. Per-system commands: [Linux](#update-and-rollback-linux), [Windows](#update-and-rollback-windows).
 
-### 数据目录里的文件
+### Files in the data directory
 
-| 文件 | 内容 |
+| File | Content |
 |---|---|
-| `cert.pem`、`key.pem` | 自动生成的自签证书 |
-| `entry.json` | 登录入口和签 Cookie 用的密钥 |
-| `access.json` | 权限组 |
-| `notices.json` | 哪些通知也发到告警渠道（USB 接入和移除） |
-| `listen.json` | “设置”页选的监听地址和端口 |
-| `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
-| `notes.json` | 虚拟机备注 |
-| `rgb.json` | 灯光页保存的每台设备的设置和告警联动 |
-| `buzzer.json` | 蜂鸣器告警的设置 |
-| `schedules.json` | 计划任务 |
-| `peers.json` | 配对的节点、令牌和留言 |
-| `alerts.jsonl` | 告警历史，保留最近 200 条 |
-| `email.json` | 邮件通知设置（密码在 Windows 上加密） |
-| `update/pending/` | 已验证、等待安装的更新包 |
+| `cert.pem`, `key.pem` | Generated self-signed certificate |
+| `entry.json` | Sign-in entry and the cookie signing key |
+| `access.json` | Permission groups |
+| `notices.json` | Which notices also go to alert channels (USB connect and remove) |
+| `listen.json` | Listen address and port picked on "Settings" |
+| `operations.jsonl` | Operation history; over 1 MiB it moves to `operations.1.jsonl` |
+| `notes.json` | VM notes |
+| `rgb.json` | Per-device lighting settings and alert link |
+| `buzzer.json` | Buzzer alert settings |
+| `schedules.json` | Scheduled tasks |
+| `peers.json` | Paired nodes, tokens and messages |
+| `alerts.jsonl` | Alert history, latest 200 |
+| `email.json` | Email settings (the password is encrypted on Windows) |
+| `update/pending/` | Verified update waiting to be installed |
 
-数据目录的位置见 [Linux](#文件位置linux)、[Windows](#文件位置windows) 的“文件位置”。里面有私钥和登录入口，权限应只给运行面板的用户。
+The data directory is under "File locations" for [Linux](#file-locations-linux) and [Windows](#file-locations-windows). It holds private keys and the sign-in entry, so only the panel's user should have access.
 
-### 面板程序的参数
+### Panel program flags
 
-装成服务时这些参数由 `owohostctl config` 管理，一般不用直接写。
+When installed as a service, `owohostctl config` manages these; you normally do not write them.
 
 ```text
-owohost [参数]
-owohost version                            打印版本
-owohost apply-update [-data 目录]          安装面板下载好的更新
-owohost rollback                           换回更新前的程序
+owohost [flags]
+owohost version                                 print the version
+owohost apply-update [-data directory]          install an update the panel downloaded
+owohost rollback                                switch back to the previous program
 ```
 
-| 参数 | 默认值 | 说明 |
+| Flag | Default | Description |
 |---|---|---|
-| `-source` | `none` | `none`、`mock` 或 `vmware` |
-| `-endpoint` | 空 | vmrest 地址；`mock` 时默认 `http://127.0.0.1:8698` |
-| `-listen` | `auto` | `auto` 或一个具体 IP；非本机地址启用 HTTPS |
-| `-port` | `8780` | 端口 |
-| `-data` | 用户配置目录下的 `owohost` | 数据目录 |
-| `-tls-cert`、`-tls-key` | 空 | 自己的证书和私钥，两者一起给 |
-| `-protect` | 无 | 需要输入名称确认的虚拟机，可重复 |
-| `-host` | 无 | 浏览器可以使用的额外主机名，可重复 |
-| `-vmrun` | 系统默认路径 | `vmrun` 可执行文件；快照和重启用它 |
-| `-vmrest` | 系统默认路径 | `vmrest` 可执行文件；在“设置”页设置 vmrest 账号时用它 |
-| `-vdiskmanager` | 系统默认路径 | `vmware-vdiskmanager` 可执行文件；新建和扩容磁盘用它 |
-| `-vm-dir` | 空 | 新建虚拟机存放的目录；不设置就不能新建 |
-| `-images` | 数据目录下的 `images` | 系统镜像目录 |
-| `-update-check` | `true` | 是否向 GitHub 检测新版本 |
-| `-terminal` | `false` | 开启网页终端、SSH 连接和密钥管理 |
-| `-openrgb` | `127.0.0.1:6742` | OpenRGB 服务端地址（灯光页，实验性）；`mock` 用替身设备 |
-| `-admin-socket` | `/run/owohost-admin/agent.sock` | 特权服务的套接字（Linux 上也负责核对登录密码） |
+| `-source` | `none` | `none`, `mock` or `vmware` |
+| `-endpoint` | empty | vmrest address; with `mock` it is `http://127.0.0.1:8698` |
+| `-listen` | `auto` | `auto` or one IP; a non-local address uses HTTPS |
+| `-port` | `8780` | Port |
+| `-data` | `owohost` in the user configuration directory | Data directory |
+| `-tls-cert`, `-tls-key` | empty | Your certificate and key, given together |
+| `-protect` | none | VM that needs its name typed; repeatable |
+| `-host` | none | Extra host name browsers may use; repeatable |
+| `-vmrun` | system default | `vmrun` executable, for snapshots and restart |
+| `-vmrest` | system default | `vmrest` executable, for setting the account on "Settings" |
+| `-vdiskmanager` | system default | `vmware-vdiskmanager`, for creating and growing disks |
+| `-vm-dir` | empty | Directory for new VMs; without it none can be created |
+| `-images` | `images` in the data directory | System image directory |
+| `-update-check` | `true` | Whether to check GitHub for new versions |
+| `-terminal` | `false` | Turn on the web terminal, SSH connections and keys |
+| `-openrgb` | `127.0.0.1:6742` | OpenRGB server (lighting, experimental); `mock` uses stand-in devices |
+| `-admin-socket` | `/run/owohost-admin/agent.sock` | Socket of the privileged service (also checks passwords on Linux) |
 
-环境变量：`OWOHOST_VMREST_USER`、`OWOHOST_VMREST_PASSWORD`（vmrest 账号）、`OWOHOST_ALERT_WEBHOOKS`（告警渠道，多个用空格分隔）。
+Environment variables: `OWOHOST_VMREST_USER`, `OWOHOST_VMREST_PASSWORD` (vmrest account), `OWOHOST_ALERT_WEBHOOKS` (alert channels, space separated), `OWOHOST_LANG` (language of alerts and email).
 
-### 常见问题（两个系统通用）
+### Troubleshooting (both systems)
 
-各系统特有的问题见 [Linux 常见问题](#linux-常见问题)、[Windows 常见问题](#windows-常见问题)。
+See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troubleshooting](#windows-troubleshooting).
 
-| 现象 | 原因与做法 |
+| Symptom | Cause and fix |
 |---|---|
-| 页面“尚未配置 VMware 数据源” | 面板启动时没有用 `-source vmware`；装成服务的不会出现 |
-| 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
-| 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
-| 关机、重启失败 | 需要 VMware Tools；详情见 `owohostctl logs` |
-| 电源按钮灰了，写着“清单已过期” | 面板暂时读不到 vmrest，恢复后自动可用 |
-| 另一台电脑打不开 | 检查监听地址、防火墙和端口；用域名访问时要先 `config host add` |
-| 备注不能编辑、不能开关机，或看不到某些页面 | 账户的权限组没有这一板块的权限，请超级管理员在“访问控制”里调整 |
-| 打开面板地址显示 404 | 地址少了登录入口；在宿主机上运行 `owohostctl url` 查看完整地址 |
-| 登录时说“这个账户不能登录面板” | 账户不是超级管理员，也不在任何权限组里 |
-| 手动关了虚拟机却收到“意外停止” | 面板分不出是谁关的；从面板操作就不会误报 |
-| CPU 占用显示“没有找到这台虚拟机的运行进程” | 面板和 VMware 不在同一台机器上，或进程查找失败；模拟来源下也是这样 |
-| 邮件测试失败 | 页面上会写原因；常见的是没用授权码、端口和加密方式不匹配、发件人和登录账号不一致 |
-| “软件更新”页提示没有公钥或没有签名 | 只能看到新版本，不能在线安装；见[给发布者](#给发布者) |
-| `owohostctl doctor` 显示失败 | 每一项都带“怎么办”；在终端里运行时，能自动修的会逐项询问 |
-| 浏览器反复提示证书警告 | 自签证书不被信任；换成自己的证书，或在浏览器里信任它 |
+| "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
+| "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |
+| Guest IP shows "The guest reported no IP" | VMware Tools is not running in the guest |
+| Shutdown or restart fails | VMware Tools is needed; see `owohostctl logs` |
+| Power buttons are grey, "The inventory is out of date" | The panel cannot read vmrest for the moment; they come back by themselves |
+| Another computer cannot open it | Check the listen address, firewall and port; for a domain name run `config host add` first |
+| Cannot edit notes or power VMs, or pages are missing | Your permission group lacks that area; ask a super administrator to change it under "Access control" |
+| The panel address shows 404 | The address lacks the sign-in entry; run `owohostctl url` on the host |
+| "This account may not sign in to the panel" | The account is not a super administrator and in no permission group |
+| "Stopped unexpectedly" after you shut a VM down by hand | The panel cannot tell who did it; use the panel to avoid this |
+| CPU usage says "No running process found for this VM" | The panel and VMware are on different machines, or the process lookup failed; the mock source shows this too |
+| Test email fails | The page gives the reason; common ones are no app password, mismatched port and encryption, sender differing from the account |
+| "Software update" reports no public key or signature | New versions are announced but cannot be installed online, see [For publishers](#for-publishers) |
+| `owohostctl doctor` shows a failure | Each item says how to fix it; in a terminal it offers to repair what it can |
+| The browser keeps warning about the certificate | The self-signed certificate is not trusted; use your own or trust it in the browser |
 
 ---
 
-## 开发与验证
+## Development and verification
 
-从源码运行需要 Go 1.26+、Node.js 22.12+ 和 npm，Linux、Windows 都一样：
+Running from source needs Go 1.26+, Node.js 22.12+ and npm, on Linux and Windows alike:
 
 ```sh
 npm --prefix web ci
@@ -637,7 +646,7 @@ npm --prefix web run build
 go run ./cmd/owohost
 ```
 
-必须先构建网页，否则程序会提示 `build web assets first`。前端热更新：`npm --prefix web run dev`，API 转发到本地 8780。改完网页要重新构建，再启动或编译 Go 程序，因为网页是编进程序里的。
+Build the web pages first, or the program says `build web assets first`. Frontend hot reload: `npm --prefix web run dev`, with the API proxied to local port 8780. The pages are compiled into the program, so rebuild them before starting or compiling the Go program.
 
 ```sh
 go test ./...
@@ -645,26 +654,26 @@ go vet ./...
 npm --prefix web run build
 ```
 
-浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOHOST_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。测试面板不需要 root：`web/tests/signin.mjs` 在 Unix 套接字上替代登录服务（用户 `admin` 在 sudo 组，`viewer` 不在），并关掉登录入口；`devpanel.mjs` 的账户是 `admin` / `owohost-dev`。
+Browser tests use Playwright. Run `npx playwright install chromium` in the web directory once, or point `CHROMIUM_PATH` at a local Chrome. `OWOHOST_TEST_URL` changes the tested address (default `http://127.0.0.1:8780`). Test panels need no root: `web/tests/signin.mjs` stands in for the sign-in service on a Unix socket (user `admin` is in sudo, `viewer` is not) and turns the sign-in entry off; the account of `devpanel.mjs` is `admin` / `owohost-dev`. Tests run with the browser in `zh-CN` and assert Chinese text, except `i18n.mjs`, which checks the English interface.
 
-| 测试 | 需要的服务 |
+| Test | Needs |
 |---|---|
-| `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
-| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
-| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
-| `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
-| `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
-| `web/tests/backups.mjs` | `devpanel.mjs` 启动的面板；特权服务和删除由页面内的替身代替，不会删除任何文件 |
-| `web/tests/cockpit.mjs` | `devpanel.mjs` 启动的面板；检测和特权服务由页面内的替身代替，不会安装任何东西 |
-| `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
-| `web/tests/peers.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会连接其他面板 |
-| `web/tests/gpu.mjs` | `devpanel.mjs` 启动的面板；宿主机数据由页面内的替身代替 |
-| `web/tests/logs.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不读本机日志 |
-| `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
-| `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
-| `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |
-| `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
-| `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
+| `web/tests/overview.mjs` | A panel started by `node web/tests/devpanel.mjs 8780 none` (no VMware source) |
+| `web/tests/browser.mjs`, `vm-network.mjs`, `devices.mjs`, `shell.mjs`, `update.mjs`, `cli.mjs`, `lighting.mjs`, `i18n.mjs` | A panel started by `node web/tests/devpanel.mjs` (cycle simulator) on 8780 |
+| `web/tests/power.mjs`, `ops.mjs`, `alerts.mjs`, `manage.mjs`, `console.mjs`, `layout.mjs`, `usage.mjs`, `health.mjs`, `reach.mjs`, `access.mjs`, `entry.mjs`, `usb.mjs` | They start and stop their own panel and simulator; build `bin/owohost` and `bin/mock-vmrest` first |
+| `web/tests/ranking.mjs` | A `devpanel.mjs` panel; inventory and usage are stubbed in the page |
+| `web/tests/schedules.mjs` | A `devpanel.mjs` panel; the API is stubbed, so no VM is powered and no wake packet sent |
+| `web/tests/backups.mjs` | A `devpanel.mjs` panel; the privileged service and deletion are stubbed, nothing is deleted |
+| `web/tests/cockpit.mjs` | A `devpanel.mjs` panel; detection and the service are stubbed, nothing is installed |
+| `web/tests/buzzer.mjs` | A `devpanel.mjs` panel; the API is stubbed, this machine makes no sound |
+| `web/tests/peers.mjs` | A `devpanel.mjs` panel; the API is stubbed, no other panel is contacted |
+| `web/tests/gpu.mjs` | A `devpanel.mjs` panel; host data is stubbed |
+| `web/tests/logs.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, local logs are not read |
+| `web/tests/cleanup.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, this machine is not changed |
+| `web/tests/terminal.mjs` | Starts its own panel with `-terminal` and a temporary home; the local `authorized_keys` is untouched |
+| `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
+| `web/tests/settings.mjs` | Starts its own panel and simulator; needs a LAN address; uses a temporary home |
+| `web/tests/markdown.mjs`, `css-scope.mjs` | No browser or panel |
 
 ```sh
 go build -o bin/owohost ./cmd/owohost
@@ -672,48 +681,54 @@ go build -o bin/mock-vmrest ./cmd/mock-vmrest
 node web/tests/ops.mjs
 ```
 
-其他检查：
+Other checks:
 
-- 默认模式运行后，`python scripts/check_host.py http://127.0.0.1:8780` 核对采样和 SSE。
-- Linux 上 `python3 scripts/check_devices_linux.py ./bin/owohost-linux` 在私有挂载命名空间里验证设备目录变化能传到 SSE。
-- `owohostctl` 的命令、守护程序和配置有单元测试（`go test ./internal/ctl ./cmd/owohostctl`），用假的 systemd 和计划任务，不会改动本机。
-- 想在真实虚拟机上试 CPU 读数：`OWOHOST_TEST_VMX=<运行中虚拟机的 .vmx 路径> go test ./internal/vmstats -run Windows -v`。
+- With a default-mode panel running, `python scripts/check_host.py http://127.0.0.1:8780` checks sampling and SSE.
+- On Linux, `python3 scripts/check_devices_linux.py ./bin/owohost-linux` verifies in a private mount namespace that device directory changes reach SSE.
+- `owohostctl` commands, the supervisor and configuration have unit tests (`go test ./internal/ctl ./cmd/owohostctl`) with a fake systemd and scheduled tasks; the machine is not changed.
+- To try CPU readings on a real VM: `OWOHOST_TEST_VMX=<.vmx path of a running VM> go test ./internal/vmstats -run Windows -v`.
 
-打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.md)。
+Packaging: `python scripts/package_release.py` needs Python 3.12+, Go and npm; accept the result on the target system with `python scripts/check_release.py <archive>`. Results are in the [plan](docs/PLAN.md), real VMware coverage in the [on-hardware checklist](docs/WORKSTATION-VALIDATION.md).
 
-### 给发布者
+### Adding a language
 
-自更新的信任根是你的签名密钥。
+1. **Web:** copy `web/src/locales/en/` to a folder named after the language tag (for example `de`), translate the values in the JSON files, change `index.ts` to the form of `zh-CN/index.ts`, and add one line in `web/src/locales/index.ts`. The type check fails if a key is missing.
+2. **Go (CLI, API messages, alerts):** add `internal/i18n/locales/<tag>.json` mapping the English text to the translation. `go test ./internal/i18n` lists what is missing and checks format verbs.
+3. New text: write English in the code (`i18n.T`, `i18n.M`, `i18n.Errorf` in Go; a key in `locales/en` for the web) and add the translations.
+
+### For publishers
+
+The trust root of self-update is your signing key.
 
 ```sh
 go run ./cmd/release-sign keygen -out release.key
 ```
 
-- 把打印出的公钥行加进 `internal/update/verify.go` 的 `trustedKeys`，提交，再发布一个版本，这样新装的面板才信任它。
-- 私钥 `release.key` 自己保管，不要进仓库。泄露后别人能让所有已安装的面板接受恶意版本，要立刻换钥并发新版本。
-- 打包时设置 `OWOHOST_SIGN_KEY_FILE=release.key`，脚本会生成 `SHA256SUMS.txt.sig`。把压缩包、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig` 一起传到 GitHub 发布页。没有签名文件的发布，面板不会安装。
-- 版本号取自 `docs/CHANGELOG.md` 里最新的 `## vX.Y.Z — 日期` 标题，必须和 GitHub 的标签一致。
+- Add the printed public key line to `trustedKeys` in `internal/update/verify.go`, commit and publish a release, so newly installed panels trust it.
+- Keep the private key `release.key` yourself, never in the repository. If it leaks, others can make every installed panel accept a malicious version: rotate and publish at once.
+- Set `OWOHOST_SIGN_KEY_FILE=release.key` when packaging and the script writes `SHA256SUMS.txt.sig`. Upload the archives, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` to the GitHub release. The panel does not install a release without a signature.
+- The version comes from the newest `## vX.Y.Z — date` heading in `docs/CHANGELOG.md` and must match the GitHub tag.
 
-## 许可
+## License
 
-### 开源许可
+### Open source license
 
 Copyright © 2026 OwOTeam
 
-OwO! Host 以 [GNU Affero 通用公共许可证第 3 版](LICENSE)（AGPL-3.0-only）发布。你可以使用、修改和分发它，条件是：
+OwO! Host is released under the [GNU Affero General Public License version 3](LICENSE) (AGPL-3.0-only). You may use, modify and distribute it, provided that:
 
-- 分发原版或修改版时，附上许可证全文，并以 AGPL-3.0 提供完整源代码。
-- 修改后通过网络把面板提供给别人使用时，也要让这些用户能拿到你修改后的源代码。面板顶栏链接到本仓库；如果你改了代码，把它改成你自己的源码地址。
-- 保留原有的版权和许可声明。
+- When you distribute the original or a modified version, you include the full license and provide the complete source code under AGPL-3.0.
+- When you let others use a modified panel over a network, those users can also get your modified source code. The panel's top bar links to this repository; if you change the code, point it at your own source.
+- You keep the existing copyright and license notices.
 
-以 [LICENSE](LICENSE) 的英文原文为准，上面只是摘要。
+[LICENSE](LICENSE) is authoritative; the above is only a summary.
 
-### 使用许可与免责声明
+### Terms of use and disclaimer
 
-- **按原样提供，不作任何担保。** 作者不对使用本软件造成的数据丢失、服务中断或其他损失负责，详见 LICENSE 第 15、16 条。
-- **面板能直接改动宿主机。** 关机、重启、删除快照、防火墙、端口转发、系统账户和 SSH 设置都会立即生效。先在测试机上试用，给重要的虚拟机设置[受保护名单](#电源操作)，不要把面板暴露到公网。
-- **VMware 不随本项目提供。** 管理虚拟机需要你自己安装 VMware Workstation（含 vmrest、vmrun），并遵守其许可条款、自备合法授权。
-- **商标。** VMware 和 VMware Workstation 是 Broadcom Inc. 及其子公司的商标；Cloudflare、WireGuard 等名称和商标归各自的所有者。本项目与它们没有关联，也未获其认可。
-- **第三方组件。** 发布包里的 `THIRD-PARTY.txt` 列出了所用 Go 模块、Go 标准库和前端依赖（React、xterm.js 等）的许可证全文。
+- **Provided as is, without warranty.** The authors are not liable for data loss, service interruption or other damage from using this software, see sections 15 and 16 of LICENSE.
+- **The panel changes the host directly.** Shutdown, restart, snapshot deletion, firewall, port forwarding, system accounts and SSH settings take effect at once. Try it on a test machine first, put important VMs on the [protected list](#power-actions), and do not expose the panel to the internet.
+- **VMware is not included.** Managing VMs requires your own VMware Workstation installation (with vmrest and vmrun), used under its license terms.
+- **Trademarks.** VMware and VMware Workstation are trademarks of Broadcom Inc. and its subsidiaries; Cloudflare, WireGuard and other names belong to their owners. This project is not affiliated with or endorsed by them.
+- **Third-party components.** `THIRD-PARTY.txt` in the release lists the full licenses of the Go modules, Go standard library and frontend dependencies (React, xterm.js and others).
 
-[功能清单与设计](docs/DESIGN.md) · [开发计划](docs/PLAN.md) · [更新记录](docs/CHANGELOG.md) · [开发注意事项](CLAUDE.md)
+[Features and design](docs/DESIGN.md) · [Plan](docs/PLAN.md) · [Changelog](docs/CHANGELOG.md) · [Development notes](CLAUDE.md)

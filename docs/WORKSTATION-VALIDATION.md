@@ -1,184 +1,184 @@
-# Workstation Pro 真机验收
+# Workstation Pro Real-Host Validation
 
-状态：Windows 已部分通过（见下文）；已在 Debian 13 x64 核对 Workstation 26.0.0.25388281、vmrest 1.3.1 和两台运行中的 VM。vmrun 清单已确认，REST 结果另行记录。使用已打包的程序和真实 vmrest。准备一台可改变电源状态的测试 VM。在 Workstation 中操作，在 OwO! Host 中观察。
+English · [简体中文](WORKSTATION-VALIDATION.zh-CN.md)
 
-| 项目 | 操作与通过条件 |
+Status: partially passed on Windows (see below); verified Workstation 26.0.0.25388281, vmrest 1.3.1 and two running VMs on Debian 13 x64. `vmrun` inventory confirmed; REST results recorded separately. Uses packaged binaries and real vmrest. Prepare a test VM whose power state can be changed safely. Operate in Workstation and observe in OwO! Host.
+
+| Item | Action and pass criteria |
 |---|---|
-| 环境 | 记录宿主机系统、体系结构、Workstation Pro 与 vmrest 版本、OwO! Host 包名、SHA-256，以及启动 vmrest 的用户。 |
-| 连接与权限 | 使用实际监听地址、系统信任的证书和正确凭据启动面板。确认来源为 VMware。分别验证错误密码、无权访问和证书不受信任时的提示；检查页面与日志均不包含密码。 |
-| 清单可见性 | 用同一账户对照 Workstation 中已登记的虚拟机。核对运行和关机 VM 的 ID、配置路径、显示名、vCPU 和内存；覆盖空清单、空格及非 ASCII 路径。 |
-| 电源状态 | 通过：运行、暂停、恢复、挂起、强制关机、开机。客户机正常关机未测。 |
-| 虚拟机网络 | 对照虚拟网络编辑器和测试客户机，核对网卡数、连接类型、VMnet、MAC 和客户机 IP。检查关机、多网卡及 VMware Tools 不可用时的返回值。 |
-| 移除与局部失败 | 刷新期间从库中移除一台测试 VM，检查其他行继续可读，下一轮清单反映变化。 |
-| 断线与恢复 | 停止 vmrest，检查上一次清单、时间和连接提示；恢复服务后应自动更新。期间宿主机概览继续采样。 |
-| 重启与账户差异 | 重启面板与 vmrest，核对 VM 可见范围。若部署计划使用不同服务账户，再核对其可见清单与权限。 |
+| Environment | Record host OS, architecture, Workstation Pro and vmrest versions, OwO! Host package name, SHA-256, and the user running vmrest. |
+| Connection and auth | Start panel with actual listen address, system-trusted cert and valid credentials. Confirm source is VMware. Verify wrong password, forbidden (403) and untrusted cert notices; check pages and logs contain no passwords. |
+| Inventory visibility | Compare with VMs registered in Workstation's library under the same account. Verify ID, config path, display name, vCPU and memory for running and powered-off VMs; cover empty inventory, spaces and non-ASCII paths. |
+| Power states | Passed: running, paused, resumed, suspended, force off, power on. Graceful guest shutdown not yet tested. |
+| VM network | Compare against Virtual Network Editor and test guest: NIC count, type, VMnet, MAC and guest IP. Check responses when off, multi-NIC and without VMware Tools. |
+| Removal and partial failure | Remove a test VM from the library during refresh; verify other rows remain readable and the next poll reflects the removal. |
+| Disconnect and recovery | Stop vmrest; verify last inventory, timestamp and connection notice; verify automatic refresh once restored. Host overview continues sampling meanwhile. |
+| Restart and account differences | Restart panel and vmrest; check visible VMs. If deployment uses a different service account, check its visible inventory and permissions. |
 
-每个系统单独记录通过、失败或该版本不支持的项目，附时间和去除敏感信息后的差异。WSL 上的模拟验收覆盖 Linux 发布包启动和显示流程；原生 Linux 上的 Workstation 兼容性需另行记录。
+Record passed, failed or unsupported items per OS separately with timestamps and sanitized diffs. WSL mock validation covers Linux package startup and display flows; native Linux Workstation compatibility must be recorded separately.
 
-## Windows 验收（2026-12-11）
+## Windows Validation (2026-12-11)
 
-Windows 11 专业工作站版 x64（Build 26200），Workstation Pro 17.6.3 build 24583834，vmrest 1.3.1。面板由源码 `010a69d` 本地构建，发布包未复测。vmrest 与 Workstation 使用同一账户，地址 `http://127.0.0.1:8697`。
+Windows 11 Pro for Workstations x64 (Build 26200), Workstation Pro 17.6.3 build 24583834, vmrest 1.3.1. Panel built locally from source `010a69d`; release archive not re-tested. vmrest and Workstation ran under the same account at `http://127.0.0.1:8697`.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 清单可见性 | **vmrest 只列出虚拟机库里登记的 VM。** 用 `vmrun` 启动、未登记的两台运行中 VM 不在清单里；在 Workstation 中打开后立即出现。名称、路径、vCPU、内存一致，中文和空格路径正常。空清单未测。 |
-| 电源状态 | 通过：运行、暂停、恢复、挂起、强制关机、开机。客户机正常关机未测。 |
-| 挂起恢复期间 | 状态切换时 vmrest 读取配置可能返回 HTTP 500（Code 2），该行短暂显示“部分信息不可用”，下一轮恢复。首次测试中的约 90 秒未能复现。 |
-| 虚拟机网络 | 网卡数、类型、VMnet、MAC 一致（单网卡和双网卡）。关机、挂起时 IP 显示“当前电源状态不支持该查询”。 |
-| 客户机 IP | 通过：装有 VMware Tools 的客户机读到 IP，挂起恢复后一致。没有 Tools 时 vmrest 返回 HTTP 500（Code 118），页面提示“客户机未报告 IP”（修复后由测试覆盖，未再连真机）。 |
-| 认证失败 | 无凭据和错误密码均提示认证失败。无权访问（403）未测。 |
-| 证书不受信任 | 修复前只提示“无法连接 vmrest”。现单独提示证书不受信任，日志记录原因（由测试覆盖，未再连真机）。 |
-| 断线与恢复 | 通过：停止 vmrest 后保留 3 行和时间，宿主机接口正常；重启后自动恢复。 |
-| 配置文件消失 | 该 VM 从下一轮清单中移除，其他行正常；文件恢复后重新出现。 |
-| 从库中移除 | 通过：移除两台后，清单只剩保留的 VM。 |
+| Inventory visibility | **vmrest lists only VMs registered in the library.** Two running VMs started with `vmrun` without registering did not appear; they appeared immediately once opened in Workstation. Names, paths, vCPU and memory matched; Chinese and spaced paths worked. Empty inventory not tested. |
+| Power states | Passed: running, paused, resumed, suspended, force off, power on. Graceful guest shutdown not tested. |
+| During suspend/resume | Reading config during transitions may return HTTP 500 (Code 2); the row briefly showed "Partial information unavailable" and recovered on the next poll. The ~90 s delay seen in the first test did not reproduce. |
+| VM network | NIC count, type, VMnet and MAC matched (single and dual NIC). When powered off or suspended, IP showed "Not supported in current power state." |
+| Guest IP | Passed: guest with VMware Tools reported IP, consistent after suspend/resume. Without Tools, vmrest returned HTTP 500 (Code 118) and the page showed "Guest did not report an IP" (covered by tests after fix, not re-run on hardware). |
+| Authentication failure | Both missing credentials and wrong password reported auth failure. Forbidden (403) not tested. |
+| Untrusted certificate | Before fix, only reported "Cannot reach vmrest." Now reports untrusted certificate separately and logs the cause (covered by tests, not re-run on hardware). |
+| Disconnect and recovery | Passed: stopping vmrest kept 3 rows and timestamp while host endpoints kept working; recovered automatically on restart. |
+| Config file missing | That VM disappeared from the next poll while other rows worked; reappeared when the file was restored. |
+| Removed from library | Passed: after removing two VMs, only the kept VM remained. |
 
-## Debian 13 只读检查（2026-12-11）
+## Debian 13 Read-Only Check (2026-12-11)
 
-Workstation 26.0.0.25388281，vmrest 1.3.1 build 25388281。vmrun 列出两台运行中的虚拟机，两个 VMX 文件各配置一张启用的网卡。vmrun 查询未取得可确认的客户机 IP。
+Workstation 26.0.0.25388281, vmrest 1.3.1 build 25388281. `vmrun` listed two running VMs, each `.vmx` configured with one enabled NIC. `vmrun` query obtained no verifiable guest IP.
 
-经许可临时运行 `vmrest -U -p -1`。Unix 套接字上的 `GET /api/vms` 在未提供 vmrest 凭据时返回 HTTP 401。已确认临时进程退出、套接字停止监听，两台 VM 仍在运行。使用有效凭据读取清单、网卡和 IP 的真机验收待完成。记录中不保存连接凭据。
+Temporarily ran `vmrest -U -p -1` with permission. `GET /api/vms` on the Unix socket returned HTTP 401 without vmrest credentials. Confirmed the temporary process exited and the socket stopped listening while both VMs remained running. Real-host validation of inventory, NICs and IPs with valid credentials remains open. No credentials are saved in records.
 
-## v0.4 创建、配置与快照
+## v0.4 Creation, Settings and Snapshots
 
-只在测试虚拟机和新建的虚拟机上做；生产虚拟机只验证“被拦截”。先给面板用户设好虚拟机目录和镜像目录的读写权限，并用 `owohostctl config set vm-dir <路径>` 指定目录。
+Run only on test VMs and newly created VMs; on production VMs verify only that actions are blocked. Grant the panel user read/write permission on the VM directory and images directory first, and set `owohostctl config set vm-dir <path>`.
 
-| 项目 | 操作与通过条件 |
+| Item | Action and pass criteria |
 |---|---|
-| 已验证（2026-12-12，Windows 11、Workstation 17.6.3） | 不经 vmrest，用面板自己的代码：建盘、写 `.vmx`、`vmrun start` 能开机并进入运行状态；扩容成功，有快照时 vdiskmanager 拒绝；创建、恢复、删除快照可用，`listSnapshots showTree` 用制表符缩进，解析出的层级正确；改 vCPU、内存、新增硬盘和网卡、清空光驱后能再次开机。第一版 `.vmx` 缺 `pciBridge`，会因 “No PCIe slot available” 在开机时崩溃，已修复。**仍未验证**：Linux |
-| 已验证（2026-12-12，经面板接口与真实 vmrest） | 新建后 vmrest 立即登记并能开机；改 vCPU、内存、新增硬盘和网卡、换光驱后，vmrest 清单立即读到新的 vCPU 与内存；运行中改配置被拒；被挂载的镜像删不掉、卸下后可删；受保护的虚拟机的删除、改配置、恢复和删除快照都被拦下，没有请求到达 VMware；记录里有全部操作。**vmrest 的删除会删虚拟机文件，但留下 `.vmxf` 和面板自己的 `.owohost.bak`，也不删文件夹**，面板现在在删除后清理这几个文件，文件夹空了才删。运行中的虚拟机创建快照约 2.5 分钟（1 GiB 内存）；Debian 生产机上 8 GiB 约 12 分钟，超过了当时 10 分钟的上限（已改为后台执行、上限 1 小时），删除该快照约 3 秒。改后在同一台机器上复测（2026-12-13，rc.3）：接口立即返回 202，约 12 分钟后任务与操作记录均为成功，随后经面板删除成功。Debian 上镜像上传与删除、读取硬件配置、受保护虚拟机的拦截也已通过。2026-12-13 又在关机的 TestVM 上测过：新增与扩容硬盘、有快照时拒绝扩容、改 vCPU、内存和网卡后 vmrest 立即读到新值、快照恢复还原配置、卸下硬盘后 `.vmx` 与测试前一致。测出改配置会把 `.vmx` 权限从 755 改成 640，已修复。rc.4 上又测了新建与删除：虚拟机建在配置的目录下，`.vmx` 可执行，vmrest 立即登记并能开机，运行中删除被拒，关机后删除连文件夹一起清掉。Debian 上的主要功能至此都测过。恢复到“运行中创建的快照”后虚拟机处于已挂起状态，要再开机、关机才能改配置。有快照的磁盘扩容现在会先给出明确提示 |
-| 新建 | 用向导建一台 Linux 虚拟机并挂载镜像；Workstation 里能看到并开机进入安装程序。再建一台 UEFI 的。失败时（如目录无权限）不留残余文件夹 |
-| 改配置 | 关机后改 vCPU、内存，开机后客户机里读到新值；新增硬盘、光驱、网卡并开机验证；卸下后磁盘文件仍在。**确认 vmrest 清单里的 vCPU 与内存在改过 `.vmx` 后立即更新** |
-| 扩容 | 对没有快照的磁盘扩容，客户机里看到更大的磁盘；有快照时得到明确的失败提示 |
-| 快照 | 运行中和关机各创建、恢复、删除一次；建两层以上的快照，**核对 `vmrun listSnapshots <vmx> showTree` 的缩进与页面层级一致**；运行中创建时记录耗时 |
-| 受保护 | 对受保护的虚拟机：删除被拒绝，改配置、恢复和删除快照没有名称就被拒绝 |
-| 镜像 | 上传一个大于 1 GiB 的 ISO，进度条前进、文件完整（核对哈希）；中断上传后目录里没有残片；被挂载的镜像不能删除 |
-| 回退 | 改配置后用 `.vmx.owohost.bak` 还原，虚拟机仍可启动 |
+| Verified (2026-12-12, Windows 11, Workstation 17.6.3) | Without vmrest, using the panel's own code: disk creation, `.vmx` generation and `vmrun start` booted to running; disk resize succeeded and `vdiskmanager` refused when snapshots existed; create, revert and delete snapshot worked, `listSnapshots showTree` uses tab indentation and parsed hierarchy matched; changing vCPU, memory, adding disk/NIC and clearing CD drive booted again. First `.vmx` lacked `pciBridge` and crashed on boot with "No PCIe slot available" (fixed). **Still unverified**: Linux. |
+| Verified (2026-12-12, via panel API and real vmrest) | Newly created VM registered with vmrest immediately and booted; after changing vCPU, memory, adding disk/NIC and swapping ISO, vmrest inventory showed updated vCPU and memory immediately; editing while running rejected; attached ISO cannot be deleted and becomes deletable after detach; delete, edit, snapshot revert and snapshot delete on protected VMs were all blocked before reaching VMware; all actions recorded in history. **vmrest delete removes VM files but leaves `.vmxf` and the panel's `.owohost.bak`, and does not delete the folder**; the panel now cleans those files after delete and removes the folder if empty. Snapshotting a running VM took ~2.5 min (1 GiB RAM); 8 GiB on the Debian production host took ~12 min, exceeding the original 10-minute cap (moved to background with 1-hour cap); deleting that snapshot took ~3 s. Re-tested on the same machine after the fix (2026-12-13, rc.3): API returned 202 immediately, task and journal succeeded after ~12 min, and subsequent delete via panel succeeded. ISO upload/delete, hardware config reading and protected VM blocking also passed on Debian. On 2026-12-13 re-tested on powered-off TestVM: add/grow disk, reject grow with snapshots, immediate vmrest update for vCPU/memory/NIC edits, snapshot revert restoring config, and detaching disk returning `.vmx` to pre-test state. Caught `.vmx` permissions changing from 755 to 640 on edit and fixed it. On rc.4 re-tested create and delete: VM created in configured folder, `.vmx` executable, vmrest registered immediately and booted, delete while running rejected, delete while off removed the folder too. Core Debian features verified. Reverting to a running snapshot leaves the VM suspended; power on and shut down before editing settings. Disk resize with snapshots now gives a clear upfront message. |
+| New VM | Create a Linux VM with an ISO attached via wizard; visible in Workstation and boots into installer. Create a UEFI one too. On failure (such as unwritable directory), no leftover folder remains. |
+| Edit settings | Change vCPU and memory while off, verify inside guest after boot; add disk, CD drive and NIC and verify after boot; detached disk file stays on disk. **Confirm vmrest inventory updates vCPU and memory immediately after `.vmx` edit.** |
+| Grow disk | Grow a disk without snapshots and see larger disk inside guest; with snapshots, get a clear error. |
+| Snapshots | Create, revert and delete once while running and once while off; create two or more levels, **verify `vmrun listSnapshots <vmx> showTree` indentation matches the page tree**; record duration for running snapshots. |
+| Protected | On protected VMs: delete is rejected, and edit, revert and delete snapshot are rejected without the VM name. |
+| Images | Upload an ISO > 1 GiB; progress bar advances and file hash matches; interrupted upload leaves no fragments; attached ISO cannot be deleted. |
+| Rollback | Restore `.vmx.owohost.bak` after editing settings; VM still boots. |
 
-## v0.5 终端、密钥与扩展管理
+## v0.5 Terminal, Keys and Extended Management
 
-2026-12-13 在 Windows 开发机（Workstation 17.6.3）上只读核对：`vmrun` 1.17.0 提供 `clone`、`pause`、`unpause`、`upgradevm`、`installTools` 和共享文件夹命令；`vmcli` 没有添加虚拟 TPM 或加密的命令，所以面板不能无界面创建可安装的 Windows 11；向导里的 guestOS 取值都在 `vmware-vmx.exe` 中找到。没有创建或改动任何虚拟机。
+Read-only check on the Windows dev box (Workstation 17.6.3) on 2026-12-13: `vmrun` 1.17.0 supports `clone`, `pause`, `unpause`, `upgradevm`, `installTools` and shared-folder commands; `vmcli` has no command to add vTPM or encryption, so the panel cannot create installable Windows 11 VMs headlessly; wizard `guestOS` values were all found in `vmware-vmx.exe`. No VMs created or modified.
 
-| 项目 | 操作与通过条件 |
+| Item | Action and pass criteria |
 |---|---|
-| Linux 终端 | Debian 宿主机上用 `-terminal` 启动：打开 bash，`ls --color`、`top`、`vim` 显示正常；关闭标签后 `ps -o pgid` 查不到该终端的进程组；面板重启后不留下 shell |
-| systemd 限制 | 终端里 `sudo -v` 失败（`NoNewPrivileges`）；`env` 里没有 `OWOHOST_` 开头的变量 |
-| SSH | 从面板连到测试虚拟机：首次连接核对指纹；在测试虚拟机上换主机密钥后再连被拒绝；用面板生成的密钥登录 |
-| authorized_keys | 在测试账户上添加、删除公钥，`ssh -i` 登录结果随之变化；`.owohost.bak` 是改动前的内容 |
-| 暂停与继续 | 测试虚拟机运行中暂停、继续；受保护的虚拟机暂停要输入名称，继续不需要 |
-| 客户机系统 | Workstation 26 上用新的 guestOS（如 `debian13-64`、`windows2022srvNext-64`）新建，Workstation 界面显示对应系统名 |
-| 名称 | 已有虚拟机的显示名与文件名不同时，面板显示显示名；按文件名配置的受保护虚拟机仍需输入名称 |
-| 克隆 | 测试虚拟机完整克隆和从快照链接克隆各一次，新虚拟机能开机；Linux 无桌面时 `vmrun clone` 可用 |
-| 登记 | 把一台拷来的虚拟机放进虚拟机目录，从面板登记后能开机 |
-| 高级选项 | 改 USB、嵌套虚拟化、安全启动、固定 MAC、自定义 VMnet 后，Workstation 设置界面显示一致，虚拟机能开机；“下次开机进入固件设置”在 BIOS 和 UEFI 下各试一次 |
-| 虚拟网络 | Windows 与 Linux 上 `/api/vmnet` 和 NAT 端口转发的增删生效（从另一台机器连宿主机端口） |
-| 维护 | 测试虚拟机上升级硬件兼容性（确认旧 `.vmx` 备份）、安装 VMware Tools、整理和压缩磁盘 |
+| Linux terminal | On Debian host with `-terminal`: open bash, verify `ls --color`, `top`, `vim`; after closing tab, `ps -o pgid` finds no leftover process group; no lingering shell after panel restart. |
+| systemd restrictions | In terminal `sudo -v` fails (`NoNewPrivileges`); `env` has no `OWOHOST_*` variables. |
+| SSH | Connect from panel to test VM: verify fingerprint on first connect; rotate host key on test VM and verify reconnect is rejected; sign in using a panel-generated key. |
+| `authorized_keys` | Add and remove keys on a test account and verify `ssh -i` changes accordingly; `.owohost.bak` holds previous contents. |
+| Pause and resume | Pause and resume a running test VM; protected VMs ask for name on pause, not on resume. |
+| Guest OS | Create VMs on Workstation 26 with newer `guestOS` values (such as `debian13-64`, `windows2022srvNext-64`); Workstation UI shows matching guest OS names. |
+| Names | When an existing VM's display name differs from its file name, panel shows the display name; a protected VM configured by file name still requires typing the name. |
+| Clone | One full clone and one linked clone from snapshot on a test VM; new VMs boot; `vmrun clone` works headless on Linux. |
+| Register | Place a copied VM into the VM directory, register it from the panel and verify it boots. |
+| Advanced options | Change USB, nested virtualization, secure boot, static MAC and custom VMnet; Workstation settings match and VM boots; test "enter firmware on next boot" on both BIOS and UEFI. |
+| Virtual networks | `/api/vmnet` and NAT port forward add/delete take effect on Windows and Linux (connect to host port from another machine). |
+| Maintenance | Upgrade hardware compatibility on a test VM (check `.vmx` backup), install VMware Tools, defragment and shrink disk. |
 
-### Windows 验收（2026-12-13）
+### Windows Validation (2026-12-13)
 
-Windows 11 开发机（AMD，开着 Hyper-V），Workstation 17.6.3、vmrest 1.3.1，测试虚拟机 Debian 13（硬件版本 21，装有 open-vm-tools），面板为 v0.4.0 的构建，独立数据目录。生产虚拟机不在这台机器上。
+Windows 11 dev box (AMD, Hyper-V enabled), Workstation 17.6.3, vmrest 1.3.1, test VM Debian 13 (hardware version 21, `open-vm-tools` installed), panel build of v0.4.0 with isolated data directory. Production VMs are not on this machine.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 名称 | 通过：显示名与文件名相同，面板显示正常 |
-| 高级选项 | 通过：读出的值与 `.vmx` 一致；USB 3.1、开机停留 2 秒、固定 MAC 只改了对应的行，VMware 开机接受；客户机拿到该 MAC 和 IP。**嵌套虚拟化在这台宿主机上不支持**：VMware 弹出无界面可答的提问后开机失败，面板只能报“上游错误”，已在选项说明里写明 |
-| USB 改回 2.0 | VMware 能开机，但 3.1 控制器下自动建的设备条目留着；已改为随控制器一起去掉 |
-| 电源 | 通过：开机、暂停、继续、正常关机；已暂停时再暂停直接返回成功 |
-| 快照与克隆 | 通过：后台创建快照、从快照链接克隆（2.6 MB）并自动登记、删除克隆（文件夹一并清理）、删除快照并合并。**克隆原样继承了固定 MAC**，已改为克隆后重新生成 |
-| 移出清单 | **不通过**：`inventory.vmls` 改写正确并留了备份，但 vmrest 重启后仍列出该链接克隆；这一版去掉该功能 |
-| 维护 | 整理磁盘通过；有快照时压缩被拒绝（`hasSnapshots`）；安装 VMware Tools 失败：Workstation 17.6 没有 Linux 的 Tools 映像，已在说明里写明用 open-vm-tools；升级硬件兼容性不可撤销，未在真机执行 |
-| 终端 | 通过：打开 PowerShell，环境里没有任何 `OWOHOST_` 变量，`TERM=xterm-256color` |
-| 恢复 | 测试结束后删除了克隆和快照，`.vmx` 换回测试前的备份 |
+| Names | Passed: display name matched file name, shown normally. |
+| Advanced options | Passed: values read matched `.vmx`; USB 3.1, 2-second boot delay and static MAC modified only their lines and VMware accepted them on boot; guest received the MAC and IP. **Nested virtualization is unsupported on this host**: VMware popped a headless-unanswerable prompt and failed to boot, panel reported upstream error; documented in option hints. |
+| USB downgrade to 2.0 | VMware booted, but auto-created device entries under the 3.1 controller remained; updated to remove them with the controller. |
+| Power | Passed: power on, pause, resume, shut down; pausing an already paused VM succeeded immediately. |
+| Snapshots and clone | Passed: background snapshot, linked clone from snapshot (2.6 MB) with auto-register, delete clone (folder cleaned too), delete and merge snapshot. **Clone copied the static MAC verbatim**; updated to regenerate MAC after cloning. |
+| Unregister | **Failed**: `inventory.vmls` was rewritten cleanly with backup, yet vmrest still listed the linked clone after restart; dropped this feature for the release. |
+| Maintenance | Defragment passed; shrink rejected with snapshots (`hasSnapshots`); install VMware Tools failed because Workstation 17.6 ships no Linux Tools ISO (hint updated to recommend `open-vm-tools`); hardware compatibility upgrade is irreversible and not run on hardware. |
+| Terminal | Passed: PowerShell opened with no `OWOHOST_*` variables and `TERM=xterm-256color`. |
+| Cleanup | Deleted clone and snapshot and restored `.vmx` from backup afterwards. |
 
-### Debian 验收（2026-12-13）
+### Debian Validation (2026-12-13)
 
-Debian 13 宿主机（无桌面），Workstation 26（vmrest 1.3.1，unix 套接字），已装面板为 v0.3.1，测试用另起的 v0.4.0 临时面板（回环 8790，独立数据目录，`setpriv --no-new-privs`），经 SSH 隧道访问。生产虚拟机全程运行，没有向它发任何请求。单元测试包在宿主机上运行。
+Debian 13 host (headless), Workstation 26 (vmrest 1.3.1, unix socket), installed panel v0.3.1, test panel v0.4.0 on loopback 8790 with isolated data dir and `setpriv --no-new-privs`, accessed via SSH tunnel. Production VMs stayed running with zero requests sent to them. Unit tests ran on the host.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 单元测试 | 11 个包通过；PTY 清理测试因检查过早失败一次，进程组 20 ms 后消失，测试已改为轮询 |
-| 终端 | 通过：bash 里没有 `OWOHOST_` 变量，`TERM=xterm-256color`，尺寸正确；`sudo` 因 `NoNewPrivileges` 被拒；关闭后后台的 `sleep` 没有残留 |
-| SSH | 通过（临时用户态 sshd，只认临时授权文件）：首次连接给出与主机密钥一致的指纹，用面板生成的密钥登录；换主机密钥后带信任指纹也被拒绝。本机 `authorized_keys` 只读核对，5 条全部解析 |
-| 电源 | 通过：暂停、继续、正常关机、开机 |
-| 高级选项 | 通过：USB 3.1、嵌套虚拟化、开机停留写入后开机正常 |
-| 快照与链接克隆 | 通过（无桌面 `vmrun clone` 可用）；克隆首次开机生成新 MAC。删除快照合并成功 |
-| 清单残留 | vmrest 删除虚拟机后，`inventory.vmls` 里条目还在（vmrest 清单不显示）；测试产生的条目已手动清掉 |
-| 维护 | 有快照时压缩被拒；安装 Tools 失败：Workstation 26 只带 `windows.iso`；整理磁盘因测试机 62 GB、与生产机同盘，没有执行；升级硬件兼容性未执行 |
-| 虚拟网络 | 列表可读；端口转发被 vmrest 拒绝（`/etc/vmware/vmnet8/nat/nat.conf` 属 root），页面已说明原因 |
-| 生产机拦截 | 未测：不向生产机发任何电源请求 |
+| Unit tests | 11 packages passed; PTY cleanup test failed once by checking too early (process group exited 20 ms later), test updated to poll. |
+| Terminal | Passed: bash had no `OWOHOST_*` variables, `TERM=xterm-256color`, right dimensions; `sudo` refused due to `NoNewPrivileges`; background `sleep` exited on close. |
+| SSH | Passed (temporary user-space sshd with temp authorized file): first connect matched host key fingerprint, signed in with panel key; rotated host key rejected even with trusted fingerprint. Read-only check of local `authorized_keys` parsed all 5 lines. |
+| Power | Passed: pause, resume, shut down, power on. |
+| Advanced options | Passed: USB 3.1, nested virtualization and boot delay applied and booted normally. |
+| Snapshots and linked clone | Passed (headless `vmrun clone` worked); clone generated a new MAC on first boot. Snapshot delete/merge succeeded. |
+| Inventory residue | After vmrest deleted a VM, its entry stayed in `inventory.vmls` (not shown in vmrest inventory); test entry cleaned up manually. |
+| Maintenance | Shrink rejected with snapshots; Tools install failed because Workstation 26 ships only `windows.iso`; defragment skipped because the test VM shares a 62 GB disk with production VMs; hardware compatibility upgrade skipped. |
+| Virtual networks | List readable; port forwarding rejected by vmrest (`/etc/vmware/vmnet8/nat/nat.conf` owned by root), reason shown on page. |
+| Production blocking | Not tested: no power requests sent to production VMs. |
 
-测试期间的一处操作失误：在删快照前把快照前的 `.vmx` 还原回去，导致删快照报“磁盘被多次使用”；把磁盘指向改回快照后的文件即恢复。面板自身流程不会出现这种情况。
+One operator mistake during testing: restoring the pre-snapshot `.vmx` before deleting the snapshot caused "disk in use multiple times"; pointing the disk back to the snapshot file resolved it. The panel's own workflow avoids this.
 
-## 监听地址与 vmrest 账号（未在真机验收）
+## Listen Address and vmrest Account (Not Verified on Real Hardware)
 
-| 项目 | 操作与通过条件 |
+| Item | Action and pass criteria |
 |---|---|
-| 换监听地址 | Debian 宿主机上从设置页改到另一个局域网地址，systemd 重启后在新地址确认；再改一次不确认，90 秒后自动换回 |
-| 首次创建账号 | 一台没有 `~/.vmrestCfg` 的宿主机：安装、设面板密码、在设置页创建账号，虚拟机清单随即出现 |
-| 覆盖账号 | 已有账号时页面先询问；确认后 `owohost-vmrest` 由 systemd 拉起，运行中的虚拟机不受影响 |
+| Change listen address | Switch to another LAN address from Settings on Debian host, confirm after systemd restart; change again without confirming and verify auto-revert after 90 s. |
+| First account creation | Host without `~/.vmrestCfg`: install, set up panel, create account in Settings; VM inventory appears immediately. |
+| Overwrite account | Page asks first when an account exists; after confirming, `owohost-vmrest` is started by systemd while running VMs are unaffected. |
 
-## 硬盘监控与选盘创建（未在真机验收）
+## Drive Monitoring and Target-Drive Creation (Not Verified on Real Hardware)
 
-| 项目 | 操作与通过条件 |
+| Item | Action and pass criteria |
 |---|---|
-| 硬盘列表 | Debian 宿主机上与 `df`、`lsblk` 对照：各数据盘都在，没有回环盘；复制大文件时读写速度相应上升 |
-| 选盘创建 | 在非默认盘上新建测试虚拟机，文件出现在所示文件夹，能开机；不可写的盘显示为不可选 |
-| 指定文件夹 | 为数据盘指定一个文件夹后新建和克隆，都落在该文件夹 |
+| Drive list | Compare with `df` and `lsblk` on Debian host: all data drives present, no loop devices; read/write rates rise when copying a large file. |
+| Create on selected drive | Create test VM on a non-default drive, verify files appear in the shown folder and boot; unwritable drives marked unselectable. |
+| Custom folder | Set a folder for a data drive, verify both New VM and Clone land inside it. |
 
+## Host Accounts: Password and Sign-In Public Keys (2026-12-15, Debian 13 Container)
 
-## 主机账户：密码与登录公钥（2026-12-15，Debian 13 容器）
+Environment: throwaway local Docker container `debian:trixie` (13.8, OpenSSH 10.0p2) with `openssh-server`, running real `owohost admin-agent` as root (built from `e3fa754` plus fixes from this pass), panel user `vmowner` (UID 1000), requests sent as the panel user over the Unix socket just like the panel proxy. No systemd in the container, so sshd reload and SSH login methods were out of scope. Container deleted afterwards. This is not the Debian test VM; M36 in PLAN still needs the test VM.
 
-环境：本机一次性 Docker 容器 `debian:trixie`（13.8，OpenSSH 10.0p2），装 openssh-server，以 root 运行真实的 `owohost admin-agent`（构建自 e3fa754 加本节的修复），面板用户 `vmowner`（UID 1000），请求以面板用户身份经 Unix 套接字发送，与面板的转发一致。容器里没有 systemd，所以 sshd 重新加载和 SSH 登录方式不在本次范围内。验收后容器已删除。不是 Debian 测试虚拟机，PLAN 的 M36 仍要在测试虚拟机上做。
-
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 设置、重设密码 | 通过：设密码前密码登录被拒；设置后能登录；重设后旧密码失效、新密码能登录；面板用户也能改并登录；root、系统用户 `_apt` 返回 403，过短密码 400；密码不进辅助服务和 sshd 的日志 |
-| 写入公钥 | 通过：两把公钥（含 `#` 注释和 `from=` 选项）写入后都能登录；`.ssh` 为 700、`authorized_keys` 为 600，都属于该用户；读回指纹，列表计数为 2；删掉一把后它不能登录、另一把仍可；不留临时文件 |
-| 拒绝与不变 | 通过：坏行返回行号，文件不变；root 读写都返回 403；面板用户能设公钥并登录 |
-| 链接攻击 | 通过：`authorized_keys` 链接到 `/etc/shadow` 时读取被拒、不泄露内容，列表显示“读不到”，保存换掉的是链接本身；预先放置链接到 `/etc/shadow` 的临时文件时写入被拒；`.ssh` 链接到 `/root/.ssh` 时读写都被拒。`/etc/shadow`、`/etc/passwd` 和 root 的 `authorized_keys` 校验和不变 |
-| 没有主目录 | 通过：`useradd -M` 的用户读为空，写返回 `noHome` |
+| Set and reset password | Passed: password login rejected before setting; login worked once set; old password rejected and new one worked after reset; panel user could also change and sign in; `root` and system user `_apt` returned 403, too-short password 400; passwords absent from helper and sshd logs. |
+| Write public keys | Passed: two public keys (including `#` comment and `from=` option) both logged in; `.ssh` mode 700, `authorized_keys` mode 600, owned by user; fingerprints read back, count 2; deleting one blocked it while the other still worked; no temp files left. |
+| Reject and keep intact | Passed: bad line returned line number without altering file; `root` read/write returned 403; panel user could set keys and sign in. |
+| Symlink attacks | Passed: reading `authorized_keys` symlinked to `/etc/shadow` was rejected without leaking contents (list showed unreadable), saving replaced the symlink itself; pre-planted temp symlink to `/etc/shadow` rejected on write; `.ssh` symlinked to `/root/.ssh` rejected for both read and write. Checksums of `/etc/shadow`, `/etc/passwd` and root's `authorized_keys` unchanged. |
+| No home directory | Passed: user created with `useradd -M` read empty and returned `noHome` on write. |
 
-发现并已修复：写临时文件原用 `tee`，失败时它回显的公钥会进入错误详情和日志，改为 `dd of=… status=none`；没有主目录时原来报 `mkdir` 的原话，改为先 `test -d` 并返回 `noHome`。另：OpenSSH 10 默认的 `PerSourcePenalties` 会在同一来源多次登录失败后暂时断开连接，验收中两项因此误报，关掉它后复测通过。在生产机上连续试错同样会被暂时拒绝，这是 sshd 的防护，不是面板的问题。
+Found and fixed: writing temp files originally used `tee`, whose echoed key on failure entered error details and logs — switched to `dd of=… status=none`; missing home directory previously returned raw `mkdir` error — added `test -d` check returning `noHome`. Note: OpenSSH 10's default `PerSourcePenalties` temporarily drops connections after multiple failed attempts from the same IP, causing two false failures until disabled for re-test; on production hosts consecutive failed attempts will similarly be throttled by sshd.
 
-## WireGuard 接管与防火墙（2026-12-15，生产宿主机）
+## WireGuard Adoption and Firewall (2026-12-15, Production Host)
 
-按用户决定直接在生产宿主机上验收（Debian 13.8，内核 6.12，wireguard-tools 1.0.20210914，iptables 1.8.11 nf_tables）。程序 `v0.6.1-dev.ef3f9d9`，操作以面板用户身份经辅助服务的 Unix 套接字发送，所以这些操作不在面板的操作记录里。没有重启宿主机：上面运行着生产虚拟机。
+Per user decision, verified directly on the production host (Debian 13.8, kernel 6.12, `wireguard-tools` 1.0.20210914, `iptables` 1.8.11 `nf_tables`). Binary `v0.6.1-dev.ef3f9d9`; requests sent as the panel user over the helper's Unix socket, so these actions are not in the panel's operation history. Host was not rebooted because production VMs were running.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 部署 | 通过：面板 60 秒内恢复；`owohostctl admin on` 重启了辅助服务；两台虚拟机一直在运行。备份在 `/var/backups/owohost/20261215-225608/` 和 `…/20261215-230002/`（含 `wireguard-manager.sh` 和原来的 WireGuard 文件） |
-| 接管预览 | 第一次没有读到局域网设置（旧脚本的 `home-manager.env` 读不到），修复后改从防护脚本读，得到 192.168.0.0/24、网关 192.168.0.1、防护端口 22 和 3389；5 个用户的名称、地址和私钥都从客户端文件导入 |
-| 接管 wg0 | 通过：5 个用户的公钥、地址和收发计数不变，接口没有重启（日志里最后一次启动仍是 12 月 11 日）；诊断六项都正常（运行、IPv4 转发、UDP 51820 放行、SSH/RDP 防护、端口监听、对外地址解析）。原文件打包在 `/var/lib/owohost-admin/backups/adopt-wg0-20261215-220016.tar.gz` |
-| 再次下载配置 | 通过：与旧脚本生成的客户端配置格式一致（地址、DNS、对外地址、路由、保活），二维码生成 |
-| 默认拒绝试用 | 通过：保留入口为 ICMP、面板 8780、SSH 2045、WireGuard 51820、DHCP 68、DHCPv6 546；试用期间从局域网访问面板、新建 SSH、ping 都正常；“局域网放行 9090”加“拒绝 192.168.0.5 访问 9090”时本机访问 Cockpit 被拒，说明拒绝优先 |
-| 自动恢复 | 通过：不确认，90 秒后换回原规则，Cockpit 恢复；没有创建开机服务 |
-| 保留 | 通过：确认后 `owohost-firewall.service` 启用，`ExecStart=/usr/sbin/nft -f /var/lib/owohost-admin/firewall.nft`；最后改回“默认放行、无规则”并保留 |
+| Deploy | Passed: panel back within 60 s; `owohostctl admin on` restarted helper; both VMs stayed running. Backups at `/var/backups/owohost/20261215-225608/` and `…/20261215-230002/` (including `wireguard-manager.sh` and original WireGuard files). |
+| Adoption preview | First run missed LAN settings (`home-manager.env` of old script unreadable); fixed to read from protection script, yielding `192.168.0.0/24`, gateway `192.168.0.1`, protected ports 22 and 3389; imported names, IPs and private keys for 5 users from client files. |
+| Adopt wg0 | Passed: all 5 users kept their public keys, IPs and byte counters without restarting the interface (log still showed last start on Dec 11); all 6 diagnostics passed (up, IPv4 forward, UDP 51820 allowed, SSH/RDP protection, port listening, endpoint resolution). Originals archived at `/var/lib/owohost-admin/backups/adopt-wg0-20261215-220016.tar.gz`. |
+| Re-download configs | Passed: matched format of old script (address, DNS, endpoint, routes, keepalive); QR code rendered. |
+| Default-deny trial | Passed: kept ports ICMP, panel 8780, SSH 2045, WireGuard 51820, DHCP 68, DHCPv6 546; during trial, LAN panel access, new SSH and ping all worked; adding "LAN allow 9090" plus "deny 192.168.0.5 on 9090" blocked local Cockpit access, confirming deny precedes allow. |
+| Auto-revert | Passed: unconfirmed changes reverted to original rules after 90 s and Cockpit recovered; no boot service created. |
+| Keep | Passed: confirming enabled `owohost-firewall.service` with `ExecStart=/usr/sbin/nft -f /var/lib/owohost-admin/firewall.nft`; switched back to "default allow, no rules" and kept afterwards. |
 
-未验：手机或电脑经 WireGuard 新建连接并访问局域网（需要用户的设备）；重启后由 `owohost-firewall.service` 加载规则（要重启宿主机，或运行 `sudo systemctl restart owohost-firewall`）；辅助服务在试用期间重启时恢复原规则（只有单元测试）；Windows 部分。
+Not verified: new phone or PC connection over WireGuard to LAN (requires user's device); boot-time loading via `owohost-firewall.service` (needs reboot or `sudo systemctl restart owohost-firewall`); helper restart reverting mid-trial rules (unit tests only); Windows side.
 
-## 网页控制台（2026-12-17，本机 Ubuntu、Workstation 26.0.0）
+## Web Console (2026-12-17, Local Ubuntu, Workstation 26.0.0)
 
-用临时目录里一台不带硬盘的虚拟机（`vmrun start … nogui`，不进清单），用完已删除。
+Tested with a diskless VM in a temporary directory (`vmrun start … nogui`, outside inventory), deleted afterwards.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| VMware 的 VNC | 通过：写入 `RemoteDisplay.vnc.enabled`、`ip = 127.0.0.1`、端口和密码后开机，VNC 只监听 `127.0.0.1`；要求 VNC 密码认证，开机时 VMware 自己补上加密的 `key` |
-| 认证 | 通过：面板算出的应答被接受；密码错误时 VMware 直接断开，不回结果 |
-| 经面板转发 | 通过：编辑页同一套代码写的 `.vmx`，经登录后的 WebSocket 打开，浏览器一侧收到“不需要认证”、720×400 的画面参数和画面更新；操作记录有打开 |
+| VMware VNC | Passed: writing `RemoteDisplay.vnc.enabled`, `ip = 127.0.0.1`, port and password and powering on bound VNC strictly to `127.0.0.1`; VNC password auth required, VMware generated encrypted `key` at boot. |
+| Auth | Passed: panel challenge-response accepted; wrong password caused VMware to drop connection without reply. |
+| Panel relay | Passed: `.vmx` written by Edit page code opened via authenticated WebSocket; browser side received "no auth required", 720×400 screen params and framebuffer updates; open logged in operation history. |
 
-未验：真实浏览器里 noVNC 显示 VMware 的画面（浏览器测试用的是替身 VNC）、装了系统的客户机、Windows 宿主机。
+Not verified: real browser noVNC rendering of VMware display (browser test uses mock VNC), guest OS install, Windows host.
 
-## 灯光、清理、日志、显卡与节点（2026-12-18，两台真机）
+## Lighting, Cleanup, Logs, GPU and Nodes (2026-12-18, Two Real Hosts)
 
-T200（Debian 13，Ryzen 7 5700G，X570 I AORUS PRO WIFI，生产宿主机）与 ubuntu.owoserver.com（Ubuntu 26.04.1，RTX 3070）。按 `7439c84`、`bb03de5`、`758052b`、`eb898d2` 逐次部署，每次先在 8799 端口用复制的数据目录演练，切换后 60 秒内健康检查，均未触发回滚；T200 上两台运行中的虚拟机全程未受影响。
+T200 (Debian 13, Ryzen 7 5700G, X570 I AORUS PRO WIFI, production host) and `ubuntu.owoserver.com` (Ubuntu 26.04.1, RTX 3070). Deployed sequentially at `7439c84`, `bb03de5`, `758052b`, `eb898d2`, each rehearsed first on port 8799 with a copied data dir and health-checked within 60 s after switch with zero rollbacks; both running VMs on T200 stayed unaffected throughout.
 
-| 项目 | 结果 |
+| Item | Result |
 |---|---|
-| 灯光 | 面板的 OpenRGB 客户端读出 T200 上两条 Corsair Vengeance RGB Pro DDR4 和主板，模式列表正确。真实内存条没有 Static 模式，单色和关灯走 Direct。需要 `acpi_enforce_resources=lax` 才能访问内存的 SMBus。面板里的设置与告警联动未在浏览器里实测 |
-| 存储清理 | 特权服务在两台上测量正确（Ubuntu 约 1.2 GB 可清理）；没有实际执行清理 |
-| 蜂鸣器 | T200 上通过特权服务播放三声短鸣，用户确认听到 |
-| 系统日志 | 以 root 读取真实日志：SSH 登录（Debian 13 记为 `sshd-session`）、会话、sudo、软件包、开机记录解析正确。普通用户读不到登录成功和会话记录，所以必须经特权服务 |
-| 显卡显存 | Ubuntu 上读到 RTX 3070（约 1.5 / 8 GB）；T200 只有核显，正确地不显示 |
-| 节点 | 两台用配对码配对成功（用户在浏览器操作），双向读取只读状态、留言正常。升级后配对保留，双向读取验证到新版本、虚拟机、显卡、告警和 Cockpit 地址。陌生人访问页面、`/peer/` 路径、错误令牌、无配对码的配对请求均为 404 |
-| Cockpit | 两台的 9090 端口都能连上，状态里带出地址 |
-| 未测 | 计划任务的定时开关机与真实网络唤醒；告警联动灯光；T200 防火墙默认拒绝时的 UDP 8781 发现 |
-
+| Lighting | Panel's OpenRGB client detected two Corsair Vengeance RGB Pro DDR4 sticks and motherboard on T200 with accurate mode lists. Real RAM sticks lack Static mode, so solid color and off use Direct. Requires `acpi_enforce_resources=lax` for RAM SMBus access. Settings page and alert linkage not yet tested in browser on hardware. |
+| Storage cleanup | Helper measured accurately on both hosts (~1.2 GB cleanable on Ubuntu); actual clean not executed. |
+| Buzzer | Helper played three short beeps on T200; user confirmed hearing them. |
+| System logs | Read real logs as root: SSH sign-ins (logged as `sshd-session` on Debian 13), sessions, sudo, packages and boot history parsed accurately. Regular users cannot read successful logins or session logs, confirming the helper is required. |
+| GPU VRAM | Detected RTX 3070 on Ubuntu (~1.5 / 8 GB); T200 has only integrated graphics and omitted the meter as expected. |
+| Nodes | Paired both hosts via pairing code (operated by user in browser); bidirectional read-only status and messages worked. Pairing survived upgrades and reflected updated version, VMs, GPUs, alerts and Cockpit links. Stranger page access, `/peer/` paths, wrong token and pairing without code all returned 404. |
+| Cockpit | Port 9090 reachable on both hosts; status carried link. |
+| Not tested | Scheduled power on/off and real Wake-on-LAN; alert linkage to lighting; UDP 8781 discovery on T200 under default-deny firewall. |

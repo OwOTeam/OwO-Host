@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strings"
 	"time"
@@ -34,6 +35,7 @@ type app struct {
 }
 
 func main() {
+	i18n.SetDefault(i18n.Detect())
 	a := &app{
 		svc: ctl.NewService(), in: os.Stdin, out: os.Stdout, errOut: os.Stderr,
 		interactive:         term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())),
@@ -48,18 +50,19 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
-		fmt.Fprintln(os.Stderr, "错误：", err)
+		fmt.Fprintln(os.Stderr, i18n.T("Error:"), err)
 		os.Exit(1)
 	}
 }
 
-var errUsage = errors.New("用法见 owohostctl help")
+var errUsage = i18n.Errorf("see owohostctl help for usage")
 
-// help is the command-line manual, the same table the panel shows on its 命令行手册 page.
+// help is the command-line manual, the same table the panel shows on its "CLI reference" page.
 func help() string {
 	var b strings.Builder
-	b.WriteString("owohostctl：安装、启停和管理 OwO! Host 面板\n")
-	for _, section := range manual.Sections {
+	b.WriteString(i18n.T("owohostctl: install, start, stop and manage the OwO! Host panel\n"))
+	sections, settings := manual.Localized(i18n.Default())
+	for _, section := range sections {
 		if section.Program != "owohostctl" {
 			continue
 		}
@@ -68,11 +71,11 @@ func help() string {
 			fmt.Fprintf(&b, "  %s\n      %s\n", c.Usage, c.Summary)
 		}
 	}
-	b.WriteString("\n配置项（owohostctl config set <项> <值>）\n")
-	for _, s := range manual.Settings {
+	b.WriteString(i18n.T("\nSettings (owohostctl config set <key> <value>)\n"))
+	for _, s := range settings {
 		fmt.Fprintf(&b, "  %-16s %s\n", s.Key, s.Summary)
 	}
-	b.WriteString("\n停止或重启面板不会影响运行中的虚拟机。完整说明和示例见面板的“命令行手册”页。")
+	b.WriteString(i18n.T("\nStopping or restarting the panel does not affect running VMs. Full descriptions and examples are on the panel's \"CLI reference\" page."))
 	return b.String()
 }
 
@@ -99,7 +102,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.install(rest)
 	case "migrate":
 		if len(rest) > 1 {
-			return fmt.Errorf("%w：owohostctl migrate [owohost 程序]", errUsage)
+			return i18n.Errorf("%w: owohostctl migrate [owohost program]", errUsage)
 		}
 		binary := filepath.Join(exeDir(), "owohost"+exeSuffix())
 		if len(rest) == 1 {
@@ -107,17 +110,17 @@ func (a *app) run(ctx context.Context, args []string) error {
 		}
 		migrated, err := a.svc.Migrate(binary, a.out)
 		if err == nil && !migrated {
-			fmt.Fprintln(a.out, "没有找到 OwO! VM 的旧安装，无需迁移。")
+			fmt.Fprintln(a.out, i18n.T("No old OwO! VM installation found; nothing to migrate."))
 		}
 		return err
 	case "uninstall":
 		return a.uninstall(rest)
 	case "start":
-		return a.do("启动", a.svc.Start)
+		return a.do(i18n.M("Start"), a.svc.Start)
 	case "stop":
-		return a.do("停止", a.svc.Stop)
+		return a.do(i18n.M("Stop"), a.svc.Stop)
 	case "restart":
-		return a.do("重启", a.svc.Restart)
+		return a.do(i18n.M("Restart"), a.svc.Restart)
 	case "autostart":
 		return a.autostart(rest)
 	case "autoapply":
@@ -138,20 +141,20 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.vmrestSetup(ctx)
 	case "upgrade":
 		if len(rest) != 1 {
-			return fmt.Errorf("%w：owohostctl upgrade <owohost 程序>", errUsage)
+			return i18n.Errorf("%w: owohostctl upgrade <owohost program>", errUsage)
 		}
 		if err := a.migrate(rest[0]); err != nil {
 			return err
 		}
-		if err := a.do("升级", func() error { return a.svc.Upgrade(rest[0]) }); err != nil {
+		if err := a.do(i18n.M("Upgrade"), func() error { return a.svc.Upgrade(rest[0]) }); err != nil {
 			return err
 		}
 		if c, err := a.svc.Load(); err == nil {
-			a.showAddress("登录地址：", c)
+			a.showAddress(i18n.T("Sign-in address:"), c)
 		}
 		return nil
 	case "rollback":
-		return a.do("回退", a.svc.Rollback)
+		return a.do(i18n.M("Roll back"), a.svc.Rollback)
 	case "doctor":
 		return a.doctor(ctx)
 	case "url":
@@ -170,7 +173,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	case "run-panel":
 		return runPanel(ctx, a.svc, rest)
 	}
-	return fmt.Errorf("%w：未知命令 %q", errUsage, args[0])
+	return i18n.Errorf("%w: unknown command %q", errUsage, args[0])
 }
 
 // version is set at build time like the panel's own.

@@ -4,7 +4,7 @@ import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
 import { bytes } from "./format";
 import { Icon } from "./Icon";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
 import { Dot, Notice, PageHeader } from "./ui";
 import "./admin.css";
@@ -52,7 +52,7 @@ type Rate = { up: number; down: number };
 
 const everyAddress = "0.0.0.0";
 const none: Message = { text: "", failed: false };
-const when = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const when = new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const at = (time: string | null) => (time ? when.format(new Date(time)) : "—");
 const endpoint = (ip: string, port: number) => (ip.includes(":") ? `[${ip}]` : ip) + ":" + port;
 const title = (f: Forward) => f.name || `${f.protocol.toUpperCase()} ${f.listenPort}`;

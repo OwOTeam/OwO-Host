@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { CopyButton, download, Notice, PageHeader, TerminalOff } from "./ui";
 import { Outcome } from "./toast";
 import "./connections.css";
@@ -47,7 +47,7 @@ interface Keys {
   authorized: { path: string; version: string; entries: Entry[] };
 }
 
-const when = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
+const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
 export function Connections() {
   const [list, setList] = useState<Connection[] | null>(null);

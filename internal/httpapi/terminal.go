@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"owohost/internal/auth"
 	"owohost/internal/connections"
+	"owohost/internal/i18n"
 	"owohost/internal/journal"
 	"owohost/internal/pty"
 	"owohost/internal/shell"
@@ -80,7 +81,7 @@ func (t *Terminal) resolve(id string) (target, bool) {
 			return target{}, false
 		}
 		p := shell.Detect()[i]
-		return target{label: "本机 " + p.Name, local: &p}, true
+		return target{label: i18n.T("This host: %s", p.Name), local: &p}, true
 	}
 	c, err := t.Connections.Get(id)
 	if err != nil {

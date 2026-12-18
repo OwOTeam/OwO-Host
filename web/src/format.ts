@@ -1,4 +1,5 @@
-const clockFormat = new Intl.DateTimeFormat("zh-CN", {
+import { locale } from "./i18n";
+const clockFormat = new Intl.DateTimeFormat(locale, {
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
@@ -14,7 +15,7 @@ export function bytes(n: number) {
     n /= 1024;
     i++;
   }
-  return n.toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " " + units[i];
+  return n.toLocaleString(locale, { maximumFractionDigits: 1 }) + " " + units[i];
 }
 
 /** Memory sizes come in MiB; show them in the largest whole unit (8192 → 8 GiB). */

@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
 import { notify } from "./toast";
 import { Clip, Notice, PageHeader } from "./ui";
@@ -111,7 +111,7 @@ export function Schedules() {
                       <Clip text={when(task)} />
                     </td>
                     <td>
-                      <Clip text={task.lastRun ? `${new Date(task.lastRun).toLocaleString()} · ${results[task.lastResult ?? ""] ?? task.lastResult}` : t.scNever} />
+                      <Clip text={task.lastRun ? `${new Date(task.lastRun).toLocaleString(locale)} · ${results[task.lastResult ?? ""] ?? task.lastResult}` : t.scNever} />
                     </td>
                     <td className="sc-buttons">
                       <button onClick={() => run("/api/v1/schedules/" + task.id, "PUT", { ...task, enabled: !task.enabled, confirm: task.vmName }, t.scSaved)}>

@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ func moveDir(old, new string) error {
 		return nil
 	}
 	if _, err := os.Stat(new); err == nil {
-		return fmt.Errorf("%s 和 %s 都存在，请先确认保留哪一个", old, new)
+		return i18n.Errorf("%s and %s both exist; decide which one to keep first", old, new)
 	}
 	if err := os.MkdirAll(filepath.Dir(new), 0o755); err != nil {
 		return err
@@ -63,10 +64,10 @@ func (s *systemd) Migrate(binary string, out io.Writer) (bool, error) {
 		return true, err
 	}
 	if _, err := os.Stat(filepath.Join(units, unitName+".service")); err == nil {
-		return true, errors.New("owovm.service 和 owohost.service 同时存在，请先确认保留哪一套")
+		return true, i18n.Errorf("owovm.service and owohost.service both exist; decide which one to keep first")
 	}
 	if _, err := binaryVersion(binary); err != nil {
-		return true, fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
+		return true, i18n.Errorf("%s is not a runnable owohost program: %w", binary, err)
 	}
 	user := unitValue(panel, "User")
 	guests, _ := os.ReadFile(filepath.Join(units, "owovm-guests.service"))
@@ -77,7 +78,7 @@ func (s *systemd) Migrate(binary string, out io.Writer) (bool, error) {
 		a, _ := s.ctl("is-active", u)
 		enabled[u], active[u] = e == "enabled", a == "active"
 	}
-	fmt.Fprintln(out, "发现 OwO! VM 的安装，迁移到 OwO! Host。虚拟机不会停。")
+	fmt.Fprintln(out, i18n.T("Found an OwO! VM installation; migrating it to OwO! Host. VMs keep running."))
 
 	// vmrest and the panel stop; machines started through vmrest keep running (KillMode=process).
 	s.ctl("stop", "owovm", "owovm-update.path", "owovm-admin", "owovm-vmrest")
@@ -112,12 +113,12 @@ func (s *systemd) Migrate(binary string, out io.Writer) (bool, error) {
 	for _, u := range oldUnits[:4] {
 		if enabled[u] {
 			if out, err := s.ctl("enable", newUnit(u)); err != nil {
-				return true, fmt.Errorf("systemctl enable %s 失败：%s", newUnit(u), out)
+				return true, i18n.Errorf("systemctl enable %s failed: %s", newUnit(u), out)
 			}
 		}
 		if active[u] {
 			if out, err := s.ctl("start", newUnit(u)); err != nil {
-				return true, fmt.Errorf("systemctl start %s 失败：%s", newUnit(u), out)
+				return true, i18n.Errorf("systemctl start %s failed: %s", newUnit(u), out)
 			}
 		}
 	}
@@ -127,8 +128,8 @@ func (s *systemd) Migrate(binary string, out io.Writer) (bool, error) {
 			return true, err
 		}
 	}
-	fmt.Fprintln(out, "迁移完成：配置在 /etc/owohost，数据在 /var/lib/owohost，服务名改为 owohost*。")
-	fmt.Fprintln(out, "旧命令 owovm、owovmctl 暂时指向新程序，下个版本去掉。浏览器需要重新登录。")
+	fmt.Fprintln(out, i18n.T("Migration finished: configuration in /etc/owohost, data in /var/lib/owohost, services renamed to owohost*."))
+	fmt.Fprintln(out, i18n.T("The old commands owovm and owovmctl point to the new programs for now and are removed in the next version. Sign in again in the browser."))
 	return true, nil
 }
 
@@ -229,17 +230,17 @@ func (w *winTask) Migrate(binary string, out io.Writer) (bool, error) {
 		return false, nil
 	}
 	if fileExists(w.Paths().Config) {
-		return true, fmt.Errorf("%s 和 %s 都有安装，请先确认保留哪一个", oldRoot, w.root)
+		return true, i18n.Errorf("both %s and %s are installed; decide which one to keep first", oldRoot, w.root)
 	}
 	if _, err := w.version(binary); err != nil {
-		return true, fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
+		return true, i18n.Errorf("%s is not a runnable owohost program: %w", binary, err)
 	}
 	_, adminErr := w.run.Output("sc.exe", "query", "OwOVMAdmin")
 	admin := adminErr == nil
 	if admin && (w.elevated == nil || !w.elevated()) {
-		return true, errors.New("旧版装了防火墙服务，迁移需要管理员权限：请在“以管理员身份运行”的终端里执行 owohostctl migrate")
+		return true, i18n.Errorf("the old version installed a firewall service, so migrating needs administrator rights: run owohostctl migrate in a terminal opened with \"Run as administrator\"")
 	}
-	fmt.Fprintln(out, "发现 OwO! VM 的安装，迁移到 OwO! Host。")
+	fmt.Fprintln(out, i18n.T("Found an OwO! VM installation; migrating it to OwO! Host."))
 
 	_, taskErr := w.run.Output("schtasks", "/Query", "/TN", oldWindowsName)
 	task, enabled := taskErr == nil, true
@@ -258,19 +259,19 @@ func (w *winTask) Migrate(binary string, out io.Writer) (bool, error) {
 		}
 		if ok, _ := old.running(); ok {
 			if err := w.kill(pid); err != nil {
-				return true, fmt.Errorf("无法停止旧版进程 %d：%w", pid, err)
+				return true, i18n.Errorf("cannot stop the old process %d: %w", pid, err)
 			}
 		}
 	}
 	if task {
 		if out, err := w.run.Output("schtasks", "/Delete", "/TN", oldWindowsName, "/F"); err != nil {
-			return true, fmt.Errorf("删除旧计划任务失败：%s", out)
+			return true, i18n.Errorf("deleting the old scheduled task failed: %s", out)
 		}
 	}
 	if admin {
 		w.run.Output("sc.exe", "stop", "OwOVMAdmin")
 		if out, err := w.run.Output("sc.exe", "delete", "OwOVMAdmin"); err != nil {
-			return true, fmt.Errorf("删除旧防火墙服务失败：%s", out)
+			return true, i18n.Errorf("deleting the old firewall service failed: %s", out)
 		}
 		if err := moveDir(filepath.Join(w.programData, oldWindowsName, "admin-state"), w.adminState()); err != nil {
 			return true, err
@@ -318,7 +319,7 @@ func (w *winTask) Migrate(binary string, out io.Writer) (bool, error) {
 			return true, err
 		}
 	}
-	fmt.Fprintf(out, "迁移完成：文件在 %s，计划任务改名为 %s。浏览器需要重新登录。\n", w.root, taskName)
+	fmt.Fprint(out, i18n.T("Migration finished: files are in %s and the scheduled task is renamed to %s. Sign in again in the browser.\n", w.root, taskName))
 	return true, nil
 }
 

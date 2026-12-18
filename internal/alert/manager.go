@@ -5,11 +5,11 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -33,6 +33,7 @@ type ChannelStatus struct {
 	LastAt *time.Time `json:"lastAt"`
 	OK     bool       `json:"ok"`
 	Error  string     `json:"error,omitempty"`
+	err    error      // the same failure, to word it for each reader
 }
 
 type View struct {
@@ -213,7 +214,7 @@ func (m *Manager) mark(s sender, err error) {
 		m.status[s.ID()] = st
 	}
 	st.Label = s.Label()
-	st.LastAt, st.OK, st.Error = &now, err == nil, ""
+	st.LastAt, st.OK, st.Error, st.err = &now, err == nil, "", err
 	if err != nil {
 		st.Error = err.Error()
 	}
@@ -264,12 +265,21 @@ type TestResult struct {
 	Label string `json:"label"`
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
+	err   error
+}
+
+// In words the failure in l.
+func (r TestResult) In(l i18n.Lang) TestResult {
+	if r.err != nil {
+		r.Error = i18n.Localize(l, r.err)
+	}
+	return r
 }
 
 // Test sends one message to every channel, so the administrator can see it arrive.
 func (m *Manager) Test(ctx context.Context) []TestResult {
 	e := Event{
-		Alert: Alert{Key: "test", Severity: Info, Title: "这是一条测试消息", Detail: "收到它说明这个渠道配置正确。"},
+		Alert: NewAlert("test", Info, i18n.M("This is a test message"), i18n.M("Receiving it means this channel is set up correctly."), m.Now()),
 		Kind:  "firing", At: m.Now(),
 	}
 	senders := m.senders()
@@ -277,7 +287,7 @@ func (m *Manager) Test(ctx context.Context) []TestResult {
 	for _, s := range senders {
 		err := s.Send(ctx, m.Host, e)
 		m.mark(s, err)
-		r := TestResult{Label: s.Label(), OK: err == nil}
+		r := TestResult{Label: s.Label(), OK: err == nil, err: err}
 		if err != nil {
 			r.Error = err.Error()
 		}
@@ -287,7 +297,7 @@ func (m *Manager) Test(ctx context.Context) []TestResult {
 }
 
 // ErrTooSoon is returned when test mail is asked for again right away.
-var ErrTooSoon = errors.New("请稍等几秒再试")
+var ErrTooSoon = i18n.Errorf("wait a few seconds and try again")
 
 // TestEmail sends one test message with the given settings, which need not be saved yet, so a
 // form can be checked before it is stored. It is rate limited: it makes the server call out.
@@ -303,8 +313,8 @@ func (m *Manager) TestEmail(ctx context.Context, s EmailSettings) error {
 		return err
 	}
 	sender := m.emailSender(s)
-	err := sender.SendMessage(ctx, "[OwO! Host] 测试邮件",
-		text(m.Host, Event{Alert: Alert{Severity: Info, Title: "这是一封测试邮件", Detail: "收到它说明 SMTP 设置正确，之后的告警会发到这个邮箱。"}, Kind: "firing", At: m.Now()}))
+	err := sender.SendMessage(ctx, i18n.T("[OwO! Host] Test email"),
+		text(m.Host, Event{Alert: Alert{Severity: Info, Title: i18n.T("This is a test email"), Detail: i18n.T("Receiving it means the SMTP settings are correct; later alerts go to this mailbox.")}, Kind: "firing", At: m.Now()}))
 	if err == nil {
 		m.mu.Lock()
 		saved := m.email
@@ -326,19 +336,32 @@ func (m *Manager) statusOf(id, label string) ChannelStatus {
 	return ChannelStatus{Label: label}
 }
 
-func (m *Manager) View() View {
+func (m *Manager) View() View { return m.ViewIn(i18n.Default()) }
+
+// ViewIn is View with alerts and channel failures worded in l.
+func (m *Manager) ViewIn(l i18n.Lang) View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	history := make([]Record, len(m.history))
 	for i, r := range m.history { // newest first
+		r.Alert = r.Alert.In(l)
 		history[len(m.history)-1-i] = r
 	}
-	view := View{SchemaVersion: 1, Active: m.engine.Active(), History: history}
+	active := m.engine.Active()
+	for i := range active {
+		active[i] = active[i].In(l)
+	}
+	view := View{SchemaVersion: 1, Active: active, History: history}
 	for i, c := range m.channels {
 		view.Channels = append(view.Channels, m.statusOf("webhook:"+strconv.Itoa(i), c.Label()))
 	}
 	if m.email.Configured() {
 		view.Channels = append(view.Channels, m.statusOf("email", m.email.Label()))
+	}
+	for i := range view.Channels {
+		if err := view.Channels[i].err; err != nil {
+			view.Channels[i].Error = i18n.Localize(l, err)
+		}
 	}
 	return view
 }

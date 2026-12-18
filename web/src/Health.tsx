@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { bytes } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
 import { Clip, Dot, Notice, PageHeader } from "./ui";
 import { ScopeTag } from "./scope";
@@ -80,7 +80,7 @@ interface Events {
   unclean: string[];
   since?: string;
 }
-const when = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const when = new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const at = (time?: string) => (time ? when.format(new Date(time)) : "—");
 
 const kinds: Record<string, string> = { hdd: t.hlHdd, ssd: t.hlSsd, nvme: "NVMe" };
@@ -152,7 +152,7 @@ function DriveCard({ drive: d }: { drive: Drive }) {
   const days = d.powerOnHours != null ? Math.floor(d.powerOnHours / 24) : null;
   const facts: [string, string | null][] = [
     [t.hlTemperature, d.temperature != null ? fmt(t.hlDegrees, { n: d.temperature }) : d.standby ? t.hlStandby : null],
-    [t.hlPowerOn, days != null ? fmt(t.hlDays, { n: days.toLocaleString("zh-CN") }) : null],
+    [t.hlPowerOn, days != null ? fmt(t.hlDays, { n: days.toLocaleString(locale) }) : null],
     [t.hlWritten, d.written != null ? bytes(d.written) : null],
     [t.hlWear, d.wear != null ? d.wear + "%" : null],
     [t.hlSpare, d.spare != null ? d.spare + "%" : null],
@@ -207,7 +207,7 @@ function Facts({ facts, className = "" }: { facts: [string, string | null | unde
   );
 }
 
-const count = (n: number | null | undefined) => (n != null ? n.toLocaleString("zh-CN") : null);
+const count = (n: number | null | undefined) => (n != null ? n.toLocaleString(locale) : null);
 const testKinds: [RegExp, string][] = [
   [/short/i, t.hlTestShort],
   [/extended|long/i, t.hlTestLong],
@@ -438,7 +438,7 @@ function SystemErrors() {
                     <strong>{e.source}</strong>
                     <p>{e.message}</p>
                   </div>
-                  <small>{e.count > 1 ? fmt(t.hlRepeated, { n: e.count.toLocaleString("zh-CN"), at: at(e.last) }) : at(e.last)}</small>
+                  <small>{e.count > 1 ? fmt(t.hlRepeated, { n: e.count.toLocaleString(locale), at: at(e.last) }) : at(e.last)}</small>
                 </li>
               ))}
             </ul>

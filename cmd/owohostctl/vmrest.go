@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"owohost/internal/i18n"
 	"time"
 
 	"golang.org/x/term"
@@ -32,10 +33,10 @@ func (a *app) terminalSecret(prompt string) (string, error) {
 func (a *app) vmrestSetup(ctx context.Context) error {
 	host, ok := a.svc.(vmrestService)
 	if !ok {
-		return errors.New("当前系统不支持")
+		return i18n.Errorf("not supported on this system")
 	}
 	if !a.interactive {
-		return errors.New("vmrest-setup 要在终端里运行：它会询问账号和密码")
+		return i18n.Errorf("vmrest-setup must run in a terminal: it asks for the account and password")
 	}
 	c, err := a.svc.Load()
 	if err != nil {
@@ -49,22 +50,22 @@ func (a *app) vmrestSetup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(a.out, "正在设置 vmrest 账号…")
+	fmt.Fprintln(a.out, i18n.T("Setting up the vmrest account…"))
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := a.createVMRestAccount(ctx, command, env, user, password); err != nil {
-		return fmt.Errorf("vmrest 没有接受这个账号：%w", err)
+		return i18n.Errorf("vmrest did not accept this account: %w", err)
 	}
 	c.VMRestUser, c.VMRestPassword = user, password
 	if err := a.svc.Save(c); err != nil {
 		return err
 	}
-	fmt.Fprintln(a.out, "vmrest 账号已设置，并已交给面板。")
+	fmt.Fprintln(a.out, i18n.T("The vmrest account is set and handed to the panel."))
 	if err := host.RestartVMRest(); err != nil {
-		fmt.Fprintln(a.out, "注意：", err)
+		fmt.Fprintln(a.out, i18n.T("Note:"), err)
 		return nil
 	}
-	fmt.Fprintln(a.out, "vmrest 和面板已重启，运行中的虚拟机不受影响。")
+	fmt.Fprintln(a.out, i18n.T("vmrest and the panel were restarted; running VMs are not affected."))
 	return nil
 }
 
@@ -73,28 +74,28 @@ func (a *app) askVMRestAccount(current string) (user, password string, err error
 	if current == "" {
 		current = os.Getenv("SUDO_USER")
 	}
-	fmt.Fprintln(a.out, "vmrest 的密码要 8 到 12 位，含大写字母、小写字母、数字和符号。")
+	fmt.Fprintln(a.out, i18n.T("The vmrest password needs 8 to 12 characters with uppercase, lowercase, digits and symbols."))
 	for range 3 {
-		user = a.ask("vmrest 账号", current)
-		if password, err = a.readSecret("vmrest 密码："); err != nil {
+		user = a.ask(i18n.T("vmrest account"), current)
+		if password, err = a.readSecret(i18n.T("vmrest password: ")); err != nil {
 			return "", "", err
 		}
-		again, err := a.readSecret("再输入一次：")
+		again, err := a.readSecret(i18n.T("Enter it again: "))
 		if err != nil {
 			return "", "", err
 		}
 		switch err := vmrestaccount.Valid(user, password); {
 		case password != again:
-			fmt.Fprintln(a.out, "两次输入的密码不一样，请重新输入。")
+			fmt.Fprintln(a.out, i18n.T("The two passwords differ. Enter them again."))
 		case errors.Is(err, vmrestaccount.ErrUsername):
-			fmt.Fprintln(a.out, "账号只能是一个不含空格的英文单词，请重新输入。")
+			fmt.Fprintln(a.out, i18n.T("The account must be a single word without spaces. Enter it again."))
 		case err != nil:
-			fmt.Fprintln(a.out, "密码不符合 vmrest 的要求，请重新输入。")
+			fmt.Fprintln(a.out, i18n.T("The password does not meet vmrest's rules. Enter it again."))
 		default:
 			return user, password, nil
 		}
 	}
-	return "", "", errors.New("没有得到可用的账号和密码，什么都没有改")
+	return "", "", i18n.Errorf("no usable account and password were given; nothing was changed")
 }
 
 // completeVMRestAccount fills in the other half after one of the pair was set: the panel can only
@@ -104,9 +105,9 @@ func (a *app) completeVMRestAccount(c *ctl.Config, changed string) error {
 	case changed == "vmrest-user" && c.VMRestUser == "":
 		c.VMRestPassword = "" // clearing the account clears its password
 	case changed == "vmrest-user" && a.interactive:
-		prompt := "vmrest 密码："
+		prompt := i18n.T("vmrest password: ")
 		if c.VMRestPassword != "" {
-			prompt = "vmrest 密码（直接回车不改）："
+			prompt = i18n.T("vmrest password (Enter to keep): ")
 		}
 		password, err := a.readSecret(prompt)
 		if err != nil {
@@ -116,10 +117,10 @@ func (a *app) completeVMRestAccount(c *ctl.Config, changed string) error {
 			c.VMRestPassword = password
 		}
 	case changed == "vmrest-password" && c.VMRestUser == "" && a.interactive:
-		c.VMRestUser = a.ask("vmrest 账号", "")
+		c.VMRestUser = a.ask(i18n.T("vmrest account"), "")
 	}
 	if (c.VMRestUser == "") != (c.VMRestPassword == "") {
-		return errors.New("vmrest 账号和密码要一起设置：在终端里运行 owohostctl vmrest-setup，或 owohostctl config set vmrest-user <账号>（会接着问密码）")
+		return i18n.Errorf("set the vmrest account and password together: run owohostctl vmrest-setup in a terminal, or owohostctl config set vmrest-user <account> (it then asks for the password)")
 	}
 	return nil
 }

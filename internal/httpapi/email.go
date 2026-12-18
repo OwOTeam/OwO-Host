@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"owohost/internal/alert"
+	"owohost/internal/i18n"
 	"owohost/internal/journal"
 	"time"
 )
@@ -67,7 +68,7 @@ func (f emailForm) change() alert.PasswordChange {
 func readForm(w http.ResponseWriter, r *http.Request) (emailForm, bool) {
 	var f emailForm
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&f) != nil {
-		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": "请求内容无法识别"})
+		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": i18n.M("The request could not be understood").In(requestLang(r))})
 		return f, false
 	}
 	return f, true
@@ -88,10 +89,10 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if err != nil {
 			result = "invalid"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "邮件通知", Action: "save", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "save", Result: result})
 		if err != nil {
 			slog.Warn("email settings refused", "client", clientAddress(r), "reason", err)
-			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": err.Error()})
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": i18n.Localize(requestLang(r), err)})
 			return
 		}
 		m.SetEmail(saved)
@@ -118,14 +119,14 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if err != nil {
 			result = "failed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "邮件通知", Action: "test", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Result: result})
 		switch {
 		case err == nil:
 			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": true})
 		case errors.Is(err, alert.ErrTooSoon):
-			reply(w, http.StatusTooManyRequests, map[string]any{"schemaVersion": 1, "ok": false, "error": "tooSoon", "message": err.Error()})
+			reply(w, http.StatusTooManyRequests, map[string]any{"schemaVersion": 1, "ok": false, "error": "tooSoon", "message": i18n.Localize(requestLang(r), err)})
 		default:
-			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": false, "error": "failed", "message": err.Error()})
+			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": false, "error": "failed", "message": i18n.Localize(requestLang(r), err)})
 		}
 	})
 }

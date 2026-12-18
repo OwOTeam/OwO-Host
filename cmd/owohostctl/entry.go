@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 
 	"owohost/internal/ctl"
@@ -23,11 +24,11 @@ func (a *app) entryURL(c ctl.Config) (string, error) {
 func entryProblem(err error) string {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "登录入口在面板第一次启动时生成，启动后再运行 owohostctl entry 查看"
+		return i18n.T("The sign-in entry is created when the panel first starts; run owohostctl entry again after that")
 	case errors.Is(err, os.ErrPermission):
-		return "读登录入口需要 sudo：sudo owohostctl entry"
+		return i18n.T("reading the sign-in entry needs sudo: sudo owohostctl entry")
 	}
-	return "读不到登录入口：" + err.Error()
+	return i18n.T("cannot read the sign-in entry: %s", err)
 }
 
 // showAddress prints where to open the panel, with the entry when it can be read.
@@ -35,7 +36,7 @@ func (a *app) showAddress(label string, c ctl.Config) {
 	u, err := a.entryURL(c)
 	fmt.Fprintln(a.out, label, u)
 	if err != nil {
-		fmt.Fprintln(a.out, "（"+entryProblem(err)+"）")
+		fmt.Fprintln(a.out, i18n.T("(%s)", entryProblem(err)))
 	}
 }
 
@@ -60,16 +61,16 @@ func (a *app) entry(args []string) error {
 	case len(args) == 2 && args[0] == "set":
 		next = args[1]
 	default:
-		return fmt.Errorf("%w：owohostctl entry [reset | set <入口>]", errUsage)
+		return i18n.Errorf("%w: owohostctl entry [reset | set <entry>]", errUsage)
 	}
 	if _, err := entry.Write(dir, next); err != nil {
 		switch {
 		case errors.Is(err, os.ErrPermission):
-			return errors.New("改登录入口需要 sudo")
+			return i18n.Errorf("changing the sign-in entry needs sudo")
 		case errors.Is(err, entry.ErrInvalid):
-			return errors.New("入口要 6 到 64 个字符，只能有字母、数字、- 和 _")
+			return i18n.Errorf("the entry needs 6 to 64 characters: letters, digits, - and _ only")
 		case errors.Is(err, entry.ErrTaken):
-			return errors.New("这是面板自己用的路径，换一个")
+			return i18n.Errorf("the panel uses this path itself; choose another")
 		}
 		return err
 	}
@@ -82,7 +83,7 @@ func (a *app) entry(args []string) error {
 			return err
 		}
 	}
-	a.showAddress("新的登录地址：", c)
-	fmt.Fprintln(a.out, "所有人都要从新地址重新登录。")
+	a.showAddress(i18n.T("New sign-in address:"), c)
+	fmt.Fprintln(a.out, i18n.T("Everyone has to sign in again at the new address."))
 	return nil
 }

@@ -3,7 +3,7 @@ import { adminChange, useAdmin } from "./adminApi";
 import { AdminState, OnceResult, ResultLine, type OnceFile } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { Clip, CopyButton, Dot, PageHeader } from "./ui";
 import "./admin.css";
 
@@ -27,7 +27,7 @@ interface Users {
 type Reload = () => Promise<void>;
 
 const none: Message = { text: "", failed: false };
-const day = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
+const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 const periods = [1, 7, 30, 90, 365];
 
 export function SSHCerts() {

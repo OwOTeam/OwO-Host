@@ -40,10 +40,17 @@ const none: Message = { text: "", failed: false };
 const blank: Rule = { id: "", action: "allow", protocol: "tcp", ports: "", source: "", comment: "", enabled: true };
 const presets: { label: string; rule: Partial<Rule> }[] = [
   { label: "SSH", rule: { protocol: "tcp", ports: "22", comment: "SSH" } },
-  { label: "HTTP/HTTPS", rule: { protocol: "tcp", ports: "80,443", comment: "网页" } },
+  { label: "HTTP/HTTPS", rule: { protocol: "tcp", ports: "80,443", comment: t.webPorts } },
   { label: t.fwPresetRdp, rule: { protocol: "tcp", ports: "3389", comment: t.fwPresetRdp } },
   { label: "WireGuard", rule: { protocol: "udp", ports: "51820", comment: "WireGuard" } },
 ];
+/** The entries the panel reserves arrive with fixed English names. */
+const protectedNames: Record<string, string> = {
+  "OwO! Host panel": t.fwPanelEntry,
+  "OwO! Host node discovery": t.fwDiscoveryEntry,
+  "Remote Desktop": t.fwPresetRdp,
+};
+
 /** Rules made on this page get a temporary id; the helper gives them a real one. */
 let draftId = 0;
 const newId = () => `new${++draftId}`;
@@ -287,7 +294,7 @@ function Editor({ view, send, reload }: { view: View; send: Send; reload: Reload
           <ul>
             {view.protected.map((k) => (
               <li key={k.label + k.port}>
-                {k.label}
+                {protectedNames[k.label] ?? k.label}
                 {k.port ? <code>{`${k.protocol.toUpperCase()} ${k.port}`}</code> : null}
               </li>
             ))}
@@ -316,7 +323,7 @@ function Editor({ view, send, reload }: { view: View; send: Send; reload: Reload
           }}
           onNo={() => setRisky("")}
         >
-          <p>{fmt(t.fwRiskyBody, { names: risky })}</p>
+          <p>{fmt(t.fwRiskyBody, { names: risky.split(", ").map((name) => protectedNames[name] ?? name).join(", ") })}</p>
         </Confirm>
       )}
     </section>

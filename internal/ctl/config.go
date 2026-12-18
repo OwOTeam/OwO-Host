@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"owohost/internal/i18n"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type Config struct {
 	VMDir          string   `json:"vmDir,omitempty"`     // where new virtual machines are created; empty turns creation off
 	ImagesDir      string   `json:"imagesDir,omitempty"` // installer ISO library; empty uses the data directory
 	Terminal       bool     `json:"terminal,omitempty"`  // browser terminal, SSH connections and keys
+	Language       string   `json:"language,omitempty"`  // of alerts, email and logs; empty follows the system
 	VMRestUser     string   `json:"vmrestUser,omitempty"`
 	VMRestPassword string   `json:"-"` // kept apart from the file's plain text
 	// AlertWebhooks are "format=address" entries. Robot addresses contain their key, so they are
@@ -68,9 +70,12 @@ func (c Config) Validate() error {
 			return fmt.Errorf("%q cannot be used as a name here", name)
 		}
 	}
+	if l, ok := i18n.Match(c.Language); c.Language != "" && (!ok || string(l) != c.Language) {
+		return i18n.Errorf("language must be auto, %s", i18n.List(languageNames()))
+	}
 	for _, spec := range c.AlertWebhooks {
 		if _, err := alert.ParseChannel(spec); err != nil {
-			return fmt.Errorf("告警渠道无效：%w", err)
+			return i18n.Errorf("invalid alert channel: %w", err)
 		}
 	}
 	if (c.VMRestUser == "") != (c.VMRestPassword == "") && c.Source == "vmware" {
@@ -253,4 +258,12 @@ func JoinArgs(words []string) string {
 		out[i] = w
 	}
 	return strings.Join(out, " ")
+}
+
+func languageNames() []any {
+	var out []any
+	for _, l := range i18n.Languages() {
+		out = append(out, string(l))
+	}
+	return out
 }

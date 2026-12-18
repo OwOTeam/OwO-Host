@@ -37,9 +37,9 @@ var GuestTable = []Guest{
 	{"opensuse-64", "openSUSE", "linux", "efi", false},
 	{"sles15-64", "SUSE Linux Enterprise 15", "linux", "efi", false},
 	{"freeBSD14-64", "FreeBSD 14", "bsd", "bios", false},
-	{"other6xlinux-64", "其他 Linux（6.x 内核）", "linux", "bios", false},
-	{"other5xlinux-64", "其他 Linux（5.x 内核）", "linux", "bios", false},
-	{"other-64", "其他 64 位系统", "other", "bios", false},
+	{"other6xlinux-64", "Other Linux (6.x kernel)", "linux", "bios", false},
+	{"other5xlinux-64", "Other Linux (5.x kernel)", "linux", "bios", false},
+	{"other-64", "Other 64-bit system", "other", "bios", false},
 }
 
 // Guests are the IDs of GuestTable, in its order.

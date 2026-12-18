@@ -4,7 +4,7 @@ import { HelperMissing } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Send } from "./Elevate";
 import { bytes, percent } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { useInventory } from "./Inventory";
 import { usePoll } from "./poll";
 import { Outcome, type Report } from "./toast";
@@ -34,7 +34,7 @@ const tabs = [
   { key: "services", title: t.svTab },
 ] as const;
 type Tab = (typeof tabs)[number]["key"];
-const when = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const when = new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 
 export function Processes() {
   const [active, setActive] = useState<Tab>(location.hash === "#services" ? "services" : "processes");

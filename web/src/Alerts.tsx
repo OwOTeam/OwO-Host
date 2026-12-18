@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 
 export interface AlertItem {
@@ -56,7 +56,7 @@ const severity: Record<string, string> = {
   warning: t.sevWarning,
   info: t.sevInfo,
 };
-const when = new Intl.DateTimeFormat("zh-CN", {
+const when = new Intl.DateTimeFormat(locale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",

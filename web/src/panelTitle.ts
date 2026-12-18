@@ -14,7 +14,7 @@ function apply() {
   document.title = [title, ...page, t.brand].filter(Boolean).join(" · ");
 }
 
-/** Names the open page in the browser tab, most specific first, such as ("编辑配置", "web01"). */
+/** Names the open page in the browser tab, most specific first, such as ("Edit settings", "web01"). */
 export function setPageTitle(...parts: string[]) {
   page = parts;
   apply();

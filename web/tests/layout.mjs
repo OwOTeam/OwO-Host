@@ -81,7 +81,7 @@ try {
     }
     await new Promise((done) => setTimeout(done, 100));
   }
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   const found = [];
   const check = async (label) => {
     for (const width of widths) {

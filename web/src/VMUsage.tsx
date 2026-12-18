@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Bar, levelOf, Meter, Trend } from "./charts";
 import { bytes, percent } from "./format";
 import { Icon } from "./Icon";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import type { Machine } from "./Inventory";
 import { usePoll } from "./poll";
 import { ScopeTag } from "./scope";
@@ -54,7 +54,7 @@ const diskReasons: Record<string, string> = {
 const netReasons: Record<string, string> = { unsupported: t.vuNetUnsupported, unavailable: t.vuNetNone };
 
 const rate = (n: number) => bytes(Math.round(n)) + "/s";
-const packets = (n: number) => fmt(t.vuPackets, { n: n.toLocaleString("zh-CN", { maximumFractionDigits: n < 10 ? 1 : 0 }) });
+const packets = (n: number) => fmt(t.vuPackets, { n: n.toLocaleString(locale, { maximumFractionDigits: n < 10 ? 1 : 0 }) });
 const share = (part: number, whole: number) => (whole > 0 ? Math.min(100, (part / whole) * 100) : null);
 
 /** What one VM uses on the host. compact leaves out the curves, for the row in the list. */

@@ -51,7 +51,7 @@ func TestAFirewallChangeIsOnTrialUntilConfirmed(t *testing.T) {
 	for _, k := range view["protected"].([]any) {
 		kept += k.(map[string]any)["label"].(string) + " "
 	}
-	if !strings.Contains(kept, "SSH") || !strings.Contains(kept, "OwO! Host 面板") {
+	if !strings.Contains(kept, "SSH") || !strings.Contains(kept, "OwO! Host panel") {
 		t.Fatalf("%s", kept)
 	}
 	if _, err := os.Stat(p.FwUnit); err == nil {
@@ -159,7 +159,7 @@ func TestThePanelsPortsStayOpenWhileItMoves(t *testing.T) {
 		_, view := call(t, a, "GET", "/v1/firewall", "")
 		var out []float64
 		for _, k := range view["protected"].([]any) {
-			if k.(map[string]any)["label"] == "OwO! Host 面板" {
+			if k.(map[string]any)["label"] == "OwO! Host panel" {
 				out = append(out, k.(map[string]any)["port"].(float64))
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"owohost/internal/i18n"
 	"strings"
 	"time"
 )
@@ -33,11 +34,11 @@ func ParseChannel(spec string) (Channel, error) {
 		known = known || f == format
 	}
 	if !known {
-		return Channel{}, fmt.Errorf("不认识的格式 %q，可用：%s", format, strings.Join(formats, " "))
+		return Channel{}, i18n.Errorf("unknown format %q; available: %s", format, strings.Join(formats, " "))
 	}
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return Channel{}, errors.New("webhook 地址必须是 http:// 或 https:// 开头的完整地址")
+		return Channel{}, i18n.Errorf("the webhook address must be a full URL starting with http:// or https://")
 	}
 	return Channel{Format: format, URL: address}, nil
 }
@@ -61,22 +62,22 @@ func (c Channel) Label() string {
 	return c.Format + " · " + u.Hostname()
 }
 
-var severityName = map[Severity]string{Critical: "严重", Warning: "警告", Info: "提示"}
+var severityName = map[Severity]i18n.Message{Critical: i18n.M("Critical"), Warning: i18n.M("Warning"), Info: i18n.M("Info")}
 
 // text is the one message every chat style shares. The "OwO! Host" prefix doubles as the keyword
 // DingTalk robots can be set to require.
 func text(host string, e Event) string {
-	head := "OwO! Host 告警"
+	head := i18n.T("OwO! Host alert")
 	switch e.Kind {
 	case "resolved":
-		head = "OwO! Host 恢复"
+		head = i18n.T("OwO! Host resolved")
 	case Notice:
-		head = "OwO! Host 通知"
+		head = i18n.T("OwO! Host notice")
 	}
 	if host != "" {
 		head += " · " + host
 	}
-	return fmt.Sprintf("%s\n[%s] %s\n%s\n%s", head, severityName[e.Severity], e.Title, e.Detail, e.At.Local().Format("2006-01-02 15:04:05"))
+	return fmt.Sprintf("%s\n[%s] %s\n%s\n%s", head, severityName[e.Severity].String(), e.Title, e.Detail, e.At.Local().Format("2006-01-02 15:04:05"))
 }
 
 // Body renders an event the way this channel's service expects it.
@@ -109,7 +110,7 @@ func (c Channel) Send(ctx context.Context, client *http.Client, host string, e E
 	contentType, body := c.Body(host, e)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("地址无法使用")
+		return i18n.Errorf("the address cannot be used")
 	}
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("User-Agent", "owohost-alert")
@@ -120,7 +121,7 @@ func (c Channel) Send(ctx context.Context, client *http.Client, host string, e E
 	defer res.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return fmt.Errorf("对方返回 HTTP %d", res.StatusCode)
+		return i18n.Errorf("the other side returned HTTP %d", res.StatusCode)
 	}
 	var reply struct {
 		ErrCode *int   `json:"errcode"`
@@ -131,7 +132,7 @@ func (c Channel) Send(ctx context.Context, client *http.Client, host string, e E
 	if json.Unmarshal(answer, &reply) == nil {
 		for _, code := range []*int{reply.ErrCode, reply.Code} {
 			if code != nil && *code != 0 {
-				return fmt.Errorf("对方拒绝了消息（%d）：%s", *code, firstNonEmpty(reply.ErrMsg, reply.Msg))
+				return i18n.Errorf("the other side rejected the message (%d): %s", *code, firstNonEmpty(reply.ErrMsg, reply.Msg))
 			}
 		}
 	}
@@ -144,7 +145,7 @@ func firstNonEmpty(items ...string) string {
 			return s
 		}
 	}
-	return "没有说明原因"
+	return i18n.T("no reason given")
 }
 
 // safeError drops the request address that net/http puts into its errors.
@@ -154,7 +155,7 @@ func safeError(err error) error {
 		err = ue.Err
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("连接超时")
+		return i18n.Errorf("the connection timed out")
 	}
-	return errors.New("无法送达：" + err.Error())
+	return i18n.Errorf("cannot deliver: %w", err)
 }

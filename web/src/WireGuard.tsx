@@ -4,7 +4,7 @@ import { AdminState, Modal, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { bytes } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { Clip, CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
 import "./wireguard.css";
@@ -70,7 +70,7 @@ interface ClientConfig {
 type Reload = () => Promise<void>;
 
 const none: Message = { text: "", failed: false };
-const when = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short" });
+const when = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
 /** A peer counts as online when it shook hands this recently, as the old script did. */
 const onlineWindow = 180_000;
 const list = (s: string) => s.split(/[\s,，]+/).filter(Boolean);

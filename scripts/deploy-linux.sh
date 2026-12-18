@@ -8,12 +8,12 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 
 fail() { echo "$*" >&2; exit 1; }
-[[ $(uname -s) == Linux ]] || fail "只支持 Linux。Windows 请用发布包里的 owohostctl install。"
-[[ $EUID -ne 0 ]] || fail "请用普通用户运行，需要 root 的步骤会自己调用 sudo。"
-command -v systemctl >/dev/null || fail "需要 systemd。"
-command -v vmrest >/dev/null || fail "找不到 vmrest，请先安装 VMware Workstation。"
+[[ $(uname -s) == Linux ]] || fail "Linux only. On Windows use owohostctl install from the release package."
+[[ $EUID -ne 0 ]] || fail "Run as a regular user; steps that need root call sudo themselves."
+command -v systemctl >/dev/null || fail "systemd is required."
+command -v vmrest >/dev/null || fail "vmrest not found; install VMware Workstation first."
 for tool in go npm git sudo; do
-  command -v "$tool" >/dev/null || fail "缺少 $tool，请先安装。"
+  command -v "$tool" >/dev/null || fail "$tool is missing; install it first."
 done
 
 # A build between releases reports the last release plus the commit: the panel then offers the
@@ -22,15 +22,15 @@ version="$(git describe --tags --abbrev=0)+$(git rev-parse --short HEAD)"
 [[ -z $(git status --porcelain) ]] || version+=".dirty"
 out=bin/deploy
 
-echo "==> 构建网页"
+echo "==> Building the web pages"
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web run build
-echo "==> 构建 $version"
+echo "==> Building $version"
 mkdir -p "$out"
 go build -trimpath -ldflags "-X owohost/internal/update.Version=$version" -o "$out/owohost" ./cmd/owohost
 go build -trimpath -ldflags "-X main.version=$version" -o "$out/owohostctl" ./cmd/owohostctl
 
-echo "==> 安装（需要 sudo 密码）"
+echo "==> Installing (needs your sudo password)"
 sudo "$out/owohostctl" install -source vmware -binary "$PWD/$out/owohost" "$@"
-echo "==> 体检"
+echo "==> Health check"
 sudo /usr/local/bin/owohostctl doctor

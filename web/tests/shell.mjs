@@ -16,7 +16,7 @@ const box = (page, selector) =>
 try {
   // The saved theme must apply from index.html alone, before any script bundle runs.
   const session = await signedIn(browser);
-  const early = await session.newPage({ colorScheme: "light" });
+  const early = await session.newPage({ locale: "zh-CN", colorScheme: "light" });
   await early.addInitScript(() => localStorage.setItem("owo-theme", "dark"));
   await early.route("**/assets/*.js", (route) => route.abort());
   await early.goto(base + "/vms");
@@ -29,7 +29,7 @@ try {
     "dark background before React starts",
   );
 
-  const page = await session.newPage({ colorScheme: "light" });
+  const page = await session.newPage({ locale: "zh-CN", colorScheme: "light" });
   // Breadcrumbs only on sub-pages; the sidebar already marks top-level pages.
   await page.goto(base + "/vms");
   await page.locator("main h1").waitFor();

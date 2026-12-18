@@ -162,7 +162,7 @@ const fake = async (route) => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  const context = await browser.newContext({ acceptDownloads: true });
+  const context = await browser.newContext({ locale: "zh-CN", acceptDownloads: true });
   const page = await context.newPage();
   page.on("pageerror", (error) => console.error("page error:", error.message));
   for (let i = 0; ; i++) {

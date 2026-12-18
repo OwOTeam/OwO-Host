@@ -11,6 +11,7 @@ export type Inline =
   | { type: "strong" | "em" | "del"; children: Inline[] }
   | { type: "code"; text: string }
   | { type: "link"; href: string; children: Inline[] }
+  | { type: "image"; alt: string }
   | { type: "br" };
 
 export type Align = "left" | "center" | "right" | null;
@@ -157,7 +158,7 @@ export function parseInline(s: string, depth = 0): Inline[] {
           const label = s.slice(open + 1, close);
           const href = safeHref(target.href);
           flush();
-          const children = image ? [{ type: "text" as const, text: "图片：" + (label || target.href) }] : parseInline(label, depth + 1);
+          const children: Inline[] = image ? [{ type: "image", alt: label || target.href }] : parseInline(label, depth + 1);
           if (href) out.push({ type: "link", href, children });
           else out.push(...children);
           i = target.end;

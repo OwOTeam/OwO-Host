@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"owohost/internal/i18n"
 	"strings"
 	"time"
 
@@ -83,47 +84,47 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 	paths := svc.Paths()
 
 	if err := p.Stat(paths.Binary); err != nil {
-		add("程序文件", Fail, paths.Binary+" 不存在", "运行 owohostctl install", "")
+		add(i18n.T("Program file"), Fail, i18n.T("%s does not exist", paths.Binary), i18n.T("Run owohostctl install"), "")
 	} else if v, err := p.Version(paths.Binary); err != nil {
-		add("程序文件", Warn, paths.Binary+" 无法报告版本："+err.Error(), "重新安装或换回 .previous", "")
+		add(i18n.T("Program file"), Warn, i18n.T("%s cannot report its version: %s", paths.Binary, err), i18n.T("Reinstall, or switch back to .previous"), "")
 	} else {
-		add("程序文件", OK, paths.Binary+"（"+v+"）", "", "")
+		add(i18n.T("Program file"), OK, i18n.T("%s (%s)", paths.Binary, v), "", "")
 	}
 
 	state, err := svc.State()
 	switch {
 	case err != nil:
-		add("服务", Fail, "无法读取状态："+err.Error(), "", "")
+		add(i18n.T("Service"), Fail, i18n.T("cannot read the status: %s", err), "", "")
 	case !state.Installed:
-		add("服务", Fail, "还没有安装", "运行 owohostctl install", "")
+		add(i18n.T("Service"), Fail, i18n.T("not installed yet"), i18n.T("Run owohostctl install"), "")
 	case !state.Running:
-		add("服务", Fail, "已安装，但没有运行", "运行 owohostctl start，仍失败则看 owohostctl logs", RepairStart)
+		add(i18n.T("Service"), Fail, i18n.T("installed but not running"), i18n.T("Run owohostctl start; if it still fails, check owohostctl logs"), RepairStart)
 	case !state.Enabled:
-		add("服务", Warn, "正在运行，但不会自动启动", "运行 owohostctl autostart on", RepairAutostart)
+		add(i18n.T("Service"), Warn, i18n.T("running but not started at boot"), i18n.T("Run owohostctl autostart on"), RepairAutostart)
 	default:
-		add("服务", OK, "正在运行，会自动启动", "", "")
+		add(i18n.T("Service"), OK, i18n.T("running, starts at boot"), "", "")
 	}
 
 	health := p.Health(cfg.URL())
 	switch {
 	case health.OK:
-		add("面板响应", OK, cfg.URL(), "", "")
+		add(i18n.T("Panel response"), OK, cfg.URL(), "", "")
 	case state.Running:
-		add("面板响应", Fail, "服务在运行，但 "+cfg.URL()+" 没有回应："+health.Err, "查看 owohostctl logs；确认端口没被占用", RepairRestart)
+		add(i18n.T("Panel response"), Fail, i18n.T("the service is running but %s does not answer: %s", cfg.URL(), health.Err), i18n.T("Check owohostctl logs; make sure the port is free"), RepairRestart)
 	default:
 		if err := p.Dial(net.JoinHostPort(cfg.Listen, fmt.Sprint(cfg.Port))); err == nil {
-			add("面板响应", Warn, "端口 "+fmt.Sprint(cfg.Port)+" 被别的程序占用", "改用别的端口：owohostctl config set port 8781", "")
+			add(i18n.T("Panel response"), Warn, i18n.T("port %d is used by another program", cfg.Port), i18n.T("Use another port: owohostctl config set port 8781"), "")
 		} else {
-			add("面板响应", Warn, "面板没有运行，所以没有回应", "", "")
+			add(i18n.T("Panel response"), Warn, i18n.T("the panel is not running, so there is no answer"), "", "")
 		}
 	}
 
 	// On Linux the root helper checks passwords; without it nobody can sign in.
 	if login, ok := svc.(interface{ LoginReady() bool }); ok && state.Installed {
 		if login.LoginReady() {
-			add("登录服务", OK, "正在运行，可以用这台主机的账户登录面板", "", "")
+			add(i18n.T("Sign-in service"), OK, i18n.T("running; sign in to the panel with an account on this host"), "", "")
 		} else {
-			add("登录服务", Fail, "owohost-admin 没有运行，没有人能登录面板", "运行 sudo owohostctl doctor 修复", RepairLogin)
+			add(i18n.T("Sign-in service"), Fail, i18n.T("owohost-admin is not running, so nobody can sign in to the panel"), i18n.T("Run sudo owohostctl doctor to repair it"), RepairLogin)
 		}
 	}
 
@@ -135,26 +136,26 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 		}
 		switch status, cause := p.VMRest(cfg.Endpoint, user, password); {
 		case status == "":
-			add("vmrest", OK, "能用账号 "+user+" 登录 "+cfg.Endpoint, "", "")
+			add("vmrest", OK, i18n.T("can sign in to %[2]s with account %[1]s", user, cfg.Endpoint), "", "")
 		case status == "unauthorized" && user == "":
-			add("vmrest", Fail, "面板还没有 vmrest 账号，看不到虚拟机", "运行 owohostctl vmrest-setup", RepairVMRestAccount)
+			add("vmrest", Fail, i18n.T("the panel has no vmrest account yet and cannot see VMs"), i18n.T("Run owohostctl vmrest-setup"), RepairVMRestAccount)
 		case status == "unauthorized":
-			add("vmrest", Fail, "vmrest 不接受账号 "+user+" 和它的密码", "运行 owohostctl vmrest-setup 重新设置", RepairVMRestAccount)
+			add("vmrest", Fail, i18n.T("vmrest does not accept account %s and its password", user), i18n.T("Run owohostctl vmrest-setup to set it again"), RepairVMRestAccount)
 		case status == "offline":
-			add("vmrest", Fail, "连不上 "+cfg.Endpoint+"："+cause, "确认 vmrest 正在运行", RepairVMRestRestart)
+			add("vmrest", Fail, i18n.T("cannot connect to %s: %s", cfg.Endpoint, cause), i18n.T("Make sure vmrest is running"), RepairVMRestRestart)
 		default:
-			add("vmrest", Fail, cfg.Endpoint+" 回答异常："+cause, "查看 owohostctl logs", "")
+			add("vmrest", Fail, i18n.T("%s answered unexpectedly: %s", cfg.Endpoint, cause), i18n.T("Check owohostctl logs"), "")
 		}
 		if cfg.VMRun != "" {
 			if err := p.Stat(cfg.VMRun); err != nil {
-				add("vmrun", Warn, cfg.VMRun+" 不存在，重启会失败", "用 owohostctl config set vmrun <路径> 指定", "")
+				add("vmrun", Warn, i18n.T("%s does not exist; restart will fail", cfg.VMRun), i18n.T("Set it with owohostctl config set vmrun <path>"), "")
 			}
 		}
 	}
 	if len(cfg.Protect) == 0 {
-		add("受保护的虚拟机", Warn, "没有设置，任何虚拟机都能直接关机", "owohostctl config protect add \"名称\"", "")
+		add(i18n.T("Protected VMs"), Warn, i18n.T("none set; any VM can be shut down directly"), i18n.T("owohostctl config protect add \"name\""), "")
 	} else {
-		add("受保护的虚拟机", OK, strings.Join(cfg.Protect, "、"), "", "")
+		add(i18n.T("Protected VMs"), OK, strings.Join(cfg.Protect, i18n.T(", ")), "", "")
 	}
 	return out
 }

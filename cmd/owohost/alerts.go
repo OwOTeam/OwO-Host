@@ -64,12 +64,12 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 // driveTroubles words the problems worth a message. Replaced sectors alone are only shown on the
 // page, and the temperature has a rule of its own.
 var driveTroubles = map[string]string{
-	diskhealth.ProblemFailing:       "硬盘自检预报故障",
-	diskhealth.ProblemPending:       "有读不出的扇区",
-	diskhealth.ProblemUncorrectable: "有无法修复的扇区",
-	diskhealth.ProblemMedia:         "有数据错误",
-	diskhealth.ProblemSpare:         "备用块不足",
-	diskhealth.ProblemWear:          "写入量已超过设计寿命",
+	diskhealth.ProblemFailing:       "Drive self-test predicts failure",
+	diskhealth.ProblemPending:       "Unreadable sectors",
+	diskhealth.ProblemUncorrectable: "Uncorrectable sectors",
+	diskhealth.ProblemMedia:         "Data errors",
+	diskhealth.ProblemSpare:         "Low on spare blocks",
+	diskhealth.ProblemWear:          "Writes exceed the rated endurance",
 }
 
 // alertDrives is nil until the privileged helper has answered, so nothing is judged without a reading.

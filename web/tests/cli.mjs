@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const session = await signedIn(browser);
-  const context = await session.newContext();
+  const context = await session.newContext({ locale: "zh-CN" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const page = await context.newPage();
   const manual = await (await fetch(base + "/api/v1/cli", { headers: { cookie: session.cookie } })).json();

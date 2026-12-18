@@ -1,19 +1,19 @@
 # Documentation map
 
-Every user-visible change has to land in several places. Keep them consistent; say each thing once per document. All user-facing docs are Chinese, short and natural (CLAUDE.md "开发注意事项").
+Every user-visible change has to land in several places. Keep them consistent; say each thing once per document. User-facing docs are maintained in English at the primary paths (`README.md`, `docs/*.md`) and Simplified Chinese at `*.zh-CN.md`, cross-linked at the top; keep both short and natural (CLAUDE.md "开发注意事项").
 
 ## Where each document lives and what it is for
 
 | Document | Audience | Holds | Update when |
 |---|---|---|---|
-| `README.md` | GitHub visitors, deployers | Intro, demo screenshots, feature table, **Linux 部署指南**, **Windows 部署指南**, 不安装先看看, **使用面板（两个系统通用）**, 开发与验证, 给发布者, 许可 | Any user-visible behaviour, command, page, install step |
-| `docs/PACKAGE-linux.md`, `docs/PACKAGE-windows.md` | People who unpacked a release | Short per-OS quick start shipped as `README.md` inside each archive (`scripts/package_release.py` picks by target) | Install/try commands change |
-| `docs/CHANGELOG.md` | Users | `## 未发布` section with 新增 / 变更 / 修复 / 已知限制; released versions as `## vX.Y.Z — 日期` (the packager reads the newest version heading) | Every user-visible change |
-| `docs/DESIGN.md` | Maintainers | Authoritative scope: FR-### / NFR-## requirement IDs, API and UI rules | New feature or changed behaviour (add/adjust the requirement) |
-| `docs/PLAN.md` | Maintainers | Milestones and acceptance records | Acceptance done or planned |
-| `docs/WORKSTATION-VALIDATION.md` | Maintainers | Real Workstation validation results | After testing on a real host |
-| `internal/manual/manual.go` | CLI and the 命令行手册 page | Every `owohostctl`/`owohost` command and `config set` key | Commands or keys change (tests enforce it) |
-| `web/src/locales/zh-CN.json` | UI | All UI strings | UI text changes |
+| `README.md`, `README.zh-CN.md` | GitHub visitors, deployers | Intro, demo screenshots, feature table, **Linux deployment guide / Linux 部署指南**, **Windows deployment guide / Windows 部署指南**, try without installing, **Using the panel / 使用面板（两个系统通用）**, dev & verification, for publishers, license | Any user-visible behaviour, command, page, install step |
+| `docs/PACKAGE-linux*.md`, `docs/PACKAGE-windows*.md` | People who unpacked a release | Short per-OS quick start shipped as `README.md` and `README.zh-CN.md` inside each archive (`scripts/package_release.py` picks by target) | Install/try commands change |
+| `docs/CHANGELOG.md`, `docs/CHANGELOG.zh-CN.md` | Users | `## Unreleased` / `## 未发布` section with Added/Changed/Fixed/Known limitations; released versions as `## vX.Y.Z — YYYY-MM-DD` (the packager reads the newest version heading in `docs/CHANGELOG.md`) | Every user-visible change |
+| `docs/DESIGN.md`, `docs/DESIGN.zh-CN.md` | Maintainers | Authoritative scope: FR-### / NFR-## requirement IDs, API and UI rules | New feature or changed behaviour (add/adjust the requirement) |
+| `docs/PLAN.md`, `docs/PLAN.zh-CN.md` | Maintainers | Milestones and acceptance records | Acceptance done or planned |
+| `docs/WORKSTATION-VALIDATION.md`, `docs/WORKSTATION-VALIDATION.zh-CN.md` | Maintainers | Real Workstation validation results | After testing on a real host |
+| `internal/manual/manual.go`, `internal/i18n/locales/*.json` | CLI and the CLI reference page | Every `owohostctl`/`owohost` command and `config set` key (English source in Go; translations in `internal/i18n/locales/`) | Commands or keys change (tests enforce it) |
+| `web/src/locales/{en,zh-CN}/`, `web/src/locales/index.ts` | UI | Modular UI strings per feature; `en` defines keys enforced by `types.ts` | UI text changes or new language added |
 | GitHub Wiki (`OwOTeam/OwO-Host.wiki.git`) | Users, operators, developers | 26 detailed pages, see below | Anything that changes what a wiki page says |
 | `docs/images/` | README and wiki | Screenshots (mock data only) | UI changes visibly |
 

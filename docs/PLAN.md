@@ -1,302 +1,312 @@
-# v0.1 开发计划
+# v0.1 Development Plan
 
-|批次|功能|实施顺序与退出条件|
+English · [简体中文](PLAN.zh-CN.md)
+
+| Milestone | Scope | Sequence and exit criteria |
 |---|---|---|
-|M1 已完成|FR-001–004|初始化仓库 → 固定 API 契约和 mock → 接入共享采样 → 嵌入列表页 → 通过空、认证失败、局部失败、断线与恢复验收。交付可本机预览的只读页面。|
-|M2 已完成|FR-005–007|先定义采样基线，再接 OS 指标、环形趋势缓存、SSE 和概览。关闭 VMware 后仍可使用；首个采样区间显示等待。|
-|M3 实现与自动验收完成|FR-008|分平台实现设备枚举；限制阻塞时间；独立设备页验证热插拔、无权限和缺失名称。|
-|M4 发布包与模拟验收完成|FR-009|分别构建并运行 Windows/Linux x64 程序，在真实 Workstation 上核对可见 VM、状态和权限；记录覆盖的 OS 和产品版本。|
+| M1 Done | FR-001–004 | Initialize repo → fix API contract and mock → wire shared polling → embed inventory page → pass empty, auth-failure, partial-failure, disconnect and recovery checks. Deliver a read-only local preview page. |
+| M2 Done | FR-005–007 | Define sampling baseline first, then wire OS metrics, ring trend cache, SSE and overview. Remains usable when VMware is closed; first sampling interval shows waiting. |
+| M3 Implementation and automated acceptance done | FR-008 | Implement per-platform device enumeration; bound blocking time; verify hot-plug, missing permissions and missing names on the standalone Devices page. |
+| M4 Release archives and mock acceptance done | FR-009 | Build and run Windows/Linux x64 binaries separately, verify visible VMs, states and permissions against a real Workstation; record covered OS and product versions. |
 
-M1 使用明确标识的测试数据，安装程序、局域网鉴权、电源写操作和历史数据库留待后续立项。开发基线为 Go 1.25，首个候选包使用 Go 1.27.5 构建。
+M1 uses clearly marked test data; installer, LAN authentication, power write operations and persistent history database are deferred to later milestones. Development baseline is Go 1.25; the first release candidate was built with Go 1.27.5.
 
-## M1 验收记录
+## M1 Acceptance Record
 
-2026-12-11 已完成 FR-001 至 FR-004。Windows x64 的 Chromium 从运行中的模拟器读到了自动变化的电源状态。Linux x64 程序在 WSL 中运行，通过了嵌入网页、三台 VM、断线保留和重连更新检查。
+Completed FR-001 through FR-004 on 2026-12-11. Chromium on Windows x64 read live changing power states from the running simulator. The Linux x64 binary ran in WSL and passed embedded web UI, three-VM, disconnect retention and reconnect update checks.
 
-Go 测试覆盖正常、空清单、认证失败、超时、单台消失、故障恢复和请求格式。Go vet、前端类型检查和生产构建通过。浏览器检查覆盖五种宽度、长路径、明暗主题、键盘跳转及空、加载、局部失败和过期状态。两种主题的桌面页面通过 axe 检查。真实读屏器与真实 Workstation 尚待验证。
+Go tests cover normal, empty inventory, authentication failure, timeout, single-VM disappearance, failure recovery and request format. Go vet, frontend type check and production build passed. Browser checks covered five widths, long paths, light/dark themes, keyboard navigation and empty, loading, partial-failure and stale states. Desktop pages passed axe checks in both themes. Real screen readers and a real Workstation remain to be verified.
 
-## M2 验收记录
+## M2 Acceptance Record
 
-2026-12-11 完成 FR-005 至 FR-007。Windows x64 和 WSL Linux x64 都使用默认的未配置 VMware 模式运行。两端均核对了系统报告的内存和磁盘容量，观察到 CPU、网速及磁盘采样时间更新。两个订阅者收到相同采样，重新连接后读到了断线期间的历史。
- 
-Chromium 分别访问两个后端，验证首页自动更新、网卡切换、虚拟机导航、五种屏宽以及明暗主题的 axe 检查。Go 测试覆盖网速基线、计数重置和五分钟窗口，M1 模拟虚拟机页面的回归检查通过。
+Completed FR-005 through FR-007 on 2026-12-11. Both Windows x64 and WSL Linux x64 ran in default unconfigured VMware mode. Both sides verified OS-reported memory and disk capacity and observed CPU, network speed and disk sample times updating. Two subscribers received identical samples and read missed history after reconnecting.
 
-## M3 验收记录
+Chromium visited both backends to verify automatic overview updates, NIC switching, VM navigation, five viewport widths and light/dark theme axe checks. Go tests cover network speed baseline, counter reset and the 5-minute window; M1 simulated VM page regressions passed.
 
-2026-12-11 完成 FR-008。Windows 实测 7 个 USB 和 24 个 PCI 设备，实例 ID 与 Get-PnpDevice -PresentOnly 一致。WSL 实测 3 个 PCI 设备，与 sysfs 一致。该 WSL 环境未暴露 USB 总线，页面显示“此环境未提供该总线”。
+## M3 Acceptance Record
 
-两端的浏览器均收到后续采样，并通过设备页明暗主题、五种屏宽和 axe 检查。受控事件验证了新增、移除、缺名和权限提示。WSL 还在私有挂载命名空间运行了正式程序：增删临时 USB 条目、禁止属性或目录读取、恢复权限后，真实采集器通过 SSE 返回了对应变化。Windows 的权限异常使用受控数据验证。实物 USB 插拔和向 WSL 转接实体 USB 尚待验证。
+Completed FR-008 on 2026-12-11. Windows measured 7 USB and 24 PCI devices, with instance IDs matching `Get-PnpDevice -PresentOnly`. WSL measured 3 PCI devices matching sysfs. That WSL environment did not expose a USB bus, and the page showed "This environment does not provide this bus."
 
-## M4 验收记录
+Browsers on both sides received subsequent samples and passed Devices page checks for light/dark themes, five widths and axe. Controlled events verified additions, removals, missing names and permission notices. WSL also ran the production binary inside a private mount namespace: adding/removing temporary USB entries, blocking attribute or directory reads and restoring permissions produced matching SSE updates from the real collector. Windows permission errors were verified with controlled data. Physical USB plug/unplug and USB passthrough to WSL remain to be verified.
 
-2026-12-11，源码基线 `756c248`，候选版本 `v0.1.0-rc.1`。Windows 为 Windows 11 专业工作站版 x64（Build 26300）；Linux 为 WSL2 Ubuntu 24.04.5 LTS x64（内核 6.18.58.1-microsoft-standard-WSL2）。
+## M4 Acceptance Record
 
-两端均核对 SHA-256，将发布包解压到独立临时目录，再从空工作目录运行，启动程序的 PATH 为空。默认模式读取到了 CPU、内存、卷和设备接口，虚拟机接口报告未配置；三个页面及其内嵌资源可访问。测试使用空闲回环端口，独立于日常预览。
+2026-12-11, source commit `756c248`, release candidate `v0.1.0-rc.1`. Windows: Windows 11 Pro for Workstations x64 (Build 26300); Linux: WSL2 Ubuntu 24.04.5 LTS x64 (kernel 6.18.58.1-microsoft-standard-WSL2).
 
-两端均从包内启动 cycle 模拟器。接口返回 Atlas Linux（运行）、Windows Studio（关机）、Debian Lab（挂起），并观察到 Atlas Linux 切换到关机。Windows Chromium 分别访问两个解压后的后端，核对模拟来源与页面自动更新。Go 测试、双目标 vet 和前端生产构建通过。npm audit 返回零项；govulncheck 对四个发布二进制均未发现可达漏洞，Windows 面板有一项导入包记录未命中调用符号。
+Both sides verified SHA-256, unpacked the release archive into an isolated temp directory and ran from an empty working directory with an empty `PATH`. Default mode read CPU, memory, volume and device endpoints, while the VM endpoint reported unconfigured; all three pages and embedded assets loaded. Tests used spare loopback ports independent of daily previews.
 
-真实 Workstation Pro 待验项单独列于 [真机验收清单](WORKSTATION-VALIDATION.md)。
+Both sides launched the `cycle` simulator from inside the package. The API returned Atlas Linux (running), Windows Studio (powered off) and Debian Lab (suspended), and observed Atlas Linux switch to powered off. Windows Chromium visited both unpacked backends to verify the simulated source and live page updates. Go tests, cross-target vet and frontend production build passed. `npm audit` returned zero issues; `govulncheck` found no reachable vulnerabilities across all four release binaries (the Windows panel had one imported package record whose symbol was not called).
 
-## Workstation 网络详情 · FR-010
+Items pending on a real Workstation Pro are listed separately in [Workstation Validation](WORKSTATION-VALIDATION.md).
 
-在虚拟机列表中展开一行时，通过 vmrest 的 `GET /api/vms/{id}/nic` 和 `GET /api/vms/{id}/ip` 查询当前网络信息。再次展开、点击刷新或电源状态发生变化时重新读取。单项出错时保留另一项结果。
+## Workstation Network Details · FR-010
 
-Linux 客户端还支持 unix:/// 端点。WSL 套接字契约测试覆盖认证成功和 401。Windows 和 WSL Linux 的模拟验收覆盖多网卡、无网卡、关机时读取配置、单项无权访问和手动刷新。真机情况见[验收清单](WORKSTATION-VALIDATION.md)。
+When a row is expanded in the VM list, current network info is queried via vmrest's `GET /api/vms/{id}/nic` and `GET /api/vms/{id}/ip`. It re-reads on re-expand, clicking refresh or power state change. When one call fails, the other result is kept.
 
-## v0.2 开发计划
+The Linux client also supports `unix:///` endpoints. WSL socket contract tests cover successful authentication and 401. Windows and WSL Linux simulation acceptance covers multi-NIC, zero-NIC, reading config while powered off, per-endpoint permission failure and manual refresh. Real-host status is in [Workstation Validation](WORKSTATION-VALIDATION.md).
 
-设计见 [DESIGN.md](DESIGN.md#v02在宿主机上管理虚拟机)。按顺序实施，写操作只在测试虚拟机上验收。
+## v0.2 Development Plan
 
-|批次|功能|内容与退出条件|
+Design in [DESIGN.md](DESIGN.md#v02-managing-vms-on-the-host). Implemented in sequence; write operations are verified on test VMs only.
+
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M5 真机探查|—|在 Debian 宿主机上核对设计中的三项待确认，记录 vmrest 版本和返回值，按结果修订设计。需要你设置该机的 vmrest 账号并允许测试虚拟机停机。|
-|M6 登录与局域网访问|FR-011、012|密码、会话、HTTPS、监听参数。另一台电脑登录后能看，未登录读不到。|
-|M7 系统服务|FR-015|三个服务和安装脚本。整机重启后面板自启，虚拟机正常关闭并恢复运行。重启会中断线上服务，需另约时间。|
-|M8 电源操作|FR-013、014|接口、确认、记录和页面按钮。模拟器支持写操作；测试虚拟机逐项实测；生产虚拟机只验证确认拦截。|
+| M5 Hardware probing | — | Verify three open design questions on the Debian host, record vmrest version and responses, and update the design accordingly. Requires setting the host's vmrest account and allowing test VM downtime. |
+| M6 Sign-in and LAN access | FR-011, 012 | Password, session, HTTPS, listen flags. Another PC can sign in and view; unauthenticated requests cannot read. |
+| M7 System services | FR-015 | Three services and install script. Panel starts on full host reboot; VMs shut down cleanly and come back up. Reboot interrupts live services and needs a scheduled window. |
+| M8 Power operations | FR-013, 014 | APIs, confirmation, journal and page buttons. Simulator supports writes; test VM verified item by item; production VMs verify confirmation blocking only. |
 
-发布 v0.2.0 前更新便携包说明、打包脚本和更新记录。
+Update portable package docs, packaging script and changelog before releasing v0.2.0.
 
-## v0.3 开发计划
+## v0.3 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v03运维功能与自更新)。前三批不引入新的危险操作，先做；更新功能涉及签名密钥和发布流程，待确认后再做。
+Design in [DESIGN.md](DESIGN.md#v03-operations-and-self-update). Build the first three batches that add no risky operations first; self-update involves signing keys and release workflow and follows confirmation.
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M9 操作记录，已完成|FR-020|记录模块、接口、页面；电源操作和登录写入；重启后记录仍在|
-|M10 搜索与备注，已完成|FR-021|列表搜索、筛选、排序；备注读写和持久化|
-|M11 详情页，已完成|FR-022|`/vms/{id}`；复用电源、CPU、网络和备注；五种宽度与 axe|
-|M12 更新检测，已完成|FR-023|读取发布页、版本比较、更新说明；模拟发布页测试|
-|M13 一键更新，Windows 已验收|FR-024|2026-12-11 发布签名的 v0.2.0，v0.1.9 面板真实更新并回退通过。待办：Linux 原地更新、systemd 下的 `apply-update`|
+| M9 Operation history, Done | FR-020 | Journal package, API, page; power actions and sign-ins recorded; persists across restarts. |
+| M10 Search and notes, Done | FR-021 | List search, filter, sort; note read/write and persistence. |
+| M11 Details page, Done | FR-022 | `/vms/{id}`; reuses power, CPU, network and notes; five widths and axe. |
+| M12 Update detection, Done | FR-023 | Read releases page, version comparison, release notes; mock release page tests. |
+| M13 One-click update, verified on Windows | FR-024 | Signed v0.2.0 released on 2026-12-11; v0.1.9 panel updated and rolled back cleanly. Pending: Linux in-place update, `apply-update` under systemd. |
+| M14 Deploy & management tool | FR-025 | `owohostctl`; verified on real Windows; Linux pending Debian validation. |
+| M16 Passwordless update (Linux) | FR-024 ext | Root helper service, `owohostctl update`; unit tests pass on Debian, end-to-end pending between two signed releases. |
+| M15 Alerts | FR-026 | Rule engine, webhook channels, Alerts page, `owohostctl config alert`; configure and verify channels on the Debian production host. |
 
-|M14 部署与管理工具|FR-025|`owohostctl`；Windows 真机验收完成，Linux 待 Debian 验收|
+Debian validation for M9–M11 runs together with FR-013.
 
-|M16 免密码更新（Linux）|FR-024 补充|root 辅助服务、`owohostctl update`；单元测试在 Debian 上通过，端到端待两个新发布之间验证|
-|M15 告警|FR-026|规则引擎、webhook 渠道、告警页、`owohostctl config alert`；Debian 生产机上配置渠道并验收|
+## v0.4 Development Plan
 
-M9–M11 的 Debian 验收随 FR-013 一起做。
+Design in [DESIGN.md](DESIGN.md#v04-creation-settings-and-snapshots).
 
-## v0.4 开发计划
-
-设计见 [DESIGN.md](DESIGN.md#v04创建配置与快照)。
-
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M17 镜像库与配置读写，已完成|FR-028|`images`、`vmx` 模块和接口、页面；Go 与浏览器测试通过|
-|M18 新建与删除，已完成|FR-027|向导、删除、登记与回滚；用替身验证，真机待测|
-|M19 改配置与快照，已完成|FR-029|编辑页、快照区；用替身验证，真机待测|
-|M20 真机验收|FR-027–029|按[真机验收清单](WORKSTATION-VALIDATION.md#v04-创建配置与快照)在测试虚拟机上逐项验证，生产虚拟机只验证拦截|
+| M17 Image library and config read/write, Done | FR-028 | `images` and `vmx` packages, APIs and pages; Go and browser tests pass. |
+| M18 New VM and delete, Done | FR-027 | Wizard, delete, registration and rollback; verified with doubles, real host pending. |
+| M19 Edit settings and snapshots, Done | FR-029 | Edit page, snapshots section; verified with doubles, real host pending. |
+| M20 Real-host validation | FR-027–029 | Verify item by item on a test VM per [Workstation Validation](WORKSTATION-VALIDATION.md#v04-creation-settings-and-snapshots); production VMs verify blocking only. |
 
-### 进度（2026-12-11）
+### Progress (2026-12-11)
 
-M6、M8 和 M7 的服务文件已实现。电源接口、确认和登录由 Go 测试与 `web/tests/power.mjs` 覆盖（模拟器）。在本机虚拟网卡地址上确认了：无密码时拒绝监听、自签证书、Cookie 属性。
+M6, M8 and M7 service units implemented. Power APIs, confirmation and sign-in covered by Go tests and `web/tests/power.mjs` (simulator). Confirmed on local virtual NIC address: listen refused without auth setup, self-signed certificate, cookie attributes.
 
-Windows 真机（Workstation 17.6.3、vmrest 1.3.1）上，测试虚拟机的挂起、开机、重启（vmrun 软重启约 20 秒）、正常关机和强制关机都成功，页面状态随之更新。受保护虚拟机在真机上缺少或写错名称时，关机、重启和强制关机都被拒绝（400），虚拟机保持运行，未登录请求返回 401。.15 的 SSH 端口未开放，M5 探查未做。
+On real Windows (Workstation 17.6.3, vmrest 1.3.1), test VM suspend, power on, restart (`vmrun` soft reset ~20 s), shut down and force off all succeeded, with UI state updating accordingly. Protected VMs on real hardware rejected shut down, restart and force off (400) when the name was missing or wrong, kept VMs running, and returned 401 for unauthenticated requests. SSH port on .15 was closed; M5 probing was skipped.
 
-Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix socket 读到两台虚拟机；对测试虚拟机的正常关机、开机、重启成功。探查结果见 [DESIGN.md](DESIGN.md#真机探查结果)。生产机上的拦截未测，因为不应向它发送任何电源请求。
+On the Debian host (13.8, Workstation 26.0.0, vmrest 1.3.1), two VMs were read over unix socket; shut down, power on and restart succeeded on the test VM. Probing results are in [DESIGN.md](DESIGN.md#real-host-probing-results). Blocking on production VMs was not tested because no power request should be sent to them.
 
-待验收：没有 Tools 时关机的返回值；systemd 服务安装（需要 sudo）；另一台电脑访问；systemd 服务安装与整机重启。先做 M5，结果可能要改电源通道或服务文件。
+Pending validation: shut down response without Tools; systemd service install (requires sudo); access from another PC; systemd install and full host reboot. Run M5 first, as findings may adjust the power channel or unit files.
 
-## v0.5 开发计划
+## v0.5 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v05设置终端与扩展管理)。先做不增加危险操作的三批，再做终端，虚拟机扩展先做真机探查。
+Design in [DESIGN.md](DESIGN.md#v05-settings-terminal-and-extended-management). Build the three non-risky batches first, then terminal, and probe real hosts before extended VM management.
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M21 更新页反馈，已完成|FR-031|检查结果与限频提示；延迟重启与提示；`update.mjs`|
-|M22 设置页，已完成|FR-030|改密码接口与页面；通知设置迁入|
-|M23 命令行手册，已完成|FR-032|命令表、`help` 渲染、手册页|
-|M24 终端，Windows 已验收|FR-033|两平台 PTY、WebSocket、终端页；威胁模型各条有测试。Linux PTY 只做了交叉编译，待 Debian 验收|
-|M25 连接，已完成|FR-034|本机 shell 检测、SSH 与主机指纹（进程内 SSH 服务器测试）|
-|M26 SSH 密钥，已完成|FR-035|authorized_keys 管理、生成密钥|
-|M27 真机探查，Windows 已完成|—|Win11 的 guestOS 与 vTPM、`inventory.vmls` 格式已查清；改写 `inventory.vmls` 不能让 vmrest 移出虚拟机。Linux 上的 vmnet 接口和 `vmrun clone` 待 Debian|
-|M28 克隆与改名，Windows 已验收|FR-036|暂停与继续、克隆、改名（按显示名和文件名双重保护）、登记；“移出清单”去掉|
-|M29 硬件与系统，已完成|FR-037、038|声明式选项表、网卡与总线、系统表、ISO 识别|
-|M30 网络与维护，已完成（模拟器）|FR-039|VMnet 页面与端口转发、维护操作|
-|M31 验收与发布|全部|门禁重评、真机清单、更新记录|
+| M21 Update page feedback, Done | FR-031 | Check results and rate-limit hints; delayed restart and notice; `update.mjs`. |
+| M22 Settings page, Done | FR-030 | Password change API and page; notification settings moved in. |
+| M23 CLI reference, Done | FR-032 | Command table, `help` rendering, manual page. |
+| M24 Terminal, verified on Windows | FR-033 | Cross-platform PTY, WebSocket, Terminal page; threat-model tests. Linux PTY cross-compiled only, pending Debian validation. |
+| M25 Connections, Done | FR-034 | Local shell detection, SSH and host fingerprints (in-process SSH server tests). |
+| M26 SSH keys, Done | FR-035 | `authorized_keys` management, key generation. |
+| M27 Real-host probing, Windows done | — | Win11 guestOS, vTPM and `inventory.vmls` format clarified; rewriting `inventory.vmls` does not make vmrest unregister a VM. Linux vmnet interfaces and `vmrun clone` pending Debian. |
+| M28 Clone and rename, verified on Windows | FR-036 | Pause/resume, clone, rename (protected by display name and file name), register; "remove from inventory" dropped. |
+| M29 Hardware and guest OS, Done | FR-037, 038 | Declarative option table, NIC and bus options, guest OS table, ISO detection. |
+| M30 Networks and maintenance, Done (simulator) | FR-039 | VMnet page and port forwarding, maintenance actions. |
+| M31 Acceptance and release | All | Gate reassessment, real-host checklist, changelog. |
 
-## v0.7 开发计划
+## v0.7 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v07主机访问wireguard账户与-ssh)。先做 root 辅助服务和替身测试，真机只在测试宿主机或测试虚拟机里验收，不在生产宿主机上试改 sshd。
+Design in [DESIGN.md](DESIGN.md#v07-host-access-wireguard-accounts-and-ssh). Build the root helper and test doubles first; verify on test hosts or test VMs only, never test sshd edits on the production host.
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M32 辅助服务，已完成|—|`owohost admin-agent`、套接字与对端核对、`owohostctl admin`、服务文件|
-|M33 WireGuard，已完成（替身）|FR-042|安装、接口、用户、服务管理、页面|
-|M34 账户与 SSH，已完成（替身）|FR-043|用户、组、SSH 方式、`sshd -t` 与 `sshd -T` 核对和回滚|
-|M35 SSH 证书，已完成|FR-044|CA、签发与加密导出、吊销|
-|M36 真机验收|FR-042–044|在 Debian 测试虚拟机里：安装 WireGuard，手机或另一台电脑连上并握手；停用用户后断开；新建用户、按四种方式 SSH 登录；证书登录、吊销后被拒；改坏的设置被 `sshd -t` 拦下且旧连接不断|
+| M32 Helper service, Done | — | `owohost admin-agent`, socket and peer credential check, `owohostctl admin`, unit files. |
+| M33 WireGuard, Done (doubles) | FR-042 | Install, interfaces, users, service control, page. |
+| M34 Accounts and SSH, Done (doubles) | FR-043 | Users, groups, SSH methods, `sshd -t` and `sshd -T` verification and rollback. |
+| M35 SSH certificates, Done | FR-044 | CA, issuance and encrypted export, revocation. |
+| M36 Real-host validation | FR-042–044 | In a Debian test VM: install WireGuard, connect and handshake from phone or another PC; disable user and verify disconnect; create user and sign in over all four SSH methods; certificate login and rejection after revocation; invalid config blocked by `sshd -t` without dropping existing sessions. |
 
-发布前照旧跑 `govulncheck` 和 `npm audit`，并重新评定门禁：v0.7 让面板能新建可登录的系统用户。
+Run `govulncheck` and `npm audit` as usual before release and reassess the security gate: v0.7 lets the panel create login-capable system users.
 
-## v0.8 开发计划
+## v0.8 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v08防火墙)。
+Design in [DESIGN.md](DESIGN.md#v08-firewall).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M37 防火墙，已完成（替身）|FR-046|规则模型、nftables 与 Windows 渲染、试用与自动恢复、页面|
-|M38 Windows 管理员服务，已完成（未上机）|FR-046|`owohostctl admin on` 安装 OwOHostAdmin、套接字访问控制|
-|M39 真机验收，Linux 部分已在生产宿主机完成（见[验收记录](WORKSTATION-VALIDATION.md#wireguard-接管与防火墙2026-12-15生产宿主机)）|FR-045、046|测试虚拟机：WireGuard 接管后客户端仍能连上；默认拒绝后面板与 SSH 仍可访问、不确认 90 秒后自动恢复、重启后规则仍在。Windows 开发机：服务安装、规则写入防火墙组、恢复|
+| M37 Firewall, Done (doubles) | FR-046 | Rule model, nftables and Windows rendering, trial and auto-revert, page. |
+| M38 Windows admin service, Done (not on hardware) | FR-046 | `owohostctl admin on` installs OwOHostAdmin, socket access control. |
+| M39 Real-host validation, Linux done on production host (see [validation record](WORKSTATION-VALIDATION.md#wireguard-adoption-and-firewall-2026-12-15-production-host)) | FR-045, 046 | Test VM: WireGuard adoption keeps clients connected; panel and SSH remain reachable under default-deny, unconfirmed changes revert in 90 s, rules survive reboot. Windows dev box: service install, rules written to firewall group, revert. |
 
-## v0.9 开发计划
+## v0.9 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v09端口转发与动态域名)。
+Design in [DESIGN.md](DESIGN.md#v09-port-forwarding-and-dynamic-dns).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M40 端口转发，已完成|FR-047|两端检测、TCP 与 UDP 中转、状态与流量、页面；网络命名空间实测|
-|M41 动态域名，已完成（模拟）|FR-048|Cloudflare 适配器、定时更新、页面|
-|M42 真机验收|FR-047、048|Windows 和 Debian 上：局域网另一台电脑经转发访问 SSH 和一个 UDP 服务，重启面板后规则和累计流量还在，占用的端口能说出程序名；用一个闲置子域名验证新建、地址变化后更新、已有记录的确认|
+| M40 Port forwarding, Done | FR-047 | Two-end check, TCP and UDP relay, status and traffic, page; verified in network namespaces. |
+| M41 Dynamic DNS, Done (mock) | FR-048 | Cloudflare adapter, scheduled updates, page. |
+| M42 Real-host validation | FR-047, 048 | On Windows and Debian: another LAN machine reaches SSH and a UDP service via forward, rules and counters survive panel restart, occupied ports report owning process; verify create, IP-change update and existing-record confirm on a spare subdomain. |
 
-端口转发会向局域网（选了所有地址时还可能向公网）开放新的入口，发布前重新评定门禁，并照旧跑 `govulncheck` 和 `npm audit`。
+Port forwarding opens new listeners to the LAN (and potentially public internet if all addresses are chosen); reassess the gate and run `govulncheck` and `npm audit` before release.
 
-## 硬件详情与发行版
+## Hardware Summary and OS Distribution
 
-设计见 [DESIGN.md](DESIGN.md#硬件概况fr-049)。
+Design in [DESIGN.md](DESIGN.md#hardware-summary-fr-049).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M43 硬件概况与发行版，已完成（开发机）|FR-005、049|概览显示发行版与内核；设备页硬件概况；新建向导去掉名称下的文件位置|
-|M44 真机验收|FR-049|Debian 宿主机开启辅助服务前后各看一次内存卡，与 `sudo dmidecode -t 2,4,17` 核对；Windows 宿主机与“系统信息”和任务管理器核对；多路 CPU 或无独显的机器各看一次|
+| M43 Hardware summary and OS distro, Done (dev box) | FR-005, 049 | Overview shows distro and kernel; Devices page hardware summary; remove file path under name in New VM wizard. |
+| M44 Real-host validation | FR-049 | Check DIMMs on Debian host before and after enabling helper service against `sudo dmidecode -t 2,4,17`; check Windows host against System Information and Task Manager; check multi-socket CPU or iGPU-only hosts. |
 
-## v0.10 开发计划
+## v0.10 Development Plan
 
-设计见 [DESIGN.md](DESIGN.md#v010运维诊断虚拟机资源与分类)。
+Design in [DESIGN.md](DESIGN.md#v010-diagnostics-vm-resources-and-categories).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M45 虚拟机资源与分类，已完成|FR-050、056|采样、图表、概览对比、分类与快捷菜单|
-|M46 硬盘、进程、错误与服务，已完成（部分替身）|FR-051–054|特权服务的只读操作、告警规则、服务名单|
-|M47 消息气泡，已完成|FR-055|所有操作结果改用气泡|
-|M48 真机验收|FR-050–054|Debian 宿主机：硬盘健康与 `smartctl -a` 一致，硬盘休眠后不被唤醒；虚拟机复制大文件时硬盘读写上升，ping 时包数上升；把一个无关紧要的服务加入名单后启停。Windows：全部|
+| M45 VM resources and categories, Done | FR-050, 056 | Sampling, charts, overview comparison, categories and quick menu. |
+| M46 Drives, processes, errors and services, Done (partial doubles) | FR-051–054 | Read-only helper operations, alert rules, service allowlist. |
+| M47 Toast notifications, Done | FR-055 | All operation results moved to toasts. |
+| M48 Real-host validation | FR-050–054 | Debian host: drive health matches `smartctl -a`, sleeping drives are not woken; disk I/O rises during large VM copy, packets rise during ping; add a harmless service to allowlist and start/stop it. Windows: all. |
 
-## 改名为 OwO! Host
+## Rename to OwO! Host
 
-设计见 [DESIGN.md](DESIGN.md#改名为-owo-hostfr-050)。
+Design in [DESIGN.md](DESIGN.md#rename-to-owo-host-fr-050).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M45 改名与迁移，已完成|FR-050|代码、程序、服务和文档改名；`owohostctl migrate`；辅助服务迁移防火墙和 sshd；顶栏仓库链接|
-|M46 生产机迁移，Linux 已完成（2026-12-16，见下）|FR-050|生产机上迁移前记下 `nft list ruleset`、`sshd -T`、服务状态和运行中的虚拟机；迁移后核对：虚拟机没停，面板、vmrest、自动更新、辅助服务状态与迁移前一致，`inet owovm` 已删、`inet owohost` 规则相同，SSH 证书登录和 WireGuard 仍可用；Windows 机器同样核对计划任务和防火墙规则组|
+| M45 Rename and migrate, Done | FR-050 | Rename code, binaries, services and docs; `owohostctl migrate`; helper migrates firewall and sshd; top-bar repo link. |
+| M46 Production migration, Linux done (2026-12-16, see below) | FR-050 | Record `nft list ruleset`, `sshd -T`, service states and running VMs before migrating; after migrating verify VMs stayed up, panel/vmrest/auto-update/helper match pre-migration states, `inet owovm` is gone and `inet owohost` has identical rules, SSH cert login and WireGuard still work; same for Windows scheduled task and firewall rule group. |
 
-2026-12-16 用 `v0.6.1-dev.db3c50e`（提交 db3c50e）迁移了两台 Linux 宿主机，先备份再运行 `owohostctl migrate`，脚本前后对照均通过：
+On 2026-12-16 migrated two Linux hosts with `v0.6.1-dev.db3c50e` (commit `db3c50e`), backing up first and running `owohostctl migrate`, all pre/post checks passed:
 
-- 开发机 ubuntu.owoserver.com（v0.6.0，无辅助服务）：四个服务以新名字启用并运行；`https://192.168.0.5:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010046/`。
-- 生产机 debian.owoserver.com（v0.6.1-dev.55023b5，有辅助服务、防火墙和 SSH CA）：两台运行中的虚拟机未停；五个服务状态与迁移前一致；`inet owovm` 已删，`inet owohost` 规则与原表相同；sshd 生效配置除文件名外不变；wg0 仍在运行。`https://192.168.0.15:8780` 标题为 OwO! Host，未登录接口 401。备份 `/var/backups/owohost-migrate/20261216-010343/`，回滚：`sudo <备份目录>/rollback-host.sh <备份目录>`。
-- 未验证：面板登录后的页面、SSH 证书登录、WireGuard 客户端连接；Windows 机器的迁移。
+- Dev host `ubuntu.owoserver.com` (v0.6.0, no helper): four services enabled and running under new names; `https://192.168.0.5:8780` title is OwO! Host, unauthenticated API returns 401. Backup at `/var/backups/owohost-migrate/20261216-010046/`.
+- Production host `debian.owoserver.com` (v0.6.1-dev.55023b5, with helper, firewall and SSH CA): both running VMs stayed up; five services matched pre-migration states; `inet owovm` removed and `inet owohost` identical to old table; effective `sshd` config unchanged aside from paths; `wg0` still up. `https://192.168.0.15:8780` title is OwO! Host, unauthenticated API returns 401. Backup at `/var/backups/owohost-migrate/20261216-010343/`, rollback: `sudo <backup-dir>/rollback-host.sh <backup-dir>`.
+- Not verified: authenticated pages, SSH certificate login, WireGuard client connection; Windows migration.
 
-同日再部署 `v0.6.1-dev.ed792de`（提交 ed792de，硬件卡片等高），两台机器都用 `owohostctl upgrade` 换程序、只重启 owohost：页面加载新样式，未登录接口 401，服务状态不变，生产机两台虚拟机未停。旧程序留作 `/usr/local/bin/owohost.previous`，回退用 `sudo owohostctl rollback && sudo systemctl restart owohost`。
+Later on 2026-12-16 deployed `v0.6.1-dev.ed792de` (commit `ed792de`, equal-height hardware cards) to both hosts via `owohostctl upgrade`, restarting only `owohost`: new styles loaded, unauthenticated API 401, service states unchanged, both production VMs stayed up. Previous binary kept at `/usr/local/bin/owohost.previous`; rollback via `sudo owohostctl rollback && sudo systemctl restart owohost`.
 
-同日部署 `v0.6.0+e33d378`（提交 e33d378：面板标题，以及 owohostctl 的 vmrest 一步设置与体检修复）：两台机器都换了 owohost 和 owohostctl，只重启 owohost。未登录时 `GET /api/v1/title` 可读、`PUT` 返回 401，受保护接口 401，页面加载新样式，服务状态不变，生产机两台虚拟机未停。开发机此前跑的是从未提交工作区构建的 `v0.6.0+e1b0f7f.dirty`，现已换成干净构建。旧程序留作 `owohost.previous`、`owohostctl.previous`。
+Later on 2026-12-16 deployed `v0.6.0+e33d378` (commit `e33d378`: panel title, one-step `vmrest-setup` and `doctor` fixes) to both hosts, replacing `owohost` and `owohostctl` and restarting only `owohost`. `GET /api/v1/title` readable unauthenticated, `PUT` returns 401, protected APIs 401, new styles loaded, service states unchanged, both production VMs stayed up. Dev host previously ran dirty workspace build `v0.6.0+e1b0f7f.dirty`, replaced with clean build. Old binaries kept as `owohost.previous` and `owohostctl.previous`.
 
-同日部署 `v0.6.0+72ca801`（提交 72ca801：企业控制台风格的新界面，侧栏跟随主题）：两台机器都换了 owohost 和 owohostctl，只重启 owohost。页面资源与干净构建逐字节一致，未登录时受保护接口 401，vmrest 连接正常；其他服务没有重启，生产机两台虚拟机未停。发布前 Go 测试、npm audit 和 govulncheck 通过。备份（程序、配置、数据，不含镜像）：开发机 `/var/backups/owohost/20261216-022154/`，生产机 `/var/backups/owohost/20261216-022822/`。未验证：真机上登录后的页面。
+Later on 2026-12-16 deployed `v0.6.0+72ca801` (commit `72ca801`: enterprise console UI, sidebar follows theme) to both hosts, replacing `owohost` and `owohostctl` and restarting only `owohost`. Web assets byte-identical to clean build, protected APIs 401, vmrest connection healthy; other services not restarted, both production VMs stayed up. Go tests, `npm audit` and `govulncheck` passed before deploy. Backups (binaries, config, data, excluding ISOs): dev `/var/backups/owohost/20261216-022154/`, prod `/var/backups/owohost/20261216-022822/`. Not verified: authenticated pages on real hosts.
 
-同日部署正式版 `v0.7.0`（标签 v0.7.0，提交 bcd58b9）：程序取自 GitHub 发布页的 Linux 包，签名和哈希核对通过。两台机器都换了 owohost 和 owohostctl，只重启 owohost；正在运行的程序哈希与发布包一致（`ea48246a…`），首页 200，未登录和跨站请求 401，其他服务没有重启，生产机两台虚拟机未停。网页资源与 72ca801 相同。备份：开发机 `/var/backups/owohost/20261216-023950/`，生产机 `/var/backups/owohost/20261216-024024/`；回退用 `sudo owohostctl rollback && sudo systemctl restart owohost`。未验证：真机上登录后的页面和网页里的在线更新。
+Later on 2026-12-16 deployed release `v0.7.0` (tag `v0.7.0`, commit `bcd58b9`) from the GitHub release Linux package with signature and checksum verified. Replaced `owohost` and `owohostctl` on both hosts and restarted only `owohost`; running binary hash matched release archive (`ea48246a…`), index 200, unauthenticated and cross-site requests 401, other services not restarted, both production VMs stayed up. Web assets identical to `72ca801`. Backups: dev `/var/backups/owohost/20261216-023950/`, prod `/var/backups/owohost/20261216-024024/`; rollback via `sudo owohostctl rollback && sudo systemctl restart owohost`. Not verified: authenticated pages and in-panel online update on real hosts.
 
-## USB 设备与系统账户登录
+## USB Devices and Host Account Sign-In
 
-设计见 [DESIGN.md](DESIGN.md#usb-设备与系统账户登录)。每个批次单独测试、单独提交；动生产机前先问。
+Design in [DESIGN.md](DESIGN.md#usb-devices-and-host-account-sign-in). Test and commit each batch independently; ask before touching production hosts.
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M49 USB 热插拔，已完成（真机验收待做）|FR-058|接入和移除时弹提示、写操作记录，可选推送到告警渠道；列出 USB 存储设备的分区；挂载、卸载、安全弹出（只限 USB 接入的盘）。单元测试、浏览器测试；测试虚拟机里直通 U 盘验收后再上真机|
-|M50 核对方式预研，已完成|FR-059|比较 `unix_chkpwd` 与 Go 直接核对 shadow（含 yescrypt），看锁定和过期账户；Windows 本机账户与微软账户。结论写进 DESIGN.md|
-|M51 系统账户登录，已完成|FR-059|删除单管理员密码和无密码模式；辅助服务拆出常开的认证层；可登录的账户：设了密码的 root、sudo（wheel）组成员、面板放行的用户；再次验证用本人密码；升级时迁移。登录、锁定、跨站、会话失效都有测试|
-|M52 权限组与放行名单，已完成|FR-060|访问控制页；权限组的成员可以是系统用户或系统用户组；每个接口登记权限；导航按权限过滤；操作记录写入用户名。接口权限覆盖测试、越权测试、浏览器测试|
-|M53 登录入口，已完成|FR-061|入口路径以外一律 404；默认随机生成，可在设置页修改，改后全员退出；`owohostctl entry`；升级时生成并打印入口地址|
-|M54 监听端口，已完成（真机验收待做）|FR-062|端口并入现有的 90 秒试用期：新旧端口同时监听，在新端口登录并“保留”才生效，之后全员退出；开着防火墙时试用期内两个端口都放行。端口限 1024–65535|
-|收尾|FR-058–062|DESIGN、README（分系统）、CHANGELOG、命令行手册、wiki；破坏性变更，发布新的次版本前跑 govulncheck 与 npm audit|
+| M49 USB hot-plug, Done (real-host validation pending) | FR-058 | Toast and journal on plug/unplug, optional alert push; list USB storage partitions; mount, unmount, safely eject (USB-attached drives only). Unit tests, browser tests; verify USB passthrough in test VM before production host. |
+| M50 Auth check study, Done | FR-059 | Compare `unix_chkpwd` vs direct Go shadow check (including yescrypt), locked and expired accounts; Windows local vs Microsoft accounts. Findings documented in DESIGN.md. |
+| M51 Host account sign-in, Done | FR-059 | Remove single admin password and passwordless mode; split always-on auth mode out of helper; allowed accounts: root with password, sudo/wheel members, panel-allowed users; elevation uses own password; upgrade migration. Tests for login, lockout, CSRF and session invalidation. |
+| M52 Permission groups and allowlist, Done | FR-060 | Access control page; groups contain system users or groups; every API route registers a permission; nav filters by permission; journal records username. API permission coverage, privilege escalation and browser tests. |
+| M53 Sign-in entry, Done | FR-061 | 404 everywhere outside entry path; random by default, editable in Settings (signs everyone out); `owohostctl entry`; generate and print entry URL on upgrade. |
+| M54 Listen port, Done (real-host validation pending) | FR-062 | Port changes share the 90-second trial: old and new ports listen simultaneously, confirmed only by signing in and clicking Keep on the new port, then signs everyone out; firewall opens both ports during trial. Range 1024–65535. |
+| Wrap-up | FR-058–062 | DESIGN, README (per-OS), CHANGELOG, CLI manual, wiki; breaking change — run `govulncheck` and `npm audit` before next minor release. |
 
-已定的取舍：
+Design decisions:
 
-- 旧的管理员密码整体删除，不保留应急登录；认证服务出故障时在宿主机上用 `sudo owohostctl doctor` 修复。
-- 能登录的只有三类：设了密码的 root；sudo 组（RHEL 系为 wheel，Windows 为 Administrators）成员；面板里放行的用户。前两类是超级管理员，面板里不能降级。
-- 网页终端以面板用户运行，只给超级管理员。
-- 登录入口只防扫描，不代替登录。
+- The old admin password is removed completely with no emergency fallback; recover a broken auth helper on the host with `sudo owohostctl doctor`.
+- Only three account kinds can sign in: `root` with a password; members of `sudo` (`wheel` on RHEL, `Administrators` on Windows); users allowed by the panel. The first two are super administrators and cannot be demoted in the panel.
+- The web terminal runs as the panel user and is restricted to super administrators.
+- The sign-in entry deters scanners and does not replace authentication.
 
-2026-12-17 实现与自动验收：
+2026-12-17 implementation and automated acceptance:
 
-- Go 测试、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查全部通过。浏览器测试全部通过，包括新增的 `usb.mjs`、`access.mjs`、`entry.mjs`，以及在 `settings.mjs` 里加的端口试用；以前在 `main` 上失败的 `browser.mjs` 这次也通过了。测试面板用 Unix 套接字上的替身代替登录服务，不需要 root，不改动本机。
-- M50：选用 `unix_chkpwd`（理由见 DESIGN.md 的系统账户登录）。它要求密码以 NUL 结尾，这一点由单元测试固定下来。
-- 测试虚拟机（Ubuntu 26.04，内核 7.0）上以 root 验收，14 项全部通过：辅助服务在带 `PrivateTmp` 的 systemd 单元里以 `-access auth` 运行，只提供登录；用 `unix_chkpwd` 核对临时测试账户的 yescrypt 密码，正确的通过、错误的和不存在的用户都是 401；加入 sudo 组后是超级管理员；锁定后不能登录也查不到；日志里没有密码。从同样带 `PrivateTmp` 的服务里用 `systemd-mount` 挂载 FAT 回环盘，宿主机上看得到，面板用户能写入，带 `nosuid,nodev`；`systemd-umount` 后宿主机上也卸掉了。临时账户、回环盘和临时文件事后都已清理。
-- 未验证：插真实 U 盘的列出、挂载和弹出（`device/delete` 与端口断电）；开着防火墙改端口。Windows 的 `LogonUserW` 登录和管理员判断只编译通过，没有在 Windows 上运行过。测试虚拟机的内核没有 `dummy_hcd`，没法凭空造一个 USB 盘，USB 部分要插真实的 U 盘验收。
+- Go tests, `go vet` (Linux and Windows), frontend type check/build and CSS scoping checks all passed. All browser tests passed, including new `usb.mjs`, `access.mjs`, `entry.mjs` and port-trial checks in `settings.mjs`; `browser.mjs` (which previously failed on `main`) also passed. Test panel uses a Unix-socket double for auth, requiring no root and making no host changes.
+- M50: chose `unix_chkpwd` (rationale in DESIGN.md). It requires NUL-terminated passwords, pinned by unit tests.
+- Verified as root on a test VM (Ubuntu 26.04, kernel 7.0), all 14 checks passed: helper ran under systemd with `PrivateTmp` and `-access auth` for login only; verified yescrypt password for temporary user via `unix_chkpwd` (valid passed, wrong/missing 401); adding to `sudo` made super admin; locked account blocked from login and lookup; no password in logs. Mounted a FAT loop disk via `systemd-mount` from the same `PrivateTmp` service — visible on host, writable by panel user, `nosuid,nodev` set; unmounted cleanly via `systemd-umount`. Temporary user, loop disk and temp files cleaned up afterwards.
+- Not verified: listing, mounting and ejecting a real USB stick (`device/delete` and port power-off); port change with firewall enabled. Windows `LogonUserW` sign-in and administrator checks compiled only, not executed on Windows. The test VM kernel lacks `dummy_hcd`, so USB storage requires a physical USB stick.
 
-## 虚拟机网页控制台
+## VM Web Console
 
-设计见 [DESIGN.md](DESIGN.md#虚拟机网页控制台fr-063)。
+Design in [DESIGN.md](DESIGN.md#vm-web-console-fr-063).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M55 网页控制台，已完成（测试虚拟机验收待做）|FR-063|编辑页开关（端口、密码、只听本机，克隆时去掉）；面板代为完成 VNC 认证并转发 WebSocket；控制台页（noVNC）与入口。握手、转发、权限、跨站与会话失效测试，浏览器测试用替身 VNC；本机临时虚拟机上实测后再用测试虚拟机|
+| M55 Web console, Done (test VM validation pending) | FR-063 | Edit page toggle (port, password, localhost-only; stripped on clone); panel performs VNC auth and relays WebSocket; Console page (noVNC) and links. Tests for handshake, relay, permissions, CSRF and session invalidation; browser test with mock VNC; verify on local throwaway VM then test VM. |
 
-2026-12-17 实现与自动验收：Go 测试（含竞态检测）、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查、`npm audit` 通过；浏览器测试新增 `console.mjs`，`manage.mjs` 加了开关，`layout`、`ops`、`browser`、`power`、`usage` 照常通过。本机临时虚拟机上的结果见 [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#网页控制台2026-12-17本机-ubuntuworkstation-2600)。
+2026-12-17 implementation and automated acceptance: Go tests (with race detector), `go vet` (Linux and Windows), frontend type check/build, CSS scoping and `npm audit` passed; added `console.mjs`, added toggle assertions to `manage.mjs`, and `layout`, `ops`, `browser`, `power`, `usage` all passed. Local throwaway VM results in [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#web-console-2026-12-17-local-ubuntu-workstation-2600).
 
-## RGB 灯光（实验性）
+## RGB Lighting (Experimental)
 
-设计见 [DESIGN.md](DESIGN.md#rgb-灯光实验性fr-064)。
+Design in [DESIGN.md](DESIGN.md#rgb-lighting-experimental-fr-064).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M56 RGB 灯光，实验性|FR-064|OpenRGB 协议适配器与替身服务；设备列表、关灯、单色、灯效；保存设置并在启动时再应用；灯光页与预览、支持范围说明。协议解析、登录与跨站测试，浏览器测试用替身；生产宿主机内存条实测|
+| M56 RGB lighting, experimental | FR-064 | OpenRGB protocol adapter and double; device list, off, solid color, effects; save and reapply on startup; Lighting page with preview and support scope notice. Protocol parsing, login and CSRF tests, browser test with double; verify on production host RAM sticks. |
 
-2026-12-18 实现与自动验收：Go 测试、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查通过；新增 `lighting.mjs`。Windows 开发机上没有替身登录服务，页面改用浏览器内的替身接口检查了 390–1440 宽度、浅色与深色、axe、关灯与改色流程。生产宿主机上用 OpenRGB 命令行验证了两条内存的关灯与开机自动关灯；面板本身还没有部署到宿主机实测。
+2026-12-18 implementation and automated acceptance: Go tests, `go vet` (Linux and Windows), frontend type check/build and CSS scoping passed; added `lighting.mjs`. Without a double auth service on the Windows dev box, the page used an in-browser mock API to check 390–1440 widths, light/dark, axe, turn-off and color flows. On the production host, OpenRGB CLI verified turning off two RAM sticks and re-applying on boot; the panel UI itself has not yet been tested on the host.
 
-## 存储清理
+## Storage Cleanup
 
-设计见 [DESIGN.md](DESIGN.md#存储清理fr-065)。
+Design in [DESIGN.md](DESIGN.md#storage-cleanup-fr-065).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M57 存储清理|FR-065|特权服务列出并清理软件包缓存、不再需要的软件包、旧日志、崩溃报告；页面逐类确认。特权服务测试用替身程序，浏览器测试用页面内替身，不改动本机；生产宿主机上实测|
+| M57 Storage cleanup | FR-065 | Helper lists and cleans package cache, unneeded packages, old logs and crash reports; per-category confirmation on page. Helper tests use doubles, browser test uses in-page mock with no host changes; verify on production host. |
 
-2026-12-18 实现与自动验收：特权服务测试、前端构建、样式作用域检查通过；`cleanup.mjs` 在 Windows 开发机上用浏览器内的替身会话跑通。宿主机上还没有实测。
+2026-12-18 implementation and automated acceptance: helper tests, frontend build and CSS scoping passed; `cleanup.mjs` passed on the Windows dev box with an in-page mock session. Not yet verified on a real host.
 
-## 告警联动与蜂鸣器
+## Alert Linkage and Buzzer
 
-设计见 [DESIGN.md](DESIGN.md#rgb-灯光实验性fr-064)（告警联动）和 [DESIGN.md](DESIGN.md#蜂鸣器告警实验性fr-066)。
+Design in [DESIGN.md](DESIGN.md#rgb-lighting-experimental-fr-064) (alert linkage) and [DESIGN.md](DESIGN.md#buzzer-alerts-experimental-fr-066).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M58 告警联动灯光与蜂鸣器|FR-064、FR-066|告警引擎在告警开始或结束时通知；灯光按级别变色并恢复；蜂鸣器对新告警按旋律响一次，可试听。单元测试、登录与跨站测试、浏览器测试；宿主机上实测能否发声|
+| M58 Alert linkage for lighting and buzzer | FR-064, FR-066 | Alert engine notifies on raise/resolve; lighting shifts color by severity and restores; buzzer plays a melody once per new alert with a test play button. Unit tests, login/CSRF tests, browser test; verify audibility on real host. |
 
-2026-12-18 实现与自动验收：Go 测试、前端构建、样式作用域检查通过；`buzzer.mjs` 在 Windows 开发机上用替身会话跑通。2026-12-18 部署到生产宿主机后，特权服务播放三声短鸣，用户确认听到。
+2026-12-18 implementation and automated acceptance: Go tests, frontend build and CSS scoping passed; `buzzer.mjs` passed on the Windows dev box with an in-page mock session. After deploying to the production host on 2026-12-18, the helper played three short beeps and the user confirmed hearing them.
 
-## 计划任务与网络唤醒
+## Scheduled Tasks and Wake-on-LAN
 
-设计见 [DESIGN.md](DESIGN.md#计划任务与网络唤醒fr-067)。
+Design in [DESIGN.md](DESIGN.md#scheduled-tasks-and-wake-on-lan-fr-067).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M59 计划任务|FR-067|定时虚拟机电源操作与网络唤醒；受保护虚拟机在设置时确认；运行写入操作记录。单元测试、登录与跨站测试、浏览器测试；测试虚拟机上验收一次定时开机和关机|
+| M59 Scheduled tasks | FR-067 | Scheduled VM power operations and Wake-on-LAN; protected VMs confirm at setup; runs recorded in operation history. Unit tests, login/CSRF tests, browser test; verify one scheduled power on and off on a test VM. |
 
-2026-12-18 实现与自动验收：Go 测试、前端构建、样式作用域检查通过；`schedules.mjs` 在 Windows 开发机上用替身会话跑通。测试虚拟机上的定时开关机和真实网络唤醒还没有验收。
+2026-12-18 implementation and automated acceptance: Go tests, frontend build and CSS scoping passed; `schedules.mjs` passed on the Windows dev box with an in-page mock session. Scheduled power on/off on a test VM and real Wake-on-LAN remain to be verified.
 
-## 系统日志
+## System Logs
 
-设计见 [DESIGN.md](DESIGN.md#系统日志fr-068)。
+Design in [DESIGN.md](DESIGN.md#system-logs-fr-068).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M60 系统日志|FR-068|特权服务读取并解析 SSH、sudo、会话、系统、内核、软件包、开机记录；页面分类查看与筛选。解析与参数测试、浏览器测试；宿主机上核对真实日志|
+| M60 System logs | FR-068 | Helper reads and parses SSH, sudo, session, system, kernel, package and boot logs; page filters by category. Parsing and parameter tests, browser test; compare against real host logs. |
 
-2026-12-18 实现与自动验收：Go 测试、前端构建、样式作用域检查通过；`logs.mjs` 在 Windows 开发机上用替身会话跑通。
+2026-12-18 implementation and automated acceptance: Go tests, frontend build and CSS scoping passed; `logs.mjs` passed on the Windows dev box with an in-page mock session.
 
-## 节点：面板互联
+## Nodes: Panel Interconnect
 
-设计见 [DESIGN.md](DESIGN.md#节点面板互联fr-070)。
+Design in [DESIGN.md](DESIGN.md#nodes-panel-interconnect-fr-070).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M61 面板互联|FR-070|配对码配对、证书固定、令牌；只读状态轮询与失联告警；留言；配对期间广播发现；节点页。两面板端到端测试、Linux 特权服务测试、浏览器测试；T200 与 ubuntu.owoserver.com 两台真机配对实测|
+| M61 Panel interconnect | FR-070 | Pairing code exchange, cert pinning, token; read-only polling and unreachable alert; administrator messages; discovery broadcast during pairing; Nodes page. Two-panel E2E test, Linux helper test, browser test; live pairing between T200 and `ubuntu.owoserver.com`. |
 
-2026-12-18 实现与自动验收：两个 TLS 测试面板端到端（配对、读取、留言、取消配对、陌生人 404、配对码一次性与猜错作废、不能和自己配对）、Go 测试、前端构建、样式作用域检查通过；特权服务测试在 Ubuntu 上全部通过；`peers.mjs` 在 Windows 开发机上用替身会话跑通。两台真机还没有配对实测。
+2026-12-18 implementation and automated acceptance: two-TLS-panel E2E (pair, read, message, unpair, 404 for strangers, one-time pairing code invalidated on guess, cannot pair with self), Go tests, frontend build and CSS scoping passed; helper tests all passed on Ubuntu; `peers.mjs` passed on the Windows dev box with an in-page mock session. Live pairing between the two real hosts not yet run at that time.
 
-## 主机上的密钥
+## Host Keys
 
-设计见 [DESIGN.md](DESIGN.md#主机上的密钥fr-073)。
+Design in [DESIGN.md](DESIGN.md#host-keys-fr-073).
 
-|批次|功能|内容与退出条件|
+| Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-|M62 主机上的密钥|FR-073|连接直接使用 `~/.ssh` 里的私钥，加密的在连接时输入口令。解析与接口测试、浏览器测试；两平台各用一把主机上的密钥登录测试虚拟机|
+| M62 Host keys | FR-073 | Connections use private keys in `~/.ssh` directly, prompting for passphrase on connect if encrypted. Parsing and API tests, browser test; test signing into a test VM with a host key on both platforms. |
 
-2026-12-18 实现与自动验收：`sshkeys`、`httpapi` 测试、前端构建、样式作用域检查通过；两个页面在 Windows 开发机上用替身接口检查过。`terminal.mjs` 的新断言还没有运行，真机登录还没有验收。已部署到 T200 与 ubuntu.owoserver.com（`5ae00f5`），部署前两台上的 `sshkeys`、`httpapi` 测试通过。
+2026-12-18 implementation and automated acceptance: `sshkeys` and `httpapi` tests, frontend build and CSS scoping passed; both pages checked on the Windows dev box with double APIs. New `terminal.mjs` assertions not yet run, real-host login not yet verified. Deployed to T200 and `ubuntu.owoserver.com` (`5ae00f5`), with `sshkeys` and `httpapi` tests passing on both hosts before deploy.
+
+## Internationalization
+
+Design in [DESIGN.md](DESIGN.md#internationalization-fr-074).
+
+| Milestone | Scope | Contents and exit criteria |
+|---|---|---|
+| M63 Internationalization, Done | FR-074 | Modular frontend locale catalogs (`web/src/locales/{en,zh-CN}/`, compile-time key parity), Go `internal/i18n/` catalog, `language` config key, translated API/CLI/alert/email/manual strings, English primary docs and `*.zh-CN.md` counterparts; full key/placeholder tests, frontend build, 17-page English smoke and three-mode layout screenshots. |
+
+2026-12-18 implementation and automated acceptance: `internal/i18n` tests (complete coverage and placeholder parity), Linux and Windows `go vet`, affected Go unit tests, frontend `tsc --noEmit` and build, 17-page English smoke and desktop/narrow/dark screenshots, and bilingual documentation with verified links all passed. Linux-only tests (such as systemd and Linux helper tests) and real-host walkthroughs of the English UI were not run on this Windows machine.

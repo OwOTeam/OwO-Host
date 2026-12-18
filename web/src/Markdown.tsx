@@ -1,11 +1,14 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { parseMarkdown, type Block, type Inline } from "./markdownParser";
+import { t } from "./i18n";
 
 function inline(items: Inline[]): ReactNode[] {
   return items.map((item, i) => {
     switch (item.type) {
       case "text":
         return item.text;
+      case "image":
+        return <Fragment key={i}>{t.imageAlt + item.alt}</Fragment>;
       case "br":
         return <br key={i} />;
       case "code":
@@ -55,7 +58,7 @@ function render(items: Block[]): ReactNode[] {
             {block.items.map((item, n) => (
               <li key={n} className={item.checked === null ? undefined : "task"}>
                 {item.checked !== null && (
-                  <input type="checkbox" checked={item.checked} disabled aria-label={item.checked ? "已完成" : "未完成"} />
+                  <input type="checkbox" checked={item.checked} disabled aria-label={item.checked ? t.done : t.notDone} />
                 )}
                 {render(item.children)}
               </li>
@@ -65,7 +68,7 @@ function render(items: Block[]): ReactNode[] {
       }
       case "table":
         return (
-          <div key={i} className="md-table" tabIndex={0} role="region" aria-label="表格">
+          <div key={i} className="md-table" tabIndex={0} role="region" aria-label={t.table}>
             <table>
               <thead>
                 <tr>

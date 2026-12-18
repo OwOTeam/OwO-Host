@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAdmin } from "./adminApi";
 import { Bar } from "./charts";
 import { AdminState } from "./adminUi";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { Clip, Notice, PageHeader } from "./ui";
 import "./logs.css";
 
@@ -23,7 +23,7 @@ const ranges = [
   ["30d", t.lgRange30d],
 ] as const;
 const priorities = [t.lgP0, t.lgP1, t.lgP2, t.lgP3, t.lgP4, t.lgP5, t.lgP6, t.lgP7];
-const time = (s: string) => new Date(s).toLocaleString();
+const time = (s: string) => new Date(s).toLocaleString(locale);
 
 interface Connection {
   user: string;
@@ -113,7 +113,7 @@ function duration(ms: number) {
 }
 
 const DAY = 86400000;
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 const dayOf = (ms: number) => new Date(new Date(ms).toDateString()).getTime(); // local midnight
 
 /** One row of a day timeline: its cells, and when it began and ended (null: before the period,
@@ -146,10 +146,10 @@ function DayTimeline({ head, widths, rows }: { head: string[]; widths: string[];
   return (
     <div className="lg-timeline">
       {days.map(({ day, rows: list }) => (
-        <section key={day} className="lg-day" aria-label={new Date(day).toLocaleDateString()}>
+        <section key={day} className="lg-day" aria-label={new Date(day).toLocaleDateString(locale)}>
           <div className="lg-tl-row lg-tl-head" style={columns} aria-hidden="true">
             {head.map((h, i) => (
-              <span key={h}>{i === 0 ? <strong>{new Date(day).toLocaleDateString([], { month: "numeric", day: "numeric", weekday: "short" })}</strong> : h}</span>
+              <span key={h}>{i === 0 ? <strong>{new Date(day).toLocaleDateString(locale, { month: "numeric", day: "numeric", weekday: "short" })}</strong> : h}</span>
             ))}
             <span className="lg-tl-axis">
               {[0, 6, 12, 18, 24].map((h) => (
@@ -203,7 +203,7 @@ function DayTimeline({ head, widths, rows }: { head: string[]; widths: string[];
  * reboot that cut it off is said so, with the boot's last log time. */
 function endText(start: number | null, end: number | null, shutdown?: boolean) {
   if (end == null) return t.lgStillOpen;
-  const at = start != null && dayOf(end) !== dayOf(start) ? new Date(end).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : clock(end);
+  const at = start != null && dayOf(end) !== dayOf(start) ? new Date(end).toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : clock(end);
   return shutdown ? fmt(t.lgShutdownAt, { time: at }) : at;
 }
 const ms = (s: string | null) => (s ? Date.parse(s) : null);

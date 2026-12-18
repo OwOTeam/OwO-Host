@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ func TestMain(m *testing.M) {
 		fakeVMRest(out)
 		return
 	}
+	// The assertions here quote the Chinese wording, which also checks that it stays as it was.
+	i18n.SetDefault("zh-CN")
 	os.Exit(m.Run())
 }
 

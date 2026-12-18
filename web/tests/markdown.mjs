@@ -5,7 +5,7 @@ import { parseInline, parseMarkdown, safeHref } from "../src/markdownParser.ts";
 
 const text = (inlines) =>
   inlines
-    .map((n) => (n.type === "text" ? n.text : n.type === "br" ? "\n" : n.type === "code" ? n.text : text(n.children)))
+    .map((n) => (n.type === "text" ? n.text : n.type === "br" ? "\n" : n.type === "code" ? n.text : n.type === "image" ? n.alt : text(n.children)))
     .join("");
 const find = (inlines, type) => inlines.find((n) => n.type === type);
 const links = (inlines) =>
@@ -114,7 +114,7 @@ const allInlines = (blocks) => {
   // Images are not loaded from anywhere; they show as a link.
   const image = parseInline("![screenshot](https://example.com/shot.png)");
   assert.equal(image[0].type, "link");
-  assert.equal(text(image), "图片：screenshot");
+  assert.deepEqual(image[0].children, [{ type: "image", alt: "screenshot" }]);
   assert.deepEqual(links(parseInline("![x](javascript:alert(1))")), []);
 }
 

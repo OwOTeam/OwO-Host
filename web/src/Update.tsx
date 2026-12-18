@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { clock } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { Markdown } from "./Markdown";
 import { Connection, Notice, PageHeader } from "./ui";
 import { Outcome, type Report } from "./toast";
@@ -20,7 +20,7 @@ export interface UpdateStatus {
   result?: { tag: string; ok: boolean; error?: string; at: string };
 }
 
-/** What "立即检查" did: "checked", "throttled" (retryIn seconds) or an error code. */
+/** What "Check now" did: "checked", "throttled" (retryIn seconds) or an error code. */
 interface CheckedStatus extends UpdateStatus {
   check?: { result: string; retryIn?: number };
 }
@@ -91,7 +91,7 @@ const failures: Record<string, string> = {
   blocked: t.updFailBlocked,
   loginRequired: t.sessionExpired,
 };
-const day = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium" });
+const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
 export function Update() {
   const { status, refresh } = useUpdate();

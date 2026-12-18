@@ -30,7 +30,7 @@ Read `references/change-recipes.md` for the step lists. The short version:
 
 | Change | Must also touch |
 |---|---|
-| New page | `web/src/main.tsx` `pages` entry (group, icon, path, title, skip, target, feature), `locales/zh-CN.json`, page-scoped CSS (css-scope test), a `web/tests/*.mjs` |
+| New page | `web/src/main.tsx` `pages` entry (group, icon, path, title, skip, target, feature), `web/src/locales/{en,zh-CN}/`, page-scoped CSS (css-scope test), a `web/tests/*.mjs` |
 | New API route | handler in `internal/httpapi`, `schemaVersion: 1`, `{"error":"code"}`, elevation for host-changing writes, journal entry, tests (auth/cross-site changes require tests) |
 | owohostctl command / config key | `cmd/owohostctl` switch, `internal/manual/manual.go` (test fails otherwise), `ctl.Config` + systemd and Windows load/save |
 | Root/admin operation | agent operation + `adminRoutes` entry with an action name; fixed args, no shell |
@@ -38,9 +38,9 @@ Read `references/change-recipes.md` for the step lists. The short version:
 
 ## Documentation rules
 
-- All user-facing text is Chinese, short and natural; say a thing once. Error messages say what to do next.
-- README is split **by operating system**: Linux 部署指南, Windows 部署指南, then 使用面板（两个系统通用）. The user rejected mixed Linux/Windows instructions; keep each OS section self-contained.
-- Release archives ship `docs/PACKAGE-linux.md` / `docs/PACKAGE-windows.md` as their README — update the right one.
+- User-facing docs live in English (`README.md`, `docs/*.md`) and Simplified Chinese (`*.zh-CN.md`), short and natural; say a thing once. Go source strings and CLI output are English with translations in `internal/i18n/locales/*.json`; error messages say what to do next.
+- README is split **by operating system**: Linux deployment guide / Linux 部署指南, Windows deployment guide / Windows 部署指南, then Using the panel / 使用面板（两个系统通用）. The user rejected mixed Linux/Windows instructions; keep each OS section self-contained.
+- Release archives ship `docs/PACKAGE-linux*.md` / `docs/PACKAGE-windows*.md` as `README.md` and `README.zh-CN.md` — update both languages.
 - `internal/manual/manual.go` is the single source for `owohostctl help` and the 命令行手册 page.
 - Screenshots: mock data only, from a throwaway panel; real-host pages leak hostname, LAN IP, NIC and hardware. `references/doc-map.md` has the recipe and the wiki push/link-check workflow.
 - Facts that drifted before (guest shutdown is parallel, `-listen` defaults to `auto`, elevation lasts 5 minutes, etc.) are listed in `references/doc-map.md` — check them when writing docs.

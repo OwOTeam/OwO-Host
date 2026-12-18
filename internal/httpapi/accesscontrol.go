@@ -55,7 +55,7 @@ func RegisterAccess(mux *http.ServeMux, gate *auth.Gate, store *access.Store, di
 		case err != nil:
 			result = "saveFailed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "访问控制", Action: "access", Detail: strconv.Itoa(len(next.Groups)) + " 个权限组", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "access", Action: "access", Detail: strconv.Itoa(len(next.Groups)), Result: result})
 		if err != nil {
 			status := http.StatusBadRequest
 			if result == "saveFailed" {

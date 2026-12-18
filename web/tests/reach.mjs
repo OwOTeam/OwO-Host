@@ -70,7 +70,7 @@ const fakeDNS = async (route) => {
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1280, height: 900 } });
   page.on("pageerror", (error) => {
     throw error;
   });

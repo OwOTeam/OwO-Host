@@ -120,12 +120,12 @@ func (a *Agent) confirmed(ctx context.Context) (firewall.Policy, error) {
 func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	keep := []firewall.Protected{{Label: "ICMP", Protocol: "icmp"}}
 	for _, port := range a.panelPorts() {
-		keep = append(keep, firewall.Protected{Label: "OwO! Host 面板", Protocol: firewall.TCP, Port: port})
+		keep = append(keep, firewall.Protected{Label: "OwO! Host panel", Protocol: firewall.TCP, Port: port})
 	}
 	// Other panels announce themselves here while pairing; without it only manual adding works.
-	keep = append(keep, firewall.Protected{Label: "OwO! Host 节点发现", Protocol: firewall.UDP, Port: peer.DiscoveryPort})
+	keep = append(keep, firewall.Protected{Label: "OwO! Host node discovery", Protocol: firewall.UDP, Port: peer.DiscoveryPort})
 	if runtime.GOOS == "windows" {
-		return append(keep, firewall.Protected{Label: "远程桌面", Protocol: firewall.TCP, Port: 3389})
+		return append(keep, firewall.Protected{Label: "Remote Desktop", Protocol: firewall.TCP, Port: 3389})
 	}
 	ports := map[int]bool{}
 	if a.Run.Has("sshd") {
@@ -199,7 +199,7 @@ func (a *Agent) changeFirewall(r *http.Request) (any, error) {
 	ctx := r.Context()
 	keep := a.protected(ctx)
 	if risky := next.Risky(keep); len(risky) > 0 && !body.AcceptRisk {
-		return nil, &hostadmin.Error{Status: http.StatusConflict, Code: "risky", Detail: strings.Join(risky, "、")}
+		return nil, &hostadmin.Error{Status: http.StatusConflict, Code: "risky", Detail: strings.Join(risky, ", ")}
 	}
 	if !a.firewall.status(ctx, a).Available {
 		return nil, hostadmin.Fail(http.StatusConflict, "firewallUnavailable")

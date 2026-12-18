@@ -46,7 +46,7 @@ try {
   }
   assert.equal((await fetch(base + "/api/v1/inventory")).status, 401);
 
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   const accessible = async () => {
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     const result = await page.evaluate(() =>

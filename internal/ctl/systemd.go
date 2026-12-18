@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"owohost/internal/i18n"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ func (s *systemd) Paths() Paths {
 
 func (s *systemd) needRoot() error {
 	if s.euid() != 0 {
-		return errors.New("需要 root 权限，请用 sudo 运行")
+		return i18n.Errorf("root rights are needed; run with sudo")
 	}
 	return nil
 }
@@ -52,7 +53,7 @@ func (s *systemd) Install(o InstallOptions) error {
 		return err
 	}
 	if o.Config.Source != "vmware" {
-		return errors.New("Linux 服务只支持 vmware 数据源")
+		return i18n.Errorf("the Linux service supports only the vmware data source")
 	}
 	if o.Config.Endpoint == "" && o.VMUser != "" {
 		// vmrest's socket, the same default install.sh writes.
@@ -62,10 +63,10 @@ func (s *systemd) Install(o InstallOptions) error {
 		return err
 	}
 	if o.VMUser == "" || len(o.VMDirs) == 0 {
-		return errors.New("需要虚拟机所属的用户和虚拟机所在的目录")
+		return i18n.Errorf("the user who owns the VMs and the VM directory are required")
 	}
 	if _, err := os.Stat(o.Binary); err != nil {
-		return fmt.Errorf("找不到 owohost 程序：%w", err)
+		return i18n.Errorf("cannot find the owohost program: %w", err)
 	}
 	dir, err := os.MkdirTemp("", "owohostctl-install-")
 	if err != nil {
@@ -90,7 +91,7 @@ func (s *systemd) Install(o InstallOptions) error {
 	}
 	args := append([]string{filepath.Join(dir, "install.sh"), o.Binary, o.VMUser}, o.VMDirs...)
 	if err := s.run.Attach(os.Stdin, os.Stdout, os.Stderr, "bash", args...); err != nil {
-		return fmt.Errorf("install.sh 失败：%w", err)
+		return i18n.Errorf("install.sh failed: %w", err)
 	}
 	if err := s.Save(o.Config); err != nil {
 		return err
@@ -115,7 +116,7 @@ func (s *systemd) SetAutostart(on bool) error {
 		verb = "enable"
 	}
 	if out, err := s.ctl(verb, unitName, "owohost-vmrest"); err != nil {
-		return fmt.Errorf("systemctl %s 失败：%s", verb, out)
+		return i18n.Errorf("systemctl %s failed: %s", verb, out)
 	}
 	return nil
 }
@@ -141,12 +142,12 @@ func (s *systemd) SetAutoApply(on bool) error {
 		}
 		s.ctl("daemon-reload")
 		if out, err := s.ctl("enable", "--now", "owohost-update.path"); err != nil {
-			return fmt.Errorf("systemctl enable 失败：%s", out)
+			return i18n.Errorf("systemctl enable failed: %s", out)
 		}
 		return nil
 	}
 	if out, err := s.ctl("disable", "--now", "owohost-update.path"); err != nil {
-		return fmt.Errorf("systemctl disable 失败：%s", out)
+		return i18n.Errorf("systemctl disable failed: %s", out)
 	}
 	return nil
 }
@@ -178,7 +179,7 @@ func (s *systemd) LoginReady() bool {
 // filled in (only that user may connect), then enables and restarts it so it runs the current program.
 func (s *systemd) writeAdmin(full bool, user string) error {
 	if user == "" {
-		return errors.New("服务还没有安装，找不到运行用户")
+		return i18n.Errorf("the service is not installed yet, so its user is unknown")
 	}
 	data, err := deploy.Linux.ReadFile("linux/" + adminUnit + ".service")
 	if err != nil {
@@ -201,10 +202,10 @@ func (s *systemd) writeAdmin(full bool, user string) error {
 	}
 	s.ctl("daemon-reload")
 	if out, err := s.ctl("enable", adminUnit); err != nil {
-		return fmt.Errorf("systemctl enable 失败：%s", out)
+		return i18n.Errorf("systemctl enable failed: %s", out)
 	}
 	if out, err := s.ctl("restart", adminUnit); err != nil {
-		return fmt.Errorf("systemctl restart 失败：%s", out)
+		return i18n.Errorf("systemctl restart failed: %s", out)
 	}
 	return nil
 }
@@ -265,7 +266,7 @@ func (s *systemd) Restart() error { return s.act("restart") }
 
 func (s *systemd) act(verb string) error {
 	if out, err := s.ctl(verb, unitName); err != nil {
-		return fmt.Errorf("systemctl %s %s 失败：%s", verb, unitName, out)
+		return i18n.Errorf("systemctl %s %s failed: %s", verb, unitName, out)
 	}
 	return nil
 }
@@ -296,10 +297,10 @@ func (s *systemd) Logs(_ context.Context, lines int, follow bool, out io.Writer)
 func (s *systemd) Load() (Config, error) {
 	raw, err := os.ReadFile(s.Paths().Config)
 	if errors.Is(err, fs.ErrPermission) {
-		return Config{}, fmt.Errorf("没有权限读取 %s，请用 sudo 运行：%w", s.Paths().Config, err)
+		return Config{}, i18n.Errorf("no permission to read %s; run with sudo: %w", s.Paths().Config, err)
 	}
 	if err != nil {
-		return Config{}, fmt.Errorf("读不到 %s，服务可能还没有安装：%w", s.Paths().Config, err)
+		return Config{}, i18n.Errorf("cannot read %s; the service may not be installed yet: %w", s.Paths().Config, err)
 	}
 	env := ParseEnv(string(raw))
 	c := DefaultConfig()
@@ -308,11 +309,12 @@ func (s *systemd) Load() (Config, error) {
 	if l := env.Get("OWOHOST_LISTEN"); l != "" {
 		c.Listen = l
 	}
+	c.Language = env.Get("OWOHOST_LANG")
 	c.VMRestUser, c.VMRestPassword = env.Get("OWOHOST_VMREST_USER"), env.Get("OWOHOST_VMREST_PASSWORD")
 	c.AlertWebhooks = strings.Fields(env.Get("OWOHOST_ALERT_WEBHOOKS"))
 	words, err := SplitArgs(env.Get("OWOHOST_ARGS"))
 	if err != nil {
-		return c, fmt.Errorf("OWOHOST_ARGS 无法解析：%w", err)
+		return c, i18n.Errorf("cannot parse OWOHOST_ARGS: %w", err)
 	}
 	c.ApplyArgs(words)
 	return c, nil
@@ -321,7 +323,7 @@ func (s *systemd) Load() (Config, error) {
 // Save edits only the settings this tool owns and leaves the rest of the file as it was.
 func (s *systemd) Save(c Config) error {
 	if c.Source != "vmware" {
-		return errors.New("Linux 服务只支持 vmware 数据源")
+		return i18n.Errorf("the Linux service supports only the vmware data source")
 	}
 	if err := c.Validate(); err != nil {
 		return err
@@ -334,6 +336,7 @@ func (s *systemd) Save(c Config) error {
 	env := ParseEnv(string(raw))
 	env.Set("OWOHOST_ENDPOINT", c.Endpoint)
 	env.Set("OWOHOST_LISTEN", c.Listen)
+	env.Set("OWOHOST_LANG", c.Language)
 	env.Set("OWOHOST_VMREST_USER", c.VMRestUser)
 	env.Set("OWOHOST_VMREST_PASSWORD", c.VMRestPassword)
 	env.Set("OWOHOST_ALERT_WEBHOOKS", strings.Join(c.AlertWebhooks, " "))
@@ -353,7 +356,7 @@ func (s *systemd) Upgrade(binary string) error {
 		return err
 	}
 	if _, err := binaryVersion(binary); err != nil {
-		return fmt.Errorf("%s 不是可运行的 owohost 程序：%w", binary, err)
+		return i18n.Errorf("%s is not a runnable owohost program: %w", binary, err)
 	}
 	if err := replaceProgram(s.Paths().Binary, binary); err != nil {
 		return err
@@ -377,7 +380,7 @@ func (s *systemd) VMRestCommand() (command, env []string, err error) {
 	}
 	name := s.VMUser()
 	if name == "" {
-		return nil, nil, errors.New("服务还没有安装，找不到运行用户")
+		return nil, nil, i18n.Errorf("the service is not installed yet, so its user is unknown")
 	}
 	owner, err := user.Lookup(name)
 	if err != nil {
@@ -389,7 +392,7 @@ func (s *systemd) VMRestCommand() (command, env []string, err error) {
 	}
 	vmrest, err := exec.LookPath("vmrest")
 	if err != nil {
-		return nil, nil, fmt.Errorf("找不到 vmrest，请先安装 VMware Workstation：%w", err)
+		return nil, nil, i18n.Errorf("cannot find vmrest; install VMware Workstation first: %w", err)
 	}
 	env = append(os.Environ(), "HOME="+owner.HomeDir, "USER="+name, "LOGNAME="+name)
 	return []string{runuser, "-u", name, "--", vmrest}, env, nil
@@ -398,7 +401,7 @@ func (s *systemd) VMRestCommand() (command, env []string, err error) {
 // RestartVMRest restarts vmrest and the panel so that both use the account just saved.
 func (s *systemd) RestartVMRest() error {
 	if out, err := s.ctl("restart", "owohost-vmrest", unitName); err != nil {
-		return fmt.Errorf("systemctl restart 失败：%s", out)
+		return i18n.Errorf("systemctl restart failed: %s", out)
 	}
 	return nil
 }

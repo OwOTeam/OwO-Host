@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"owohost/internal/i18n"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,15 +20,20 @@ func (a *app) showConfig() error {
 	if err != nil {
 		return err
 	}
-	password := "（未设置）"
+	password := i18n.T("(not set)")
 	if c.VMRestPassword != "" {
 		password = "******"
 	}
 	fmt.Fprintf(a.out, "source          %s\nendpoint        %s\nlisten          %s\nport            %d\nupdate-check    %t\nvmrun           %s\nvmrest-user     %s\nvmrest-password %s\n",
 		c.Source, c.Endpoint, c.Listen, c.Port, c.UpdateCheck, c.VMRun, c.VMRestUser, password)
 	fmt.Fprintf(a.out, "manage-vmrest   %t\nvmrest-path     %s\nvm-dir          %s\nimages          %s\nterminal        %t\nprotect         %s\nhost            %s\n",
-		c.ManageVMRest, c.VMRestPath, c.VMDir, c.ImagesDir, c.Terminal, strings.Join(c.Protect, "、"), strings.Join(c.Hosts, "、"))
-	fmt.Fprintln(a.out, "地址           ", c.URL())
+		c.ManageVMRest, c.VMRestPath, c.VMDir, c.ImagesDir, c.Terminal, strings.Join(c.Protect, i18n.T(", ")), strings.Join(c.Hosts, i18n.T(", ")))
+	fmt.Fprintln(a.out, i18n.T("address        "), c.URL())
+	language := c.Language
+	if language == "" {
+		language = "auto"
+	}
+	fmt.Fprintf(a.out, "language        %s\n", language)
 	a.listAlerts(c)
 	return nil
 }
@@ -35,15 +41,15 @@ func (a *app) showConfig() error {
 // listAlerts shows each channel's format and host. The address itself holds a key.
 func (a *app) listAlerts(c ctl.Config) {
 	if len(c.AlertWebhooks) == 0 {
-		fmt.Fprintln(a.out, "告警渠道        （未配置：owohostctl config alert add <格式>=<地址>）")
+		fmt.Fprintln(a.out, i18n.T("alert channels  (none: owohostctl config alert add <format>=<address>)"))
 		return
 	}
 	for i, spec := range c.AlertWebhooks {
-		label := "（无效）"
+		label := i18n.T("(invalid)")
 		if ch, err := alert.ParseChannel(spec); err == nil {
 			label = ch.Label()
 		}
-		fmt.Fprintf(a.out, "告警渠道 %d      %s\n", i+1, label)
+		fmt.Fprint(a.out, i18n.T("alert channel %d %s\n", i+1, label))
 	}
 }
 
@@ -57,7 +63,7 @@ func setKey(c *ctl.Config, key, value string) error {
 		}
 		b, err := strconv.ParseBool(value)
 		if err != nil {
-			return false, fmt.Errorf("%s 只能是 on 或 off", key)
+			return false, i18n.Errorf("%s must be on or off", key)
 		}
 		return b, nil
 	}
@@ -71,7 +77,7 @@ func setKey(c *ctl.Config, key, value string) error {
 	case "port":
 		n, err := strconv.Atoi(value)
 		if err != nil {
-			return fmt.Errorf("port 必须是数字")
+			return i18n.Errorf("port must be a number")
 		}
 		c.Port = n
 	case "update-check":
@@ -80,6 +86,11 @@ func setKey(c *ctl.Config, key, value string) error {
 			return err
 		}
 		c.UpdateCheck = b
+	case "language":
+		if value == "auto" {
+			value = ""
+		}
+		c.Language = value
 	case "vmrun":
 		c.VMRun = value
 	case "vm-dir":
@@ -105,7 +116,7 @@ func setKey(c *ctl.Config, key, value string) error {
 		}
 		c.Terminal = b
 	default:
-		return fmt.Errorf("不认识的配置项 %q，可用：%s", key, strings.Join(configKeys, " "))
+		return i18n.Errorf("unknown setting %q; available: %s", key, strings.Join(configKeys, " "))
 	}
 	return nil
 }
@@ -128,11 +139,11 @@ func (a *app) config(args []string) error {
 			value = strings.Join(args[2:], " ")
 		case args[1] == "vmrest-password" && a.interactive:
 			// A password given as an argument would stay in the shell history, so it is asked for.
-			if value, err = a.readSecret("vmrest 密码："); err != nil {
+			if value, err = a.readSecret(i18n.T("vmrest password: ")); err != nil {
 				return err
 			}
 		case !slices.Contains([]string{"vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
-			return fmt.Errorf("%w：owohostctl config set %s <值>", errUsage, args[1])
+			return i18n.Errorf("%w: owohostctl config set %s <value>", errUsage, args[1])
 		}
 		if err := setKey(&c, args[1], value); err != nil {
 			return err
@@ -153,12 +164,12 @@ func (a *app) config(args []string) error {
 			}
 		} else {
 			if !slices.Contains(*list, args[2]) {
-				return fmt.Errorf("%q 不在 %s 列表里", args[2], args[0])
+				return i18n.Errorf("%q is not in the %s list", args[2], args[0])
 			}
 			*list = slices.DeleteFunc(*list, func(s string) bool { return s == args[2] })
 		}
 	default:
-		return fmt.Errorf("%w：owohostctl config [set <项> <值> | protect add|rm <名称> | host add|rm <域名>]", errUsage)
+		return i18n.Errorf("%w: owohostctl config [set <key> <value> | protect add|rm <name> | host add|rm <domain>]", errUsage)
 	}
 	if err := c.Validate(); err != nil {
 		return err
@@ -172,19 +183,19 @@ func (a *app) config(args []string) error {
 			return err
 		}
 	}
-	fmt.Fprintln(a.out, "已保存。")
+	fmt.Fprintln(a.out, i18n.T("Saved."))
 	if st, _ := a.svc.State(); st.Running {
-		if a.interactive && a.confirm("重启面板让配置生效吗", true) {
-			return a.do("重启", a.svc.Restart)
+		if a.interactive && a.confirm(i18n.T("Restart the panel to apply the setting"), true) {
+			return a.do(i18n.M("Restart"), a.svc.Restart)
 		}
-		fmt.Fprintln(a.out, "重启后生效：owohostctl restart")
+		fmt.Fprintln(a.out, i18n.T("It applies after a restart: owohostctl restart"))
 	}
 	return nil
 }
 
 // alertConfig adds, removes and lists the webhooks alerts are sent to.
 func (a *app) alertConfig(c ctl.Config, args []string) error {
-	usage := fmt.Errorf("%w：owohostctl config alert list | add <格式>=<地址> | rm <序号>（格式：json text wecom dingtalk feishu slack discord）", errUsage)
+	usage := i18n.Errorf("%w: owohostctl config alert list | add <format>=<address> | rm <number> (formats: json text wecom dingtalk feishu slack discord)", errUsage)
 	if len(args) == 0 || args[0] == "list" {
 		a.listAlerts(c)
 		return nil
@@ -197,13 +208,13 @@ func (a *app) alertConfig(c ctl.Config, args []string) error {
 		}
 		spec := ch.Format + "=" + ch.URL
 		if slices.Contains(c.AlertWebhooks, spec) {
-			return fmt.Errorf("这个渠道已经添加过了")
+			return i18n.Errorf("this channel is already added")
 		}
 		c.AlertWebhooks = append(c.AlertWebhooks, spec)
 	case args[0] == "rm" && len(args) == 2:
 		n, err := strconv.Atoi(args[1])
 		if err != nil || n < 1 || n > len(c.AlertWebhooks) {
-			return fmt.Errorf("序号必须在 1 到 %d 之间（owohostctl config alert list 查看）", len(c.AlertWebhooks))
+			return i18n.Errorf("the number must be between 1 and %d (see owohostctl config alert list)", len(c.AlertWebhooks))
 		}
 		c.AlertWebhooks = slices.Delete(c.AlertWebhooks, n-1, n)
 	default:
@@ -212,13 +223,13 @@ func (a *app) alertConfig(c ctl.Config, args []string) error {
 	if err := a.svc.Save(c); err != nil {
 		return err
 	}
-	fmt.Fprintln(a.out, "已保存。")
+	fmt.Fprintln(a.out, i18n.T("Saved."))
 	a.listAlerts(c)
 	if st, _ := a.svc.State(); st.Running {
-		if a.interactive && a.confirm("重启面板让配置生效吗", true) {
-			return a.do("重启", a.svc.Restart)
+		if a.interactive && a.confirm(i18n.T("Restart the panel to apply the setting"), true) {
+			return a.do(i18n.M("Restart"), a.svc.Restart)
 		}
-		fmt.Fprintln(a.out, "重启后生效：owohostctl restart；生效后在面板的“告警”页点“发送测试”确认能收到。")
+		fmt.Fprintln(a.out, i18n.T("It applies after a restart: owohostctl restart. Then select \"Send test\" on the panel's Alerts page to confirm delivery."))
 	}
 	return nil
 }

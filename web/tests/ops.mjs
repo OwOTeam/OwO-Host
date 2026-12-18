@@ -43,7 +43,7 @@ try {
     }
     await new Promise((done) => setTimeout(done, 100));
   }
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   const accessible = async (label) => {
     for (const theme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: theme });

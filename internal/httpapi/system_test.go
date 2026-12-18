@@ -11,6 +11,7 @@ import (
 	"os"
 	"owohost/internal/entry"
 	"owohost/internal/hostadmin"
+	"owohost/internal/i18n"
 	"owohost/internal/journal"
 	"owohost/internal/netcfg"
 	"owohost/internal/vmrestaccount"
@@ -37,6 +38,8 @@ func TestMain(m *testing.M) {
 		fmt.Println("Credential updated successfully")
 		return
 	}
+	// The assertions here quote the Chinese wording, which also checks that it stays as it was.
+	i18n.SetDefault("zh-CN")
 	os.Exit(m.Run())
 }
 

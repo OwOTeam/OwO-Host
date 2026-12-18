@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAdmin } from "./adminApi";
 import { AdminState } from "./adminUi";
 import { bytes } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { notify } from "./toast";
 import { Clip, Notice, PageHeader } from "./ui";
 import "./backups.css";
@@ -123,7 +123,7 @@ export function Backups() {
                         </td>
                         <td>{bytes(b.bytes)}</td>
                         <td>
-                          <Clip text={new Date(b.modified).toLocaleString()} />
+                          <Clip text={new Date(b.modified).toLocaleString(locale)} />
                         </td>
                         <td>
                           {b.kept ? (

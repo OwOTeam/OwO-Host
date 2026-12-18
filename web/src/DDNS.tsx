@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
 import { Dot, Notice, PageHeader } from "./ui";
 import "./admin.css";
@@ -38,7 +38,7 @@ interface Zone {
 type Reload = () => Promise<void>;
 
 const none: Message = { text: "", failed: false };
-const when = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const when = new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const at = (time?: string) => (time ? when.format(new Date(time)) : "—");
 const api = "/api/v1/ddns";
 

@@ -91,7 +91,7 @@ const fake = async (route) => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   page.on("pageerror", (error) => console.error("page error:", error.message));
   for (let i = 0; ; i++) {
     try {

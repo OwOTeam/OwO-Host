@@ -34,7 +34,7 @@ try {
     }
     await new Promise((done) => setTimeout(done, 100));
   }
-  const context = await browser.newContext({ acceptDownloads: true });
+  const context = await browser.newContext({ locale: "zh-CN", acceptDownloads: true });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const page = await context.newPage();
   const accessible = async (label) => {

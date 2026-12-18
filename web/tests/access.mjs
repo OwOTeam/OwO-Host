@@ -15,7 +15,7 @@ await withPanel(8832, async ({ page, base, password }) => {
   await accounts.getByRole("row", { name: /admin.*超级管理员/ }).waitFor();
 
   // viewer cannot sign in yet.
-  const other = await page.context().browser().newContext();
+  const other = await page.context().browser().newContext({ locale: "zh-CN" });
   const viewer = await other.newPage();
   await viewer.goto(base + "/");
   await fillLogin(viewer, password, "viewer");

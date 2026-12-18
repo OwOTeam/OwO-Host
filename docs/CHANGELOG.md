@@ -1,334 +1,336 @@
-# 更新记录
+# Changelog
 
-## 未发布
+English · [简体中文](CHANGELOG.zh-CN.md)
 
-### 新增
+## Unreleased
 
-- 连接与密钥：SSH 连接可以直接用主机 `~/.ssh` 里已有的私钥，不用导入；带口令的在连接时输入。页面新增“主机上的密钥”。
-- Cockpit：没装时设置页给出安装命令，也可以由特权服务在后台安装（不装可能接管网络的推荐包）。
-- 开机记录显示每次开机的运行时长。
-- 系统日志：登录会话和 SSH 登录改成按天分组的 24 小时时间轴，像航班时刻表一样显示每次的开始、结束和时长，短会话在多天的范围里也看得清；SSH 失败的尝试显示为红点；sudo 输错密码时也显示是哪条命令，以及随后是否执行成功。
-- Cockpit 快捷入口：宿主机装有 Cockpit 时，概览和节点卡片上可以直接打开它，在那里更新软件包。
-- 节点（面板互联）：局域网里的 OwO! Host 面板用一次性配对码互相配对，之后互相查看主机、显卡、虚拟机和告警状态（只读），对方失联时告警，管理员之间可以留言。配对时面板会在局域网广播自己，方便发现。
-- 备份管理：新增“备份”页，列出部署前、更新、迁移的备份和部署上传，可以逐个删除；每次删除都要输入一次密码，当前回滚用的备份和正在运行的版本会保留。
-- 概览的“存储”卡片改为显示已用的大小，下方写已用比例和“可用 / 总量”，和 CPU、内存一样看的是占用。
-- 概览的指标卡和“最近 5 分钟”趋势图按数量自动排满每一行，多出显卡等指标时不再留下空白格。
-- 独立显卡显存：有 NVIDIA 显卡（Linux、Windows）或 AMD 独立显卡（Linux）时，概览显示显存占用、负载、温度、功耗和 5 分钟趋势；核显不显示。
-- 系统日志（仅 Linux）：在面板上查看 SSH 登录（含失败最多的来源 IP）、sudo、登录会话、系统和内核日志（可按级别、服务、关键字筛选）、软件包变更和开机记录。
-- 存储清理（仅 Linux）：列出软件包缓存、不再需要的软件包（如旧内核）、旧系统日志和崩溃报告的大小，逐类确认后清理。
-- 灯光（实验性）：通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯，预览每颗灯的颜色，逐台关灯、设单色或切换灯效。设置会被记住，面板启动时自动再应用，断电或网络唤醒后不会回到默认彩虹。目前只在 Corsair Vengeance RGB Pro DDR4 上实测过，其他 OpenRGB 支持的设备标为“未实测”。
-- 宿主机概览的“运行中的虚拟机占用”可以按 CPU、内存、硬盘读写、网络或占用空间排序，找出最占资源的虚拟机。
-- 计划任务：按每周几和时间自动开机、关机、挂起、重启虚拟机；按时间或立即用网络唤醒（Wake-on-LAN）叫醒局域网里的其他机器。
-- 蜂鸣器告警（实验性，仅 Linux）：有新告警时让主板蜂鸣器按预设或自定义旋律响一次，可在设置页试听。
-- 告警联动灯光：有严重告警（或警告及以上）时把所有灯设成指定颜色，告警恢复后换回原来的灯光。
+### Added
 
+- English: the panel, `owohostctl`, API messages, alerts and email are available in English and Simplified Chinese, and the documentation is in English with the Chinese originals kept as `*.zh-CN.md`. The panel follows the browser's language and can be switched at the top right; `owohostctl` follows the system locale. More languages are added as translation files.
+- `owohostctl config set language en|zh-CN|auto` sets the language of alerts and email. **Note after upgrading:** alerts and email now follow the service's system language; if yours is not Chinese and you want Chinese messages, set `zh-CN`.
+- Connections and keys: SSH connections can use private keys already in the host's `~/.ssh` without importing them; passphrases are asked on connect. New section "Keys on the host".
+- Cockpit: when missing, the Settings page shows the install command, or the privileged service installs it in the background (without recommended packages that could take over networking).
+- Boot history shows how long each boot ran.
+- System logs: login sessions and SSH sign-ins are a 24-hour timeline grouped by day, showing start, end and duration like a flight schedule, readable for short sessions over long ranges; failed SSH attempts are red dots; a wrong sudo password also shows the command and whether it later ran.
+- Cockpit shortcut: when the host has Cockpit, the overview and node cards open it directly for package updates.
+- Nodes (linked panels): OwO! Host panels on the LAN pair with a one-time code, then see each other's host, GPU, VM and alert status (read only), alert when one is unreachable, and let administrators leave messages. While pairing, a panel announces itself on the LAN.
+- Backup management: a "Backups" page lists pre-deploy, update and migration backups and deploy uploads; delete them one at a time with your password; the current rollback copy and the running version are kept.
+- The overview's "Storage" card shows used size, with the percentage and "available / total" below, like CPU and memory.
+- Overview cards and the "Last 5 minutes" charts fill each row by count, so extra items such as GPUs leave no empty cells.
+- Discrete GPU memory: with an NVIDIA GPU (Linux, Windows) or discrete AMD GPU (Linux), the overview shows memory use, load, temperature, power and 5-minute trend; integrated GPUs are not shown.
+- System logs (Linux only): SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes and boot history.
+- Storage cleanup (Linux only): sizes of the package cache, unneeded packages (such as old kernels), old system logs and crash reports; clean each category after confirming.
+- Lighting (experimental): RGB lights of memory, coolers and motherboard through the local OpenRGB; preview each LED, turn off, set a color or switch effects per device. Settings are remembered and applied when the panel starts. Tested only on Corsair Vengeance RGB Pro DDR4; other OpenRGB devices are marked "Untested".
+- "Usage of running VMs" on the overview sorts by CPU, memory, disk I/O, network or disk space.
+- Scheduled tasks: power on, shut down, suspend and restart VMs by weekday and time; wake other LAN machines with Wake-on-LAN on schedule or at once.
+- Buzzer alerts (experimental, Linux only): beep the motherboard buzzer once per new alert, with preset or custom patterns and a test in Settings.
+- Alert lighting: set all lights to a color on critical alerts (or warnings and above) and restore them afterwards.
 
-### 修复
+### Fixed
 
-- 密钥登录的连接不再把请求里带的密码发给对方主机。
-- 内核和系统日志选了没有记录的级别（如“严重及更严重”）时，页面报错不显示。
-- 重启前没断开的 SSH 连接和登录会话一直显示为“仍在进行”；现在标为“关机时断开”，结束时间取那次开机的最后一条日志。
-- 存储清理的“旧系统日志”把最近 14 天内的归档也算进去，清过之后仍显示有内容、按钮还能点，再清只释放 0 B。
+- Key sign-in connections no longer send the password in the request to the other host.
+- Choosing a level without entries in the kernel or system log (such as "Critical and worse") showed an error.
+- SSH connections and login sessions not closed before a reboot showed as "Still open"; they are now "Disconnected at shutdown", ending at the last log line of that boot.
+- "Old system logs" in cleanup counted archives from the last 14 days, so after cleaning it still showed content and freed 0 B.
+
 ## v0.9.0 — 2026-12-17
 
-### 新增
+### Added
 
-- 虚拟机控制台：在浏览器里看到并操作运行中虚拟机的画面，可发送 Ctrl+Alt+Del、缩放、全屏。在“编辑配置”的高级选项里开启“网页控制台”，下次开机生效；用的是 Workstation 自带的 VNC，只监听宿主机本机，由面板登录后转发。克隆出来的虚拟机不带这项设置。
+- VM console: see and control a running VM's screen in the browser, send Ctrl+Alt+Del, scale, full screen. Enable "Web console" under the advanced options of "Edit settings"; it takes effect at the next power-on. It uses Workstation's VNC, listening on the host only and relayed by the panel after sign-in. Clones do not carry this setting.
 
 ## v0.8.1 — 2026-12-17
 
-### 修复
+### Fixed
 
-- 数据目录还不存在时（例如解开发布包直接运行），面板生成登录入口失败、启动不了。v0.8.0 因此没有发布安装包，请直接用这个版本；v0.8.0 的全部变化见下。
-- 发布检查脚本 `check_release.py` 改为先走登录入口、再登录，才读取数据。
+- When the data directory did not exist yet (for example running an unpacked release), creating the sign-in entry failed and the panel did not start. v0.8.0 therefore has no packages; use this version. See below for all changes of v0.8.0.
+- The release check script `check_release.py` now goes through the sign-in entry and signs in before reading data.
 
 ## v0.8.0 — 2026-12-17
 
-### 不兼容的变化
+### Breaking changes
 
-- 用这台主机的账户登录，单一管理员密码删除了：`owohost passwd`、`owohostctl passwd`、设置页的“修改密码”和“没有密码时只读”都没有了。能登录的是设了密码的 root、sudo 或 wheel 组的成员（Windows 上是 Administrators 组的成员），以及在“访问控制”里放行的用户。升级后面板删掉旧的密码文件。
-- 面板藏在登录入口后面：不带入口打开任何路径都是 404。入口在第一次启动时随机生成，用 `owohostctl url` 或 `owohostctl entry` 查看完整地址。
-- Linux 上特权服务 `owohost-admin` 现在一直运行，由它核对登录密码；`owohostctl admin off` 只关掉主机访问管理，不再停掉服务。**从 v0.7 升级要在宿主机上运行一次 `sudo owohostctl upgrade <新程序>`（或 `install`）**；只在网页里更新的，登录页会提示运行 `sudo owohostctl doctor` 修复。
-- `-listen auto` 总是监听局域网地址。
+- Sign in with an account of the host; the single administrator password is gone: `owohost passwd`, `owohostctl passwd`, "Change password" in Settings and "read only without a password" no longer exist. root with a password, members of sudo or wheel (Administrators on Windows) and users allowed under "Access control" can sign in. The old password file is deleted after upgrading.
+- The panel hides behind the sign-in entry: every path returns 404 without it. The entry is random on first start; see the full address with `owohostctl url` or `owohostctl entry`.
+- On Linux the privileged service `owohost-admin` now always runs and checks sign-in passwords; `owohostctl admin off` only turns off host access management. **Upgrading from v0.7 needs `sudo owohostctl upgrade <new program>` (or `install`) run once on the host**; after a web-only update the sign-in page asks you to run `sudo owohostctl doctor`.
+- `-listen auto` always listens on the LAN address.
 
-### 新增
+### Added
 
-- 访问控制页（只给超级管理员）：权限组按监控、虚拟机、主机访问、系统四个板块授予“查看、操作、管理”，成员可以是用户或系统用户组。导航只显示有权限的页面，每个接口都按权限检查；没登记的接口只给超级管理员。改权限组时被移出的人立即退出登录，账户被删除或锁定时 1 分钟内退出。
-- 操作记录多了“用户”一栏，登录失败时记下尝试的用户名。
-- USB 设备接入或移除时，所有页面右上角都会弹出提示，并写进操作记录；在设置页的告警渠道里可以勾选“也发到告警渠道”。
-- 设备页的“USB 存储”（Linux，需要 `admin on`）：列出 U 盘和移动硬盘的分区，挂载到 `/media/owohost/<卷标>`、卸载、安全弹出（卸载、写回、断电）。卸载失败时说出是哪些程序在用；挂在系统目录上的 USB 盘只列出，不能操作。
-- 设置页可以改登录入口（改后所有人重新登录）和监听端口。端口和地址一样先试用 90 秒，要从新地址登录并点“保留”才生效；面板管理防火墙时试用期间新旧端口都放行。
-- `owohostctl entry [reset | set <入口>]`。
-- 系统健康：每块硬盘多了“详情”，列出固件、接口速率、通电次数、读写量、异常断电和接口传输错误等全部计数，ATA 硬盘的完整 SMART 属性表（已失效的属性标红），以及最近 10 次自检结果。在网页里更新后，要再运行一次 `sudo owohostctl admin on`，特权服务换成新版后详情才完整。
+- Access control page (super administrators only): permission groups grant "View, Operate, Manage" for monitoring, virtual machines, host access and system; members are users or system groups. Navigation shows only permitted pages and every API checks permission; unlisted APIs are for super administrators. People removed from a group are signed out at once; deleted or locked accounts within 1 minute.
+- The operation history has a "User" column and records the name tried on a failed sign-in.
+- A notice appears on every page when a USB device is plugged in or removed, and it is recorded; "also send to alert channels" can be ticked in Settings.
+- "USB storage" on the Devices page (Linux, needs `admin on`): lists partitions of USB sticks and external drives, mounts them under `/media/owohost/<label>`, unmounts and safely ejects. A failed unmount names the programs holding it; drives mounted on system directories are only listed.
+- Settings can change the sign-in entry (everyone signs in again) and the listen port. The port is trialled for 90 seconds like the address; both ports are allowed during the trial when the panel manages the firewall.
+- `owohostctl entry [reset | set <entry>]`.
+- System health: "Details" per drive with firmware, link speed, power cycles, data read and written, unsafe shutdowns, transfer errors and every count, the full SMART attribute table of ATA drives (failed ones in red) and the last 10 self-tests. After a web update, run `sudo owohostctl admin on` again so the privileged service matches.
 
-### 变更
+### Changed
 
-- 点导航或页面里的链接直接切换页面，不再整页刷新。
+- Links in the navigation and pages switch pages without a full reload.
 
-### 修复
+### Fixed
 
-- 手机上打开动态域名、终端、软件更新这类内容较短的页面时，顶部导航会被撑得很高。
-- 导航里相邻两项之间留出间隙，悬停时不再和当前项粘在一起。
-- 手机上打开靠后的页面（如软件更新）时，顶部导航里看不到当前页；现在当前页会自动排到最前。
+- On phones, the top navigation grew very tall on short pages such as Dynamic DNS, Terminal and Software update.
+- Adjacent navigation items now have a gap, so hover no longer merges with the current item.
+- On phones, opening a later page such as Software update hid the current item; it is now scrolled to the front.
 
 ## v0.7.1 — 2026-12-16
 
-### 变更
+### Changed
 
-- 新 Logo：青绿色猫头鹰，肚子上是两层机架服务器，与 OwO! 其他产品同一风格。顶栏、侧栏和登录页换用它，浏览器标签页也显示这个图标。
+- New logo: a teal owl with a two-unit rack server on its belly, in the style of other OwO! products, used in the top bar, sidebar, sign-in page and browser tab.
 
-### 修复
+### Fixed
 
-- 顶栏的 GitHub 标志显示成一团粗轮廓，现在是标准的实心标志。
+- The GitHub mark in the top bar rendered as a thick blob; it is now the standard solid mark.
 
 ## v0.7.0 — 2026-12-16
 
-### 改名
+### Renamed
 
-- 项目改名为 OwO! Host：程序 `owohost`、`owohostctl`，仓库 `OwOTeam/OwO-Host`，发布包 `owo-host-*`。顶栏新增 GitHub 仓库链接。
-- 已装的机器运行一次 `owohostctl migrate`（`install`、`upgrade` 会自动先做）迁移目录、配置、服务、计划任务、防火墙和 SSH 文件，虚拟机不停。旧版不能在网页里直接更新到这个版本，需要手动升级一次。
-- 旧命令 `owovm`、`owovmctl` 和 `OWOVM_*` 环境变量在下个版本前仍可用。迁移后需要重新登录。
+- The project is now OwO! Host: programs `owohost` and `owohostctl`, repository `OwOTeam/OwO-Host`, packages `owo-host-*`. A GitHub link was added to the top bar.
+- On installed machines run `owohostctl migrate` once (`install` and `upgrade` do it first) to migrate directories, configuration, services, scheduled tasks, firewall and SSH files; VMs keep running. Older versions cannot update to this one from the web page.
+- The old commands `owovm`, `owovmctl` and `OWOVM_*` variables work until the next version. Sign in again after migrating.
 
-### 新增
+### Added
 
-- 面板标题：在设置页给这台机器起个名字，显示在浏览器标签页最前、顶栏和宿主机概览，开着多个面板时一眼认出是哪台。登录页也会显示，不要写入机密。
-- “主机访问”分组（Linux）：主机账户、SSH 证书、WireGuard 三页，用 `sudo owovmctl admin on` 开启。
-- 主机账户：新建、删除用户和用户组，调整组成员；每个用户可设为沿用系统设置、禁止 SSH、只用密钥、只用密码、密钥或密码、密钥加密码。sshd 不接受或被主配置覆盖时自动换回原设置。
-- SSH 证书：创建用户 CA，签发 1–365 天的证书；私钥必须用至少 10 个字符的密码加密后才导出，只给一次；可吊销，删除用户时自动吊销。
-- WireGuard：安装、新建和删除接口、启停与开机自启；添加、停用、删除用户，新用户的客户端配置只给一次。
-- 端口转发：把宿主机的 TCP 或 UDP 端口转到局域网里另一台设备。添加前检测监听端口是否被占用、目标端口能否连接；列表显示监听和转发状态、当前连接和累计流量，展开可看速率和每个连接。
-- 动态域名：公网地址变化时自动更新 Cloudflare 上的 A 或 AAAA 记录；已有的记录要确认后才会改动。
-- 防火墙（Linux 与 Windows）：放行、拒绝规则（协议、端口、来源），可选默认拒绝；每次修改先试用 90 秒，在面板上确认才保留，否则自动恢复；默认拒绝时总是放行面板、SSH（Windows 为远程桌面）等保留入口。Linux 用面板自己的 nftables 表，Windows 用 Windows 防火墙。
-- Windows 上 `owovmctl admin on`（以管理员运行）安装 `OwOVMAdmin` 服务，供防火墙页面使用。
-- WireGuard 可以接管手工配置的接口（包括原来 `wireguard-manager.sh` 管理的），并支持局域网网关、二维码、更换密钥、改端口、诊断和修复。
-- 概览显示宿主机的发行版和内核（Windows 为版本和版本号），不再只写 linux / amd64。
-- 设备页新增“硬件概况”：主板与 BIOS、处理器型号与频率、显卡、内存容量和每条内存的类型、频率、厂商。Linux 上内存条信息需要开启 `sudo owovmctl admin on`。
-- 虚拟机详情显示内存、硬盘读写、网络的当前值和 5 分钟趋势，以及占用空间的构成；概览并排列出运行中的虚拟机。虚拟机的图表用紫色，和宿主机的蓝色区分。
-- 虚拟机可以分类：新建、改名、删除分类，用拖拽或菜单移动。每行多了“更多操作”菜单，包括编辑配置、快照、克隆、移动到分类和重启等。
-- 系统健康页：硬盘健康和温度（异常时告警）、最近 7 天的系统严重错误、没有正常关机的次数。
-- 进程与服务页：CPU 和内存占用最高的进程；系统服务的状态，名单内的服务可以启停。名单用 `owovmctl services` 在宿主机上管理。
+- Panel title: name the machine in Settings; shown first in the browser tab, in the top bar and on the overview, and on the sign-in page, so do not put secrets there.
+- "Host access" group (Linux): Host accounts, SSH certificates and WireGuard, turned on with `sudo owovmctl admin on`.
+- Host accounts: create and delete users and groups, change members; per user choose system default, no SSH, key only, password only, key or password, or key and password. Restored automatically if sshd rejects it or the main config overrides it.
+- SSH certificates: create a user CA, issue certificates for 1–365 days; the private key is exported once, encrypted with a passphrase of at least 10 characters; revoke, and revoke automatically when a user is deleted.
+- WireGuard: install, create and delete interfaces, start/stop and start at boot; add, disable and delete users; a new user's client configuration is offered once.
+- Port forwarding: forward a TCP or UDP port to another LAN device, checking the listen port and target first; the list shows listening and forwarding state, connections and traffic, with rates and each connection on expand.
+- Dynamic DNS: update Cloudflare A or AAAA records when the public address changes; existing records change only after confirming.
+- Firewall (Linux and Windows): allow and deny rules (protocol, ports, source), optional deny by default; each change is a 90-second trial kept only when confirmed; reserved entries such as the panel and SSH (Remote Desktop on Windows) stay open. Linux uses the panel's own nftables table, Windows uses Windows Firewall.
+- On Windows `owovmctl admin on` (as administrator) installs the `OwOVMAdmin` service for the firewall page.
+- WireGuard can adopt hand-configured interfaces (including those of `wireguard-manager.sh`) and supports LAN gateway, QR codes, key rotation, port changes, diagnosis and repair.
+- The overview shows the distribution and kernel (edition and build on Windows) instead of linux / amd64.
+- Devices has a "Hardware summary": motherboard and BIOS, processor model and clock, graphics, memory capacity and each module. Memory modules on Linux need `sudo owovmctl admin on`.
+- VM details show current memory, disk and network values with 5-minute trends and the makeup of disk use; the overview lists running VMs side by side. VM charts are purple, host charts blue.
+- VM groups: create, rename, delete, move by drag or menu. Each row has a "More actions" menu with settings, snapshots, clone, move, restart and more.
+- System health page: drive health and temperature (alerts when abnormal), serious system errors of the last 7 days, unclean shutdowns.
+- Processes and services page: top CPU and memory processes; service state, with listed services startable and stoppable via `owovmctl services`.
 
-### 变更
+### Changed
 
-- 界面换成企业控制台风格：去掉毛玻璃和光晕，侧栏贴边、更紧凑，跟随主题显示浅色或深蓝；按钮改为描边，每页只留一个实心主按钮。
-- 虚拟机清单的数量并入筛选标签，不再单独占一行统计卡；详情页在宽屏分两栏，配置和高风险操作在右侧；概览用大数字加进度条代替环形图，趋势图标出刻度。
-- 以 AGPL-3.0 开源：仓库和发布包都附带 `LICENSE`。README 新增演示截图、用法选择和许可说明。
-- README 按 Linux 和 Windows 分开写部署步骤，通用的用法单独成章；Linux 包和 Windows 包里的说明也各只讲本系统。
-- `owohostctl vmrest-setup` 一次设置好 vmrest 账号：写进 vmrest，同时交给面板，再重启两者；不用再分别设置 `vmrest-user` 和 `vmrest-password`。
-- `owohostctl doctor` 会真的登录 vmrest；在终端里运行时，能修的问题逐项询问并修复，修完再体检一次。
-- 新增 `scripts/deploy-linux.sh`：从源码构建、安装或更新、体检，一条命令完成。重新安装时沿用上次的虚拟机用户和目录。
-- 操作结果改为在右上角以气泡显示并自动消失，适应各种屏幕；失败原因同时留在原处。
-- `GET /api/v1/vms/{id}/cpu` 由 `…/usage` 取代。
-- 新建虚拟机时，名称下方不再显示文件位置；存放位置在“硬件”一步选择，确认页列出。
+- Enterprise console style: no frosted glass or glow, a compact sidebar flush with the edge that follows the theme; outlined buttons with one solid primary per page.
+- VM counts moved into the filter tabs; details use two columns on wide screens; the overview uses large numbers with bars instead of rings, and charts have scales.
+- Open source under AGPL-3.0 with `LICENSE` in the repository and packages; README gained screenshots, a choice of usage and license notes.
+- README deployment steps are split by Linux and Windows, as are the package notes.
+- `owohostctl vmrest-setup` sets the vmrest account in one step and restarts both.
+- `owohostctl doctor` really signs in to vmrest and in a terminal repairs what it can, then checks again.
+- New `scripts/deploy-linux.sh` builds, installs or updates and checks in one command, reusing the previous user and directories.
+- Action results appear as toasts at the top right and disappear by themselves; failure reasons also stay in place.
+- `GET /api/v1/vms/{id}/cpu` is replaced by `…/usage`.
+- The new VM wizard no longer shows the file location under the name; pick it in the hardware step.
 
-### 修复
+### Fixed
 
-- `owohostctl config set vmrest-user` 和 `vmrest-password` 不再因为“账号和密码要一起设置”而怎么都存不进去。
-- 安装结束时显示的地址考虑刚设置的密码：局域网地址和 HTTPS，不再是 `http://127.0.0.1`。
-- 已设置密码时，修改配置不再提示“监听局域网地址需要先设置管理员密码”。
-- Linux 上不用 sudo 运行 `status`、`doctor`、`url` 时，提示需要 sudo，而不是“服务可能还没有安装”；`doctor` 不再按默认配置给出错误结论。
-- `doctor` 不再在面板登录不了 vmrest 时把 vmrest 报为正常。
-- `doctor` 先等刚启动的 vmrest 打开套接字（最多约 15 秒），不再在安装后立刻把它报为连不上。
-- Linux 重新安装时，正在被 root 辅助服务运行的 `owohost.previous` 不再导致“文本文件忙”而安装失败；在运行的辅助服务会换到新程序。
+- `owohostctl config set vmrest-user` and `vmrest-password` could never be saved because both had to be set together.
+- The address printed after installing now reflects the password just set: LAN address and HTTPS.
+- With a password set, changing configuration no longer asks to set one first.
+- Without sudo on Linux, `status`, `doctor` and `url` ask for sudo instead of saying the service may not be installed.
+- `doctor` no longer reports vmrest as fine when the panel cannot sign in to it.
+- `doctor` waits (about 15 s) for a just-started vmrest to open its socket.
+- Reinstalling on Linux no longer fails with "text file busy" while the root helper runs `owohost.previous`; the helper moves to the new program.
 
-### 已知限制
+### Known limitations
 
-- 只用替身程序测过，还没有在 Debian 宿主机上验收（见开发计划 M36）。
-- WireGuard 不支持 IPv6 地址。
-- 防火墙和 Windows 服务只用替身程序测过，还没有在 Debian 和 Windows 真机上验收。
-- 端口转发由面板中转，面板重启时连接会断开，目标看到的来源是宿主机；Linux 上不能监听 1024 以下的端口。
-- 动态域名还没有用真实的 Cloudflare 域名验收，端口转发还没有在 Windows 上实测。
-- 硬件概况只在 Ubuntu 开发机（普通用户）上看过，SMBIOS 解析用构造的表测试；Windows 和开启辅助服务的 Linux 还没有实测。
-- 每台虚拟机的网络只有每秒包数，Windows 上没有；硬盘读写在 Linux 上需要主机访问服务。硬盘健康和服务控制还没有真机验收。
-- 升级后要再运行一次 `sudo owovmctl admin on`，系统健康和服务才能读取。
+- Tested with stand-ins only, not yet accepted on a Debian host (plan M36).
+- WireGuard does not support IPv6 addresses.
+- The firewall and Windows service are not yet accepted on real Debian and Windows.
+- Port forwarding is relayed by the panel: connections drop on restart and the target sees the host as source; Linux cannot listen below 1024.
+- Dynamic DNS is not yet accepted with a real Cloudflare domain, port forwarding not measured on Windows.
+- The hardware summary was checked only on an Ubuntu development machine as a regular user.
+- Per-VM network has packets per second only, none on Windows; disk I/O on Linux needs the host access service. Drive health and service control are not accepted on real hardware.
+- Run `sudo owovmctl admin on` again after upgrading so system health and services can be read.
 
 ## v0.6.0 — 2026-12-13
 
-### 新增
+### Added
 
-- 概览的存储列出每块已挂载硬盘的设备名和读写速度。
-- 新建和克隆虚拟机时可以选放在哪块硬盘；“设置”页可以为每块盘指定虚拟机文件夹。没设 `-vm-dir` 时也能新建。
+- The overview's storage lists each mounted drive's device name and speed.
+- Choose the disk when creating or cloning a VM; Settings can set a VM folder per disk. New VMs work without `-vm-dir`.
 
-### 修复
+### Fixed
 
-- Linux 上 snap 等回环盘不再算作硬盘（它们总是 100%，会误报“磁盘将满”）。
+- Loop devices such as snap on Linux no longer count as drives (always 100%, raising false "disk almost full").
 
-### 已知限制
+### Known limitations
 
-- 硬盘识别和选盘创建还没有在 Debian 宿主机上验收，也没有在第二块盘上实际创建并开机。
-- 网页里的“下载并更新”只换面板程序，`owovmctl` 要从发布包里复制。
+- Drive detection and disk choice are not yet accepted on a Debian host, nor created and booted on a second disk.
+- "Download and update" replaces only the panel; copy `owovmctl` from the package.
 
 ## v0.5.0 — 2026-12-13
 
-### 新增
+### Added
 
-- “设置”页可以改面板的监听地址：只列本机和局域网地址；改完要在 90 秒内用新地址确认，否则自动换回。
-- “设置”页可以创建或填写 vmrest 账号，不必再在终端运行 `vmrest -C` 或改环境文件。
+- Settings can change the listen address: only local and LAN addresses; confirm from the new one within 90 seconds or it switches back.
+- Settings can create or enter the vmrest account, without `vmrest -C` or editing the environment file.
 
-### 变更
+### Changed
 
-- `-listen` 默认改为 `auto`：设过密码的面板默认监听局域网地址，没设密码时仍只监听本机。已经写明监听地址的安装（`owovmctl`、systemd）不受影响。
+- `-listen` defaults to `auto`: with a password set the panel listens on the LAN, otherwise on localhost only. Installations with an explicit address are unaffected.
 
-### 修复
+### Fixed
 
-- Linux 安装时把 `owovmctl` 一并装到 `/usr/local/bin`，卸载时删除；之前装完后直接敲 `owovmctl` 找不到命令。
-- Windows 网页终端里，程序退出前最后打印的内容不再丢失。
-- “连接与密钥”页的备注和名称列加宽，带限制选项的公钥不再挤成窄条。
+- Linux installs `owovmctl` to `/usr/local/bin` too and removes it on uninstall.
+- The Windows web terminal no longer loses the last output before a program exits.
+- Wider comment and name columns on "Connections and keys".
 
-### 已知限制
+### Known limitations
 
-- 更改监听地址和创建 vmrest 账号还没有在 Debian 宿主机上验收；创建账号的完整流程只用替身程序测过。
-- 网页里的“下载并更新”只换面板程序，`owovmctl` 要从发布包里复制。
+- Listen address changes and vmrest account creation are not yet accepted on Debian; creation was tested with stand-ins only.
+- "Download and update" replaces only the panel; copy `owovmctl` from the package.
 
 ## v0.4.0 — 2026-12-13
 
-### 新增
+### Added
 
-- “设置”页：在网页里修改管理员密码，改完后其他设备上的登录会退出；通知渠道和邮件设置从“告警”页移到这里。
-- “命令行手册”页：列出 `owovmctl` 和 `owovm` 的全部命令、示例、平台和是否需要 root，可搜索、可复制。`owovmctl help` 和页面读同一份命令表。
-- 网页终端（默认关闭，`owovmctl config set terminal on` 开启，需要管理员密码）：打开宿主机上的 shell 或自定义程序，按 ANSI 显示颜色，最多 4 个标签；打开前要再输一次管理员密码，5 分钟内有效。
-- SSH 连接：保存到其他主机的连接，第一次连接核对主机指纹，指纹变化时拒绝；可以用面板的密钥或每次输入的密码登录，密码不保存。
-- SSH 密钥：查看、添加、删除本机的 `authorized_keys`（改动前留备份）；生成 Ed25519 或 RSA 4096 密钥对，私钥加密保存，可在生成时下载一次。
-- 虚拟机可以暂停和继续运行。
-- 克隆：从已关机的虚拟机完整克隆，或从快照链接克隆，在后台执行，页面显示进度。
-- 改名：在编辑页改显示名称（与 Workstation 的重命名一致）；受保护的虚拟机不能改名，也不能改成受保护的名称。
-- 登记虚拟机目录里已有的 `.vmx`，例如从别的主机拷来的虚拟机。克隆出的虚拟机会重新生成 MAC 地址，不与原虚拟机冲突。
-- 编辑页新增“高级选项”：固件、安全启动、USB、声卡、嵌套虚拟化、性能计数器、虚拟 IOMMU、3D 加速、图形内存、开机画面停留、下次开机进入固件设置；网卡可改型号、连到指定 VMnet、固定 MAC；新硬盘可选 SCSI、SATA 或 NVMe。
-- “虚拟网络”页：查看 Workstation 的虚拟网络，增删 NAT 端口转发。
-- 详情页“维护”：升级硬件兼容性、安装 VMware Tools、整理磁盘碎片、压缩磁盘。
-- 新建向导的系统列表扩充到 Windows 11、Windows Server 2022/2025、Debian 13、RHEL 10、Rocky、AlmaLinux、FreeBSD 14 等，按类别分组，选系统时带出常用的固件；上传的镜像会识别出系统，选镜像时提示是否改用。
+- "Settings" page: change the administrator password in the web (other devices are signed out); notification channels and email moved here from "Alerts".
+- "CLI reference" page: all `owovmctl` and `owovm` commands with examples, platform and whether root is needed, searchable and copyable; `owovmctl help` reads the same table.
+- Web terminal (off by default, `owovmctl config set terminal on`, needs the administrator password): a shell or custom program on the host with ANSI colors, up to 4 tabs; the password is asked again, valid 5 minutes.
+- SSH connections: save connections to other hosts, check the fingerprint on first connect and refuse when it changes; sign in with the panel's key or a password asked each time.
+- SSH keys: view, add and remove the host's `authorized_keys` (with a backup); generate Ed25519 or RSA 4096 pairs, stored encrypted and downloadable once.
+- VMs can be paused and resumed.
+- Clone: full clone from a powered-off VM, or linked clone from a snapshot, in the background with progress.
+- Rename the display name on the edit page; protected VMs cannot be renamed.
+- Register existing `.vmx` files in the VM directory; clones get new MAC addresses.
+- "Advanced options" on the edit page: firmware, Secure Boot, USB, sound, nested virtualization, performance counters, virtual IOMMU, 3D, graphics memory, boot delay, enter setup at next boot; adapter model, VMnet, fixed MAC; SCSI, SATA or NVMe disks.
+- "Virtual networks" page: view Workstation's networks, add and remove NAT port forwarding.
+- "Maintenance" on details: upgrade hardware compatibility, install VMware Tools, defragment and compact disks.
+- The wizard's system list grew to include Windows 11, Server 2022/2025, Debian 13, RHEL 10, Rocky, AlmaLinux, FreeBSD 14 and more, grouped with common firmware; uploaded images are recognized and suggested.
 
-### 变更
+### Changed
 
-- “软件更新”页：点“立即检查”后按钮显示进行中，完成后在旁边说明结果；15 秒内再点会说明还要等几秒。更新装好后先提示并倒计时 10 秒再重启，可以点“立即重启”；重启后说明需要重新登录。
-- 已暂停的虚拟机在列表里的常用按钮从“强制关机”改为“继续运行”，强制关机移到详情页的高风险操作。
-- 虚拟机名称改为 Workstation 显示的名称（`.vmx` 里的 `displayName`），读不到时仍用文件名；受保护的判断同时看两者。
-- 最低 Go 版本改为 1.26（`golang.org/x/crypto` 的安全修复需要）。
+- "Check now" on Software update shows progress and the result, and says to wait within 15 seconds; after installing it counts down 10 seconds before restarting, or restart now.
+- The common button of a paused VM is now "Resume"; force power off moved to high-risk actions.
+- VM names are Workstation's `displayName`, falling back to the file name; protection checks both.
+- Minimum Go version is 1.26 (security fixes in `golang.org/x/crypto`).
 
-### 已知限制
+### Known limitations
 
-- Linux 上 vmrest 不能修改端口转发（虚拟网络配置属于 root），页面会说明原因。
-- Workstation 没有 Linux 的 VMware Tools 安装映像，Linux 客户机请安装 open-vm-tools。
-- 宿主机开着 Hyper-V 时多数不支持嵌套虚拟化，开启后虚拟机会启动失败。
-- “升级硬件兼容性”和 Debian 上的磁盘整理尚未在真机验证。
-
+- On Linux vmrest cannot change port forwarding (the network setup belongs to root); the page says why.
+- Workstation ships no VMware Tools image for Linux; install open-vm-tools.
+- Nested virtualization mostly fails while Hyper-V is on the host.
+- Hardware upgrade and defragmenting on Debian are not yet verified on hardware.
 
 ## v0.3.1 — 2026-12-13
 
-### 变更
+### Changed
 
-- 删除、恢复、创建快照期间，该快照一直留在列表里，按钮换成“删除中……”等进度。
-- 概览里的虚拟机状态改为三张独立卡片；网络区显示连接状态，IPv6 地址默认收起，接收和发送分区显示，网络图标改为上下箭头。
-- “系统镜像”页显示镜像总数、使用中的数量和占所在磁盘的比例；上传框换成可点选、可拖放的区域。
-- 内存等读数偏高时改用更醒目的橙色，并标到数值和卡片边框上。
-- 全部标签统一高度；虚拟机清单各列垂直居中，搜索框与标题之间留出间距。
+- While a snapshot is deleted, reverted or created it stays in the list with a progress button.
+- The VM states on the overview are three separate cards; the network area shows link state, IPv6 addresses are folded by default, receive and send are separate, and the network icon is now up and down arrows.
+- "System images" shows the image count, how many are in use and their share of the disk; the upload box can be clicked or dropped onto.
+- High readings such as memory use a stronger orange on the value and card border.
+- All badges have one height; inventory columns are vertically centered, with space between search and title.
 
 ## v0.3.0 — 2026-12-13
 
-### 新增
+### Added
 
-- 新建虚拟机：像 VMware Workstation 一样分四步选择名称与系统、硬件、安装镜像并确认；需要先用 `owovmctl config set vm-dir <路径>` 指定存放目录。
-- 删除虚拟机：只限已关机、未受保护的虚拟机，要输入名称确认。
-- “系统镜像”页：统一目录里的 ISO 可上传、查看、删除；新建和改配置时直接选用，被挂载的镜像不能删除。目录默认是数据目录下的 `images`，也可用 `owovmctl config set images <路径>` 指定。
-- 编辑配置：关机后可改 vCPU、内存，新增、扩容或卸下硬盘，新增、换镜像或卸下光驱，新增、改类型或卸下网卡；所有更改一次确认后一起生效，原 `.vmx` 留为 `.owovm.bak`。
-- 快照：详情页可创建、恢复、删除，按层级显示；受保护的虚拟机恢复和删除时要输入名称。创建、恢复、删除在后台执行，大内存虚拟机的快照可能要十几分钟，页面显示进度和结果。
-- 操作记录新增创建、删除、改配置、快照和镜像的记录，并显示快照或镜像名称。
-- 邮件告警：“告警”页新增“邮件通知（SMTP）”设置区，可以填服务器、端口、加密方式、账号、发件人和收件人，内置 QQ、163、Gmail、Outlook、阿里企业邮箱预设；“发送测试邮件”用页面上的值试发，不必先保存。支持 STARTTLS、SSL/TLS 和本机中继，证书总是校验，服务器不支持 STARTTLS 时拒绝发送而不是退回明文。
-- 邮件密码只进不出：保存后页面不再显示，Windows 上用 DPAPI 加密保存；修改和试发需要设置管理员密码，并写入操作记录（不含密码）。
+- New VM: four steps like VMware Workstation (name and system, hardware, install image, confirm); set the directory first with `owovmctl config set vm-dir <path>`.
+- Delete VM: only powered-off, unprotected VMs, confirmed by name.
+- "System images" page: upload, view and delete ISOs in one directory and pick them when creating or editing; attached images cannot be deleted. Default `images` in the data directory, or `owovmctl config set images <path>`.
+- Edit settings: when off, change vCPU and memory; add, grow or detach disks; add, change or detach CD drives; add, retype or detach adapters; all applied after one confirmation, the old `.vmx` kept as `.owovm.bak`.
+- Snapshots: create, revert and delete in a tree on the details page; protected VMs ask for the name; they run in the background and large-memory snapshots can take over ten minutes.
+- The operation history records creation, deletion, configuration, snapshot and image actions with names.
+- Email alerts: "Email notifications (SMTP)" on the Alerts page with server, port, encryption, account, sender and recipients and presets for QQ, 163, Gmail, Outlook and Alibaba Mail; "Send test email" uses the form values. STARTTLS, SSL/TLS and local relay; certificates are always verified and a server without STARTTLS is refused.
+- The email password is write-only, encrypted with DPAPI on Windows; changing or testing needs the administrator password and is recorded without the password.
 
-### 变更
+### Changed
 
-- 界面外观：顶栏和侧栏改为跟随主题的毛玻璃，侧栏离边浮动；卡片、表格和表单仍是实色。系统要求减少透明度或增强对比度时，玻璃变成实色。顶栏高 56px，圆角统一为控件 8px、卡片 12px、外框 16px。
-- 交互：平板宽度的图标栏在悬停或聚焦时显示页面名称；按钮按下时有轻微反馈，减少动态效果时取消；键盘聚焦的元素不再被吸顶栏遮住；顶栏告警和更新提示的点击区域加大到 40px。
-- 外观和退出收进顶栏右侧的用户菜单；面包屑只在新建、详情、编辑这些子页面出现。
-- 侧栏底部可以收起成图标栏，刷新后保持；内容区最宽 1600px。
-- 概览先显示需要注意的问题和虚拟机状态，再显示宿主机指标。
-- 虚拟机列表：名称直接链接到详情页，去掉单独的“详情”链接；行首箭头只负责展开；vCPU 和内存右对齐，内存按大小换算单位（8192 MiB 显示为 8 GiB），详情页同样。
-- 排版统一为 12、14、16、20、24px 五档，数字用等宽数字；等宽字体只留给路径、MAC、ID 和命令。所有卡片标题样式一致，统计数字改用正文颜色。
-- 复制按钮和展开箭头的点击区域补到 40px，外观不变。
-- 项目名统一写作 OwO! VM：页面标题、告警首行（`OwO! VM 告警`）、邮件标题与发件人、自签证书都随之改变。**钉钉机器人若设置了关键词 `OwO VM`，要改成 `OwO! VM`，否则告警会被拒收。**
+- Appearance: frosted top bar and floating sidebar following the theme, solid cards, tables and forms; solid when the system asks for less transparency or more contrast. 56 px top bar, radii 8/12/16 px.
+- Interaction: the tablet icon rail shows names on hover or focus; buttons give light press feedback (off with reduced motion); focused elements are not covered by the sticky bar; alert and update chips are 40 px targets.
+- Appearance and sign-out moved into the user menu; breadcrumbs appear only on new, details and edit sub-pages.
+- The sidebar collapses to an icon rail and remembers it; content is at most 1600 px.
+- The overview shows problems and VM state before host figures.
+- VM list: the name links to details, the separate "Details" link is gone, the arrow only expands; vCPU and memory are right-aligned with units by size (8192 MiB shows as 8 GiB).
+- Type sizes 12/14/16/20/24 px with tabular digits; monospace only for paths, MACs, IDs and commands.
+- Copy buttons and expand arrows are 40 px targets.
+- The name is written OwO! VM everywhere, including page titles, alert headings, email subjects and certificates. **A DingTalk robot with keyword `OwO VM` must be changed to `OwO! VM`.**
 
-### 修复
+### Fixed
 
-- 手机宽度下导航比顶栏低出 52px，并盖住页面标题。
-- 窗口约 1100px 宽时概览的四张指标卡被挤得只有 195px，文字逐词换行；现在按内容区宽度排成 4、2 或 1 列。
-- 告警页各卡片之间没有间距，邮件设置的输入框只占半栏。现在由页面外框统一负责区块间距，新建虚拟机表单的宽度限制不再波及其他表单。
+- On phones the navigation sat 52 px below the top bar and covered the page title.
+- At about 1100 px the four overview cards shrank to 195 px and wrapped word by word; now 4, 2 or 1 columns by content width.
+- Alert page cards had no spacing and email inputs used half the width.
 
-### 说明
+### Notes
 
-- 虚拟机管理功能已在 Windows（Workstation 17.6.3）和 Debian 13（Workstation 26）真机上验证，记录见真机验收清单。新功能建议先在测试虚拟机上试用。
+- VM management is verified on real Windows (Workstation 17.6.3) and Debian 13 (Workstation 26), see the on-hardware checklist. Try new functions on a test VM first.
 
 ## v0.2.4 — 2026-12-11
 
-### 变更
+### Changed
 
-- “软件更新”页把更新说明按 Markdown 渲染：标题、粗体斜体、行内代码和代码块、链接和裸地址、有序无序和嵌套列表、任务列表、引用、表格、分隔线。以前是原样显示的源码，GitHub 自动生成的发布说明尤其难读。
+- "Software update" renders release notes as Markdown: headings, emphasis, code, links, lists, task lists, quotes, tables and rules, instead of the source.
 
 ## v0.2.3 — 2026-12-11
 
-### 变更
+### Changed
 
-- `owovm-vmrest` 服务改为 `Restart=always`：vmrest 被 SIGTERM 干净退出（状态 0）时，原来的 `on-failure` 不会重启它，面板就一直读不到虚拟机。新安装自动生效；已有安装请重新运行 `owovmctl install`，或把 `/etc/systemd/system/owovm-vmrest.service` 里的 `Restart=` 改成 `always` 后 `systemctl daemon-reload`。
+- `owovm-vmrest` uses `Restart=always`: when vmrest exits cleanly on SIGTERM, `on-failure` did not restart it and the panel could not read VMs. New installs get it; for existing ones rerun `owovmctl install`, or set `Restart=always` in `/etc/systemd/system/owovm-vmrest.service` and `systemctl daemon-reload`.
 
 ## v0.2.2 — 2026-12-11
 
-### 新增
+### Added
 
-- Linux 上面板里的“下载并更新”可以无需密码完成：面板下载并验证后，交给一个 root 拥有的 systemd 服务（`owovm-update.path` 触发 `owovm-update.service`）重新验证签名和版本再安装并重启面板，页面自动刷新；失败时页面显示原因。`owovmctl autoapply on|off` 开关，`owovmctl install` 默认开启。
-- `owovmctl update`：在终端里检测、确认、更新并重启，需要 root 时由 `sudo` 在终端提示输入密码，不经过网页。
+- On Linux "Download and update" can finish without a password: after the panel downloads and verifies, a root-owned systemd service (`owovm-update.path` triggering `owovm-update.service`) verifies the signature and version again, installs and restarts; the page reloads and shows the reason on failure. `owovmctl autoapply on|off`, on by default.
+- `owovmctl update`: check, confirm, update and restart in the terminal, with `sudo` asking there.
 
-### 变更
+### Changed
 
-- 安装更新时拒绝回退：比当前版本低或相同的签名发布不会被安装；发布包的版本号以签名清单里的文件名为准，不再相信暂存目录里未签名的 release.json。
-- 以 root 读取面板用户可写的暂存目录时，拒绝符号链接，只删除自己的文件，不删除目录树。
+- Downgrades are refused: signed releases not newer than the current one are not installed; the version comes from the signed file name, not the unsigned release.json.
+- As root reading the panel-writable staging directory, symlinks are refused and only own files are deleted.
 
 ## v0.2.1 — 2026-12-11
 
-### 修复
+### Fixed
 
-- 软件更新完成后，页面在面板重启后自动刷新到登录页（新程序没有旧会话，之前一直停在“正在重启”）。
-- 在“软件更新”页手动检查后，顶栏的“新版本”提示立即出现，不必等下一轮刷新。
+- After updating, the page reloads to sign-in once the panel restarts instead of staying on "restarting".
+- The "new version" chip appears right after a manual check.
 
 ## v0.2.0 — 2026-12-11
 
-### 新增
+### Added
 
-- 管理员密码登录，可经 HTTPS 在局域网访问。
-- 虚拟机开机、正常关机、重启、挂起和强制关机；受保护的虚拟机需输入名称确认。
-- Linux 系统服务和安装脚本；Linux 便携包附带 `deploy/`。
-- 操作记录页：电源操作（含被名称确认拦截的）和登录成败，按时间倒序；记录保存在数据目录，重启后仍在。
-- 虚拟机列表可搜索、按状态筛选、排序；每台虚拟机可写备注，备注保存在面板的数据目录里。
-- 告警：虚拟机意外停止、读不到清单、磁盘将满、反复登录失败、有新版本，状态变化时通过 webhook（json、text、企业微信、钉钉、飞书、Slack、Discord）推送；“告警”页显示当前告警、渠道状态和历史，可发送测试消息；`owovmctl config alert` 管理渠道，地址加密或放在仅 root 可读的文件里，不显示在页面和日志里。
-- `owovmctl` 部署和管理工具（Windows、Linux）：安装、启停、状态、日志、改配置、设密码、升级、回退、体检、卸载，也有交互菜单。Windows 以隐藏的登录计划任务运行，不需要管理员权限，崩溃自动重启；Linux 封装 systemd 服务的安装脚本。`owovmctl autostart on|off` 控制开机自启。
-- 软件更新：从 GitHub 检测新版本，页面显示更新说明；点击后下载发布包，核对 ed25519 签名和哈希，替换程序并重启，旧版保留，`owovm rollback` 可换回。systemd 服务下由 `owovm apply-update` 完成最后一步。程序里编入签名公钥之前只检测不安装；`-update-check=false` 可关闭检测。
-- 虚拟机详情页 `/vms/{id}`：属性、电源操作、CPU、网络、备注和本机的操作记录。
-- 运行中的虚拟机在详情里显示 CPU 占用和最近 5 分钟趋势，按宿主机上虚拟机进程的 CPU 时间折算；接口为 `GET /api/v1/vms/{id}/cpu`。
+- Administrator password sign-in, reachable on the LAN over HTTPS.
+- VM power on, shut down, restart, suspend and force power off; protected VMs confirm by name.
+- Linux system services and install script; the Linux package includes `deploy/`.
+- Operation history: power actions (blocked ones included) and sign-ins, newest first, kept across restarts.
+- Search, filter and sort the VM list; notes per VM stored in the data directory.
+- Alerts: unexpected VM stop, unreadable inventory, disk almost full, repeated sign-in failures, new version, pushed by webhook (json, text, WeCom, DingTalk, Feishu, Slack, Discord) on change; `owovmctl config alert` manages channels, addresses encrypted or root-only.
+- `owovmctl` deploy and management tool for Windows and Linux with an interactive menu; Windows runs as a hidden logon task with auto restart, Linux wraps the systemd installer.
+- Self-update: detect new versions on GitHub, show notes, download, verify ed25519 signature and hash, replace and restart, keep the old one; `owovm rollback`. Without a built-in public key it only detects; `-update-check=false` turns it off.
+- VM details page `/vms/{id}`: properties, power, CPU, network, note and history.
+- Running VMs show CPU use and a 5-minute trend from the host's process time; `GET /api/v1/vms/{id}/cpu`.
 
-### 变更
+### Changed
 
-- 设备页改为顶部标签页，USB 和 PCI 点击切换。
-- 重做网页外框和样式：左侧分组导航、顶栏、概览占用条、虚拟机状态点；明暗主题共用一套变量，窄屏导航移到顶部。
-- 虚拟机列表每行一个常用电源按钮，重启、挂起、强制关机移到详情里的“高风险操作”；受保护的虚拟机带锁形徽章，确认框先说明后果；操作后状态点显示“正在关机”等过渡状态；清单过期时按钮禁用并说明原因。
-- 虚拟机汇总增加“挂起 / 暂停”；详情里可复制客户机 IP 和 MAC，并显示上次刷新时间。
-- 概览增加“需要注意”区；趋势图显示当前值、峰值，悬停读出具体时刻；占用偏高时圆环旁加文字。
-- 设备页增加搜索；登录页可显示密码，大写锁定时提示。
-- 侧栏在明暗主题下都用深蓝；顶栏加面包屑和当前用户。
+- The devices page uses top tabs for USB and PCI.
+- New shell and style: grouped left navigation, top bar, usage bars, VM status dots, shared variables for both themes, navigation on top on narrow screens.
+- One common power button per VM row, others under "High-risk actions"; protected VMs carry a lock badge and confirmations explain the effect; transitional states after actions; buttons disabled with a reason when the inventory is stale.
+- "Suspended / paused" in the VM summary; copy guest IP and MAC; last refresh time.
+- "Needs attention" on the overview; charts show current, peak and hover values; high usage labelled in text.
+- Search on Devices; show password and Caps Lock hint at sign-in.
+- Dark blue sidebar in both themes; breadcrumbs and current user in the top bar.
 
-### 修复
+### Fixed
 
-- 深色主题刷新时不再先闪一下白底。
-- 窄屏下电源状态补上列名；隐藏的标签改用统一的屏幕阅读器样式。
-
-- vmrest 证书不受信任时单独提示；请求失败的原因写入日志。
-- 客户机没有报告 IP 时不再显示“vmrest 请求失败”。
+- No white flash on reload in the dark theme.
+- Column names for power state on narrow screens; hidden labels use one screen reader style.
+- An untrusted vmrest certificate is reported separately; request failures are logged.
+- A guest without a reported IP no longer shows "vmrest request failed".
 
 ## v0.1.0-rc.1 — 2026-12-11
 
-### 新增
+### Added
 
-- 首个 Windows x64 和 Linux x64 便携包，内含网页面板和独立模拟器。
-- 实时查看宿主机资源、USB 和 PCI 设备，以及 VMware 虚拟机清单和电源状态。
+- First Windows x64 and Linux x64 portable packages with the web panel and a simulator.
+- Live view of host resources, USB and PCI devices, and VMware VM inventory and power state.
 
-### 调整 / 删除 / 修复
+### Changed / removed / fixed
 
-无。
+None.

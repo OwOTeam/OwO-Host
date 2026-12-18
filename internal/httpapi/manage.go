@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"owohost/internal/i18n"
 	"slices"
 	"strings"
 
@@ -102,7 +103,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 	mux.HandleFunc("GET /api/v1/manage", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{
 			"schemaVersion": 1, "canCreate": svc.CanCreate(), "vmDir": svc.VMDir(), "imagesDir": store.Dir(),
-			"guests": manage.Guests, "guestTable": manage.GuestTable, "maxCpu": manage.MaxCPU, "minMemoryMiB": manage.MinMemoryMiB,
+			"guests": manage.Guests, "guestTable": guestTable(requestLang(r)), "maxCpu": manage.MaxCPU, "minMemoryMiB": manage.MinMemoryMiB,
 			"maxMemoryMiB": manage.MaxMemoryMiB, "maxDiskGiB": manage.MaxDiskGiB, "maxImageBytes": int64(MaxImageBytes),
 		})
 	})
@@ -329,4 +330,13 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		}
 		finish(w, r, "image", inventory.Machine{Name: name}, "delete", "", code, map[string]string{"result": "ok"})
 	})
+}
+
+// guestTable names the guest systems for one reader; only the generic ones have words to translate.
+func guestTable(l i18n.Lang) []manage.Guest {
+	out := slices.Clone(manage.GuestTable)
+	for i := range out {
+		out[i].Name = i18n.M(out[i].Name).In(l)
+	}
+	return out
 }

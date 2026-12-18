@@ -440,7 +440,7 @@ func (a *Agent) addPeer(r *http.Request) (any, error) {
 func (a *Agent) clientConfig(ctx context.Context, i hostadmin.Interface, p hostadmin.Peer) map[string]any {
 	private := p.PrivateKey
 	if private == "" {
-		private = "<客户端私钥>"
+		private = "<client private key>"
 	}
 	config := i.ClientConfig(p, private)
 	answer := map[string]any{"config": config, "hasKey": p.PrivateKey != ""}

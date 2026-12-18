@@ -4,6 +4,7 @@ import (
 	"context"
 	"owohost/internal/alert"
 	"owohost/internal/devices"
+	"owohost/internal/i18n"
 	"owohost/internal/journal"
 )
 
@@ -15,18 +16,22 @@ func reportUSB(ctx context.Context, c devices.Change, record *journal.Journal, a
 		name = c.Device.Manufacturer
 	}
 	if name == "" {
-		name = "未命名 USB 设备"
+		name = i18n.T("Unnamed USB device")
 	}
 	detail := c.Device.ID
 	if c.Device.VendorID != "" || c.Device.ProductID != "" {
 		detail = c.Device.VendorID + ":" + c.Device.ProductID + " · " + c.Device.ID
 	}
-	action, title := "usbAdded", "USB 设备已接入"
+	device := any(name)
+	if c.Device.Name == "" && c.Device.Manufacturer == "" {
+		device = i18n.M("Unnamed USB device")
+	}
+	action, title := "usbAdded", i18n.T("USB device connected")
 	if c.Kind == "removed" {
-		action, title = "usbRemoved", "USB 设备已移除"
+		action, title = "usbRemoved", i18n.T("USB device removed")
 	}
 	record.Add(journal.Entry{At: c.At, Kind: "device", VM: name, Action: action, Detail: detail, Result: "ok"})
 	if notices.Get().USB {
-		go alerts.Announce(ctx, alert.Event{Alert: alert.Alert{Key: "usb:" + c.Device.ID, Severity: alert.Info, Title: title, Detail: name + "（" + detail + "）", Since: c.At}, At: c.At})
+		go alerts.Announce(ctx, alert.Event{Alert: alert.NewAlert("usb:"+c.Device.ID, alert.Info, i18n.M(title), i18n.M("%s (%s)", device, detail), c.At), At: c.At})
 	}
 }

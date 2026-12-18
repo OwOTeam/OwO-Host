@@ -3,7 +3,7 @@ import { Bar, levelOf } from "./charts";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation } from "./Elevate";
 import { bytes, percent } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
 import { notify } from "./toast";
 import { Clip, CopyButton, Dot, Notice, PageHeader } from "./ui";
@@ -63,7 +63,7 @@ const errors = {
   saveFailed: t.prErrSave,
 };
 const short = (fp: string) => fp.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
-const time = (s?: string) => (s ? new Date(s).toLocaleString() : "—");
+const time = (s?: string) => (s ? new Date(s).toLocaleString(locale) : "—");
 
 function Gauge({ label, value }: { label: string; value: number | null }) {
   return (
@@ -219,7 +219,7 @@ export function Peers() {
                 <div className="pr-code" role="status">
                   <span>{t.prCodeIs}</span>
                   <strong>{codeShown.code}</strong>
-                  <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString() })}</small>
+                  <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString(locale) })}</small>
                 </div>
               ) : (
                 <p className="pr-muted">{t.prCodeHint}</p>

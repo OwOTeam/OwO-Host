@@ -38,7 +38,7 @@ import { Processes } from "./Processes";
 import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { VMConsole } from "./VMConsole";
-import { fmt, t } from "./i18n";
+import { fmt, language, languages, setLanguage, t, type Language } from "./i18n";
 import { Toasts } from "./toast";
 import { Notice } from "./ui";
 import { SessionContext } from "./session";
@@ -383,7 +383,7 @@ function useMatch(query: string) {
   return matches;
 }
 
-/** Appearance and sign-out, kept out of the top bar until asked for. Escape or a click elsewhere closes it. */
+/** Appearance, language and sign-out, kept out of the top bar until asked for. Escape or a click elsewhere closes it. */
 function UserMenu({
   theme,
   onTheme,
@@ -427,6 +427,16 @@ function UserMenu({
             ))}
           </select>
         </label>
+        <label>
+          {t.language}
+          <select value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
+            {Object.entries(languages).map(([value, { name }]) => (
+              <option key={value} value={value} lang={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
         {user && (
           <button type="button" onClick={onLogout}>
             {t.logout}
@@ -439,7 +449,7 @@ function UserMenu({
 
 function App() {
   const path = usePath();
-  // /vms/new, /vms/<id>, /vms/<id>/edit and /vms/<id>/console are sub-pages of "虚拟机", which the navigation keeps marked.
+  // /vms/new, /vms/<id>, /vms/<id>/edit and /vms/<id>/console are sub-pages of "Virtual machines", which the navigation keeps marked.
   const sub = path.match(/^\/vms\/([^/]+)(\/edit|\/console)?\/?$/);
   const creating = sub?.[1] === "new" && !sub[2];
   const editId = sub?.[2] === "/edit" ? sub[1] : undefined;

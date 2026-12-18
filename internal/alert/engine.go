@@ -4,7 +4,7 @@
 package alert
 
 import (
-	"fmt"
+	"owohost/internal/i18n"
 	"slices"
 	"sort"
 	"strings"
@@ -28,6 +28,34 @@ type Alert struct {
 	Title    string    `json:"title"`
 	Detail   string    `json:"detail"`
 	Since    time.Time `json:"since"`
+	// Texts holds the title and detail in every language, so each reader gets their own. Title and
+	// Detail are the default language; history written before languages existed has only those.
+	Texts map[i18n.Lang]Text `json:"texts,omitempty"`
+}
+
+// Text is the wording of an alert in one language.
+type Text struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+}
+
+// NewAlert words an alert in every language.
+func NewAlert(key string, sev Severity, title, detail i18n.Message, since time.Time) Alert {
+	a := Alert{Key: key, Severity: sev, Since: since, Texts: map[i18n.Lang]Text{}}
+	for _, l := range i18n.Languages() {
+		a.Texts[l] = Text{title.In(l), detail.In(l)}
+	}
+	a.Title, a.Detail = a.Texts[i18n.Default()].Title, a.Texts[i18n.Default()].Detail
+	return a
+}
+
+// In is the alert worded in l, without the other languages.
+func (a Alert) In(l i18n.Lang) Alert {
+	if t, ok := a.Texts[l]; ok {
+		a.Title, a.Detail = t.Title, t.Detail
+	}
+	a.Texts = nil
+	return a
 }
 
 // Event is a change: an alert started (firing) or ended (resolved).
@@ -98,16 +126,16 @@ const (
 
 // inventoryProblem lists the inventory states that mean the panel cannot see the VMs.
 var inventoryProblem = map[string]string{
-	"offline":       "无法连接 vmrest",
-	"certificate":   "vmrest 的 HTTPS 证书不受信任",
-	"unauthorized":  "vmrest 认证失败",
-	"upstreamError": "vmrest 请求失败",
-	"invalid":       "vmrest 返回的内容无法识别",
-	"apiError":      "面板读不到虚拟机清单",
+	"offline":       "Cannot reach vmrest",
+	"certificate":   "The vmrest HTTPS certificate is not trusted",
+	"unauthorized":  "vmrest authentication failed",
+	"upstreamError": "The vmrest request failed",
+	"invalid":       "vmrest returned something unrecognized",
+	"apiError":      "The panel cannot read the VM inventory",
 }
 
 var powerNames = map[string]string{
-	"poweredOff": "已关机", "suspended": "已挂起", "paused": "已暂停", "unknown": "状态未知",
+	"poweredOff": "powered off", "suspended": "suspended", "paused": "paused", "unknown": "unknown",
 }
 
 type Engine struct {
@@ -124,22 +152,26 @@ func NewEngine() *Engine {
 // Evaluate looks at the inputs and returns what changed since the last call.
 func (e *Engine) Evaluate(in Inputs) []Event {
 	var out []Event
-	fire := func(key string, sev Severity, title, detail string) {
+	fire := func(key string, sev Severity, title, detail i18n.Message) {
 		if _, on := e.active[key]; on {
 			return
 		}
-		a := Alert{Key: key, Severity: sev, Title: title, Detail: detail, Since: in.Now}
-		e.active[key] = a
-		out = append(out, Event{Alert: a, Kind: "firing", At: in.Now})
+		alert := NewAlert(key, sev, title, detail, in.Now)
+		e.active[key] = alert
+		out = append(out, Event{Alert: alert, Kind: "firing", At: in.Now})
 	}
-	resolve := func(key, detail string) {
-		a, on := e.active[key]
+	resolve := func(key string, detail i18n.Message) {
+		alert, on := e.active[key]
 		if !on {
 			return
 		}
 		delete(e.active, key)
-		a.Detail = detail
-		out = append(out, Event{Alert: a, Kind: "resolved", At: in.Now})
+		texts := map[i18n.Lang]Text{}
+		for l, text := range alert.Texts {
+			texts[l] = Text{text.Title, detail.In(l)}
+		}
+		alert.Texts, alert.Detail = texts, detail.In(i18n.Default())
+		out = append(out, Event{Alert: alert, Kind: "resolved", At: in.Now})
 	}
 
 	e.vms(in, fire, resolve)
@@ -152,8 +184,8 @@ func (e *Engine) Evaluate(in Inputs) []Event {
 	return out
 }
 
-type fireFunc func(key string, sev Severity, title, detail string)
-type resolveFunc func(key, detail string)
+type fireFunc func(key string, sev Severity, title, detail i18n.Message)
+type resolveFunc func(key string, detail i18n.Message)
 
 func (e *Engine) vms(in Inputs, fire fireFunc, resolve resolveFunc) {
 	if !in.InventoryKnown {
@@ -165,7 +197,7 @@ func (e *Engine) vms(in Inputs, fire fireFunc, resolve resolveFunc) {
 		key := "vm:" + m.ID
 		switch on := m.Power == "poweredOn"; {
 		case on:
-			resolve(key, m.Name+" 已恢复运行")
+			resolve(key, i18n.M("%s is running again", m.Name))
 			e.wasOn[m.ID] = true
 		case e.wasOn[m.ID] && e.primed:
 			e.wasOn[m.ID] = false
@@ -180,8 +212,8 @@ func (e *Engine) vms(in Inputs, fire fireFunc, resolve resolveFunc) {
 			if state == "" {
 				state = m.Power
 			}
-			fire(key, sev, "虚拟机 "+m.Name+" 意外停止",
-				"当前状态："+state+"。不是通过本面板操作的，请确认是否有人在 Workstation 里关了它，或客户机自己关机。")
+			fire(key, sev, i18n.M("VM %s stopped unexpectedly", m.Name),
+				i18n.M("Current state: %s. This was not done from this panel; check whether someone shut it down in Workstation or the guest powered itself off.", i18n.M(state)))
 		case !e.wasOn[m.ID]:
 			e.wasOn[m.ID] = false
 		}
@@ -200,7 +232,7 @@ func (e *Engine) inventory(in Inputs, fire fireFunc, resolve resolveFunc) {
 	if !bad {
 		e.inventoryBad = time.Time{}
 		if in.InventoryStatus == "connected" || in.InventoryStatus == "partial" {
-			resolve("inventory", "已恢复读取虚拟机清单")
+			resolve("inventory", i18n.M("The VM inventory can be read again"))
 		}
 		return
 	}
@@ -208,8 +240,8 @@ func (e *Engine) inventory(in Inputs, fire fireFunc, resolve resolveFunc) {
 		e.inventoryBad = in.Now
 	}
 	if in.Now.Sub(e.inventoryBad) >= inventoryGrace {
-		fire("inventory", Critical, "读不到虚拟机清单",
-			reason+"。面板显示的是上次读到的清单，虚拟机的实际状态可能已经变化。")
+		fire("inventory", Critical, i18n.M("Cannot read the VM inventory"),
+			i18n.M("%s. The panel shows the inventory read last; the VMs' actual state may have changed.", i18n.M(reason)))
 	}
 }
 
@@ -220,9 +252,9 @@ func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
 		present[key] = true
 		switch {
 		case v.Percent >= diskFire:
-			fire(key, Warning, "磁盘 "+v.Path+" 快满了", fmt.Sprintf("已用 %.1f%%。", v.Percent))
+			fire(key, Warning, i18n.M("Disk %s is almost full", v.Path), i18n.M("%.1f%% used.", v.Percent))
 		case v.Percent < diskResolve:
-			resolve(key, fmt.Sprintf("已降到 %.1f%%", v.Percent))
+			resolve(key, i18n.M("Down to %.1f%%", v.Percent))
 		}
 	}
 	for key := range e.active {
@@ -239,27 +271,31 @@ func (e *Engine) drives(in Inputs, fire fireFunc, resolve resolveFunc) {
 	present := map[string]bool{}
 	for _, d := range in.Drives {
 		name := strings.TrimSpace(d.Device + " " + d.Model)
+		troubles := i18n.List{}
+		for _, t := range d.Troubles {
+			troubles = append(troubles, i18n.M(t))
+		}
 		failing, trouble, hot := "smart-failing:"+d.Device, "smart-trouble:"+d.Device, "smart-hot:"+d.Device
 		present[failing], present[trouble], present[hot] = true, true, true
 		switch {
 		case d.Failing:
 			delete(e.active, trouble) // the worse message replaces it
-			fire(failing, Critical, "硬盘 "+d.Device+" 可能很快损坏", name+"："+strings.Join(d.Troubles, "，")+"。请尽快备份上面的数据并更换。")
+			fire(failing, Critical, i18n.M("Drive %s may fail soon", d.Device), i18n.M("%s: %s. Back up its data soon and replace it.", name, troubles))
 		case len(d.Troubles) > 0:
-			resolve(failing, name+" 不再预报故障")
-			fire(trouble, Warning, "硬盘 "+d.Device+" 有损坏迹象", name+"："+strings.Join(d.Troubles, "，")+"。请确认备份，并留意数字是否继续增加。")
+			resolve(failing, i18n.M("%s no longer predicts failure", name))
+			fire(trouble, Warning, i18n.M("Drive %s shows signs of damage", d.Device), i18n.M("%s: %s. Check your backups and watch whether the numbers keep growing.", name, troubles))
 		default:
-			resolve(failing, name+" 不再预报故障")
-			resolve(trouble, name+" 已恢复正常")
+			resolve(failing, i18n.M("%s no longer predicts failure", name))
+			resolve(trouble, i18n.M("%s is back to normal", name))
 		}
 		if d.Temperature == nil {
 			continue
 		}
 		switch t := *d.Temperature; {
 		case t >= d.TooHot:
-			fire(hot, Warning, "硬盘 "+d.Device+" 温度过高", fmt.Sprintf("%s：%d ℃，建议低于 %d ℃。请检查风扇和通风。", name, t, d.TooHot))
+			fire(hot, Warning, i18n.M("Drive %s is too hot", d.Device), i18n.M("%s: %d ℃, should stay below %d ℃. Check fans and airflow.", name, t, d.TooHot))
 		case t <= d.TooHot-coolDown:
-			resolve(hot, fmt.Sprintf("%s 已降到 %d ℃", name, t))
+			resolve(hot, i18n.M("%s is down to %d ℃", name, t))
 		}
 	}
 	for key := range e.active {
@@ -288,22 +324,26 @@ func (e *Engine) logins(in Inputs, fire fireFunc, resolve resolveFunc) {
 			names = append(names, c)
 		}
 		sort.Strings(names)
-		fire("login", Warning, "有人在反复尝试登录",
-			fmt.Sprintf("%d 分钟内输错密码 %d 次，来源：%s。", int(loginWindow.Minutes()), recent, strings.Join(names, "、")))
+		sources := i18n.List{}
+		for _, n := range names {
+			sources = append(sources, n)
+		}
+		fire("login", Warning, i18n.M("Repeated sign-in attempts"),
+			i18n.M("%[2]d wrong passwords within %[1]d minutes, from: %[3]s.", int(loginWindow.Minutes()), recent, sources))
 	}
 	if quiet {
-		resolve("login", "30 分钟内没有再出现失败的登录")
+		resolve("login", i18n.M("No failed sign-in for 30 minutes"))
 	}
 }
 
 func (e *Engine) update(in Inputs, fire fireFunc, resolve resolveFunc) {
 	for key := range e.active {
 		if tag, ok := strings.CutPrefix(key, "update:"); ok && tag != in.UpdateTag {
-			resolve(key, "已更新或已不再提示")
+			resolve(key, i18n.M("Updated, or no longer announced"))
 		}
 	}
 	if in.UpdateTag != "" {
-		fire("update:"+in.UpdateTag, Info, "有新版本 "+in.UpdateTag, "在“软件更新”页查看更新说明并安装。")
+		fire("update:"+in.UpdateTag, Info, i18n.M("New version %s available", in.UpdateTag), i18n.M("See the release notes and install it on the \"Software update\" page."))
 	}
 }
 
@@ -314,14 +354,14 @@ func (e *Engine) peers(in Inputs, fire fireFunc, resolve resolveFunc) {
 		key := "peer:" + p.ID
 		known[key] = true
 		if p.Online {
-			resolve(key, "又能连上了。")
+			resolve(key, i18n.M("Reachable again."))
 		} else {
-			fire(key, Warning, "节点 "+p.Name+" 失联", "配对的 OwO! Host 面板没有回应。请检查那台主机是否开机、网络是否通畅。")
+			fire(key, Warning, i18n.M("Node %s is unreachable", p.Name), i18n.M("The paired OwO! Host panel does not answer. Check that the host is on and the network works."))
 		}
 	}
 	for key := range e.active {
 		if strings.HasPrefix(key, "peer:") && !known[key] {
-			resolve(key, "已取消配对。")
+			resolve(key, i18n.M("Unpaired."))
 		}
 	}
 }

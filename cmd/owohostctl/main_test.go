@@ -322,7 +322,7 @@ func TestAutostartCommand(t *testing.T) {
 	a, f, out := newApp(t, ctl.State{Installed: true, Enabled: true})
 	ctx := context.Background()
 	a.run(ctx, []string{"autostart"})
-	if !strings.Contains(out.String(), "开机自启： 是") {
+	if !strings.Contains(out.String(), "开机自启：是") {
 		t.Fatalf("%s", out)
 	}
 	out.Reset()
@@ -437,7 +437,7 @@ func TestUpdateInstallsAfterShowingTheNotesAndRestarts(t *testing.T) {
 	if len(fu.installed) != 1 || fu.installed[0] != "v1.1.0" || strings.Join(f.calls, ",") != "restart" {
 		t.Fatalf("%v %v", fu.installed, f.calls)
 	}
-	for _, want := range []string{"当前版本： v1.2.3", "最新版本：v1.1.0", "修了一个问题", ".previous"} {
+	for _, want := range []string{"当前版本：v1.2.3", "最新版本：v1.1.0", "修了一个问题", ".previous"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}

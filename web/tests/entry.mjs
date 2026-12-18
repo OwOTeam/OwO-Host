@@ -20,7 +20,7 @@ const panel = spawn(bin("owohost"), ["-port", "8836", "-listen", "127.0.0.1", "-
 const base = "http://127.0.0.1:8836";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   for (let i = 0; ; i++) {
@@ -64,7 +64,7 @@ try {
   // Straight to the new address, signed out.
   await page.waitForURL(base + "/");
   await page.getByRole("button", { name: "登录" }).waitFor();
-  const stranger = await browser.newPage();
+  const stranger = await browser.newPage({ locale: "zh-CN" });
   assert.equal((await stranger.goto(base + "/first-door-1")).status(), 404, "the old entry is gone");
   assert.equal((await stranger.goto(base + "/second-door-2")).ok(), true);
   await stranger.getByRole("button", { name: "登录" }).waitFor();
