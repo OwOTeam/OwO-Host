@@ -62,37 +62,46 @@
   width: 50%;
 }
 .lg-card .lg-timeline {
+  display: grid;
+  gap: var(--s4);
   padding: 0 var(--s4) var(--s4);
 }
-.lg-card .lg-timeline ul {
+.lg-card .lg-day ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .lg-card .lg-tl-row {
   display: grid;
-  grid-template-columns: 7rem 3.5rem 10rem 10rem 6rem minmax(8rem, 1fr);
   align-items: center;
-  gap: var(--s3);
+  column-gap: var(--s4);
   min-height: 32px;
   border-bottom: 1px solid var(--line);
 }
+.lg-card .lg-tl-row > .lg-tl-cell {
+  min-width: 0;
+  white-space: nowrap;
+}
 .lg-card .lg-tl-head {
-  min-height: 40px;
+  min-height: 36px;
   color: var(--muted);
   font-size: var(--fs-s);
+  border-bottom-color: var(--line-strong, var(--line));
+}
+.lg-card .lg-tl-head strong {
+  color: var(--text);
 }
 .lg-card .lg-tl-axis,
 .lg-card .lg-tl-track {
   position: relative;
-  height: 100%;
-  min-height: 20px;
+  align-self: stretch;
+  min-height: 24px;
 }
 .lg-card .lg-tl-axis small {
   position: absolute;
   top: 50%;
-  transform: translate(-50%, -50%);
   white-space: nowrap;
+  transform: translate(-50%, -50%);
 }
 .lg-card .lg-tl-axis small:first-child {
   transform: translate(0, -50%);
@@ -111,24 +120,47 @@
   background: var(--primary);
   border-radius: 3px;
 }
-.lg-card .lg-tl-bar.open {
+.lg-card .lg-tl-bar.open,
+.lg-card .lg-tl-bar.over {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  background: linear-gradient(90deg, var(--primary) 85%, transparent);
+}
+.lg-card .lg-tl-bar.open {
+  background: linear-gradient(90deg, var(--primary) 80%, transparent);
 }
 .lg-card .lg-tl-bar.cut {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
-.lg-card .lg-tl-more {
-  margin-top: var(--s3);
+.lg-card .lg-tl-mark {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--danger);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
 }
+.lg-card .lg-tl-over {
+  position: absolute;
+  top: 50%;
+  right: var(--s1);
+  padding: 0 var(--s1);
+  color: var(--text);
+  font-size: var(--fs-xs, 11px);
+  background: var(--surface);
+  border-radius: 3px;
+  transform: translateY(-50%);
+}
+.lg-card .lg-tl-more {
+  justify-self: start;
+}
+/* Narrow: keep who and how long, the bar says when. */
 @container stage (max-width: 52rem) {
   .lg-card .lg-tl-row {
-    grid-template-columns: 6rem 3rem minmax(0, 1fr) 5rem;
+    grid-template-columns: minmax(4rem, auto) minmax(0, 1fr) !important;
   }
-  .lg-card .lg-tl-row > :nth-child(3),
-  .lg-card .lg-tl-row > :nth-child(4) {
+  .lg-card .lg-tl-row > :not(:first-child):not(.lg-tl-axis):not(.lg-tl-track) {
     display: none;
   }
 }

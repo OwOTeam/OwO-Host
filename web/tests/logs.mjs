@@ -11,14 +11,17 @@ try {
   const page = await (await signedIn(browser)).newPage();
   const asked = [];
   const at = "2026-12-18T00:18:00Z";
+  // A time on a December 2026 day in the browser's own zone, as the page reads them.
+  const local = (day, hour, minute) => new Date(2026, 11, day, hour, minute).toISOString();
   const answers = {
     ssh: {
       accepted: 3,
       failed: 41,
       topIps: [{ ip: "203.0.113.9", failed: 40, accepted: 0, last: at }],
-      events: [
-        { at, kind: "failed", user: "root", ip: "203.0.113.9", method: "password" },
-        { at, kind: "accepted", user: "hanskijay", ip: "192.168.0.10", method: "publickey" },
+      connections: [
+        { user: "root", ip: "203.0.113.9", method: "password", start: local(20, 17, 30), end: local(20, 17, 30), failed: true },
+        { user: "hanskijay", ip: "192.168.0.10", method: "publickey", start: local(20, 17, 0), end: local(20, 18, 0) },
+        { user: "hanskijay", ip: "192.168.0.10", method: "publickey", start: local(17, 5, 0), end: local(17, 6, 0) },
       ],
     },
     sudo: {
@@ -30,12 +33,11 @@ try {
       ],
     },
     sessions: {
-      from: "2026-12-17T00:18:00Z",
-      to: at,
       spans: [
-        { id: "35", user: "hanskijay", start: "2026-12-17T23:00:00Z", end: null },
-        { id: "34", user: "hanskijay", start: "2026-12-17T12:00:00Z", end: "2026-12-17T18:00:00Z" },
-        { id: "20", user: "root", start: null, end: "2026-12-17T03:00:00Z" },
+        { id: "41", user: "hanskijay", start: local(20, 17, 0), end: local(20, 18, 0) },
+        { id: "38", user: "root", start: local(18, 22, 0), end: local(20, 1, 0) },
+        { id: "35", user: "hanskijay", start: local(17, 5, 0), end: local(17, 6, 0) },
+        { id: "20", user: "root", start: null, end: local(16, 3, 0) },
       ],
     },
     system: { entries: [{ at, priority: 3, source: "kernel", message: "a very long line ".repeat(30) }] },
@@ -61,6 +63,15 @@ try {
   await page.getByRole("heading", { level: 1, name: "系统日志" }).waitFor();
   await page.getByText("失败 41 次").waitFor();
   await page.getByRole("cell", { name: "203.0.113.9" }).first().waitFor();
+  // SSH: each day on its own 24-hour scale. 05:00–06:00 sits at 5/24 and is 1/24 wide; the failure
+  // is a mark, not a bar.
+  const geometry = (bar) => bar.evaluate((b) => [parseFloat(b.style.left), parseFloat(b.style.width)]);
+  const sshDays = page.locator(".lg-day");
+  assert.equal(await sshDays.count(), 2, "two days");
+  const [l1, w1] = await geometry(sshDays.nth(1).locator(".lg-tl-bar"));
+  assert(Math.abs(l1 - (100 * 5) / 24) < 0.1 && Math.abs(w1 - 100 / 24) < 0.1, `${l1} ${w1}`);
+  assert.equal(await sshDays.nth(0).locator(".lg-tl-mark").count(), 1);
+  await page.getByText("password 失败").waitFor();
 
   const tab = (name) => page.getByRole("tab", { name });
   await page.getByLabel("时间范围").selectOption("7d");
@@ -72,15 +83,22 @@ try {
   await page.getByRole("cell", { name: "/usr/bin/bash switch.sh" }).waitFor();
   await page.getByText("（日志里没有记下命令）").waitFor();
   await tab("登录会话").click();
-  const bars = page.locator(".lg-tl-bar");
-  await bars.first().waitFor();
-  assert.equal(await bars.count(), 3);
-  // The 12:00–18:00 session sits in the middle of the 24 hours and is six hours wide.
-  const [left, width] = await bars.nth(1).evaluate((b) => [parseFloat(b.style.left), parseFloat(b.style.width)]);
-  assert(Math.abs(left - 48.75) < 0.5 && Math.abs(width - 25) < 0.5, `${left} ${width}`);
-  await page.getByText("6 小时 0 分").waitFor();
-  await page.getByText("仍在进行").waitFor();
-  await page.getByText("在此之前").first().waitFor();
+  const days = page.locator(".lg-day");
+  await days.first().waitFor();
+  assert.equal(await days.count(), 4, "one group per day");
+  // 17:00–18:00 on the 20th and 05:00–06:00 on the 17th are both an hour: 1/24 of their day.
+  for (const [n, hour] of [[0, 17], [2, 5]]) {
+    const [l, w] = await geometry(days.nth(n).locator(".lg-tl-bar"));
+    assert(Math.abs(l - (100 * hour) / 24) < 0.1 && Math.abs(w - 100 / 24) < 0.1, `day ${n}: ${l} ${w}`);
+  }
+  // 22:00 on the 18th to 01:00 on the 20th runs to midnight and says "+2 天"; the session before the
+  // period starts at 00:00.
+  await days.nth(1).getByText("+2 天").waitFor();
+  const [lo, wo] = await geometry(days.nth(1).locator(".lg-tl-bar"));
+  assert(Math.abs(lo + wo - 100) < 0.1, "reaches 24:00");
+  assert.equal((await geometry(days.nth(3).locator(".lg-tl-bar")))[0], 0);
+  await days.nth(3).getByText("在此之前").waitFor();
+  await page.getByText("1 小时 0 分").first().waitFor();
   await tab("系统日志").click();
   await page.getByLabel("级别").selectOption("3");
   await page.getByLabel("服务").fill("ssh.service");

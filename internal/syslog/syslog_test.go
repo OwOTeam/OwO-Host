@@ -30,17 +30,46 @@ func TestJournalAndSSH(t *testing.T) {
 		t.Fatalf("%+v", entries[7])
 	}
 	r := SSH(entries)
-	if len(r.Events) != 6 || r.Accepted != 1 || r.Failed != 3 {
+	// Accepted+disconnected (one connection), invalid user+failed password (one attempt), failed
+	// root; "closed [preauth]" never reached a password and is not listed.
+	if len(r.Connections) != 3 || r.Accepted != 1 || r.Failed != 2 {
 		t.Fatalf("%+v", r)
 	}
-	if e := r.Events[5]; e.Kind != "accepted" || e.User != "hanskijay" || e.IP != "192.168.0.10" || e.Method != "publickey" {
-		t.Fatalf("oldest last: %+v", e)
+	c := r.Connections[2]
+	if c.User != "hanskijay" || c.IP != "192.168.0.10" || c.Method != "publickey" || c.Start == nil || c.End == nil || c.End.Sub(*c.Start) != 5*time.Microsecond || c.Failed {
+		t.Fatalf("the connection: %+v", c)
 	}
-	if e := r.Events[3]; e.Kind != "failed" || e.User != "admin" || e.Method != "password" {
-		t.Fatalf("invalid user failure: %+v", e)
+	if f := r.Connections[1]; !f.Failed || f.User != "admin" || f.Method != "password" {
+		t.Fatalf("invalid user and its failed password are one attempt: %+v", f)
 	}
-	if len(r.TopIPs) != 1 || r.TopIPs[0].IP != "203.0.113.9" || r.TopIPs[0].Failed != 3 {
+	if f := r.Connections[0]; !f.Failed || f.User != "root" {
+		t.Fatalf("failed root: %+v", f)
+	}
+	if len(r.TopIPs) != 1 || r.TopIPs[0].IP != "203.0.113.9" || r.TopIPs[0].Failed != 2 {
 		t.Fatalf("top: %+v", r.TopIPs)
+	}
+}
+
+// A disconnect without its login began before the period; a login without one is still open;
+// two logins from one address are told apart by their port.
+func TestSSHConnectionsAcrossThePeriod(t *testing.T) {
+	r := SSH(ParseJournal(strings.Join([]string{
+		line(1, "sshd-session", "Disconnected from user alice 10.0.0.2 port 4000"),
+		line(2, "sshd-session", "Accepted password for bob from 10.0.0.3 port 5000 ssh2"),
+		line(3, "sshd-session", "Accepted publickey for bob from 10.0.0.3 port 5001 ssh2"),
+		line(4, "sshd-session", "Disconnected from user bob 10.0.0.3 port 5000"),
+	}, "\n")))
+	if len(r.Connections) != 3 {
+		t.Fatalf("%+v", r.Connections)
+	}
+	if c := r.Connections[0]; c.Method != "publickey" || c.End != nil {
+		t.Fatalf("open: %+v", c)
+	}
+	if c := r.Connections[1]; c.Method != "password" || c.End == nil {
+		t.Fatalf("closed by its port: %+v", c)
+	}
+	if c := r.Connections[2]; c.User != "alice" || c.Start != nil || c.End == nil {
+		t.Fatalf("began before: %+v", c)
 	}
 }
 

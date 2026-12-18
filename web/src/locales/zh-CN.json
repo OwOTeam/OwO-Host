@@ -2024,8 +2024,6 @@
   "lgAccepted": "登录成功",
   "lgFailed": "密码或密钥错误",
   "lgInvalidUser": "不存在的用户",
-  "lgClosed": "未完成认证",
-  "lgDisconnected": "断开",
   "lgSSHAccepted": "成功登录 {n} 次",
   "lgSSHFailed": "失败 {n} 次",
   "lgTopIPs": "失败最多的来源",
@@ -2033,11 +2031,9 @@
   "lgFailedCount": "失败",
   "lgAcceptedCount": "成功",
   "lgLastSeen": "最后一次",
-  "lgEvents": "全部记录",
   "lgTime": "时间",
   "lgResult": "结果",
   "lgUser": "用户",
-  "lgMethod": "方式",
   "lgSource": "来源",
   "lgMessage": "内容",
   "lgAs": "身份",
@@ -2137,5 +2133,9 @@
   "ckNoHelper": "在后台安装需要特权服务：在宿主机上运行 sudo owohostctl admin on。",
   "ckNoApt": "这台主机没有 apt，请按发行版的方式手动安装 Cockpit。",
   "ckConfirmTitle": "安装 Cockpit？",
-  "ckConfirmBody": "特权服务会运行 apt-get update，安装 cockpit、cockpit-packagekit、cockpit-storaged（不装推荐包，以免装入可能接管网络配置的 NetworkManager），再启用 cockpit.socket。Cockpit 会在 9090 端口提供网页控制台，用这台主机的账户登录。安装需要几分钟，期间不影响虚拟机。"
+  "ckConfirmBody": "特权服务会运行 apt-get update，安装 cockpit、cockpit-packagekit、cockpit-storaged（不装推荐包，以免装入可能接管网络配置的 NetworkManager），再启用 cockpit.socket。Cockpit 会在 9090 端口提供网页控制台，用这台主机的账户登录。安装需要几分钟，期间不影响虚拟机。",
+  "lgPlusDays": "+{n} 天",
+  "lgConnections": "连接",
+  "lgFailedWith": "{method} 失败",
+  "lgConnLabel": "{user} 从 {ip}：{result}，{start}"
 }

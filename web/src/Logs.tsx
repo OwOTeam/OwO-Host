@@ -23,24 +23,18 @@ const ranges = [
   ["30d", t.lgRange30d],
 ] as const;
 const priorities = [t.lgP0, t.lgP1, t.lgP2, t.lgP3, t.lgP4, t.lgP5, t.lgP6, t.lgP7];
-const sshKinds: Record<string, string> = {
-  accepted: t.lgAccepted,
-  failed: t.lgFailed,
-  invalidUser: t.lgInvalidUser,
-  closed: t.lgClosed,
-  disconnected: t.lgDisconnected,
-};
 const time = (s: string) => new Date(s).toLocaleString();
 
-interface SSHEvent {
-  at: string;
-  kind: string;
+interface Connection {
   user: string;
   ip: string;
   method?: string;
+  start: string | null;
+  end: string | null;
+  failed?: boolean;
 }
 interface SSHReport {
-  events: SSHEvent[];
+  connections: Connection[];
   accepted: number;
   failed: number;
   topIps: { ip: string; failed: number; accepted: number; last: string }[];
@@ -79,8 +73,6 @@ interface Span {
 }
 interface SessionData {
   spans: Span[];
-  from: string;
-  to: string;
 }
 interface Boot {
   index: number;
@@ -118,66 +110,113 @@ function duration(ms: number) {
   return h < 48 ? fmt(t.lgHours, { h, m: m % 60 }) : fmt(t.lgDays, { d: Math.floor(h / 24), h: h % 24 });
 }
 
-/** Sessions as bars along the chosen period, like a departures board: who, which session, from
- * when to when and for how long, and where it sits in time. */
-function Timeline({ data }: { data: SessionData }) {
+const DAY = 86400000;
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const dayOf = (ms: number) => new Date(new Date(ms).toDateString()).getTime(); // local midnight
+
+/** One row of a day timeline: its cells, and when it began and ended (null: before the period,
+ * or still going). A failed attempt is a moment, drawn as a mark. */
+interface TimelineRow {
+  key: string;
+  cells: ReactNode[];
+  label: string;
+  start: number | null;
+  end: number | null;
+  failed?: boolean;
+}
+
+/** Rows grouped by day, each placed on that day's 00–24 scale like a timetable, so an hour is
+ * always 1/24 of the width whatever period is chosen. A row that runs past midnight reaches 24:00
+ * and says by how many days; one that began before the period starts at 00:00. */
+function DayTimeline({ head, widths, rows }: { head: string[]; widths: string[]; rows: TimelineRow[] }) {
   const [all, setAll] = useState(false);
-  const from = Date.parse(data.from);
-  const to = Date.parse(data.to);
-  const span = Math.max(1, to - from);
-  const at = (ms: number) => (100 * (Math.min(to, Math.max(from, ms)) - from)) / span;
-  const shown = all ? data.spans : data.spans.slice(0, 100);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => from + f * span);
-  if (!data.spans.length) return <p className="card-body">{t.lgNone}</p>;
+  const now = Date.now();
+  if (!rows.length) return <p className="card-body">{t.lgNone}</p>;
+  const shown = all ? rows : rows.slice(0, 100);
+  const days: { day: number; rows: TimelineRow[] }[] = [];
+  for (const row of shown) {
+    const day = dayOf(row.start ?? row.end ?? now);
+    if (days.at(-1)?.day !== day) days.push({ day, rows: [] });
+    days.at(-1)!.rows.push(row);
+  }
+  // The same widths in every row and every day, so the columns line up like a timetable.
+  const columns = { gridTemplateColumns: `${widths.join(" ")} minmax(10rem, 1fr)` };
   return (
     <div className="lg-timeline">
-      <div className="lg-tl-row lg-tl-head" aria-hidden="true">
-        <span>{t.lgUser}</span>
-        <span>{t.lgSession}</span>
-        <span>{t.lgStart}</span>
-        <span>{t.lgEnd}</span>
-        <span>{t.lgDuration}</span>
-        <span className="lg-tl-axis">
-          {ticks.map((tick, i) => (
-            <small key={i} style={{ left: i * 25 + "%" }}>
-              {new Date(tick).toLocaleString([], span > 2 * 86400000 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" })}
-            </small>
-          ))}
-        </span>
-      </div>
-      <ul>
-        {shown.map((s, i) => {
-          const start = s.start ? Date.parse(s.start) : from;
-          const end = s.end ? Date.parse(s.end) : to;
-          const left = at(start);
-          const width = Math.max(0.4, at(end) - left);
-          const label = fmt(t.lgSpanLabel, {
-            user: s.user || "—",
-            id: s.id,
-            start: s.start ? time(s.start) : t.lgBefore,
-            end: s.end ? time(s.end) : t.lgStillOpen,
-          });
-          return (
-            <li key={s.id + "-" + i} className="lg-tl-row" aria-label={label}>
-              <Clip text={s.user || "—"} />
-              <span>{s.id}</span>
-              <Clip text={s.start ? time(s.start) : t.lgBefore} />
-              <Clip text={s.end ? time(s.end) : t.lgStillOpen} />
-              <span>{s.start ? duration(end - start) : "—"}</span>
-              <span className="lg-tl-track">
-                <span className={"lg-tl-bar" + (s.end ? "" : " open") + (s.start ? "" : " cut")} style={{ left: left + "%", width: width + "%" }} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {data.spans.length > shown.length && (
+      {days.map(({ day, rows: list }) => (
+        <section key={day} className="lg-day" aria-label={new Date(day).toLocaleDateString()}>
+          <div className="lg-tl-row lg-tl-head" style={columns} aria-hidden="true">
+            {head.map((h, i) => (
+              <span key={h}>{i === 0 ? <strong>{new Date(day).toLocaleDateString([], { month: "numeric", day: "numeric", weekday: "short" })}</strong> : h}</span>
+            ))}
+            <span className="lg-tl-axis">
+              {[0, 6, 12, 18, 24].map((h) => (
+                <small key={h} style={{ left: (h / 24) * 100 + "%" }}>
+                  {String(h).padStart(2, "0")}
+                </small>
+              ))}
+            </span>
+          </div>
+          <ul>
+            {list.map((row) => {
+              const from = row.start == null ? 0 : (row.start - day) / DAY;
+              const until = row.end == null ? (now - day) / DAY : (row.end - day) / DAY;
+              const over = Math.floor(until - 1e-9);
+              const left = 100 * Math.max(0, from);
+              const right = 100 * Math.min(1, Math.max(from, until));
+              return (
+                <li key={row.key} className="lg-tl-row" style={columns} aria-label={row.label}>
+                  {row.cells.map((c, i) => (
+                    <span key={i} className="lg-tl-cell">
+                      {c}
+                    </span>
+                  ))}
+                  <span className="lg-tl-track">
+                    {row.failed ? (
+                      <span className="lg-tl-mark" style={{ left: left + "%" }} />
+                    ) : (
+                      <span
+                        className={"lg-tl-bar" + (row.end == null ? " open" : "") + (row.start == null ? " cut" : "") + (over > 0 ? " over" : "")}
+                        style={{ left: left + "%", width: Math.max(0.5, right - left) + "%" }}
+                      />
+                    )}
+                    {over > 0 && <small className="lg-tl-over">{fmt(t.lgPlusDays, { n: over })}</small>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {rows.length > shown.length && (
         <button className="lg-tl-more" onClick={() => setAll(true)}>
-          {fmt(t.lgShowAll, { n: data.spans.length })}
+          {fmt(t.lgShowAll, { n: rows.length })}
         </button>
       )}
     </div>
   );
+}
+
+/** When a row ended, as read in its own day: a time, a later date and time, or still going. */
+function endText(start: number | null, end: number | null) {
+  if (end == null) return t.lgStillOpen;
+  return start != null && dayOf(end) !== dayOf(start) ? new Date(end).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : clock(end);
+}
+const ms = (s: string | null) => (s ? Date.parse(s) : null);
+
+function Sessions({ data }: { data: SessionData }) {
+  const rows = data.spans.map((s, i): TimelineRow => {
+    const start = ms(s.start);
+    const end = ms(s.end);
+    return {
+      key: s.id + "-" + i,
+      start,
+      end,
+      label: fmt(t.lgSpanLabel, { user: s.user || "—", id: s.id, start: s.start ? time(s.start) : t.lgBefore, end: s.end ? time(s.end) : t.lgStillOpen }),
+      cells: [<Clip text={s.user || "—"} />, s.id, start == null ? t.lgBefore : clock(start), endText(start, end), start == null ? "—" : duration((end ?? Date.now()) - start)],
+    };
+  });
+  return <DayTimeline head={[t.lgUser, t.lgSession, t.lgStart, t.lgEnd, t.lgDuration]} widths={["8rem", "3.5rem", "4rem", "7rem", "6.5rem"]} rows={rows} />;
 }
 
 /** A table whose cells are one line each; the full text shows on hover. */
@@ -226,17 +265,30 @@ function SSH({ data }: { data: SSHReport }) {
           />
         </>
       )}
-      <h3 className="lg-sub">{t.lgEvents}</h3>
-      <Table
-        head={[t.lgTime, t.lgResult, t.lgUser, t.lgSourceIP, t.lgMethod]}
-        rows={data.events.map((e) => [
-          <Clip text={time(e.at)} />,
-          <span className={e.kind === "accepted" ? undefined : e.kind === "failed" || e.kind === "invalidUser" ? "lg-bad" : "lg-muted"}>{sshKinds[e.kind] ?? e.kind}</span>,
-          <Clip text={e.user || "—"} />,
-          <Clip text={e.ip} />,
-          <Clip text={e.method ?? ""} />,
-        ])}
-        empty={t.lgNone}
+      <h3 className="lg-sub">{t.lgConnections}</h3>
+      <DayTimeline
+        head={[t.lgUser, t.lgSourceIP, t.lgResult, t.lgStart, t.lgEnd, t.lgDuration]}
+        widths={["7rem", "8.5rem", "7.5rem", "4rem", "7rem", "6.5rem"]}
+        rows={data.connections.map((c, i): TimelineRow => {
+          const start = ms(c.start);
+          const end = ms(c.end);
+          const result = c.failed ? (c.method ? fmt(t.lgFailedWith, { method: c.method }) : t.lgInvalidUser) : c.method || t.lgAccepted;
+          return {
+            key: i + c.ip + (c.start ?? c.end),
+            start,
+            end,
+            failed: c.failed,
+            label: fmt(t.lgConnLabel, { user: c.user || "—", ip: c.ip, result, start: c.start ? time(c.start) : t.lgBefore }),
+            cells: [
+              <Clip text={c.user || "—"} />,
+              <Clip text={c.ip} />,
+              <span className={c.failed ? "lg-bad" : undefined}>{result}</span>,
+              start == null ? t.lgBefore : clock(start),
+              c.failed ? "—" : endText(start, end),
+              c.failed || start == null ? "—" : duration((end ?? Date.now()) - start),
+            ],
+          };
+        })}
       />
     </>
   );
@@ -281,7 +333,7 @@ function Panel({ kind, query }: { kind: Kind; query: string }) {
               />
             );
           case "sessions":
-            return <Timeline data={data as unknown as SessionData} />;
+            return <Sessions data={data as unknown as SessionData} />;
           case "packages":
             return (
               <Table

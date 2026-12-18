@@ -76,21 +76,24 @@ func message(raw json.RawMessage) string {
 	return strings.ToValidUTF8(string(b), "?")
 }
 
-// SSHEvent is one sign-in attempt or session end.
-type SSHEvent struct {
-	At     time.Time `json:"at"`
-	Kind   string    `json:"kind"` // accepted, failed, invalidUser, closed, disconnected
-	User   string    `json:"user"`
-	IP     string    `json:"ip"`
-	Method string    `json:"method,omitempty"` // publickey, password, keyboard-interactive
+// Connection is one SSH sign-in, from the accepted login to the disconnect, or a failed attempt
+// (Failed, with Start and End both at the attempt). Start is nil when the login was before the
+// period read; End is nil while the connection is still open.
+type Connection struct {
+	User   string     `json:"user"`
+	IP     string     `json:"ip"`
+	Method string     `json:"method,omitempty"` // publickey, password, keyboard-interactive
+	Start  *time.Time `json:"start"`
+	End    *time.Time `json:"end"`
+	Failed bool       `json:"failed,omitempty"`
 }
 
 // SSHReport counts and ranks the attempts of a period.
 type SSHReport struct {
-	Events   []SSHEvent  `json:"events"` // newest first
-	Accepted int         `json:"accepted"`
-	Failed   int         `json:"failed"`
-	TopIPs   []IPAttempt `json:"topIps"` // sources with the most failures
+	Connections []Connection `json:"connections"` // most recent first
+	Accepted    int          `json:"accepted"`
+	Failed      int          `json:"failed"`
+	TopIPs      []IPAttempt  `json:"topIps"` // sources with the most failures
 }
 
 type IPAttempt struct {
@@ -100,53 +103,60 @@ type IPAttempt struct {
 	Last     time.Time `json:"last"`
 }
 
-var sshLines = []struct {
-	kind string
-	re   *regexp.Regexp
-}{
-	{"accepted", regexp.MustCompile(`^Accepted (\S+) for (\S+) from (\S+) port \d+`)},
-	{"failed", regexp.MustCompile(`^Failed (\S+) for (?:invalid user )?(\S+) from (\S+) port \d+`)},
-	{"invalidUser", regexp.MustCompile(`^Invalid user (\S*) from (\S+) port \d+`)},
-	{"closed", regexp.MustCompile(`^Connection closed by (?:authenticating|invalid) user (\S*) (\S+) port \d+ \[preauth\]`)},
-	{"disconnected", regexp.MustCompile(`^Disconnected from user (\S+) (\S+) port \d+`)},
-}
+var (
+	sshAccepted     = regexp.MustCompile(`^Accepted (\S+) for (\S+) from (\S+) port (\d+)`)
+	sshFailed       = regexp.MustCompile(`^Failed (\S+) for (?:invalid user )?(\S+) from (\S+) port \d+`)
+	sshInvalid      = regexp.MustCompile(`^Invalid user (\S*) from (\S+) port \d+`)
+	sshDisconnected = regexp.MustCompile(`^Disconnected from user (\S+) (\S+) port (\d+)`)
+)
 
-// SSH picks the sign-in lines out of sshd's journal entries.
+// SSH pairs sshd's logins with their disconnects (same address and port) and keeps the failed
+// attempts. "Invalid user" followed by a failed password for it within a minute is one attempt.
 func SSH(entries []Entry) SSHReport {
-	r := SSHReport{Events: []SSHEvent{}, TopIPs: []IPAttempt{}}
+	r := SSHReport{Connections: []Connection{}, TopIPs: []IPAttempt{}}
 	byIP := map[string]*IPAttempt{}
+	source := func(ip string, at time.Time) *IPAttempt {
+		a := byIP[ip]
+		if a == nil {
+			a = &IPAttempt{IP: ip}
+			byIP[ip] = a
+		}
+		a.Last = at
+		return a
+	}
+	open := map[string]int{}    // ip:port → index in Connections
+	invalid := map[string]int{} // ip → index of an "Invalid user" attempt that a failure may repeat
 	for _, e := range entries {
-		for _, l := range sshLines {
-			m := l.re.FindStringSubmatch(e.Message)
-			if m == nil {
+		at := e.At
+		if m := sshAccepted.FindStringSubmatch(e.Message); m != nil {
+			r.Connections = append(r.Connections, Connection{Method: m[1], User: m[2], IP: m[3], Start: &at})
+			open[m[3]+":"+m[4]] = len(r.Connections) - 1
+			r.Accepted++
+			source(m[3], at).Accepted++
+		} else if m := sshDisconnected.FindStringSubmatch(e.Message); m != nil {
+			if i, ok := open[m[2]+":"+m[3]]; ok {
+				r.Connections[i].End = &at
+				delete(open, m[2]+":"+m[3])
+			} else {
+				r.Connections = append(r.Connections, Connection{User: m[1], IP: m[2], End: &at})
+			}
+		} else if m := sshInvalid.FindStringSubmatch(e.Message); m != nil {
+			r.Connections = append(r.Connections, Connection{User: m[1], IP: m[2], Start: &at, End: &at, Failed: true})
+			invalid[m[2]] = len(r.Connections) - 1
+			r.Failed++
+			source(m[2], at).Failed++
+		} else if m := sshFailed.FindStringSubmatch(e.Message); m != nil {
+			if i, ok := invalid[m[3]]; ok && r.Connections[i].User == m[2] && at.Sub(*r.Connections[i].Start) <= time.Minute {
+				r.Connections[i].Method = m[1] // the same attempt: now the method is known
+				delete(invalid, m[3])
 				continue
 			}
-			ev := SSHEvent{At: e.At, Kind: l.kind}
-			switch l.kind {
-			case "accepted", "failed":
-				ev.Method, ev.User, ev.IP = m[1], m[2], m[3]
-			default:
-				ev.User, ev.IP = m[1], m[2]
-			}
-			r.Events = append(r.Events, ev)
-			ip := byIP[ev.IP]
-			if ip == nil {
-				ip = &IPAttempt{IP: ev.IP}
-				byIP[ev.IP] = ip
-			}
-			switch l.kind {
-			case "accepted":
-				r.Accepted++
-				ip.Accepted++
-			case "failed", "invalidUser":
-				r.Failed++
-				ip.Failed++
-			}
-			ip.Last = e.At
-			break
+			r.Connections = append(r.Connections, Connection{Method: m[1], User: m[2], IP: m[3], Start: &at, End: &at, Failed: true})
+			r.Failed++
+			source(m[3], at).Failed++
 		}
 	}
-	slices.Reverse(r.Events)
+	slices.Reverse(r.Connections)
 	for _, ip := range byIP {
 		if ip.Failed > 0 {
 			r.TopIPs = append(r.TopIPs, *ip)
@@ -154,7 +164,7 @@ func SSH(entries []Entry) SSHReport {
 	}
 	slices.SortFunc(r.TopIPs, func(a, b IPAttempt) int { return b.Failed - a.Failed })
 	r.TopIPs = r.TopIPs[:min(len(r.TopIPs), 10)]
-	r.Events = r.Events[:min(len(r.Events), MaxEntries)]
+	r.Connections = r.Connections[:min(len(r.Connections), MaxEntries)]
 	return r
 }
 
