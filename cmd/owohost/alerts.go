@@ -12,6 +12,7 @@ import (
 	"owohost/internal/journal"
 	"owohost/internal/monitor"
 	"owohost/internal/update"
+	"owohost/internal/vmstats"
 )
 
 // alertChannels reads webhook addresses from OWOHOST_ALERT_WEBHOOKS, never from a flag: robot
@@ -25,7 +26,7 @@ func alertChannels() []alert.Channel {
 }
 
 // alertInputs gathers what the rules look at from the panel's own monitors.
-func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string, peers func() []alert.Peer) func(time.Time) alert.Inputs {
+func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vmstats.Sampler, thresholds *alert.ThresholdStore, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string, peers func() []alert.Peer) func(time.Time) alert.Inputs {
 	return func(now time.Time) alert.Inputs {
 		snap := machines.Snapshot()
 		in := alert.Inputs{
@@ -34,14 +35,78 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 			InventoryKnown:  !snap.Updated.IsZero(),
 			PowerDone:       map[string]time.Time{},
 		}
+		if thresholds != nil {
+			in.Thresholds = thresholds.Get()
+		}
+		names := make(map[string]string, len(snap.Machines))
+		running := make(map[string]bool, len(snap.Machines))
 		for _, m := range snap.Machines {
+			names[m.ID] = m.Name
+			running[m.ID] = m.Power == "poweredOn"
 			in.Machines = append(in.Machines, alert.Machine{ID: m.ID, Name: m.Name, Power: m.Power, Protected: slices.Contains(protected, m.Name) || slices.Contains(protected, m.File)})
 		}
-		if view, _ := hosts.View(); view.Storage != nil {
+		view, _ := hosts.View()
+		if view.Storage != nil {
 			for _, v := range view.Storage.Volumes {
 				if v.Capacity != nil {
 					in.Volumes = append(in.Volumes, alert.Volume{Path: v.Path, Percent: v.Capacity.Percent})
 				}
+			}
+		}
+		if n := len(view.History); n > 0 {
+			p := view.History[n-1]
+			if p.CPU != nil {
+				cpu := *p.CPU
+				in.HostCPU = &cpu
+			}
+			if p.Memory != nil && p.Memory.Total > 0 {
+				used := float64(p.Memory.Total-p.Memory.Available) / float64(p.Memory.Total) * 100
+				in.HostMemory = &used
+			}
+			loopback := map[string]bool{}
+			for _, link := range view.Interfaces {
+				if link.Loopback {
+					loopback[link.Name] = true
+				}
+			}
+			var maxUp, maxDown *alert.NetReading
+			for name, rate := range p.Rates {
+				if loopback[name] {
+					continue
+				}
+				if maxUp == nil || rate.Tx > maxUp.BytesPerS {
+					maxUp = &alert.NetReading{Interface: name, BytesPerS: rate.Tx}
+				}
+				if maxDown == nil || rate.Rx > maxDown.BytesPerS {
+					maxDown = &alert.NetReading{Interface: name, BytesPerS: rate.Rx}
+				}
+			}
+			in.HostNetUp, in.HostNetDown = maxUp, maxDown
+		}
+		if usage != nil {
+			for _, u := range usage.Latest() {
+				r := alert.VMReading{ID: u.ID, Name: names[u.ID], Running: running[u.ID]}
+				if u.Space != nil {
+					total := u.Space.Total
+					r.DiskBytes = &total
+				}
+				if u.Point != nil {
+					cpu := u.Point.CPU
+					r.CPU = &cpu
+					if u.MemoryLimit > 0 {
+						mem := float64(u.Point.Memory) / float64(u.MemoryLimit) * 100
+						r.MemoryPercent = &mem
+					}
+					if u.Point.Sent != nil {
+						up := *u.Point.Sent
+						r.NetUp = &up
+					}
+					if u.Point.Received != nil {
+						down := *u.Point.Received
+						r.NetDown = &down
+					}
+				}
+				in.VMUsage = append(in.VMUsage, r)
 			}
 		}
 		in.Drives = alertDrives(drives)

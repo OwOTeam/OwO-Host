@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AlertThresholds } from "./AlertThresholds";
 import { fmt, t, locale } from "./i18n";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 
@@ -74,7 +75,7 @@ function delivery(r: HistoryEntry) {
 }
 
 export function Alerts() {
-  const { view, failed } = useAlerts();
+  const { view, failed, refresh } = useAlerts();
   return (
     <main id="alerts" tabIndex={-1}>
       <PageHeader title={t.alerts}>
@@ -113,6 +114,8 @@ export function Alerts() {
       <p>
         <a href="/settings">{t.alertsGoSettings}</a>
       </p>
+
+      <AlertThresholds onSaved={() => void refresh()} />
 
 
       <section className="card" aria-labelledby="history-title">

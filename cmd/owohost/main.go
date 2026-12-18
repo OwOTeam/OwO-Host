@@ -290,8 +290,15 @@ func run() error {
 	var peers *peer.Store // made below; the alert rule reads it once it exists
 	hostIdentity := host.Identify(ctx)
 	hostMonitor := monitor.New(hostIdentity)
-	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, drives, protected, peerAlerts(&peers)))
+	thresholds, err := alert.OpenThresholds(*dataDir)
+	if err != nil {
+		slog.Warn("threshold settings are damaged and were set aside", "error", err)
+		os.Rename(filepath.Join(*dataDir, "thresholds.json"), filepath.Join(*dataDir, "thresholds.json.damaged"))
+		thresholds, _ = alert.OpenThresholds(*dataDir)
+	}
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, usage, thresholds, record, updater, drives, protected, peerAlerts(&peers)))
 	httpapi.RegisterAlerts(mux, alerts)
+	httpapi.RegisterThresholds(mux, thresholds, record)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
 	if err != nil {
 		// Keep the damaged file for inspection and start again, so saving works.

@@ -89,6 +89,25 @@ type LoginFailure struct {
 	Client string
 }
 
+// NetReading is a single network throughput reading in bytes per second on one interface.
+type NetReading struct {
+	Interface string
+	BytesPerS float64
+}
+
+// VMReading carries the latest resource metrics for one VM.
+// Nil pointers mean the metric is unavailable (e.g., stopped or not supported on this host).
+type VMReading struct {
+	ID            string
+	Name          string
+	Running       bool
+	CPU           *float64 // percent of the VM's vCPUs
+	MemoryPercent *float64 // percent of configured memory limit
+	DiskBytes     *uint64  // total file space on the host
+	NetUp         *float64 // packets/s sent
+	NetDown       *float64 // packets/s received
+}
+
 // Inputs is everything one evaluation looks at. The caller gathers it, so the rules stay pure.
 type Inputs struct {
 	Now             time.Time
@@ -104,6 +123,14 @@ type Inputs struct {
 	UpdateTag string
 	// Peers are the paired panels; Online is false once one has stopped answering.
 	Peers []Peer
+	// Thresholds holds configurable host and per-VM resource alert rules.
+	// A zero SchemaVersion uses DefaultThresholds().
+	Thresholds  Thresholds
+	HostCPU     *float64
+	HostMemory  *float64
+	HostNetUp   *NetReading
+	HostNetDown *NetReading
+	VMUsage     []VMReading
 }
 
 type Peer struct {
@@ -142,11 +169,12 @@ type Engine struct {
 	wasOn        map[string]bool
 	primed       bool
 	inventoryBad time.Time
+	overSince    map[string]time.Time
 	active       map[string]Alert
 }
 
 func NewEngine() *Engine {
-	return &Engine{wasOn: map[string]bool{}, active: map[string]Alert{}}
+	return &Engine{wasOn: map[string]bool{}, overSince: map[string]time.Time{}, active: map[string]Alert{}}
 }
 
 // Evaluate looks at the inputs and returns what changed since the last call.
@@ -177,6 +205,8 @@ func (e *Engine) Evaluate(in Inputs) []Event {
 	e.vms(in, fire, resolve)
 	e.inventory(in, fire, resolve)
 	e.disks(in, fire, resolve)
+	e.hostMetrics(in, fire, resolve)
+	e.vmMetrics(in, fire, resolve)
 	e.drives(in, fire, resolve)
 	e.logins(in, fire, resolve)
 	e.update(in, fire, resolve)
@@ -245,21 +275,224 @@ func (e *Engine) inventory(in Inputs, fire fireFunc, resolve resolveFunc) {
 	}
 }
 
+func (e *Engine) activeThresholds(in Inputs) Thresholds {
+	if in.Thresholds.SchemaVersion == 0 {
+		return DefaultThresholds()
+	}
+	return in.Thresholds.normalized()
+}
+
+func (e *Engine) checkMetric(key string, rule Rule, value, clearBelow float64, now time.Time, title, detail, resolved i18n.Message, fire fireFunc, resolve resolveFunc) {
+	if !rule.Enabled {
+		delete(e.overSince, key)
+		resolve(key, i18n.M("Threshold rule disabled"))
+		return
+	}
+	if value >= rule.Value {
+		since, tracking := e.overSince[key]
+		if !tracking {
+			e.overSince[key] = now
+			since = now
+		}
+		if rule.Duration <= 0 || now.Sub(since) >= time.Duration(rule.Duration)*time.Second {
+			fire(key, rule.severity(), title, detail)
+		}
+		return
+	}
+	delete(e.overSince, key)
+	if value < clearBelow {
+		resolve(key, resolved)
+	}
+}
+
 func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
+	rule := e.activeThresholds(in).Host.Disk
 	present := map[string]bool{}
 	for _, v := range in.Volumes {
 		key := "disk:" + v.Path
 		present[key] = true
-		switch {
-		case v.Percent >= diskFire:
-			fire(key, Warning, i18n.M("Disk %s is almost full", v.Path), i18n.M("%.1f%% used.", v.Percent))
-		case v.Percent < diskResolve:
-			resolve(key, i18n.M("Down to %.1f%%", v.Percent))
+		if !rule.Enabled {
+			delete(e.overSince, key)
+			resolve(key, i18n.M("Threshold rule disabled"))
+			continue
 		}
+		clearBelow := max(0, rule.Value-5)
+		e.checkMetric(
+			key, rule, v.Percent, clearBelow, in.Now,
+			i18n.M("Disk %s is almost full", v.Path),
+			i18n.M("%.1f%% used.", v.Percent),
+			i18n.M("Down to %.1f%%", v.Percent),
+			fire, resolve,
+		)
 	}
 	for key := range e.active {
 		if strings.HasPrefix(key, "disk:") && !present[key] {
 			delete(e.active, key)
+			delete(e.overSince, key)
+		}
+	}
+	for key := range e.overSince {
+		if strings.HasPrefix(key, "disk:") && !present[key] {
+			delete(e.overSince, key)
+		}
+	}
+}
+
+func (e *Engine) hostMetrics(in Inputs, fire fireFunc, resolve resolveFunc) {
+	th := e.activeThresholds(in).Host
+	const mib = 1024 * 1024
+	if !th.CPU.Enabled {
+		delete(e.overSince, "host:cpu")
+		resolve("host:cpu", i18n.M("Threshold rule disabled"))
+	} else if in.HostCPU != nil {
+		v := *in.HostCPU
+		e.checkMetric(
+			"host:cpu", th.CPU, v, max(0, th.CPU.Value-5), in.Now,
+			i18n.M("Host CPU usage is high"),
+			i18n.M("%.1f%% used (limit %.1f%%).", v, th.CPU.Value),
+			i18n.M("Down to %.1f%%", v),
+			fire, resolve,
+		)
+	}
+	if !th.Memory.Enabled {
+		delete(e.overSince, "host:memory")
+		resolve("host:memory", i18n.M("Threshold rule disabled"))
+	} else if in.HostMemory != nil {
+		v := *in.HostMemory
+		e.checkMetric(
+			"host:memory", th.Memory, v, max(0, th.Memory.Value-5), in.Now,
+			i18n.M("Host memory usage is high"),
+			i18n.M("%.1f%% used (limit %.1f%%).", v, th.Memory.Value),
+			i18n.M("Down to %.1f%%", v),
+			fire, resolve,
+		)
+	}
+	if !th.NetUp.Enabled {
+		delete(e.overSince, "host:netUp")
+		resolve("host:netUp", i18n.M("Threshold rule disabled"))
+	} else if in.HostNetUp != nil {
+		v := in.HostNetUp.BytesPerS / mib
+		iface := in.HostNetUp.Interface
+		e.checkMetric(
+			"host:netUp", th.NetUp, v, th.NetUp.Value*0.9, in.Now,
+			i18n.M("Host network upload is high"),
+			i18n.M("%s: %.1f MiB/s (limit %.1f MiB/s).", iface, v, th.NetUp.Value),
+			i18n.M("%s down to %.1f MiB/s", iface, v),
+			fire, resolve,
+		)
+	}
+	if !th.NetDown.Enabled {
+		delete(e.overSince, "host:netDown")
+		resolve("host:netDown", i18n.M("Threshold rule disabled"))
+	} else if in.HostNetDown != nil {
+		v := in.HostNetDown.BytesPerS / mib
+		iface := in.HostNetDown.Interface
+		e.checkMetric(
+			"host:netDown", th.NetDown, v, th.NetDown.Value*0.9, in.Now,
+			i18n.M("Host network download is high"),
+			i18n.M("%s: %.1f MiB/s (limit %.1f MiB/s).", iface, v, th.NetDown.Value),
+			i18n.M("%s down to %.1f MiB/s", iface, v),
+			fire, resolve,
+		)
+	}
+}
+
+func (e *Engine) vmMetrics(in Inputs, fire fireFunc, resolve resolveFunc) {
+	th := e.activeThresholds(in).VMs
+	present := map[string]bool{}
+	const gib = float64(1 << 30)
+	for _, m := range in.VMUsage {
+		rules, hasRules := th[m.ID]
+		if !hasRules {
+			continue
+		}
+		name := m.Name
+		if name == "" {
+			name = m.ID
+		}
+		check := func(suffix string, rule Rule, val *float64, clearBelow float64, title, detail, resolved i18n.Message, allowStopped bool) {
+			key := "vm-metric:" + m.ID + ":" + suffix
+			present[key] = true
+			if !rule.Enabled {
+				delete(e.overSince, key)
+				resolve(key, i18n.M("Threshold rule disabled"))
+				return
+			}
+			if !allowStopped && !m.Running {
+				delete(e.overSince, key)
+				resolve(key, i18n.M("VM %s is not running", name))
+				return
+			}
+			if val == nil {
+				return
+			}
+			e.checkMetric(key, rule, *val, clearBelow, in.Now, title, detail, resolved, fire, resolve)
+		}
+		var cpuVal, memVal, diskVal, upVal, downVal *float64
+		if m.CPU != nil {
+			cpuVal = m.CPU
+		}
+		if m.MemoryPercent != nil {
+			memVal = m.MemoryPercent
+		}
+		if m.DiskBytes != nil {
+			v := float64(*m.DiskBytes) / gib
+			diskVal = &v
+		}
+		if m.NetUp != nil {
+			upVal = m.NetUp
+		}
+		if m.NetDown != nil {
+			downVal = m.NetDown
+		}
+		cpuClear := max(0, rules.CPU.Value-5)
+		memClear := max(0, rules.Memory.Value-5)
+		var cpuNum, memNum, diskNum, upNum, downNum float64
+		if cpuVal != nil {
+			cpuNum = *cpuVal
+		}
+		if memVal != nil {
+			memNum = *memVal
+		}
+		if diskVal != nil {
+			diskNum = *diskVal
+		}
+		if upVal != nil {
+			upNum = *upVal
+		}
+		if downVal != nil {
+			downNum = *downVal
+		}
+		check("cpu", rules.CPU, cpuVal, cpuClear,
+			i18n.M("VM %s CPU usage is high", name),
+			i18n.M("%.1f%% used (limit %.1f%%).", cpuNum, rules.CPU.Value),
+			i18n.M("Down to %.1f%%", cpuNum), false)
+		check("memory", rules.Memory, memVal, memClear,
+			i18n.M("VM %s memory usage is high", name),
+			i18n.M("%.1f%% used (limit %.1f%%).", memNum, rules.Memory.Value),
+			i18n.M("Down to %.1f%%", memNum), false)
+		check("disk", rules.Disk, diskVal, rules.Disk.Value*0.9,
+			i18n.M("VM %s disk usage is high", name),
+			i18n.M("%.1f GiB used (limit %.1f GiB).", diskNum, rules.Disk.Value),
+			i18n.M("Down to %.1f GiB", diskNum), true)
+		check("netUp", rules.NetUp, upVal, rules.NetUp.Value*0.9,
+			i18n.M("VM %s network upload is high", name),
+			i18n.M("%.0f pps (limit %.0f pps).", upNum, rules.NetUp.Value),
+			i18n.M("Down to %.0f pps", upNum), false)
+		check("netDown", rules.NetDown, downVal, rules.NetDown.Value*0.9,
+			i18n.M("VM %s network download is high", name),
+			i18n.M("%.0f pps (limit %.0f pps).", downNum, rules.NetDown.Value),
+			i18n.M("Down to %.0f pps", downNum), false)
+	}
+	for key := range e.active {
+		if strings.HasPrefix(key, "vm-metric:") && !present[key] {
+			delete(e.overSince, key)
+			resolve(key, i18n.M("Threshold rule disabled"))
+		}
+	}
+	for key := range e.overSince {
+		if strings.HasPrefix(key, "vm-metric:") && !present[key] {
+			delete(e.overSince, key)
 		}
 	}
 }
