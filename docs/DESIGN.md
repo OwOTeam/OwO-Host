@@ -1072,6 +1072,19 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 暂不做：防火墙丢弃记录（nftables 表目前不记日志）、导出、实时滚动、轮转后的旧 apt 记录。
 
+## 独立显卡显存（FR-069）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|069|有独立显卡时，概览显示每张卡的显存占用，以及驱动提供的负载、温度、功耗，并给出 5 分钟趋势；显存用到 90% 以上时列入“需要注意”|host（gpu）、Overview|解析测试、本机 RTX 5070 Ti 实读、生产宿主机（只有核显）确认不显示、浏览器测试|
+
+|来源|做法|
+|---|---|
+|NVIDIA|`nvidia-smi --query-gpu=uuid,name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits`，Linux 和 Windows 都用；`[N/A]` 的项不显示。找不到 `nvidia-smi` 时只查一次|
+|AMD（仅 Linux）|amdgpu 驱动的 sysfs：`mem_info_vram_total`、`mem_info_vram_used`、`gpu_busy_percent`、hwmon 的温度和功耗。只有带 `mem_info_vram_vendor` 的才算独立显卡；APU 核显（如 5700G）从内存里划出的显存不显示|
+
+和 CPU、内存一起每 2 秒采样一次，放在宿主机快照的 `history[].gpus` 里，不需要特权服务。Intel 显卡和 Windows 上的 AMD 显卡暂不支持。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

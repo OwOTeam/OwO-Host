@@ -20,6 +20,27 @@ interface Point {
   cpu: number | null;
   memory: { total: number; available: number } | null;
   rates: Record<string, Rate>;
+  gpus?: GPU[];
+}
+/** A dedicated graphics card; integrated graphics are not reported. */
+interface GPU {
+  id: string;
+  name: string;
+  vendor: string;
+  memoryUsed: number;
+  memoryTotal: number;
+  load: number | null;
+  temperature: number | null;
+  power: number | null;
+}
+const vramUse = (g?: GPU) => (g?.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null);
+/** Load, temperature and power, as far as the driver tells. */
+function gpuDetail(g: GPU) {
+  const parts = [fmt(t.gpuVram, { used: bytes(g.memoryUsed), total: bytes(g.memoryTotal) })];
+  if (g.load != null) parts.push(fmt(t.gpuLoad, { value: percent(g.load) }));
+  if (g.temperature != null) parts.push(Math.round(g.temperature) + " °C");
+  if (g.power != null) parts.push(Math.round(g.power) + " W");
+  return parts.join(" · ");
 }
 interface Link {
   name: string;
@@ -204,6 +225,10 @@ export function Overview() {
     if (v.capacity && v.capacity.percent >= 90)
       issues.push(fmt(t.attentionVolume, { path: v.path, value: percent(v.capacity.percent) }));
   });
+  point?.gpus?.forEach((g) => {
+    const used = vramUse(g);
+    if (used != null && used >= 90) issues.push(fmt(t.attentionGpu, { name: g.name, value: percent(used) }));
+  });
   if (links.length && !links.some((n) => n.up && !n.loopback))
     issues.push(t.attentionNoLink);
   if (seesVMs && faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
@@ -269,6 +294,16 @@ export function Overview() {
           ratio={firstVolume?.capacity?.percent}
           level={firstVolume?.capacity ? levelOf(firstVolume.capacity.percent) : ""}
         />
+        {point?.gpus?.map((g) => (
+          <Meter
+            key={g.id}
+            label={fmt(t.gpuMeter, { name: g.name })}
+            value={percent(vramUse(g))}
+            detail={gpuDetail(g)}
+            ratio={vramUse(g)}
+            level={levelOf(vramUse(g) ?? 0)}
+          />
+        ))}
         <Meter
           label={t.network}
           value={traffic ? bytes(traffic.rx) + "/s" : "—"}
@@ -295,6 +330,14 @@ export function Overview() {
             points={points}
             values={points.map(memoryUse)}
           />
+          {point?.gpus?.map((g) => (
+            <Trend
+              key={g.id}
+              title={fmt(t.gpuMeter, { name: g.name })}
+              points={points}
+              values={points.map((p) => vramUse(p.gpus?.find((x) => x.id === g.id)))}
+            />
+          ))}
         </div>
       </section>
       <section className="panel">

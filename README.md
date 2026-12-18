@@ -25,7 +25,7 @@
 
 | 页面 | 地址 | 内容 |
 |---|---|---|
-| 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要；运行中的虚拟机可按 CPU、内存、硬盘读写、网络或占用空间排序 |
+| 宿主机概览 | `/` | CPU、内存、每块硬盘的容量和读写速度、网卡的实时数字和 5 分钟趋势；有异常时顶部出现“需要注意”；VMware 摘要；运行中的虚拟机可按 CPU、内存、硬盘读写、网络或占用空间排序；有独立显卡时显示显存占用、负载、温度和功耗 |
 | 设备 | `/devices` | USB 和 PCI/PCIe 设备，每 5 秒刷新，可搜索；缺名称和无权限的设备会标出。Linux 上还能挂载、卸载、安全弹出 U 盘和移动硬盘；任何页面都会弹出 USB 设备接入、移除的提示 |
 | 系统健康 | `/health` | 硬盘健康和温度，每块硬盘的 SMART 属性和自检记录，最近的系统严重错误，没有正常关机的次数 |
 | 系统日志 | `/logs` | 仅 Linux：SSH 登录（含失败最多的来源 IP）、sudo、登录会话、系统和内核日志（按级别、服务、关键字筛选）、软件包变更、开机记录 |
@@ -646,6 +646,7 @@ npm --prefix web run build
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
+| `web/tests/gpu.mjs` | `devpanel.mjs` 启动的面板；宿主机数据由页面内的替身代替 |
 | `web/tests/logs.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不读本机日志 |
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |

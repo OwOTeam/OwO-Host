@@ -54,6 +54,7 @@ type Point struct {
 	CPU    *float64        `json:"cpu"`
 	Memory *Memory         `json:"memory"`
 	Rates  map[string]Rate `json:"rates"`
+	GPUs   []GPU           `json:"gpus,omitempty"` // dedicated graphics cards only
 }
 type baseline struct {
 	at     time.Time
@@ -71,6 +72,7 @@ func (b baseline) rate(prev baseline) *Rate {
 type Sampler struct {
 	cpuReady bool
 	previous map[int]baseline
+	gpus     gpuReader
 }
 
 func (s *Sampler) Read(ctx context.Context) (Point, []Interface) {
@@ -84,6 +86,7 @@ func (s *Sampler) Read(ctx context.Context) (Point, []Interface) {
 	if m, e := mem.VirtualMemoryWithContext(ctx); e == nil {
 		p.Memory = &Memory{m.Total, m.Available}
 	}
+	p.GPUs = s.gpus.read(ctx)
 	links, err := net.Interfaces()
 	if err != nil {
 		s.previous = nil

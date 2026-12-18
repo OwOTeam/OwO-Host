@@ -2056,5 +2056,9 @@
   "lgBootNote": "说明",
   "lgRunning": "仍在运行",
   "lgCurrentBoot": "本次开机",
-  "lgNone": "这段时间没有记录。"
+  "lgNone": "这段时间没有记录。",
+  "gpuMeter": "显存 · {name}",
+  "gpuVram": "已用 {used} / {total}",
+  "gpuLoad": "负载 {value}",
+  "attentionGpu": "{name} 的显存已用 {value}"
 }
