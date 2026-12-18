@@ -74,6 +74,13 @@ type Inputs struct {
 	PowerDone map[string]time.Time
 	// UpdateTag is the newer version that can be installed, or "".
 	UpdateTag string
+	// Peers are the paired panels; Online is false once one has stopped answering.
+	Peers []Peer
+}
+
+type Peer struct {
+	ID, Name string
+	Online   bool
 }
 
 const (
@@ -141,6 +148,7 @@ func (e *Engine) Evaluate(in Inputs) []Event {
 	e.drives(in, fire, resolve)
 	e.logins(in, fire, resolve)
 	e.update(in, fire, resolve)
+	e.peers(in, fire, resolve)
 	return out
 }
 
@@ -296,6 +304,25 @@ func (e *Engine) update(in Inputs, fire fireFunc, resolve resolveFunc) {
 	}
 	if in.UpdateTag != "" {
 		fire("update:"+in.UpdateTag, Info, "有新版本 "+in.UpdateTag, "在“软件更新”页查看更新说明并安装。")
+	}
+}
+
+// peers warns while a paired panel does not answer; an unpaired one is forgotten.
+func (e *Engine) peers(in Inputs, fire fireFunc, resolve resolveFunc) {
+	known := map[string]bool{}
+	for _, p := range in.Peers {
+		key := "peer:" + p.ID
+		known[key] = true
+		if p.Online {
+			resolve(key, "又能连上了。")
+		} else {
+			fire(key, Warning, "节点 "+p.Name+" 失联", "配对的 OwO! Host 面板没有回应。请检查那台主机是否开机、网络是否通畅。")
+		}
+	}
+	for key := range e.active {
+		if strings.HasPrefix(key, "peer:") && !known[key] {
+			resolve(key, "已取消配对。")
+		}
 	}
 }
 

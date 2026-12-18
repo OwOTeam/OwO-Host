@@ -18,6 +18,7 @@ import (
 
 	"owohost/internal/firewall"
 	"owohost/internal/hostadmin"
+	"owohost/internal/peer"
 )
 
 // TrialPeriod is how long a firewall change has to be confirmed from the panel before it is undone.
@@ -121,6 +122,8 @@ func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	for _, port := range a.panelPorts() {
 		keep = append(keep, firewall.Protected{Label: "OwO! Host 面板", Protocol: firewall.TCP, Port: port})
 	}
+	// Other panels announce themselves here while pairing; without it only manual adding works.
+	keep = append(keep, firewall.Protected{Label: "OwO! Host 节点发现", Protocol: firewall.UDP, Port: peer.DiscoveryPort})
 	if runtime.GOOS == "windows" {
 		return append(keep, firewall.Protected{Label: "远程桌面", Protocol: firewall.TCP, Port: 3389})
 	}

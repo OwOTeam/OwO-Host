@@ -41,6 +41,18 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *ent
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
+		// Other panels prove themselves per request (a token, or a one-time pairing code), never
+		// with a browser's cookies, so they skip the entry and the session.
+		if strings.HasPrefix(r.URL.Path, peerPrefix) {
+			// Only the peer routes themselves: anything else under the prefix, even the page's
+			// catch-all, answers like an empty server.
+			if h, pattern := mux.Handler(r); strings.Contains(pattern, " "+peerPrefix) {
+				h.ServeHTTP(w, r)
+			} else {
+				http.NotFound(w, r)
+			}
+			return
+		}
 		// Until a browser has opened the entry, the panel looks like nothing is there. The entry
 		// always leads home, also for a browser that came through it before.
 		if r.Method == http.MethodGet && door.IsEntry(r.URL.Path) {

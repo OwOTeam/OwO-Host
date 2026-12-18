@@ -25,7 +25,7 @@ func alertChannels() []alert.Channel {
 }
 
 // alertInputs gathers what the rules look at from the panel's own monitors.
-func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string) func(time.Time) alert.Inputs {
+func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string, peers func() []alert.Peer) func(time.Time) alert.Inputs {
 	return func(now time.Time) alert.Inputs {
 		snap := machines.Snapshot()
 		in := alert.Inputs{
@@ -56,6 +56,7 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, record *jo
 		if st := updater.Status(); st.Available && st.Latest != nil {
 			in.UpdateTag = st.Latest.Tag
 		}
+		in.Peers = peers()
 		return in
 	}
 }

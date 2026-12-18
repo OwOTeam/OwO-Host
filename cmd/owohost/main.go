@@ -33,6 +33,7 @@ import (
 	"owohost/internal/notes"
 	"owohost/internal/openrgb"
 	"owohost/internal/paneltitle"
+	"owohost/internal/peer"
 	"owohost/internal/places"
 	"owohost/internal/power"
 	"owohost/internal/rgb"
@@ -285,9 +286,10 @@ func run() error {
 	httpapi.RegisterVMStats(mux, usage)
 	drives := diskhealth.NewMonitor(readDrives(helper))
 	httpapi.RegisterHealth(mux, drives, usage.PIDs)
+	var peers *peer.Store // made below; the alert rule reads it once it exists
 	hostIdentity := host.Identify(ctx)
 	hostMonitor := monitor.New(hostIdentity)
-	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, drives, protected))
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, record, updater, drives, protected, peerAlerts(&peers)))
 	httpapi.RegisterAlerts(mux, alerts)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
 	if err != nil {
@@ -378,8 +380,25 @@ func run() error {
 	}
 	go planner.Store.Run(ctx)
 	httpapi.RegisterSchedules(mux, planner)
+	panelName := func() string {
+		if title := titles.Get(); title != "" {
+			return title
+		}
+		return hostIdentity.Name
+	}
+	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Status: peerStatus(panelName, hostMonitor, m, alerts)}
+	if !address.IsLoopback() && *certFile != "" {
+		peerOptions.URL, peerOptions.Fingerprint = peer.Address(address.String(), listenPort), certFingerprint(*certFile)
+	}
+	if peers, err = peer.Open(peerOptions); err != nil {
+		return fmt.Errorf("peers: %w", err)
+	}
+	found := peer.NewDiscovery(peers)
+	go peers.Run(ctx)
+	go found.Run(ctx)
+	httpapi.RegisterPeers(mux, gate, peers, found, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

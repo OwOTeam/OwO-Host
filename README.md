@@ -47,6 +47,7 @@
 | 访问控制 | `/access` | 只给超级管理员：权限组，决定这台主机上的哪些用户、用户组能登录面板，能用哪些板块 |
 | 灯光（实验性） | `/lighting` | 通过本机的 OpenRGB 管理内存、散热器和主板的 RGB 灯：预览、关灯、单色、灯效；设置在面板启动时自动再应用。设置方法见[灯光](#灯光实验性) |
 | 存储清理 | `/cleanup` | 仅 Linux：软件包缓存、不再需要的软件包、旧系统日志、崩溃报告的大小，逐类确认后清理 |
+| 节点 | `/peers` | 和局域网里的其他 OwO! Host 面板配对，互相查看主机、显卡、虚拟机和告警状态（只读），失联告警，管理员留言 |
 | 设置 | `/settings` | 面板标题、登录入口、监听地址与端口、vmrest 账号、虚拟机目录、告警渠道和邮件、蜂鸣器告警（实验性，仅 Linux，需要 `pcspkr` 模块和主板蜂鸣器） |
 
 界面有浅色、深色、跟随系统三种外观，窄屏下导航移到顶部。
@@ -173,7 +174,7 @@ root 服务 `owohost-admin` 一直运行：面板以普通用户运行，读不�
 sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 ```
 
-这个服务只接受面板用户的连接，只做这几页上的操作。每次修改都要再输一次自己的密码，并写入操作记录。防火墙使用面板自己的 nftables 表，面板换端口时新旧端口都会放行。“进程与服务”页能启停哪些系统服务，用 `sudo owohostctl services add|rm <服务>` 决定，默认一个都不能。端口转发和动态域名不需要开启。
+这个服务只接受面板用户的连接，只做这几页上的操作。每次修改都要再输一次自己的密码，并写入操作记录。防火墙使用面板自己的 nftables 表，面板换端口时新旧端口都会放行；默认拒绝时，节点发现用的 UDP 8781 也会放行。“进程与服务”页能启停哪些系统服务，用 `sudo owohostctl services add|rm <服务>` 决定，默认一个都不能。端口转发和动态域名不需要开启。
 
 ### 更新与回退（Linux）
 
@@ -557,6 +558,7 @@ Linux（以 Debian 13 为例）：
 | `rgb.json` | 灯光页保存的每台设备的设置和告警联动 |
 | `buzzer.json` | 蜂鸣器告警的设置 |
 | `schedules.json` | 计划任务 |
+| `peers.json` | 配对的节点、令牌和留言 |
 | `alerts.jsonl` | 告警历史，保留最近 200 条 |
 | `email.json` | 邮件通知设置（密码在 Windows 上加密） |
 | `update/pending/` | 已验证、等待安装的更新包 |
@@ -646,6 +648,7 @@ npm --prefix web run build
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
+| `web/tests/peers.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会连接其他面板 |
 | `web/tests/gpu.mjs` | `devpanel.mjs` 启动的面板；宿主机数据由页面内的替身代替 |
 | `web/tests/logs.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不读本机日志 |
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |

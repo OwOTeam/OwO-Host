@@ -83,6 +83,9 @@ var permissions = map[string]need{
 	"/api/v1/alerts/":                 {access.System, access.Manage},
 	"PUT /api/v1/title":               {access.System, access.Manage},
 	"GET /api/v1/buzzer":              {access.System, access.View},
+	"GET /api/v1/peers":               {access.System, access.View},
+	"/api/v1/peers":                   {access.System, access.Manage},
+	"/api/v1/peers/":                  {access.System, access.Manage},
 	"/api/v1/buzzer":                  {access.System, access.Manage},
 	"/api/v1/buzzer/":                 {access.System, access.Manage},
 }

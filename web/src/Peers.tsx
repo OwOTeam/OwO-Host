@@ -1,0 +1,333 @@
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Bar, levelOf } from "./charts";
+import { Confirm } from "./Confirm";
+import { change, json, useElevation } from "./Elevate";
+import { bytes, percent } from "./format";
+import { fmt, t } from "./i18n";
+import { usePoll } from "./poll";
+import { notify } from "./toast";
+import { Clip, CopyButton, Dot, Notice, PageHeader } from "./ui";
+import "./peers.css";
+
+interface Status {
+  name: string;
+  version: string;
+  cpu: number | null;
+  memory: number | null;
+  disk: number | null;
+  diskPath?: string;
+  gpus: { name: string; memoryUsed: number; memoryTotal: number }[];
+  vms: { name: string; power: string }[];
+  alerts: { severity: string; title: string }[];
+}
+interface Peer {
+  id: string;
+  name: string;
+  url: string;
+  fingerprint: string;
+  pairedAt: string;
+  lastSeen?: string;
+  online: boolean;
+  status?: Status;
+}
+interface Message {
+  id: string;
+  peerId: string;
+  peerName: string;
+  from: string;
+  text: string;
+  at: string;
+  incoming: boolean;
+  read: boolean;
+}
+interface Answer {
+  enabled: boolean;
+  self: { name: string; url: string; fingerprint: string };
+  peers: Peer[];
+  messages: Message[];
+  unread: number;
+  found: { name: string; url: string; fingerprint: string }[];
+  codeActive: boolean;
+  codeUntil?: string;
+}
+
+const errors = {
+  wrongCode: t.prErrCode,
+  invalid: t.prErrInvalid,
+  samePanel: t.prErrSame,
+  unreachable: t.prErrUnreachable,
+  refused: t.prErrRefused,
+  notFound: t.prErrGone,
+  peersOff: t.prOff,
+  saveFailed: t.prErrSave,
+};
+const short = (fp: string) => fp.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+const time = (s?: string) => (s ? new Date(s).toLocaleString() : "—");
+
+function Gauge({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="pr-gauge">
+      <span>{label}</span>
+      <strong>{value == null ? "—" : percent(value)}</strong>
+      {value != null && <Bar percent={value} label={label} level={levelOf(value)} />}
+    </div>
+  );
+}
+
+function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => void; onRemove: () => void }) {
+  const id = useId();
+  const s = peer.status;
+  const running = s?.vms.filter((v) => v.power === "poweredOn").length ?? 0;
+  return (
+    <section className="card pr-peer" aria-labelledby={id}>
+      <div className="listHead">
+        <h3 id={id}>{peer.name}</h3>
+        <span className={"pill " + (peer.online ? "on" : "warn")}>
+          <Dot />
+          {peer.online ? t.prOnline : t.prOffline}
+        </span>
+      </div>
+      <div className="card-body">
+        <p className="pr-meta">
+          <Clip text={[peer.url, s?.version, fmt(t.prLastSeen, { time: time(peer.lastSeen) })].filter(Boolean).join(" · ")} />
+        </p>
+        {s ? (
+          <>
+            <div className="pr-gauges">
+              <Gauge label={t.cpuUsage} value={s.cpu} />
+              <Gauge label={t.memoryUsage} value={s.memory} />
+              <Gauge label={fmt(t.prDisk, { path: s.diskPath ?? "" })} value={s.disk} />
+              {s.gpus.map((g) => (
+                <Gauge key={g.name} label={fmt(t.gpuMeter, { name: g.name })} value={g.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null} />
+              ))}
+            </div>
+            <p>{fmt(t.prVMs, { running, total: s.vms.length })}</p>
+            {s.vms.length > 0 && (
+              <ul className="pr-vms">
+                {s.vms.map((v) => (
+                  <li key={v.name} className={v.power === "poweredOn" ? "on" : undefined}>
+                    <Dot />
+                    <Clip text={v.name} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {s.alerts.length > 0 ? (
+              <ul className="pr-alerts">
+                {s.alerts.map((a) => (
+                  <li key={a.title} className={a.severity}>
+                    {a.title}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="pr-muted">{t.prNoAlerts}</p>
+            )}
+          </>
+        ) : (
+          <p className="pr-muted">{t.prWaiting}</p>
+        )}
+        <div className="buttons">
+          <a className="button" href={peer.url} target="_blank" rel="noreferrer">
+            {t.prOpen}
+          </a>
+          <button onClick={onMessage}>{t.prMessage}</button>
+          <button onClick={onRemove}>{t.prUnpair}</button>
+        </div>
+        <small className="pr-muted">{fmt(t.prFingerprint, { fp: short(peer.fingerprint) })}</small>
+      </div>
+    </section>
+  );
+}
+
+/** Other OwO! Host panels on the network: pair with a code, then see their status read-only. */
+export function Peers() {
+  const id = useId();
+  const { data, failed, reload } = usePoll<Answer>("/api/v1/peers", 10000);
+  const { send, dialog } = useElevation();
+  const [code, setCode] = useState<{ code: string; until: string } | null>(null);
+  const [address, setAddress] = useState("");
+  const [given, setGiven] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<Peer | null>(null);
+  const [writing, setWriting] = useState<Peer | null>(null);
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (data?.unread) void fetch("/api/v1/peers/read", { method: "POST" });
+  }, [data?.unread]);
+
+  async function run(url: string, method: string, body: unknown, done: string) {
+    setBusy(true);
+    const result = await change(send, url, json(method, body), errors, done);
+    setBusy(false);
+    if (result.message.text) notify(result.message.text, result.message.failed);
+    await reload();
+    return result;
+  }
+  async function makeCode() {
+    const result = await run("/api/v1/peers/code", "POST", {}, "");
+    if (result.ok) setCode(result.body as { code: string; until: string });
+  }
+  async function pair(e: FormEvent) {
+    e.preventDefault();
+    const result = await run("/api/v1/peers", "POST", { url: address.trim(), code: given.trim() }, "");
+    if (result.ok) {
+      notify(fmt(t.prPaired, { name: (result.body as { name: string }).name }));
+      setAddress("");
+      setGiven("");
+    }
+  }
+  async function sendMessage(e: FormEvent) {
+    e.preventDefault();
+    if (!writing) return;
+    const result = await run(`/api/v1/peers/${writing.id}/messages`, "POST", { text }, fmt(t.prSent, { name: writing.name }));
+    if (result.ok) {
+      setWriting(null);
+      setText("");
+    }
+  }
+
+  const codeShown = code && data?.codeActive ? code : null;
+  return (
+    <main id="peers" tabIndex={-1}>
+      <PageHeader title={t.peers} />
+      <Notice>{t.prIntro}</Notice>
+      {!data && <Notice role="status">{failed ? t.apiError : t.prLoading}</Notice>}
+      {data && !data.enabled && <Notice>{t.prOff}</Notice>}
+      {data?.enabled && (
+        <>
+          <section className="card" aria-labelledby={id + "self"}>
+            <div className="listHead">
+              <h2 id={id + "self"}>{t.prSelf}</h2>
+            </div>
+            <div className="card-body pr-self">
+              <p>
+                <strong>{data.self.name}</strong> · <code>{data.self.url}</code> <CopyButton text={data.self.url} label={t.prCopyAddress} />
+              </p>
+              <small className="pr-muted">{fmt(t.prFingerprint, { fp: short(data.self.fingerprint) })}</small>
+              {codeShown ? (
+                <div className="pr-code" role="status">
+                  <span>{t.prCodeIs}</span>
+                  <strong>{codeShown.code}</strong>
+                  <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString() })}</small>
+                </div>
+              ) : (
+                <p className="pr-muted">{t.prCodeHint}</p>
+              )}
+              <div className="buttons">
+                <button disabled={busy} onClick={makeCode}>
+                  {codeShown ? t.prNewCode : t.prMakeCode}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby={id + "add"}>
+            <div className="listHead">
+              <h2 id={id + "add"}>{t.prAdd}</h2>
+            </div>
+            <form className="card-body form-grid" onSubmit={pair} aria-labelledby={id + "add"}>
+              {data.found.length > 0 ? (
+                <ul className="wide pr-found">
+                  {data.found.map((f) => (
+                    <li key={f.url}>
+                      <Clip text={`${f.name} · ${f.url} · ${short(f.fingerprint)}`} />
+                      <button type="button" onClick={() => setAddress(f.url)}>
+                        {t.prUse}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="wide pr-muted">{t.prNoneFound}</p>
+              )}
+              <div className="field">
+                <label htmlFor={id + "url"}>{t.prAddress}</label>
+                <input id={id + "url"} required spellCheck={false} placeholder="https://192.168.0.5:8780" value={address} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor={id + "code"}>{t.prCode}</label>
+                <input id={id + "code"} required spellCheck={false} autoComplete="off" maxLength={16} value={given} onChange={(e) => setGiven(e.target.value)} />
+              </div>
+              <div className="buttons wide">
+                <button type="submit" className="primary" disabled={busy}>
+                  {t.prPair}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section aria-labelledby={id + "list"}>
+            <h2 id={id + "list"} className="pr-title">
+              {fmt(t.prList, { n: data.peers.length })}
+            </h2>
+            {data.peers.length === 0 ? (
+              <p className="pr-muted">{t.prNone}</p>
+            ) : (
+              <div className="pr-grid">
+                {data.peers.map((p) => (
+                  <PeerCard key={p.id} peer={p} onMessage={() => setWriting(p)} onRemove={() => setRemoving(p)} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby={id + "msgs"}>
+            <div className="listHead">
+              <h2 id={id + "msgs"}>{t.prMessages}</h2>
+            </div>
+            {data.messages.length === 0 ? (
+              <p className="card-body pr-muted">{t.prNoMessages}</p>
+            ) : (
+              <ul className="card-body pr-messages">
+                {data.messages.map((m) => (
+                  <li key={m.id} className={m.incoming && !m.read ? "unread" : undefined}>
+                    <small>
+                      {fmt(m.incoming ? t.prFrom : t.prTo, { peer: m.peerName, user: m.from })} · {time(m.at)}
+                    </small>
+                    <p>{m.text}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+      {writing && (
+        <dialog open className="confirm" aria-labelledby={id + "write"}>
+          <form onSubmit={sendMessage}>
+            <h3 id={id + "write"}>{fmt(t.prWriteTo, { name: writing.name })}</h3>
+            <label>
+              {t.prText}
+              <textarea required maxLength={1000} rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+            </label>
+            <div className="buttons">
+              <button type="button" onClick={() => setWriting(null)}>
+                {t.cancel}
+              </button>
+              <button className="primary" disabled={busy || !text.trim()}>
+                {t.prSend}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+      {removing && (
+        <Confirm
+          title={fmt(t.prUnpairTitle, { name: removing.name })}
+          label={t.prUnpair}
+          onYes={() => {
+            const p = removing;
+            setRemoving(null);
+            void run("/api/v1/peers/" + p.id, "DELETE", {}, fmt(t.prUnpaired, { name: p.name }));
+          }}
+          onNo={() => setRemoving(null)}
+        >
+          <p>{t.prUnpairBody}</p>
+        </Confirm>
+      )}
+      {dialog}
+    </main>
+  );
+}

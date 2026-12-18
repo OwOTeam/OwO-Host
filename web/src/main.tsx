@@ -8,6 +8,7 @@ import { Lighting } from "./Lighting";
 import { Cleanup } from "./Cleanup";
 import { Schedules } from "./Schedules";
 import { Logs } from "./Logs";
+import { Peers } from "./Peers";
 import { Forwards } from "./Forwards";
 import { Health } from "./Health";
 import { GitHubMark, Icon } from "./Icon";
@@ -227,6 +228,16 @@ const pages = [
     skip: t.skipDdns,
     target: "#ddns",
     Page: DDNS,
+  },
+  {
+    group: t.navSystem,
+    icon: "nodes",
+    path: "/peers",
+    section: "system",
+    title: t.peers,
+    skip: t.skipPeers,
+    target: "#peers",
+    Page: Peers,
   },
   {
     group: t.navSystem,

@@ -1,0 +1,130 @@
+.pr-self,
+.pr-peer .card-body {
+  display: grid;
+  gap: var(--s3);
+}
+.pr-self p,
+.pr-peer p {
+  margin: 0;
+}
+.pr-muted {
+  color: var(--muted);
+}
+.pr-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4);
+  background: var(--surface-2);
+  border-radius: var(--small);
+}
+.pr-code strong {
+  font: 600 var(--fs-xl) / 1.2 var(--mono, monospace);
+  letter-spacing: 0.15em;
+}
+.pr-found {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-found li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.pr-found li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pr-title {
+  margin: var(--s4) 0 var(--s2);
+  font-size: var(--fs-l, 1.1rem);
+}
+.pr-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+}
+.pr-grid > .pr-peer {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.pr-peer .listHead {
+  gap: var(--s3);
+}
+.pr-meta {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.pr-gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--s3);
+}
+.pr-gauge {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+.pr-gauge span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-vms,
+.pr-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-vms li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+}
+.pr-vms li.on {
+  color: var(--text);
+}
+.pr-vms li.on .dot {
+  background: var(--ok, var(--primary));
+}
+.pr-alerts li.critical {
+  color: var(--danger);
+}
+.pr-alerts li.warning {
+  color: var(--warn);
+}
+.pr-messages {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  list-style: none;
+}
+.pr-messages li {
+  padding-left: var(--s3);
+  border-left: 3px solid var(--line);
+}
+.pr-messages li.unread {
+  border-left-color: var(--primary);
+}
+.pr-messages p {
+  margin: var(--s1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pr-messages small {
+  color: var(--muted);
+}

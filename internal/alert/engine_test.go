@@ -254,3 +254,22 @@ func TestDrives(t *testing.T) {
 		t.Fatalf("a drive that was replaced takes its alerts along: %s %v", got, e.Active())
 	}
 }
+
+func TestPeerOfflineAndBack(t *testing.T) {
+	e := NewEngine()
+	at := time.Date(2026, 12, 18, 1, 0, 0, 0, time.UTC)
+	in := Inputs{Now: at, InventoryKnown: true, InventoryStatus: "connected", Peers: []Peer{{ID: "a", Name: "ubuntu", Online: false}}}
+	if ev := e.Evaluate(in); len(ev) != 1 || ev[0].Key != "peer:a" || ev[0].Kind != "firing" {
+		t.Fatalf("%+v", ev)
+	}
+	in.Peers[0].Online = true
+	if ev := e.Evaluate(in); len(ev) != 1 || ev[0].Kind != "resolved" {
+		t.Fatalf("%+v", ev)
+	}
+	in.Peers[0].Online = false
+	e.Evaluate(in)
+	in.Peers = nil
+	if ev := e.Evaluate(in); len(ev) != 1 || ev[0].Detail != "已取消配对。" {
+		t.Fatalf("%+v", ev)
+	}
+}
