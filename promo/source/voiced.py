@@ -1,7 +1,8 @@
 # Share of active 40 ms frames whose autocorrelation shows a clear pitch (80–400 Hz): speech scores high, noise low.
-import sys, numpy as np, torchaudio
+import os, subprocess, sys, numpy as np
+FF, sr = os.environ.get("FFMPEG", "ffmpeg"), 48000
 for path in sys.argv[1:]:
-    w, sr = torchaudio.load(path); x = w[0].numpy()
+    x = np.frombuffer(subprocess.run([FF, "-loglevel", "error", "-i", path, "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"], check=True, capture_output=True).stdout, np.float32)
     n = int(0.04 * sr); hop = n // 2; v = a = 0
     for i in range(0, len(x) - n, hop):
         f = x[i:i + n] - x[i:i + n].mean()

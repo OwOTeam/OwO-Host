@@ -1,7 +1,8 @@
 # An original background track, synthesised from scratch, then mixed under the voice-over.
-# usage: bgm.py timeline.json vo48_dir out_dir
-import json, sys, numpy as np, torch, torchaudio.functional as AF
-tl = json.load(open(sys.argv[1])); vo_dir, out = sys.argv[2], sys.argv[3]
+# usage: python bgm.py   (PROMO_LANG picks zh or en; reads timeline-<lang>.json and audio/<lang>/vo48, writes audio/<lang>/{bgm,voice,mix}.wav)
+import json, os, struct, wave, numpy as np
+lang = os.environ.get("PROMO_LANG", "zh")
+tl = json.load(open(f"timeline-{lang}.json")); out = f"audio/{lang}"; vo_dir = f"{out}/vo48"
 SR = 48000; TOTAL = tl["total"] + 0.3; N = int(TOTAL * SR)
 seg = {s["id"]: s for s in tl["segs"]}
 DROP = seg["03"]["start"]                       # drums come in with the logo reveal
@@ -11,9 +12,25 @@ BPM = 96; BEAT = 60 / BPM; BAR = 4 * BEAT
 T0 = DROP - BAR * round(DROP / BAR)
 rng = np.random.default_rng(7)
 f = lambda m: 440 * 2 ** ((m - 69) / 12)
-def lp(x, hz): return AF.lowpass_biquad(torch.from_numpy(x).float(), SR, hz).numpy()
-def hp(x, hz): return AF.highpass_biquad(torch.from_numpy(x).float(), SR, hz).numpy()
-def bp(x, hz, q=0.9): return AF.bandpass_biquad(torch.from_numpy(x).float(), SR, hz, q).numpy()
+def biquad(x, b, a):
+    """A second-order filter applied through its frequency response; the output is clamped to ±1."""
+    n = len(x); m = 1 << int(np.ceil(np.log2(n + 2 * SR)))  # room for the filter to ring out
+    z = np.exp(-2j * np.pi * np.arange(m // 2 + 1) / m)
+    H = (b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)
+    return np.clip(np.fft.irfft(np.fft.rfft(x, m) * H, m)[:n], -1, 1)
+def coef(hz, q):
+    w = 2 * np.pi * hz / SR; alpha = np.sin(w) / 2 / q
+    return np.cos(w), alpha, (1 + alpha, -2 * np.cos(w), 1 - alpha)
+def lp(x, hz): c, _, a = coef(hz, 0.707); return biquad(x, ((1 - c) / 2, 1 - c, (1 - c) / 2), a)
+def hp(x, hz): c, _, a = coef(hz, 0.707); return biquad(x, ((1 + c) / 2, -1 - c, (1 + c) / 2), a)
+def bp(x, hz, q=0.9): _, al, a = coef(hz, q); return biquad(x, (al, 0, -al), a)
+def load(path):
+    with wave.open(path) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
+def save(path, x):  # channels × samples, as 32-bit float WAV
+    d = np.asarray(x, "<f4").T.tobytes(); ch = len(x)
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", 36 + len(d)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 3, ch, SR, SR * ch * 4, ch * 4, 32) + b"data" + struct.pack("<I", len(d)) + d)
 L = np.zeros(N); R = np.zeros(N)
 def add(buf, start, gain=1.0, pan=0.0):
     i = int(start * SR)
@@ -105,11 +122,9 @@ L *= fade; R *= fade
 bgm = np.stack([L, R]); bgm /= np.abs(bgm).max() + 1e-9
 
 # voice track
-import torchaudio
 voice = np.zeros(N)
 for s in tl["segs"]:
-    w, sr = torchaudio.load(f"{vo_dir}/{s['id']}.wav")
-    w = AF.resample(w, sr, SR)[0].numpy()
+    w = load(f"{vo_dir}/{s['id']}.wav")
     i = int((s["start"] + tl["lead"]) * SR); voice[i:i + len(w)] += w[:N - i]
 voice = hp(voice, 90); voice /= np.abs(voice).max() + 1e-9
 # duck the music while someone speaks
@@ -117,12 +132,11 @@ presence = np.abs(voice) > 0.02
 k = int(0.35 * SR)
 cs = np.cumsum(np.concatenate([[0], presence.astype(float)]))
 near = (cs[np.minimum(np.arange(N) + k, N)] - cs[np.maximum(np.arange(N) - k, 0)]) > 0
-duck = torch.from_numpy(near.astype(float)).float()
-duck = AF.lowpass_biquad(AF.lowpass_biquad(duck, SR, 3.0), SR, 3.0).numpy()
+duck = lp(lp(near.astype(float), 3.0), 3.0)
 music_gain = 0.28 - 0.15 * np.clip(duck, 0, 1)
 mix = np.stack([voice * 0.9 + bgm[0] * music_gain, voice * 0.9 + bgm[1] * music_gain])
 mix /= np.abs(mix).max() / 0.89
-torchaudio.save(f"{out}/bgm.wav", torch.from_numpy(bgm * 0.8).float(), SR)
-torchaudio.save(f"{out}/voice.wav", torch.from_numpy(voice[None] * 0.9).float(), SR)
-torchaudio.save(f"{out}/mix.wav", torch.from_numpy(mix).float(), SR)
+save(f"{out}/bgm.wav", bgm * 0.8)
+save(f"{out}/voice.wav", voice[None] * 0.9)
+save(f"{out}/mix.wav", mix)
 print("bars", len(bars), "drop", round(DROP, 2), "len", round(TOTAL, 2))

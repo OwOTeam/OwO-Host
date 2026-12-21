@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{width:1080px;height:1440px;overflow:hidden;font-family:"Noto Sans CJK SC",sans-serif;color:#0f172a;
+body{width:1080px;height:1440px;overflow:hidden;font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;color:#0f172a;
 background:radial-gradient(900px 700px at 95% 0%,rgba(37,99,235,.2),transparent 60%),radial-gradient(800px 700px at 0% 90%,rgba(124,58,237,.16),transparent 60%),linear-gradient(180deg,#f5f8ff,#e9eef9)}
 .brand{position:absolute;left:70px;top:70px;display:flex;align-items:center;gap:18px;font-size:40px;font-weight:800}
 .brand img{width:72px;height:72px}
@@ -16,10 +16,11 @@ h1 em{font-style:normal;color:#1d4ed8}
 .tags{position:absolute;left:70px;bottom:70px;display:flex;gap:16px}
 .tags span{font-size:30px;font-weight:800;padding:8px 20px;border-radius:999px;background:#fff;border:3px solid #1d4ed8;color:#1d4ed8}
 </style></head><body>
-<div class="brand"><img src="shots/logo.svg">OwO! Host</div><div class="oss">开源 · 免费</div>
-<h1>躺床上，<br>管好<em>家里的虚拟机</em></h1>
-<div class="sub">一个浏览器标签，管宿主机和 VMware 虚拟机</div>
-<div class="shot"><img src="shots/overview.png"></div>
-<div class="phone"><div><img src="shots/m-vms-after.png"></div></div>
+<div class="brand"><img data-shot="logo.svg">OwO! Host</div><div class="oss" data-t="cover.badge"></div>
+<h1 data-t="cover.title"></h1>
+<div class="sub" data-t="cover.sub"></div>
+<div class="shot"><img data-shot="overview.png"></div>
+<div class="phone"><div><img data-shot="m-vms-after.png"></div></div>
 <div class="tags"><span>Linux</span><span>Windows</span><span>WireGuard</span></div>
+<script src="text.js"></script><script>fillPage();</script>
 </body></html>

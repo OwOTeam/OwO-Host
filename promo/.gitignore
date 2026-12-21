@@ -10,7 +10,7 @@ source/audio/
 source/frames/
 source/check/
 source/review/
-source/timeline.js
-source/timeline.json
+source/timeline-*.js
+source/timeline-*.json
 source/panel.log
 source/__pycache__/
