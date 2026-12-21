@@ -31,7 +31,7 @@ import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
 import { missing, useNeeds } from "./needs";
-import { NeedPage } from "./Needs";
+import { NeedPage } from "./NeedViews";
 import { followLinks, useCurrentFirst, usePath, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
