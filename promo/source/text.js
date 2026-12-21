@@ -3,7 +3,7 @@
 // `tap` is the centre of the power button in the phone screenshot. A segment may also override the camera `keys` or highlights `hl` set in comp.html, for layouts that differ by language.
 window.TEXT = {
   zh: {
-    cues: { browser: 2.6, tags: [1.6, 2.1, 2.6], checks: [0.4, 1.9, 3.4, 5.0] },
+    cues: { browser: 3.0, tags: [1.75, 2.9, 3.6], checks: [0.4, 2.5, 4.5, 6.4] },
     tap: [279.5, 773], badge: "✓ 已开机", pain: ["远程桌面", "走去书房", "按电源键"], browser: "打开浏览器就行",
     about: "装在宿主机上的管理面板", tags: ["开源免费", "单个程序", "Linux / Windows"], linuxOnly: "仅 Linux",
     checks: ["只在局域网监听，不碰公网", "全程 HTTPS", "用这台主机的账户登录", "每一步操作都有记录"],

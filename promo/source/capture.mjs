@@ -112,10 +112,10 @@ const tasks = [
   { id: "t3", name: T("唤醒书房 NAS", "Wake the NAS"), kind: "wol", mac: "a8:5e:45:12:34:56", at: "07:50", days: [1, 2, 3, 4, 5], enabled: true, lastRun: at(0, 7, 50), lastResult: "ok" },
 ];
 const update = {
-  schemaVersion: 1, current: "v0.11.0", enabled: true, checkedAt: iso(now - 60000), installing: false, available: true, autoApply: true,
+  schemaVersion: 1, current: "v0.11.1", enabled: true, checkedAt: iso(now - 60000), installing: false, available: true, autoApply: true,
   latest: {
-    tag: "v0.11.1", name: "OwO! Host v0.11.1", url: "https://github.com/OwOTeam/OwO-Host/releases/tag/v0.11.1", publishedAt: iso(now - 3600e3),
-    notes: [T("### 安全", "### Security"), "", T("- 面板只监听本机和局域网地址，永远不监听公网地址。", "- The panel listens on this machine and the LAN only, never on a public address."), "", T("### 新增", "### Added"), "", T("- WireGuard：对外地址改为从这台主机能被访问到的地址里选：本机的公网 IPv4 和 IPv6、路由器的公网 IPv4、局域网地址，也可以自己填域名。", "- WireGuard: pick the endpoint from the addresses this host can be reached at, or enter your own domain name.")].join("\n"),
+    tag: "v0.12.0", name: "OwO! Host v0.12.0", url: "https://github.com/OwOTeam/OwO-Host/releases/tag/v0.12.0", publishedAt: iso(now - 3600e3),
+    notes: [T("### 新增", "### Added"), "", T("- WireGuard 客户端：WireGuard 页分成“服务端”和“客户端”两个页签，这台主机可以连到别处的 WireGuard 服务器。", "- WireGuard client: the WireGuard page now has Server and Client tabs, and this host can connect to a WireGuard server elsewhere."), "", T("### 修复", "### Fixed"), "", T("- Ubuntu 26.04 及更新版本上的 WireGuard：修改用户后不再提示 Permission denied。", "- WireGuard on Ubuntu 26.04 and later: changing users no longer ends with Permission denied.")].join("\n"),
   },
 };
 
