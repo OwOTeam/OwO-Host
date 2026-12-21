@@ -7,6 +7,7 @@ import { bytes } from "./format";
 import { fmt, t, locale, withNote } from "./i18n";
 import { Clip, CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
+import { EndpointField } from "./WireGuardEndpoint";
 import "./wireguard.css";
 
 interface Peer {
@@ -360,10 +361,7 @@ function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose:
   return (
     <Modal title={fmt(t.wgEditTitle, { name: iface.name })} onClose={() => void onClose("")}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor={prefix + "endpoint"}>{t.wgEndpoint}</label>
-          <input id={prefix + "endpoint"} required spellCheck={false} autoCapitalize="off" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} />
-        </div>
+        <EndpointField id={prefix + "endpoint"} value={form.endpoint} onChange={(v) => set("endpoint", v)} port={form.listenPort} />
         <div className="field">
           <label htmlFor={prefix + "port"}>{t.wgPort}</label>
           <input id={prefix + "port"} type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} aria-describedby={prefix + "port-hint"} />
@@ -493,10 +491,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
           {preview.skipped.length > 0 && <Notice>{fmt(t.wgAdoptSkipped, { names: preview.skipped.join(t.listSeparator) })}</Notice>}
           {preview.guard && !preview.gateway && <Notice>{t.wgAdoptGuardOnly}</Notice>}
           <form className="form-grid" onSubmit={adopt}>
-            <div className="field">
-              <label htmlFor={prefix + "endpoint"}>{t.wgEndpoint}</label>
-              <input id={prefix + "endpoint"} required spellCheck={false} autoCapitalize="off" value={form.endpoint} onChange={(e) => setForm({ ...form, endpoint: e.target.value })} />
-            </div>
+            <EndpointField id={prefix + "endpoint"} value={form.endpoint} onChange={(v) => setForm((f) => ({ ...f, endpoint: v }))} port={preview.listenPort} fill />
             <div className="field">
               <label htmlFor={prefix + "routes"}>{t.wgRoutes}</label>
               <input id={prefix + "routes"} spellCheck={false} value={form.routes} onChange={(e) => setForm({ ...form, routes: e.target.value })} />
@@ -855,8 +850,8 @@ function AddPeer({ iface, send, reload, onClose }: { iface: Iface; send: Send; r
 }
 
 function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
-  // location.hostname keeps the brackets of an IPv6 address; the endpoint is written without them.
-  const [form, setForm] = useState({ name: "wg0", address: "10.8.0.1/24", address6: "", listenPort: 51820, endpoint: location.hostname.replace(/^\[|\]$/g, ""), dns: "", routes: "" });
+  // The endpoint starts empty: the picker fills in this host's public IPv4 address, else its LAN one.
+  const [form, setForm] = useState({ name: "wg0", address: "10.8.0.1/24", address6: "", listenPort: 51820, endpoint: "", dns: "", routes: "" });
   const [gateway, setGateway] = useState(false);
   const [lan, setLan] = useState({ lanCidr: "192.168.0.0/24", lanGateway: "192.168.0.1", lanCidr6: "", guardPorts: "22, 3389" });
   const [busy, setBusy] = useState(false);
@@ -905,11 +900,7 @@ function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
           <input id="wg-address6" spellCheck={false} autoCapitalize="off" placeholder="fd42:8::1/64" value={form.address6} onChange={(e) => set("address6", e.target.value)} aria-describedby="wg-address6-hint" />
           <small id="wg-address6-hint">{t.wgAddress6Hint}</small>
         </div>
-        <div className="field">
-          <label htmlFor="wg-endpoint">{t.wgEndpoint}</label>
-          <input id="wg-endpoint" required spellCheck={false} autoCapitalize="off" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} aria-describedby="wg-endpoint-hint" />
-          <small id="wg-endpoint-hint">{t.wgEndpointHint}</small>
-        </div>
+        <EndpointField id="wg-endpoint" value={form.endpoint} onChange={(v) => set("endpoint", v)} port={form.listenPort} fill />
         <div className="field">
           <label htmlFor="wg-routes">{t.wgRoutes}</label>
           <input id="wg-routes" spellCheck={false} value={form.routes} onChange={(e) => set("routes", e.target.value)} aria-describedby="wg-routes-hint" />

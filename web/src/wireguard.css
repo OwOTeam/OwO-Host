@@ -246,3 +246,6 @@
   color: var(--primary);
   background: var(--accent-bg);
 }
+.wg-endpoint select + input {
+  margin-top: var(--s2);
+}

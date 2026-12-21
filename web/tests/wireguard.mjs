@@ -115,6 +115,20 @@ try {
   await page.route("**/api/v1/components", (route) =>
     route.fulfill({ json: { schemaVersion: 1, components: [{ id: "wireguard", installed: state.installed, canInstall: !state.installed, packages: ["wireguard-tools", "iptables", "qrencode"] }] } }),
   );
+  // This host has a public IPv6 address and sits behind a router whose public IPv4 address is known.
+  await page.route("**/api/v1/wireguard/endpoints", (route) =>
+    route.fulfill({
+      json: {
+        schemaVersion: 1,
+        default: "203.0.113.7",
+        choices: [
+          { address: "203.0.113.7", public: true, router: true },
+          { address: "2001:db8::15", public: true, interface: "enp3s0" },
+          { address: "192.168.0.15", public: false, interface: "enp3s0" },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/v1/elevate", async (route) => {
     const response = await route.fetch();
     elevated = response.ok();
@@ -147,13 +161,28 @@ try {
   await elevate.getByRole("button", { name: "确认" }).click();
   await page.getByRole("heading", { name: "新建接口" }).waitFor();
 
+  // The endpoint is picked, not typed: the public IPv4 address first, with what it needs.
+  const newForm = page.locator("section", { has: page.getByRole("heading", { name: "新建接口" }) });
+  const endpoint = newForm.getByLabel("对外地址");
+  await newForm.getByText("路由器要把 UDP 51820 端口映射到这台主机").waitFor();
+  assert.equal(await endpoint.inputValue(), "203.0.113.7");
+  await endpoint.selectOption("2001:db8::15");
+  await newForm.getByText("只有所在网络支持 IPv6 的客户端能连上").waitFor();
+  await endpoint.selectOption("192.168.0.15");
+  await newForm.getByText("只有这个网络里的设备能连上").waitFor();
+  await endpoint.selectOption({ label: "域名或其他地址…" });
+  assert.equal(await newForm.getByLabel("域名或其他地址…").inputValue(), "", "the suggestion is not filled in again");
+  await newForm.getByLabel("域名或其他地址…").fill("vpn.example.org");
+  assert.equal(await newForm.getByLabel("域名或其他地址…").inputValue(), "vpn.example.org");
+
   // The old script's interface: taken over after showing what was read.
   state.interfaces.push({ name: "home", managed: false, dns: [], routes: [], extra: [], gateway: null, active: true, enabled: true, peers: [] });
   await page.reload();
   const home = page.locator("section", { has: page.getByRole("heading", { name: /^home/ }) });
   await home.getByRole("button", { name: "接管这个接口" }).click();
   await home.getByText("不会导入：stray").waitFor();
-  assert.equal(await home.getByLabel("对外地址").inputValue(), "home-proxy.example.org");
+  // A domain from the old files is kept as typed.
+  assert.equal(await home.getByLabel("域名或其他地址…").inputValue(), "home-proxy.example.org");
   await accessible("adopt");
   await home.getByRole("button", { name: "接管", exact: true }).click();
   await home.getByText("TCP 22、3389 只允许局域网和隧道访问").waitFor();

@@ -132,7 +132,7 @@ func openLights(address, dir string) (*rgb.Manager, error) {
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
-	listen := flag.String("listen", netcfg.Auto, "IP addresses to listen on, separated by commas, or auto: a public address of this host when it has one, else its LAN address")
+	listen := flag.String("listen", netcfg.Auto, "loopback or LAN addresses to listen on, separated by commas, or auto: the LAN IPv4 address; never a public one")
 	port := flag.Uint("port", 8780, "port")
 	dataDir := flag.String("data", defaultDataDir(), "directory for the password and certificate")
 	certFile := flag.String("tls-cert", "", "TLS certificate file")
@@ -372,6 +372,7 @@ func run() error {
 	}
 	httpapi.RegisterForwards(mux, gate, forwards, record)
 	httpapi.RegisterDDNS(mux, gate, dns, record)
+	httpapi.RegisterEndpoints(mux, wireGuardEndpoints())
 	httpapi.RegisterManual(mux)
 	httpapi.RegisterHost(mux, hostMonitor)
 	deviceMonitor := devices.New()

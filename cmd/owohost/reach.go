@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"owohost/internal/hostadmin"
 	"owohost/internal/httpapi"
 	"owohost/internal/journal"
+	"owohost/internal/netcfg"
 	"owohost/internal/vmstats"
 )
 
@@ -92,4 +94,14 @@ func setAside(dir, name string, reason error) bool {
 	file := filepath.Join(dir, name)
 	slog.Warn("settings are damaged and were set aside", "file", file+".damaged", "error", reason)
 	return os.Rename(file, file+".damaged") == nil
+}
+
+// wireGuardEndpoints offers this host's addresses, and the router's public IPv4 address asked from
+// the same services dynamic DNS uses, as the address WireGuard clients dial.
+func wireGuardEndpoints() *httpapi.Endpoints {
+	return &httpapi.Endpoints{
+		Addresses: netcfg.HostAddresses,
+		Router4:   func(ctx context.Context) (netip.Addr, error) { return ddns.PublicIP(ctx, false) },
+		Route4:    netcfg.RouteSource4,
+	}
 }

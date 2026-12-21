@@ -70,6 +70,7 @@ var permissions = map[string]need{
 	"/api/v1/schedules":               {access.VMs, access.Manage},
 	"/api/v1/schedules/":              {access.VMs, access.Manage},
 	"GET /api/v1/forwards":            {access.Host, access.View},
+	"GET /api/v1/wireguard/endpoints": {access.Host, access.View},
 	"GET /api/v1/ddns":                {access.Host, access.View},
 	"GET /api/v1/ddns/":               {access.Host, access.View},
 	"GET /api/v1/admin/":              {access.Host, access.View},
