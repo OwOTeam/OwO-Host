@@ -6,7 +6,7 @@
 
 ## 安装为后台运行（推荐）
 
-需要先装好 VMware Workstation Pro。不需要管理员权限，用你平时运行虚拟机的账户安装。
+管理虚拟机需要先装好 VMware Workstation Pro（自己到博通支持门户下载并同意许可）；没装也能使用面板，虚拟机相关页面会隐藏。不需要管理员权限，用你平时运行虚拟机的账户安装。
 
 ```powershell
 .\owohostctl.exe install -source vmware -manage-vmrest

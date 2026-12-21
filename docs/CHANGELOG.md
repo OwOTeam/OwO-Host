@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.10.5 — 2026-12-21
+
+### Added
+
+- Components: the panel checks whether VMware Workstation, WireGuard, nftables and smartmontools are installed. When one is missing, the pages that use it show only how to install it; those apt can install are installed by the privileged service in the background after a confirmation and your password. VMware Workstation is never installed for you: the page links to Broadcom's download steps, and without it the VM pages leave the sidebar. Settings has a new "Components" list.
+
+### Fixed
+
+- On Linux without VMware Workstation, `owohost-vmrest` restarted every 5 seconds and stopped the panel with it, so nobody could sign in after installing. vmrest is now skipped when it is not installed and the panel keeps running; `owohostctl doctor` says where to download Workstation instead of reporting that vmrest cannot be reached. Existing installations need `sudo owohostctl install` once more to get the new service files.
+
 ## v0.10.4 — 2026-12-18
 
 ### Added

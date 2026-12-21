@@ -6,7 +6,7 @@ This is the Linux x64 build, for systemd systems such as Debian and Ubuntu. Run 
 
 ## Install as a system service (recommended)
 
-VMware Workstation must be installed, and you need `sudo`.
+You need `sudo`. Managing VMs also needs VMware Workstation; without it the panel installs and runs with its VM pages hidden. Download Workstation yourself from the Broadcom support portal and accept its licence there; after installing it, run `sudo owohostctl doctor` to start vmrest.
 
 ```sh
 sudo ./owohostctl install -vm-user <user who owns the VMs> -vm-dir <VM directory>

@@ -83,7 +83,7 @@ For x64 systems with systemd such as Debian and Ubuntu. Run the commands below i
 
 ### 1. Prepare
 
-- VMware Workstation installed on the host (it ships `vmrest` and `vmrun`).
+- VMware Workstation installed on the host (it ships `vmrest` and `vmrun`). The panel installs and runs without it too, with its VM pages hidden. The panel never installs Workstation for you: download it from the Broadcom support portal ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)), accept its licence there, install it, then run `sudo owohostctl doctor` to start vmrest.
 - An account that can use `sudo`.
 - Decide which user owns the VMs (usually your own) and which directory holds them.
 
@@ -243,6 +243,7 @@ In `/etc/owohost/env`, `OWOHOST_LISTEN` is the address browsers use, `OWOHOST_LA
 | `owohostctl status` shows no address or a permission error | Only root can read the configuration; use `sudo` |
 | The panel says vmrest is unauthorized | `sudo owohostctl vmrest-setup` |
 | The panel cannot reach vmrest | See why with `sudo systemctl status owohost-vmrest`; `sudo owohostctl doctor` can restart it |
+| Without VMware Workstation, sign-in fails after installing and the service keeps restarting | Older service files required vmrest to run. Run `sudo owohostctl install` once more to get the new ones: without Workstation `owohost-vmrest` is then skipped and the panel runs |
 | A VM is missing from the inventory | It is not registered yet, see [step 4](#4-make-the-panel-list-your-vms) |
 | The sign-in page says the sign-in service is not running | `sudo owohostctl doctor` reinstalls and starts `owohost-admin` |
 | The deploy script says npm is missing | This terminal cannot find npm; install Node.js or add npm's directory to `PATH` |
@@ -256,7 +257,7 @@ For Windows 10 and 11 x64. Run the commands below in PowerShell.
 
 ### 1. Prepare
 
-- VMware Workstation Pro installed (it ships `vmrest.exe` and `vmrun.exe`).
+- VMware Workstation Pro installed (it ships `vmrest.exe` and `vmrun.exe`). Without it the panel still works, with its VM pages hidden; download Workstation yourself from the Broadcom support portal and accept its licence there ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)).
 - A regular user is enough; no administrator rights. Install with the Windows account you normally run VMs with.
 
 ### 2. Install
@@ -440,6 +441,19 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 
 The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
 
+### Missing components
+
+The panel checks for the programs some pages need. When one is missing, the pages that use it show only how to install it, none of their other controls; Settings → Components lists them all:
+
+| Component | Used by | When missing |
+|---|---|---|
+| VMware Workstation | Virtual machines, system images, virtual networks, scheduled tasks | These pages leave the sidebar and the overview says so. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl doctor` |
+| WireGuard (wireguard-tools, iptables, qrencode) | The WireGuard page | The page offers "Install WireGuard" |
+| nftables | The firewall page (Linux) | The page offers "Install nftables" |
+| smartmontools | Drive health under System health | The drive card shows how to install it |
+
+The last three are checked once host access is turned on (`admin on`) on Linux. With apt, click "Install", confirm and enter your password again: the privileged service installs the packages with apt in the background (without recommended packages) and records it in the journal. Without apt, run the command shown on the page yourself; pages that cannot be installed from the panel also leave the sidebar.
+
 ### Sign-in entry
 
 The panel appears only in a browser that has opened the sign-in entry: open `https://address:port/<entry>` first, then use any page; a browser that has not gets a plain 404 on every path, including the API. The entry is random on first start; change it on the "Settings" page or with `owohostctl entry set <entry>`, and view it with `owohostctl entry`. After a change everyone signs in again at the new address. The entry only hides the panel from scans; signing in is what protects it.
@@ -618,6 +632,8 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 
 | Symptom | Cause and fix |
 |---|---|
+| The sidebar has no "Virtual machines", "System images", "Virtual networks" or "Scheduled tasks" | VMware Workstation is not installed on the host. The overview and Settings → Components say where to get it; after installing, run `owohostctl doctor` |
+| The WireGuard or firewall page only says it needs installing | The program it uses is missing. With apt, click "Install", confirm and enter your password again; otherwise run the command shown on the page on the host |
 | "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |
 | Guest IP shows "The guest reported no IP" | VMware Tools is not running in the guest |
@@ -664,6 +680,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/ranking.mjs` | A `devpanel.mjs` panel; inventory and usage are stubbed in the page |
 | `web/tests/schedules.mjs` | A `devpanel.mjs` panel; the API is stubbed, so no VM is powered and no wake packet sent |
 | `web/tests/backups.mjs` | A `devpanel.mjs` panel; the privileged service and deletion are stubbed, nothing is deleted |
+| `web/tests/needs.mjs` | A `devpanel.mjs` panel; component detection and the service are stubbed, nothing is installed |
 | `web/tests/cockpit.mjs` | A `devpanel.mjs` panel; detection and the service are stubbed, nothing is installed |
 | `web/tests/buzzer.mjs` | A `devpanel.mjs` panel; the API is stubbed, this machine makes no sound |
 | `web/tests/peers.mjs` | A `devpanel.mjs` panel; the API is stubbed, no other panel is contacted |

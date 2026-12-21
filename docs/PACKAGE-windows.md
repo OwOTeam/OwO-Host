@@ -6,7 +6,7 @@ This is the Windows x64 build, for Windows 10 and 11. Run the commands in PowerS
 
 ## Install to run in the background (recommended)
 
-VMware Workstation Pro must be installed. No administrator rights are needed; install with the account you normally run VMs with.
+Managing VMs needs VMware Workstation Pro, downloaded yourself from the Broadcom support portal where you accept its licence; without it the panel still works with its VM pages hidden. No administrator rights are needed; install with the account you normally run VMs with.
 
 ```powershell
 .\owohostctl.exe install -source vmware -manage-vmrest

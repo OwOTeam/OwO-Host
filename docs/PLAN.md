@@ -310,3 +310,13 @@ Design in [DESIGN.md](DESIGN.md#internationalization-fr-074).
 | M63 Internationalization, Done | FR-074 | Modular frontend locale catalogs (`web/src/locales/{en,zh-CN}/`, compile-time key parity), Go `internal/i18n/` catalog, `language` config key, translated API/CLI/alert/email/manual strings, English primary docs and `*.zh-CN.md` counterparts; full key/placeholder tests, frontend build, 17-page English smoke and three-mode layout screenshots. |
 
 2026-12-18 implementation and automated acceptance: `internal/i18n` tests (complete coverage and placeholder parity), Linux and Windows `go vet`, affected Go unit tests, frontend `tsc --noEmit` and build, 17-page English smoke and desktop/narrow/dark screenshots, and bilingual documentation with verified links all passed. Linux-only tests (such as systemd and Linux helper tests) and real-host walkthroughs of the English UI were not run on this Windows machine.
+
+## Components: Detection and Installation
+
+Design: [DESIGN.md](DESIGN.md#components-detection-and-installation-fr-075).
+
+| Milestone | Scope | Contents and exit criteria |
+|---|---|---|
+| M64 Components | FR-075 | Without VMware Workstation the Linux services no longer restart in a loop and sign-in works; Workstation, WireGuard, nftables and smartmontools are detected, pages with a missing one show only how to install it, and apt-installable ones install after a confirmation and elevation. Helper, API, doctor and unit-file tests, browser tests; install acceptance on a Debian host without Workstation. |
+
+2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build and stylesheet scope check passed; `needs.mjs`, `wireguard.mjs` and the VM, settings, health, firewall, Cockpit and layout browser tests passed with stand-ins on a Linux development machine; `systemd-analyze verify` accepts the new unit files and a transient user unit confirmed the condition skips without restarts. Released in v0.10.5. Installing on a real host without Workstation is not yet accepted.

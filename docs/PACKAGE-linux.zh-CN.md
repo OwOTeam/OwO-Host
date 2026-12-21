@@ -6,7 +6,7 @@
 
 ## 安装为系统服务（推荐）
 
-需要先装好 VMware Workstation，并有 `sudo` 权限。
+需要 `sudo` 权限。管理虚拟机还要装好 VMware Workstation；没装也能安装和使用面板，虚拟机相关页面会隐藏。Workstation 请自己到博通支持门户下载并同意许可，装好后运行 `sudo owohostctl doctor` 启动 vmrest。
 
 ```sh
 sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>

@@ -312,3 +312,13 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M63 多语言支持，已完成|FR-074|前端模块化翻译包（`web/src/locales/{en,zh-CN}/`、编译期键集对齐）、Go 端语言包（`internal/i18n/`）、`language` 配置项、接口与手册翻译、英语主文档与 `*.zh-CN.md` 双语对照；全量译文与占位符测试、前端构建、17 页英文冒烟与三端布局截图检查|
 
 2026-12-18 实现与自动验收：`internal/i18n`（全量覆盖与占位符一致性）、双平台 `go vet`、受影响 Go 单元测试、前端 `tsc --noEmit` 与构建、17 个页面在桌面/窄屏/深色模式下的英文冒烟与截图、全部中英文文档已完成并核对链接。Linux 专用测试（如 systemd 与部分特权服务测试）与真实主机上的英语界面走查未在本机 Windows 环境运行。
+
+## 组件检测与安装
+
+设计见 [DESIGN.md](DESIGN.zh-CN.md#组件检测与安装fr-075)。
+
+|批次|功能|内容与退出条件|
+|---|---|---|
+|M64 组件检测与安装|FR-075|没装 VMware Workstation 时 Linux 服务不再反复重启、面板照常登录；检测 Workstation、WireGuard、nftables、smartmontools，缺了的页面只显示安装方法，能用 apt 装的经确认和再次输入密码后安装。特权服务、接口、doctor 与服务文件测试，浏览器测试；在一台没有 Workstation 的 Debian 上装机验收|
+
+2026-12-21 实现与自动验收：Go 测试（含 Windows vet）、前端构建、样式作用域检查通过；`needs.mjs`、`wireguard.mjs` 及虚拟机、设置、健康、防火墙、Cockpit、布局等浏览器测试在 Linux 开发机上用替身通过；`systemd-analyze verify` 接受新的服务文件，临时用户单元确认条件不满足时不重启。随 v0.10.5 发布。没有 Workstation 的真机装机还没有验收。

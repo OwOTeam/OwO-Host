@@ -83,7 +83,7 @@
 
 ### 1. 准备
 
-- 宿主机上装好 VMware Workstation（自带 `vmrest`、`vmrun`）。
+- 宿主机上装好 VMware Workstation（自带 `vmrest`、`vmrun`）。没装也能安装面板，只是虚拟机相关页面会隐藏；面板不会替你装 Workstation，请到博通支持门户下载（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)），自己同意许可后安装，再运行 `sudo owohostctl doctor` 启动 vmrest。
 - 一个能用 `sudo` 的账户。
 - 想好两件事：虚拟机归哪个用户所有（通常就是你自己的用户），以及虚拟机放在哪个目录。
 
@@ -243,6 +243,7 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 | `owohostctl status` 没有地址，或提示没有权限 | 配置只有 root 能读，加 `sudo` |
 | 面板显示 vmrest 未授权 | `sudo owohostctl vmrest-setup` |
 | 面板显示无法连接 vmrest | `sudo systemctl status owohost-vmrest` 看原因；`sudo owohostctl doctor` 可以重启它 |
+| 没装 VMware Workstation，装完面板登录不了、服务反复重启 | 旧版本的服务要求 vmrest 必须在运行。重新运行一次 `sudo owohostctl install` 换上新的服务文件：之后没有 Workstation 时 `owohost-vmrest` 被跳过，面板照常运行 |
 | 虚拟机没出现在清单里 | 还没登记，见[第 4 步](#4-让面板列出虚拟机) |
 | 登录页说登录服务没有运行 | `sudo owohostctl doctor`，它会重新安装并启动 `owohost-admin` |
 | 部署脚本提示缺少 npm | 当前终端找不到 npm；装好 Node.js，或把 npm 所在目录加进 `PATH` |
@@ -256,7 +257,7 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 
 ### 1. 准备
 
-- 装好 VMware Workstation Pro（自带 `vmrest.exe`、`vmrun.exe`）。
+- 装好 VMware Workstation Pro（自带 `vmrest.exe`、`vmrun.exe`）。没装时面板也能用，只是虚拟机相关页面会隐藏；Workstation 要自己到博通支持门户下载并同意许可（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)）。
 - 普通用户即可，不需要管理员权限。用你平时运行虚拟机的那个 Windows 账户安装。
 
 ### 2. 安装
@@ -440,6 +441,19 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 
 终端、SSH 连接和访问控制页只给超级管理员。终端默认关闭，用 `owohostctl config set terminal on` 开启，重启面板后生效。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
 
+### 缺少的组件
+
+面板自己检测几个页面要用的程序。缺了的，用到它的页面只显示安装方法，不显示其他操作；“设置 → 组件”列出全部：
+
+| 组件 | 用于 | 没有时 |
+|---|---|---|
+| VMware Workstation | 虚拟机、系统镜像、虚拟网络、计划任务 | 这几页从侧栏隐藏，概览给出提示。面板不会替你安装：到博通支持门户下载，自己同意许可后安装，再运行 `owohostctl doctor` |
+| WireGuard（wireguard-tools、iptables、qrencode） | WireGuard 页 | 页面显示“安装 WireGuard” |
+| nftables | 防火墙页（Linux） | 页面显示“安装 nftables” |
+| smartmontools | 系统健康里的硬盘健康 | 硬盘卡片显示安装方法 |
+
+后三个在 Linux 上开启主机访问功能（`admin on`）后才会检测。有 apt 时点“安装”，确认并再输一次自己的密码，特权服务在后台用 apt 安装（不装推荐包），写入操作记录；没有 apt 时复制页面上的命令自己运行，没法安装的页面也从侧栏隐藏。
+
 ### 登录入口
 
 面板只在打开过登录入口的浏览器里出现：先打开 `https://地址:端口/<入口>`，之后直接访问其他页面；没打开过的浏览器访问任何路径（包括接口）都是普通的 404。入口在第一次启动时随机生成，在“设置”页或用 `owohostctl entry set <入口>` 更换，`owohostctl entry` 查看。更换后所有人从新地址重新登录。入口只防扫描，保护面板的仍是登录。
@@ -618,6 +632,8 @@ owohost rollback                           换回更新前的程序
 
 | 现象 | 原因与做法 |
 |---|---|
+| 侧栏没有“虚拟机”“系统镜像”“虚拟网络”“计划任务” | 宿主机没装 VMware Workstation。概览和“设置 → 组件”里有下载说明，装好后运行 `owohostctl doctor` |
+| WireGuard、防火墙页面只显示“需要先安装” | 缺少对应的程序；有 apt 时点“安装”，确认并再输一次密码即可，否则复制页面上的命令到宿主机运行 |
 | 页面“尚未配置 VMware 数据源” | 面板启动时没有用 `-source vmware`；装成服务的不会出现 |
 | 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
 | 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
@@ -664,6 +680,7 @@ npm --prefix web run build
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/backups.mjs` | `devpanel.mjs` 启动的面板；特权服务和删除由页面内的替身代替，不会删除任何文件 |
+| `web/tests/needs.mjs` | `devpanel.mjs` 启动的面板；组件检测和特权服务由页面内的替身代替，不会安装任何东西 |
 | `web/tests/cockpit.mjs` | `devpanel.mjs` 启动的面板；检测和特权服务由页面内的替身代替，不会安装任何东西 |
 | `web/tests/buzzer.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，本机不会发声 |
 | `web/tests/peers.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会连接其他面板 |

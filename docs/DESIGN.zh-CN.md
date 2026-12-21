@@ -132,8 +132,8 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 |服务|作用|
 |---|---|
-|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。`KillMode=process`，停止它不波及虚拟机|
-|owohost|面板。vmrest 凭据来自仅 root 可读的环境文件|
+|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会每 5 秒重启（FR-075）|
+|owohost|面板。vmrest 凭据来自仅 root 可读的环境文件。对 owohost-vmrest 只用 `Wants=`，不用 `Requires=`：vmrest 起不来时面板照常运行|
 |owohost-guests|宿主机关机时，对仍在运行的虚拟机同时执行正常关机，最多等 10 分钟|
 
 宿主机上现有的 `owo-vm-production`、`owo-vm-test` 继续负责开机自启。它们显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。从面板开的虚拟机由 owohost-guests 在关机时兜底。
@@ -483,7 +483,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |操作|规则|
 |---|---|
-|安装|有 `apt-get` 时安装 `wireguard-tools`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
+|安装|走组件安装（FR-075）：有 `apt-get` 时安装 `wireguard-tools iptables qrencode`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
 |新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30）；端口 1–65535，不和其他接口重复；对外地址（域名或 IP）写进客户端配置；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
 |添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对；服务端生成的私钥存在辅助服务的状态里（root 0600），之后可再次下载配置或显示二维码，每次都要再输自己的密码并留记录；新用户各有一把预共享密钥|
 |停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线|
@@ -555,7 +555,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET /api/v1/admin`|平台是否支持、辅助服务是否在运行|
 |辅助服务 `GET /v1/smbios`|面板自己读不到固件表时调用，只读；返回解析后的主板、BIOS、处理器和内存条，不经 `/api/v1/admin` 转发|
 |`GET /api/v1/admin/wireguard`|是否安装、版本、接口、用户和运行状态|
-|`POST …/wireguard/install`|安装|
+|`POST /api/v1/admin/components/wireguard/install`|安装（FR-075 的组件安装，动作 `componentInstall`）|
 |`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes","gateway"}`；`gateway` 为 `{"lanCidr","lanGateway","guardPorts"}`，可省略|
 |`POST …/interfaces/{接口}/service`|`{"action":"start"|"stop"|"restart"|"enable"|"disable"}`|
 |`POST …/interfaces/{接口}/peers`|`{"name","address?","publicKey?"}`，返回用户和一次性的 `config`|
@@ -1200,6 +1200,32 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |HTTP 接口|`owo-lang` Cookie → `Accept-Language` → 面板默认语言 `i18n.Default()`|错误提示、操作记录说明与告警列表按读者当前语言返回；告警和邮件同时保存多语言文本，历史条目兼容旧格式|
 |`owohostctl` / `owohost`|`OWOHOST_LANG` → `LC_ALL` / `LC_MESSAGES` / `LANG` → 系统显示语言（Windows `GetUserDefaultUILanguage`）→ `en`|未识别的地区值（如 `C`、`fr_FR`）回退到英语|
 |告警、邮件与后台日志|`owohostctl config set language en\|zh-CN\|auto`（写入 Linux `OWOHOST_LANG` 或 Windows `config.json`）|`auto` 时跟随服务所在系统的语言；用于没有浏览器读者的通知场景|
+
+## 组件检测与安装（FR-075）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|075|面板检测页面要用的程序。缺了的，页面只显示安装方法；能用 apt 装的经确认和再次输入密码后由特权服务安装。VMware Workstation 只检测不安装（需在博通支持门户自行同意许可）；没有它时 Linux 服务不再反复重启，面板照常运行|agent（components）、httpapi（components、admin）、ctl（doctor）、deploy/linux、Needs、main、Overview、Settings|特权服务测试、接口与登录、跨站、再次验证测试、doctor 和服务文件测试、浏览器测试 `needs.mjs`；没有 Workstation 的 Debian 上装机验收|
+
+|组件|检测|用于|安装|
+|---|---|---|---|
+|`vmware`|面板查找 `-vmrest` 指定的程序（Linux `vmrest`，Windows 默认安装路径），每次请求都重查，装好后不用重启面板。只在 `-source vmware` 时报告|虚拟机、系统镜像、虚拟网络、计划任务|从不。给出博通的下载说明，装好后运行 `owohostctl doctor` 启动 vmrest|
+|`wireguard`|`wg`、`wg-quick`|WireGuard 页|`wireguard-tools iptables qrencode`|
+|`nftables`|`nft`|防火墙页（Linux）|`nftables`|
+|`smartmontools`|`smartctl`|硬盘健康|`smartmontools`|
+
+|项|规则|
+|---|---|
+|页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。概览在缺 VMware 时提示并隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
+|安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
+|Linux 服务|owohost-vmrest 带 `ConditionFileIsExecutable=/usr/bin/vmrest`，owohost 只 `Wants=` 它；`stop-guests.sh` 找不到 vmrun 时直接退出。服务文件只在 `owohostctl install` 时写入，已装好的机器重新安装一次才换上|
+|体检|`owohostctl doctor` 在没有 Workstation 时报“警告”并给出下载方法，不再检查 vmrest|
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/components`|`{"components":[{"id","installed","canInstall","packages"}]}`；任何登录账户可读（侧栏据此显示页面）。特权服务没开、太旧或在 Windows 上时只有 `vmware`|
+|`POST /api/v1/admin/components/{id}/install`|“主机访问”管理权限与再次验证；写入操作记录（`admin`/`componentInstall`，详情为组件 ID）。未知组件 404 `notFound`，没有 apt 501 `noApt`，失败 502 `installFailed`|
+|特权服务 `GET /v1/components`、`POST /v1/components/{id}/install`|只在 Linux 的 `full` 档提供；组件和软件包只写在特权服务里|
 
 ## 部署与管理工具 owohostctl
 

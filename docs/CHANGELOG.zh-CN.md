@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · 简体中文
 
+## v0.10.5 — 2026-12-21
+
+### 新增
+
+- 组件检测：面板检测 VMware Workstation、WireGuard、nftables 和 smartmontools 是否已安装。缺了的，用到它的页面只显示安装方法；能用 apt 安装的，确认并再输一次密码后由特权服务在后台安装。VMware Workstation 不会替你安装，页面给出博通的下载说明，没装时虚拟机相关页面从侧栏隐藏。“设置”页新增“组件”列表。
+
+### 修复
+
+- Linux 上没装 VMware Workstation 时，`owohost-vmrest` 每 5 秒重启一次，面板跟着被停掉，装完无法登录。现在 vmrest 不存在时跳过它，面板照常运行；`owohostctl doctor` 提示去哪里下载 Workstation，不再报“连不上 vmrest”。已经装上的需要重新运行一次 `sudo owohostctl install` 换上新的服务文件。
+
 ## v0.10.4 — 2026-12-18
 
 ### 新增

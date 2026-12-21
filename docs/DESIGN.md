@@ -131,8 +131,8 @@ Protected VMs are configured via `-protect <name>`, verified server-side. Force 
 
 | Service | Purpose |
 |---|---|
-| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. `KillMode=process`, so stopping it leaves VMs untouched. |
-| `owohost` | Panel. Reads vmrest credentials from a root-only environment file. |
+| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted every 5 seconds, when Workstation is not installed (FR-075). |
+| `owohost` | Panel. Reads vmrest credentials from a root-only environment file. Only `Wants=` `owohost-vmrest`, never `Requires=`: the panel keeps running when vmrest cannot start. |
 | `owohost-guests` | On host shutdown, runs graceful shutdown on all running VMs in parallel, waiting up to 10 minutes. |
 
 Existing `owo-vm-production` and `owo-vm-test` units continue handling boot auto-start. Their `active` state does not prove the VM is running; the panel shows the live state reported by vmrest. VMs started from the panel are caught at host shutdown by `owohost-guests`.
@@ -483,7 +483,7 @@ Uses only `wg`, `wg-quick` and systemd `wg-quick@<iface>`. Panel-created interfa
 
 | Action | Rules |
 |---|---|
-| Install | Installs `wireguard-tools` via `apt-get` (`--no-install-recommends`), up to 10 minutes; prompts manual install if apt is absent. |
+| Install | Through the component install (FR-075): installs `wireguard-tools iptables qrencode` via `apt-get` (`--no-install-recommends`), up to 10 minutes; prompts manual install if apt is absent. |
 | Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30); port 1–65535, unique across interfaces; endpoint (domain or IP) written into client configs; default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
 | Add peer | Name ≤ 40 chars, unique; assigns next free subnet IP or uses specified IP; accepts client-supplied public key or generates key pair server-side (private key saved in helper state `0600` root so config and QR can be re-downloaded anytime with elevation and audit); each new peer gets a unique preshared key. |
 | Disable, enable, delete peer | Updates state and regenerates config; if running, applies `wg syncconf` with `wg-quick strip` so connected peers stay online. |
@@ -554,7 +554,7 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `GET /api/v1/admin` | Platform support and helper running state |
 | Helper `GET /v1/smbios` | Read-only SMBIOS fallback when panel cannot read firmware table; returns parsed board, BIOS, CPU and DIMMs without proxying via `/api/v1/admin` |
 | `GET /api/v1/admin/wireguard` | Installed status, version, interfaces, peers and runtime state |
-| `POST …/wireguard/install` | Install `wireguard-tools` |
+| `POST /api/v1/admin/components/wireguard/install` | Install (the FR-075 component install, action `componentInstall`) |
 | `POST …/wireguard/interfaces`, `DELETE …/interfaces/{iface}` | `{"name","address","listenPort","endpoint","dns","routes","gateway"}`; optional `gateway` `{"lanCidr","lanGateway","guardPorts"}` |
 | `POST …/interfaces/{iface}/service` | `{"action":"start"|"stop"|"restart"|"enable"|"disable"}` |
 | `POST …/interfaces/{iface}/peers` | `{"name","address?","publicKey?"}`, returns peer and one-time `config` |
@@ -1198,6 +1198,32 @@ Language selection:
 | HTTP API | `owo-lang` cookie → `Accept-Language` → panel default `i18n.Default()` | Error messages, operation history descriptions and alert lists respond in reader's language; alerts and emails store all languages with backward compatibility for older history |
 | `owohostctl` / `owohost` | `OWOHOST_LANG` → `LC_ALL` / `LC_MESSAGES` / `LANG` → OS display language (Windows `GetUserDefaultUILanguage`) → `en` | Unknown locales (e.g. `C`, `fr_FR`) fall back to English |
 | Alerts, email & daemon logs | `owohostctl config set language en\|zh-CN\|auto` (stored in Linux `OWOHOST_LANG` or Windows `config.json`) | `auto` follows the service's OS language for readerless notifications |
+
+## Components: Detection and Installation (FR-075)
+
+| FR | Deliverable and acceptance | Modules | Verification |
+|---|---|---|---|
+| 075 | The panel checks for the programs its pages need. When one is missing, the page shows only how to install it; packages apt can install are installed by the privileged service after a confirmation and elevation. VMware Workstation is detected, never installed (its licence is accepted on the Broadcom support portal); without it the Linux services no longer restart in a loop and the panel keeps running. | agent (components), httpapi (components, admin), ctl (doctor), deploy/linux, Needs, main, Overview, Settings | Helper tests; API, sign-in, cross-site and elevation tests; doctor and unit-file tests; browser test `needs.mjs`; install acceptance on a Debian host without Workstation |
+
+| Component | Detection | Used by | Install |
+|---|---|---|---|
+| `vmware` | The panel looks for the `-vmrest` program (Linux `vmrest`, Windows default install path) on every request, so Workstation installed later shows without a restart. Reported only with `-source vmware`. | Virtual machines, system images, virtual networks, scheduled tasks | Never. Links to Broadcom's download steps; after installing, run `owohostctl doctor` to start vmrest. |
+| `wireguard` | `wg`, `wg-quick` | WireGuard page | `wireguard-tools iptables qrencode` |
+| `nftables` | `nft` | Firewall page (Linux) | `nftables` |
+| `smartmontools` | `smartctl` | Drive health | `smartmontools` |
+
+| Topic | Rule |
+|---|---|
+| Pages | A page whose component is missing shows only its title and the install card, none of its other controls, also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
+| Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only accounts with manage rights on Host access get the button; others see the command. |
+| Linux services | `owohost-vmrest` has `ConditionFileIsExecutable=/usr/bin/vmrest`; `owohost` only `Wants=` it; `stop-guests.sh` exits when vmrun is missing. Unit files are written only by `owohostctl install`, so installed hosts need it once more. |
+| Health check | Without Workstation `owohostctl doctor` reports a warning with where to download it and skips vmrest. |
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/components` | `{"components":[{"id","installed","canInstall","packages"}]}`; readable by any signed-in account (the sidebar uses it). Only `vmware` when the helper is off, too old or on Windows. |
+| `POST /api/v1/admin/components/{id}/install` | Host access manage rights and elevation; journaled (`admin`/`componentInstall`, detail is the component id). Unknown component 404 `notFound`, no apt 501 `noApt`, failure 502 `installFailed`. |
+| Helper `GET /v1/components`, `POST /v1/components/{id}/install` | Linux `full` level only; components and packages are defined only in the helper. |
 
 ## Deployment and Management Tool: owohostctl
 
