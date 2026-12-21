@@ -13,7 +13,7 @@ func TestDefaultConfigListensAutomaticallyAndIsValid(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	// auto is this host's public or LAN address, over HTTPS; a machine without one stays on the loopback.
+	// auto is this host's LAN address, over HTTPS; a machine without one stays on the loopback.
 	want := "https://" + net.JoinHostPort(netcfg.Default(), "8780")
 	if c.Loopback() {
 		want = "http://127.0.0.1:8780"
@@ -28,7 +28,7 @@ func TestDefaultConfigListensAutomaticallyAndIsValid(t *testing.T) {
 
 func TestSeveralListenAddresses(t *testing.T) {
 	c := DefaultConfig()
-	c.Listen = "192.168.1.10, 2001:db8::7"
+	c.Listen = "192.168.1.10, fd00::7"
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSeveralListenAddresses(t *testing.T) {
 	if !c.Loopback() || c.URL() != "http://127.0.0.1:8780" {
 		t.Fatal(c.URL())
 	}
-	for _, bad := range []string{"192.168.1.10,::", "0.0.0.0"} {
+	for _, bad := range []string{"192.168.1.10,::", "0.0.0.0", "203.0.113.7", "192.168.1.10,2001:db8::7"} {
 		c.Listen = bad
 		if c.Validate() == nil {
 			t.Errorf("accepted %s", bad)

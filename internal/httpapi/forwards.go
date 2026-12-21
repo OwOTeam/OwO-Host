@@ -14,7 +14,7 @@ import (
 func RegisterForwards(mux *http.ServeMux, gate *auth.Gate, m *forward.Manager, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/forwards", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{
-			"schemaVersion": 1, "addresses": netcfg.LAN(), "defaultAddress": netcfg.LANDefault(), "forwards": m.List(),
+			"schemaVersion": 1, "addresses": netcfg.Candidates(), "defaultAddress": netcfg.Default(), "forwards": m.List(),
 		})
 	})
 	mux.HandleFunc("POST /api/v1/forwards/check", func(w http.ResponseWriter, r *http.Request) {

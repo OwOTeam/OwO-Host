@@ -7,7 +7,6 @@ import { fmt, t } from "./i18n";
 interface Address {
   ip: string;
   interface: string;
-  public: boolean;
 }
 interface ListenInfo {
   current: string[];
@@ -110,9 +109,8 @@ export function ListenCard() {
   const portNumber = Number(port);
   const portBad = !Number.isInteger(portNumber) || (portNumber !== info.port && (portNumber < 1024 || portNumber > 65535));
   // The current addresses may have been set on the command line and not be among the choices.
-  const options = [...info.current.filter((ip) => !info.options.some((a) => a.ip === ip)).map((ip) => ({ ip, interface: t.listenOther, public: false })), ...info.options];
+  const options = [...info.current.filter((ip) => !info.options.some((a) => a.ip === ip)).map((ip) => ({ ip, interface: t.listenOther })), ...info.options];
   const unchanged = chosen.length === info.current.length && chosen.every((ip) => info.current.includes(ip)) && portNumber === info.port;
-  const publicChosen = options.filter((a) => a.public && chosen.includes(a.ip));
   // Keep the order of the list, so the first ticked address is the one links use.
   const toggle = (ip: string, on: boolean) => setChosen(options.map((a) => a.ip).filter((a) => (a === ip ? on : chosen.includes(a))));
 
@@ -151,12 +149,10 @@ export function ListenCard() {
                   <span className="listen-ip">{a.ip}</span>
                   <small>{a.interface || t.listenLoopback}</small>
                 </span>
-                {a.public && <span className="pill hold">{t.listenPublic}</span>}
               </label>
             ))}
           </div>
         </fieldset>
-        {publicChosen.length > 0 && <p className="notice">{t.listenPublicWarning}</p>}
         <div className="listen-form">
           <label htmlFor={id + "-port"}>{t.listenPort}</label>
           <input
@@ -193,7 +189,6 @@ export function ListenCard() {
           onNo={() => setAsking(false)}
         >
           <p>{fmt(t.listenConfirmBody, { n: 90 })}</p>
-          {publicChosen.length > 0 && <p className="warn">{t.listenPublicWarning}</p>}
         </Confirm>
       )}
       {dialog}

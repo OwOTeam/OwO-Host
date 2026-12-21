@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// Auto listens on a public address of this host when it has one, else on its LAN address.
+	// Auto listens on this host's LAN IPv4 address, or on the loopback without one.
 	Auto = "auto"
 	// ConfirmWithin is how long a new address has to be confirmed.
 	ConfirmWithin = 90 * time.Second
@@ -48,38 +48,39 @@ func Split(value string) []string {
 // Join writes addresses as a listen value.
 func Join(addresses []string) string { return strings.Join(addresses, ",") }
 
-// Check says whether value is "auto" or one to MaxAddresses specific IP addresses.
+// Check says whether value is "auto" or one to MaxAddresses addresses of this machine or the LAN.
+// The panel never listens on a public address, whoever asks: it must not be reachable from the
+// internet.
 func Check(value string) error {
 	if value == Auto {
 		return nil
 	}
 	list := Split(value)
-	bad := func(a string) bool { ip := net.ParseIP(a); return ip == nil || ip.IsUnspecified() || ip.IsMulticast() }
-	if len(list) == 0 || len(list) > MaxAddresses || slices.ContainsFunc(list, bad) {
-		return i18n.Errorf("listen must be auto, or 1 to %d specific IP addresses separated by commas", MaxAddresses)
+	if len(list) == 0 || len(list) > MaxAddresses || slices.ContainsFunc(list, func(a string) bool { return !Allowed(a) }) {
+		return i18n.Errorf("listen must be auto, or 1 to %d loopback or LAN addresses separated by commas", MaxAddresses)
 	}
 	return nil
 }
 
-// Allowed reports whether the settings page may choose ip: this machine only, or an address other
-// machines can reach (a LAN or a public one). Link-local and "all addresses" are refused.
+// Allowed reports whether the panel may listen on ip: this machine only, or a private LAN address
+// (RFC 1918, IPv6 ULA). Public, link-local and "all addresses" are refused.
 func Allowed(ip string) bool {
 	a := net.ParseIP(ip)
-	return a != nil && (a.IsLoopback() || a.IsGlobalUnicast())
+	return a != nil && (a.IsLoopback() || a.IsPrivate())
 }
 
-// Address is one the panel could listen on.
+// Address is an address of this host.
 type Address struct {
 	IP        string `json:"ip"`
 	Interface string `json:"interface"` // "" for the loopback
 	// Public addresses can be reached from the internet unless a firewall stops it.
-	Public bool `json:"public"`
+	Public bool `json:"public,omitempty"`
 }
 
-// Candidates lists the loopback and the LAN and public addresses of the interfaces that are up.
-// IPv6 addresses that come and go (temporary or deprecated ones) are left out.
-func Candidates() []Address {
-	out := []Address{{IP: loopback}}
+// HostAddresses lists the LAN and public addresses of the interfaces that are up. IPv6 addresses
+// that come and go (temporary or deprecated ones) are left out.
+func HostAddresses() []Address {
+	var out []Address
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return out
@@ -104,6 +105,12 @@ func Candidates() []Address {
 	return out
 }
 
+// Candidates lists what the panel may listen on: the loopback and the LAN addresses.
+func Candidates() []Address {
+	lan := slices.DeleteFunc(HostAddresses(), func(a Address) bool { return a.Public })
+	return append([]Address{{IP: loopback}}, lan...)
+}
+
 // routeSource is the address this host would send from to reach target; "" without a route.
 func routeSource(network, target string) string {
 	// Connecting a UDP socket sends nothing; it only picks the address the route would use.
@@ -118,51 +125,33 @@ func routeSource(network, target string) string {
 	return ""
 }
 
-// pick is what "auto" chooses among found, given the addresses the IPv4 and IPv6 default routes
-// send from: a public IPv4 address, else a public IPv6 one, else a LAN IPv4 one, else a LAN IPv6
-// one, else the loopback. Within each kind the one the default route uses comes first.
-func pick(found []Address, route4, route6 string) string {
-	kinds := []func(net.IP) bool{
-		func(ip net.IP) bool { return ip.To4() != nil && !ip.IsPrivate() },
-		func(ip net.IP) bool { return ip.To4() == nil && !ip.IsPrivate() },
-		func(ip net.IP) bool { return ip.To4() != nil && ip.IsPrivate() },
-		func(ip net.IP) bool { return ip.To4() == nil && ip.IsPrivate() },
+// pick is what "auto" chooses among found: the LAN IPv4 address the default route sends from, else
+// the first LAN IPv4 address, else the loopback. IPv6 is never chosen by itself.
+func pick(found []Address, route4 string) string {
+	first := ""
+	for _, a := range found {
+		ip := net.ParseIP(a.IP)
+		if a.IP == loopback || a.Public || ip == nil || ip.To4() == nil || !ip.IsPrivate() {
+			continue
+		}
+		if a.IP == route4 {
+			return a.IP
+		}
+		if first == "" {
+			first = a.IP
+		}
 	}
-	for _, kind := range kinds {
-		var first string
-		for _, a := range found {
-			ip := net.ParseIP(a.IP)
-			if a.IP == loopback || ip == nil || !kind(ip) {
-				continue
-			}
-			if a.IP == route4 || a.IP == route6 {
-				return a.IP
-			}
-			if first == "" {
-				first = a.IP
-			}
-		}
-		if first != "" {
-			return first
-		}
+	if first != "" {
+		return first
 	}
 	return loopback
 }
 
+// RouteSource4 is the address the IPv4 default route sends from; "" without one.
+func RouteSource4() string { return routeSource("udp4", "192.0.2.1:9") }
+
 // Default is what "auto" stands for.
-func Default() string {
-	return pick(Candidates(), routeSource("udp4", "192.0.2.1:9"), routeSource("udp6", "[2001:db8::1]:9"))
-}
-
-// LAN lists the loopback and the LAN addresses, for what must stay off the internet (port forwards).
-func LAN() []Address {
-	return slices.DeleteFunc(Candidates(), func(a Address) bool { return a.Public })
-}
-
-// LANDefault is the LAN address the default route uses, else the first one, else the loopback.
-func LANDefault() string {
-	return pick(LAN(), routeSource("udp4", "192.0.2.1:9"), routeSource("udp6", "[2001:db8::1]:9"))
-}
+func Default() string { return pick(Candidates(), RouteSource4()) }
 
 // Choice is the addresses picked on the settings page, kept in the data directory.
 type Choice struct {
