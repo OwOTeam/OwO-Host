@@ -707,6 +707,8 @@ Other checks:
 
 Packaging: `python scripts/package_release.py` needs Python 3.12+, Go and npm; accept the result on the target system with `python scripts/check_release.py <archive>`. Results are in the [plan](docs/PLAN.md), real VMware coverage in the [on-hardware checklist](docs/WORKSTATION-VALIDATION.md).
 
+Promo video: the scripts are in `promo/`, with the steps in [promo/README.md](promo/README.md) (Chinese). Change them on the `promo-video` branch, then merge into `main`.
+
 ### Adding a language
 
 1. **Web:** copy `web/src/locales/en/` to a folder named after the language tag (for example `de`), translate the values in the JSON files, change `index.ts` to the form of `zh-CN/index.ts`, and add one line in `web/src/locales/index.ts`. The type check fails if a key is missing.

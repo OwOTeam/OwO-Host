@@ -2,6 +2,12 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Fixed
+
+- Building the web UI from source on Windows no longer fails because `Needs.tsx` and `needs.ts` differ only in case.
+
 ## v0.12.0 — 2026-12-21
 
 ### Added

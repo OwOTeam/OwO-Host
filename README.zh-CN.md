@@ -707,6 +707,8 @@ node web/tests/ops.mjs
 
 打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.zh-CN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.zh-CN.md)。
 
+宣传视频：制作脚本在 `promo/`，步骤见 [promo/README.md](promo/README.md)。脚本在 `promo-video` 分支上修改，再合并到 `main`。
+
 ### 给发布者
 
 自更新的信任根是你的签名密钥。
