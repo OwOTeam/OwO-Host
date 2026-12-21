@@ -249,3 +249,67 @@
 .wg-endpoint select + input {
   margin-top: var(--s2);
 }
+
+/* Server and client sides: tabs on the left, the tools' version on the right. */
+.wg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+}
+.wg-bar .result {
+  margin: 0;
+}
+.wg-tabs button[aria-selected="true"] {
+  position: relative;
+  color: var(--primary);
+  background: var(--accent-bg);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+.wg-count {
+  margin-left: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* The panel holds what main used to: the same spacing between cards. */
+.wg-side {
+  display: grid;
+  gap: var(--s5);
+}
+.wg-side > .notice {
+  margin: 0;
+}
+/* The import form opens below the heading; the arrow turns with it. */
+.wg-chevron {
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: var(--s2);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform var(--fast) var(--ease);
+}
+[aria-expanded="true"] > .wg-chevron {
+  transform: translateY(15%) rotate(-135deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wg-chevron {
+    transition: none;
+  }
+}
+.wg-import {
+  border-top: 1px solid var(--line);
+}
+/* form-grid sets display, which would otherwise win over the hidden attribute. */
+.wg-import[hidden] {
+  display: none;
+}
+.wg-paste {
+  font: var(--fs-s) / 1.6 var(--mono);
+  resize: vertical;
+}

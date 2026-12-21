@@ -51,10 +51,10 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-/* Interface facts: label above value, as many columns as fit. */
+/* Interface facts: label above value, as many columns as fit; one column when even one would not. */
 .adm-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
   gap: var(--s3) var(--s6);
   margin: 0;
 }

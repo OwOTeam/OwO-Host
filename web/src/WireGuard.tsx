@@ -1,14 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { adminChange, useAdmin } from "./adminApi";
 import { AdminState, Modal, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
-import { useElevation, type Message, type Send } from "./Elevate";
-import { bytes } from "./format";
-import { fmt, t, locale, withNote } from "./i18n";
+import { useElevation, type Send } from "./Elevate";
+import { fmt, t, withNote } from "./i18n";
 import { Clip, CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
+import { Clients, type Client } from "./WireGuardClient";
 import { EndpointField } from "./WireGuardEndpoint";
 import "./wireguard.css";
+import { Diagnose, Feedback, list, none, recent, Traffic, when, type Reload } from "./wgParts";
 
 interface Peer {
   id?: string;
@@ -48,8 +49,11 @@ interface Iface {
 interface View {
   installed: boolean;
   qr: boolean;
+  resolvconf: boolean;
   version?: string;
   interfaces: Iface[];
+  /** Missing from a helper older than the client side. */
+  clients?: Client[];
 }
 interface Preview {
   address: string;
@@ -74,19 +78,14 @@ interface ClientConfig {
   hasKey: boolean;
   qr?: string;
 }
-type Reload = () => Promise<void>;
 
-const none: Message = { text: "", failed: false };
-const when = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
-/** A peer counts as online when it shook hands this recently, as the old script did. */
-const onlineWindow = 180_000;
-const list = (s: string) => s.split(/[\s,，]+/).filter(Boolean);
 const path = (iface: string) => `/wireguard/interfaces/${encodeURIComponent(iface)}`;
 
 export function WireGuard() {
   // Handshakes and traffic change all the time; the list follows them.
   const load = useAdmin<View>("/wireguard", 5000);
   const { send, dialog } = useElevation();
+  const [side, setSide] = useState<Side>("server");
   return (
     <main id="wireguard" tabIndex={-1}>
       <PageHeader title={t.wireguard}>
@@ -98,19 +97,67 @@ export function WireGuard() {
             <Notice role="status">{t.wgNotInstalled}</Notice>
           ) : (
             <>
-              {view.version && <p className="result">{view.version}</p>}
-              {!view.qr && <Notice>{t.wgNoQr}</Notice>}
-              {view.interfaces.length === 0 && <p className="card card-body adm-empty">{t.wgNoInterfaces}</p>}
-              {view.interfaces.map((i) => (
-                <Interface key={i.name} iface={i} send={send} reload={load.reload} />
-              ))}
-              <NewInterface send={send} reload={load.reload} />
+              <div className="wg-bar">
+                <Sides side={side} onChange={setSide} counts={{ server: view.interfaces.length, client: view.clients?.length ?? 0 }} />
+                {view.version && <p className="result">{view.version}</p>}
+              </div>
+              <div className="wg-side" role="tabpanel" id="wg-panel" aria-labelledby={"wg-tab-" + side}>
+                {side === "client" ? (
+                  <Clients clients={view.clients ?? []} resolvconf={view.resolvconf} send={send} reload={load.reload} />
+                ) : (
+                  <>
+                    {!view.qr && <Notice>{t.wgNoQr}</Notice>}
+                    {view.interfaces.length === 0 && <p className="card card-body adm-empty">{t.wgNoInterfaces}</p>}
+                    {view.interfaces.map((i) => (
+                      <Interface key={i.name} iface={i} send={send} reload={load.reload} />
+                    ))}
+                    <NewInterface send={send} reload={load.reload} />
+                  </>
+                )}
+              </div>
             </>
           )
         }
       </AdminState>
       {dialog}
     </main>
+  );
+}
+
+type Side = "server" | "client";
+
+/** Server and client as tabs; arrow keys move between them. */
+function Sides({ side, onChange, counts }: { side: Side; onChange: (side: Side) => void; counts: Record<Side, number> }) {
+  const sides = [
+    { key: "server", title: t.wgServerSide },
+    { key: "client", title: t.wgClientSide },
+  ] as const;
+  function move(event: KeyboardEvent) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next: Side = side === "server" ? "client" : "server";
+    onChange(next);
+    document.getElementById("wg-tab-" + next)?.focus();
+  }
+  return (
+    <div className="segments wg-tabs" role="tablist" aria-label={t.wgSides}>
+      {sides.map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          role="tab"
+          id={"wg-tab-" + s.key}
+          aria-selected={side === s.key}
+          aria-controls="wg-panel"
+          tabIndex={side === s.key ? 0 : -1}
+          onClick={() => onChange(s.key)}
+          onKeyDown={move}
+        >
+          {s.title}
+          <span className="wg-count">{counts[s.key]}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -162,7 +209,7 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
               </button>
             </>
           ) : (
-            <button type="button" className="primary" disabled={busy} onClick={() => void service("start")}>
+            <button type="button" disabled={busy} onClick={() => void service("start")}>
               {t.wgStart}
             </button>
           )}
@@ -205,7 +252,7 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
           }}
         />
       )}
-      {open === "diagnose" && <Diagnose name={iface.name} onClose={() => setOpen("")} />}
+      {open === "diagnose" && <Diagnose path={path(iface.name)} name={iface.name} onClose={() => setOpen("")} />}
       {open === "remove" && (
         <Confirm
           title={fmt(t.wgDeleteTitle, { name: iface.name })}
@@ -222,15 +269,6 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
         </Confirm>
       )}
     </section>
-  );
-}
-
-/** The result of the last action, under the part it came from; takes no room while empty. */
-function Feedback({ message }: { message: Message }) {
-  return (
-    <div className="wg-feedback">
-      <ResultLine message={message} />
-    </div>
   );
 }
 
@@ -437,7 +475,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
       <div className="adm-stack">
         <Notice>{t.wgUnmanaged}</Notice>
         <div className="buttons">
-          <button type="button" className="primary" onClick={() => void look()}>
+          <button type="button" onClick={() => void look()}>
             {t.wgAdopt}
           </button>
         </div>
@@ -502,7 +540,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
             </div>
             <p className="result wide">{t.wgAdoptHint}</p>
             <div className="buttons wide">
-              <button className="primary" disabled={busy}>
+              <button disabled={busy}>
                 {busy && <span className="spinner" aria-hidden="true" />}
                 {t.wgAdoptConfirm}
               </button>
@@ -518,97 +556,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
   );
 }
 
-interface Check {
-  id: string;
-  ok: boolean;
-  detail?: string;
-}
-const checkLabels: Record<string, string> = {
-  running: t.wgCheckRunning,
-  forwarding: t.wgCheckForwarding,
-  forwarding6: t.wgCheckForwarding6,
-  udpOpen: t.wgCheckUdp,
-  guard: t.wgCheckGuard,
-  listening: t.wgCheckListening,
-  endpoint: t.wgCheckEndpoint,
-};
-
-/** What the old script's diagnose and logs showed, in a window. */
-function Diagnose({ name, onClose }: { name: string; onClose: () => void }) {
-  const [result, setResult] = useState<{ checks: Check[]; logs: string } | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/admin" + path(name) + "/diagnose")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((body) => active && setResult(body), () => active && setFailed(true));
-    return () => {
-      active = false;
-    };
-  }, [name]);
-  return (
-    <Modal title={fmt(t.wgDiagnoseTitle, { name })} onClose={onClose}>
-      {failed && <p className="warn">{t.apiError}</p>}
-      {!result && !failed && <p className="result">{t.admLoading}</p>}
-      {result && (
-        <>
-          <ul className="wg-checks">
-            {result.checks.map((c) => (
-              <li key={c.id}>
-                <span className={"pill " + (c.ok ? "on" : "hold")}>
-                  <Dot />
-                  {c.ok ? t.wgCheckOk : t.wgCheckBad}
-                </span>
-                <span>{checkLabels[c.id] ?? c.id}</span>
-                {c.detail && <code>{c.detail}</code>}
-              </li>
-            ))}
-          </ul>
-          <h4 className="wg-subhead">{t.wgLogs}</h4>
-          <pre className="wg-logs" tabIndex={0} aria-label={t.wgLogs}>
-            {result.logs || t.wgNoLogs}
-          </pre>
-        </>
-      )}
-    </Modal>
-  );
-}
-
-/**
- * Traffic as two coloured pills, seen from the user: what it uploaded (the server received) and what
- * it downloaded (the server sent). The words are there for screen readers and the hover title.
- */
-function Traffic({ received, sent }: { received: number; sent: number }) {
-  return (
-    <span className="wg-traffic">
-      <span className="pill wg-up" title={fmt(t.wgUploaded, { n: bytes(received) })}>
-        <span aria-hidden="true">↑</span>
-        <span className="sr-only">{t.wgUpload}</span>
-        {compact(received)}
-      </span>
-      <span className="pill wg-down" title={fmt(t.wgDownloaded, { n: bytes(sent) })}>
-        <span aria-hidden="true">↓</span>
-        <span className="sr-only">{t.wgDownload}</span>
-        {compact(sent)}
-      </span>
-    </span>
-  );
-}
-
-/** A byte count in at most three digits (152 MiB, 78.3 MiB), so the pills keep one width. */
-function compact(n: number) {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  let i = 0;
-  while (n >= 1000 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return (n >= 100 || i === 0 ? Math.round(n) : Number(n.toFixed(1))) + " " + units[i];
-}
-
-function online(p: Peer) {
-  return !!p.lastHandshake && Date.now() - new Date(p.lastHandshake).getTime() < onlineWindow;
-}
+const online = (p: Peer) => recent(p.lastHandshake);
 
 type PeerDialog = { kind: "config"; shown: ClientConfig } | { kind: "add" } | { kind: "remove" | "rotate" | "disable"; peer: Peer } | null;
 
@@ -645,7 +593,7 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
           <small>{fmt(t.wgPeerCount, { n: iface.peers.length, online: onlineCount })}</small>
         </h3>
         {iface.managed && (
-          <button type="button" className="primary" onClick={() => setDialog({ kind: "add" })}>
+          <button type="button" onClick={() => setDialog({ kind: "add" })}>
             {t.wgAddPeer}
           </button>
         )}
@@ -689,7 +637,7 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
                   <Clip text={p.lastHandshake ? when.format(new Date(p.lastHandshake)) : "—"} />
                 </td>
                 <td data-label={t.wgTraffic}>
-                  <Traffic received={p.received} sent={p.sent} />
+                  <Traffic up={p.received} down={p.sent} upTitle={t.wgUploaded} downTitle={t.wgDownloaded} />
                 </td>
                 {iface.managed && (
                   <td className="wg-actions row-actions">

@@ -210,6 +210,13 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/wireguard/interfaces/{name}/adopt", a.adopt)
 	read("GET /v1/wireguard/interfaces/{name}/diagnose", a.diagnose)
 	write("POST /v1/wireguard/interfaces/{name}/repair", a.repair)
+	write("POST /v1/wireguard/clients", a.createClient)
+	write("POST /v1/wireguard/clients/import", a.importClient)
+	write("PUT /v1/wireguard/clients/{name}", a.updateClient)
+	write("DELETE /v1/wireguard/clients/{name}", a.deleteClient)
+	write("POST /v1/wireguard/clients/{name}/service", a.clientService)
+	write("POST /v1/wireguard/clients/{name}/adopt", a.adoptClient)
+	read("GET /v1/wireguard/clients/{name}/diagnose", a.diagnoseClient)
 
 	read("GET /v1/accounts", a.accounts)
 	write("POST /v1/accounts/users", a.createUser)

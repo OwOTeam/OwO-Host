@@ -88,6 +88,11 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	if status, body := call("POST", "/api/v1/admin/accounts/users", create); status != 403 || body["error"] != "elevationRequired" {
 		t.Fatalf("%d %v", status, body)
 	}
+	// A client tunnel's file holds its private key: it goes to the helper, never into the journal.
+	tunnel := `{"name":"home","config":"[Interface]\nPrivateKey = c2VjcmV0IGtleSBzZWNyZXQga2V5IHNlY3JldCBrZXk=\n"}`
+	if status, body := call("POST", "/api/v1/admin/wireguard/clients/import", tunnel); status != 403 || body["error"] != "elevationRequired" {
+		t.Fatalf("%d %v", status, body)
+	}
 	if slices.ContainsFunc(seen(), func(c string) bool { return strings.HasPrefix(c, "POST") }) {
 		t.Fatalf("the change must not reach the helper: %v", seen())
 	}
@@ -98,6 +103,9 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	if !slices.Contains(seen(), "POST /v1/accounts/users "+create) {
 		t.Fatalf("%v", seen())
 	}
+	if status, _ := call("POST", "/api/v1/admin/wireguard/clients/import", tunnel); status != 200 || !slices.Contains(seen(), "POST /v1/wireguard/clients/import "+tunnel) {
+		t.Fatalf("%d %v", status, seen())
+	}
 	if status, body := call("DELETE", "/api/v1/admin/accounts/users/root", `{}`); status != 403 || body["error"] != "protected" {
 		t.Fatalf("the helper's answer passes through: %d %v", status, body)
 	}
@@ -106,8 +114,8 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	if !strings.Contains(text, `"action":"userCreate","detail":"bob","result":"ok"`) || !strings.Contains(text, `"action":"userDelete","detail":"root","result":"protected"`) {
 		t.Fatalf("%s", text)
 	}
-	if strings.Contains(text, "secret password") {
-		t.Fatal("no password in the journal")
+	if strings.Contains(text, "secret password") || strings.Contains(text, "PrivateKey") || !strings.Contains(text, `"action":"wgClientImport","detail":"home","result":"ok"`) {
+		t.Fatalf("no password or key in the journal: %s", text)
 	}
 
 	helper.Close()

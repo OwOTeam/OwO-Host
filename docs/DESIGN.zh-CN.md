@@ -1266,6 +1266,26 @@ WireGuard IPv6（双栈，IPv4 仍必填）：
 |接管|有一个 IPv4 和最多一个 IPv6 地址的文件、用户有一个 /32 和最多一个 /128 的，按原样接管|
 |诊断|接口有 IPv6 网段时多检查 IPv6 转发|
 
+## WireGuard 客户端隧道（FR-077）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|077|WireGuard 页分“服务端”和“客户端”两个页签。客户端一侧让这台主机连到别处的 WireGuard 服务器：导入客户端配置（选文件或粘贴）或手动填写，连接、断开、开机自启、修改、诊断、删除；接管手工写的客户端配置。只接受标准字段，配置文件不能借此以 root 运行命令。全局隧道 20 秒内没有握手就自动断开|hostadmin（wgclient）、agent（wgclient、wireguard）、httpapi（admin）、WireGuard、WireGuardClient、wgParts|解析与设置测试；用替身命令的特权服务测试（导入、拒绝、全局隧道检查、修改后重连、接管、删除）；操作记录与提权测试；`wireguard.mjs`|
+
+|主题|规则|
+|---|---|
+|记录|`/var/lib/owohost-admin/wireguard-clients/<名称>.json`（`0600`，root）保存隧道，含私钥；据此写 `/etc/wireguard/<名称>.conf`（`0600`），旧文件留在备份里。和服务端接口一样以 `wg-quick@<名称>` 运行。私钥不出特权服务；列表给出本机公钥，交给服务器管理员。|
+|接受的字段|`[Interface]`：`PrivateKey`、`Address`（1 到 4 个，单个地址视为一台主机）、`DNS`（地址或搜索域，最多 8 个）、`MTU`（576 到 9000）、`ListenPort`。恰好一个 `[Peer]`：`PublicKey`、`PresharedKey`、`Endpoint`（`主机:端口`、`[v6]:端口`）、`AllowedIPs`（1 到 64 个，取网段）、`PersistentKeepalive`。其他字段一律拒绝，包括 `PostUp`、`PreUp`、`PostDown`、`PreDown`、`SaveConfig`、`Table` 和 `FwMark`，返回 `configKey` 和字段名：这些行会以 root 运行。文件总是按解析出的设置重写，不原样复制。|
+|名称|按 wg-quick 的接口名规则（1 到 15 个 `[A-Za-z0-9_=+.-]`），`/etc/wireguard` 里不能已有同名文件。选文件时用文件名填入。|
+|手动填写|没填私钥时由特权服务生成，并在窗口里给出一次公钥。修改时私钥和预共享密钥留空即保持不变；换了服务器公钥会清除预共享密钥。已连接的隧道保存后重新连接。|
+|连接|`systemctl start`。全局隧道（`AllowedIPs` 含 `0.0.0.0/0` 或 `::/0`）先确认：外网流量都走隧道（局域网访问面板不受影响，wg-quick 保留主路由表的局域网路由），外网连进来的连接（本机的 WireGuard 服务端、端口转发）回程也进隧道，动态域名会报告隧道出口地址。随后最多等 20 秒握手（`wg show <名称> latest-handshakes`），没有配置保活时临时发保活包；等不到就停掉隧道并返回 `noHandshake`；停不掉时返回 `noHandshakeStillUp`，并给出要在主机上运行的命令。分流隧道直接连接，不确认也不等待。全局隧道设为开机自启前也要确认。|
+|手工配置|没有 `ListenPort`、只有一个 `[Peer]` 且带 `Endpoint` 的文件列在客户端一侧，不当作服务端接口。可以连接、断开和设置开机自启；接管时按导入的规则解析，所以带脚本行的文件不能接管，列表会说明原因。|
+|状态|已连接（3 分钟内握过手）、等待握手、未连接；最近握手和从本机看的流量。诊断：在运行、服务器地址能解析、最近握过手、设了 DNS 时有 `resolvconf`；附最近 80 行日志。隧道设了 DNS 而没有 `resolvconf`（wg-quick 需要它）时页面提示。|
+|接口|`POST …/wireguard/clients`（设置）和 `…/clients/import` `{"name","config"}` 返回 `{"name","publicKey"}`；`PUT`、`DELETE …/clients/{name}`；`POST …/clients/{name}/service` `{"action":"start"|"stop"|"enable"|"disable"}`；`POST …/clients/{name}/adopt`；`GET …/clients/{name}/diagnose`。`GET /api/v1/admin/wireguard` 增加 `clients` 和 `resolvconf`。写操作要提权，操作记录只记名称。|
+|页面|卡片上方是两个带数量的页签。客户端页签最上面是默认折叠的“添加客户端隧道”卡片：“导入配置文件”在标题下展开表单（选文件或粘贴），“手动填写”打开窗口。每条隧道一张卡片，和服务端接口一样：名称、状态和开机自启；连接或断开；服务器、隧道地址、走隧道的网段（全局隧道标“全部流量”）、DNS、最近握手、流量、本机公钥；然后是修改设置、诊断、开机自启和删除（要输入名称）。每个页签只有一个实心按钮，就是添加用的那个：服务端是“新建并启动”，客户端是“导入”（展开时出现）。卡片上的“启动”“连接”“添加用户”“接管这个接口”都是描边按钮；弹窗里保留各自的实心按钮。|
+
+不包括：一个客户端配置里多个 `[Peer]`、`Table`/`FwMark` 策略路由、全局隧道连着时保持外网入站连接可用。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

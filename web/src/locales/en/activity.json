@@ -382,5 +382,11 @@
   "lgConnLabel": "{user} from {ip}: {result}, {start}",
   "lgShutdownAt": "Disconnected at shutdown, {time}",
   "opMailTarget": "Email notifications",
-  "opComponentInstall": "Install component"
+  "opComponentInstall": "Install component",
+  "opWgClientCreate": "Add WireGuard client tunnel",
+  "opWgClientImport": "Import WireGuard client tunnel",
+  "opWgClientChange": "Change WireGuard client tunnel",
+  "opWgClientDelete": "Delete WireGuard client tunnel",
+  "opWgClientService": "Connect or disconnect WireGuard client tunnel",
+  "opWgClientAdopt": "Take over WireGuard client tunnel"
 }

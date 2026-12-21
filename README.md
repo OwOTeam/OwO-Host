@@ -44,7 +44,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Software update | `/update` | Check GitHub for a new version, read the release notes, update in one click |
 | Host accounts | `/accounts` | Linux only: create and delete users and groups, change group members; per user, whether and how they may sign in over SSH |
 | SSH certificates | `/ssh-certs` | Linux only: create a user CA, issue certificates (the private key is exported only with a passphrase), revoke |
-| WireGuard | `/wireguard` | Linux only: install WireGuard, create or adopt interfaces, IPv4 with optional IPv6 (optionally a LAN gateway, guarded over IPv4 and IPv6), add, disable and delete users, download client configurations and QR codes at any time, start/stop, diagnose and repair |
+| WireGuard | `/wireguard` | Linux only: install WireGuard, create or adopt interfaces, IPv4 with optional IPv6 (optionally a LAN gateway, guarded over IPv4 and IPv6), add, disable and delete users, download client configurations and QR codes at any time, start/stop, diagnose and repair; as a client, import or fill in a tunnel to a server elsewhere and connect or disconnect it |
 | Firewall | `/firewall` | Linux and Windows: allow and deny rules, optional deny by default; every change is a 90-second trial kept only when you confirm |
 | Port forwarding | `/forwards` | Forward a TCP or UDP port of the host to another LAN device; both ends are checked before adding; expand for status, traffic, rates and connections |
 | Dynamic DNS | `/ddns` | Update Cloudflare A or AAAA records when the public address changes |

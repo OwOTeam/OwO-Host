@@ -332,3 +332,13 @@ Design: [DESIGN.md](DESIGN.md#ipv6-listen-addresses-and-wireguard-fr-076).
 2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check, and the settings, WireGuard, layout, i18n, forwards and related browser tests passed on a Linux development machine; the panel served `127.0.0.1` and `::1` at once. Released in v0.11.0. The real-host steps above are not done yet; the gateway's IPv6 rules have only run against a stand-in for the system commands.
 
 2026-12-21, v0.11.1: the panel refuses public listen addresses again and `auto` is the LAN IPv4 address; the WireGuard endpoint picker was added. Go tests (plus Windows vet), the settings, WireGuard and other browser tests passed; on a dev host public addresses were refused at start-up, `auto` bound the LAN IPv4 address, and the picker preselected the router's public IPv4 address found by the outbound lookup.
+
+## WireGuard Client Tunnels
+
+Design: [DESIGN.md](DESIGN.md#wireguard-client-tunnels-fr-077).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M66 WireGuard client | FR-077 | Server and Client tabs; import or fill in a client tunnel, connect with the full-tunnel handshake check, change, diagnose, take over, delete. Parser and helper tests, browser test; on a test machine: import a split and a full tunnel from a real server, connect both, confirm the LAN still reaches the panel during the full tunnel, and that a wrong endpoint disconnects after 20 seconds. |
+
+2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check, and `wireguard.mjs`, `needs.mjs` and `i18n.mjs` passed on a Linux development machine with the helper stood in. The test-machine steps above are not done yet; `wg-quick` and the handshake check have only run against stand-ins.

@@ -123,7 +123,7 @@ func (a *Agent) systemctl(ctx context.Context, args ...string) string {
 
 func (a *Agent) wireGuard(r *http.Request) (any, error) {
 	installed := a.Run.Has("wg") && a.Run.Has("wg-quick")
-	view := map[string]any{"installed": installed, "qr": a.Run.Has("qrencode"), "interfaces": []interfaceView{}}
+	view := map[string]any{"installed": installed, "qr": a.Run.Has("qrencode"), "resolvconf": a.Run.Has("resolvconf"), "interfaces": []interfaceView{}, "clients": []clientView{}}
 	if !installed {
 		return view, nil
 	}
@@ -146,10 +146,11 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 		list = append(list, v)
 	}
 	// Interfaces written by hand are listed too, until they are adopted only their service changes.
+	// Client tunnels are listed apart.
 	confs, _ := filepath.Glob(filepath.Join(a.Paths.WireGuard, "*.conf"))
 	for _, c := range confs {
 		name := strings.TrimSuffix(filepath.Base(c), ".conf")
-		if hostadmin.ValidInterface(name) && !slices.ContainsFunc(list, func(v interfaceView) bool { return v.Name == name }) {
+		if hostadmin.ValidInterface(name) && !slices.ContainsFunc(list, func(v interfaceView) bool { return v.Name == name }) && !a.isClient(name) {
 			list = append(list, interfaceView{Name: name, DNS: []string{}, Routes: []string{}, Extra: []string{}, Peers: []peerView{}})
 		}
 	}
@@ -181,6 +182,7 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 		}
 	}
 	view["interfaces"] = list
+	view["clients"] = a.clients(r.Context())
 	return view, nil
 }
 

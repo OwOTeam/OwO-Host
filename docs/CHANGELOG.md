@@ -4,8 +4,17 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Added
+
+- WireGuard client: the WireGuard page now has Server and Client tabs. On the Client tab this host connects to a WireGuard server elsewhere: import the file the server gave you (choose it or paste it) or fill one in, then connect, disconnect, set autostart, change, diagnose or delete. Files with `PostUp` or other script lines are refused, because they would run as root. A full tunnel asks before connecting and disconnects again if the server does not answer within 20 seconds. Client files written by hand show on the Client tab and can be taken over.
+
+### Changed
+
+- WireGuard: Start, Add user and Take over on interface cards are outlined buttons now, like Connect on the Client tab; only Create and start (and Import on the Client tab) stays solid.
+
 ### Fixed
 
+- WireGuard, SSH certificates, port forwarding, dynamic DNS, the health page and install prompts: with large text on a narrow screen, their lists of facts no longer run past the card.
 - WireGuard on Ubuntu 26.04 and later: changing users no longer ends with "saved, but could not be applied to the running interface (fopen: Permission denied)". The stripped configuration for `wg syncconf` is now written in `/etc/wireguard`, the only place Ubuntu's AppArmor profile lets `wg` read.
 
 ## v0.11.1 — 2026-12-21

@@ -382,5 +382,11 @@
   "lgConnLabel": "{user} 从 {ip}：{result}，{start}",
   "lgShutdownAt": "{time} 关机时断开",
   "opMailTarget": "邮件通知",
-  "opComponentInstall": "安装组件"
+  "opComponentInstall": "安装组件",
+  "opWgClientCreate": "添加 WireGuard 客户端隧道",
+  "opWgClientImport": "导入 WireGuard 客户端隧道",
+  "opWgClientChange": "修改 WireGuard 客户端隧道",
+  "opWgClientDelete": "删除 WireGuard 客户端隧道",
+  "opWgClientService": "连接或断开 WireGuard 客户端隧道",
+  "opWgClientAdopt": "接管 WireGuard 客户端隧道"
 }
