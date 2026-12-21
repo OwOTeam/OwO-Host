@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>OwO! Host promo</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#eef2fa}
+body{font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;inset:0;overflow:hidden;background:
+ radial-gradient(900px 700px at 90% 8%,rgba(37,99,235,.16),transparent 60%),
+ radial-gradient(800px 700px at 0% 70%,rgba(124,58,237,.12),transparent 60%),
+ linear-gradient(180deg,#f5f8ff,#e9eef9)}
+#grid{position:absolute;inset:0;background-image:linear-gradient(rgba(15,23,42,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(15,23,42,.045) 1px,transparent 1px);background-size:60px 60px}
+.abs{position:absolute}
+#brand{left:60px;top:170px;display:flex;align-items:center;gap:16px;font-weight:700;font-size:34px}
+#brand img{width:56px;height:56px}
+#chip{right:60px;top:176px;font-size:28px;font-weight:700;color:#1d4ed8;background:#fff;border:2px solid #c7d6f7;border-radius:999px;padding:6px 22px}
+.headline{left:60px;right:60px;top:268px;font-size:78px;line-height:1.18;font-weight:900;letter-spacing:1px}
+.headline em{font-style:normal;color:#1d4ed8}
+.headline .sm{display:block;font-size:44px;font-weight:700;color:#475569;margin-top:14px;letter-spacing:0}
+#window{left:60px;top:560px;width:960px;height:820px;border-radius:26px;background:#fff;box-shadow:0 30px 80px rgba(30,41,90,.22),0 0 0 1px rgba(15,23,42,.08);overflow:hidden}
+#bar{height:44px;background:#f1f4fa;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:10px;padding:0 18px}
+#bar i{width:14px;height:14px;border-radius:50%;display:block}
+#url{margin-left:18px;flex:1;height:28px;border-radius:8px;background:#fff;border:1px solid #e2e8f0;font-size:17px;color:#64748b;display:flex;align-items:center;padding:0 12px;font-family:"Noto Sans Mono CJK SC",monospace}
+#cam{position:absolute;left:0;top:44px;width:960px;height:776px;overflow:hidden;background:#f4f6fa}
+.shot{position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0;will-change:transform,opacity}
+.shot img{width:1440px;height:900px;display:block}
+.hl{position:absolute;border:4px solid #f59e0b;border-radius:12px;box-shadow:0 0 0 6px rgba(245,158,11,.18)}
+#tag{right:60px;top:488px;background:#0f172a;color:#fff;font-size:26px;font-weight:700;border-radius:10px;padding:6px 16px;z-index:5}
+#subtitle{left:50px;right:50px;top:1400px;text-align:center;text-wrap:balance}
+#subtitle span{display:inline;font-size:44px;line-height:1.5;font-weight:700;color:#0f172a;background:rgba(255,255,255,.92);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:4px 18px;border-radius:12px;box-shadow:0 6px 20px rgba(15,23,42,.08)}
+/* phone */
+#phone{left:260px;top:560px;width:560px;height:765px;border-radius:64px;background:#0b1020;padding:20px;box-shadow:0 40px 90px rgba(15,23,42,.35)}
+#screen{position:relative;width:520px;height:725px;border-radius:46px;overflow:hidden;background:#f4f6fa}
+#screen img{position:absolute;left:0;width:520px}
+#tap{position:absolute;width:90px;height:90px;border-radius:50%;border:6px solid #2563eb;background:rgba(37,99,235,.18)}
+#badge{position:absolute;left:300px;top:1240px;background:#059669;color:#fff;font-size:40px;font-weight:800;padding:14px 30px;border-radius:999px;box-shadow:0 14px 30px rgba(5,150,105,.35)}
+/* pain cards */
+#pain{left:60px;top:620px;width:960px;height:700px}
+.pc{position:absolute;top:0;width:296px;height:380px;background:#fff;border-radius:28px;box-shadow:0 20px 50px rgba(15,23,42,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-size:40px;font-weight:800}
+.pc svg{width:130px;height:130px}
+.x{position:absolute;left:0;right:0;top:40px;height:200px;display:flex;align-items:center;justify-content:center}
+.x svg{width:170px;height:170px}
+#browser{position:absolute;left:130px;top:420px;width:700px;height:250px;background:#1d4ed8;color:#fff;border-radius:32px;display:flex;align-items:center;justify-content:center;gap:28px;font-size:56px;font-weight:900;box-shadow:0 26px 60px rgba(29,78,216,.35)}
+#browser svg{width:110px;height:110px}
+/* reveal */
+#reveal{left:0;top:0;width:1080px;height:1920px}
+#rlogo{position:absolute;left:390px;top:560px;width:300px;height:300px;filter:drop-shadow(0 30px 50px rgba(7,26,31,.35))}
+#rname{position:absolute;left:0;right:0;top:900px;text-align:center;font-size:132px;font-weight:900;letter-spacing:2px}
+#rsub{position:absolute;left:0;right:0;top:1075px;text-align:center;font-size:44px;font-weight:700;color:#475569}
+#rtags{position:absolute;left:0;right:0;top:1180px;display:flex;justify-content:center;gap:22px}
+.tg{font-size:40px;font-weight:800;padding:14px 30px;border-radius:999px;background:#fff;border:3px solid #1d4ed8;color:#1d4ed8}
+.bgshot{position:absolute;width:900px;border-radius:22px;box-shadow:0 30px 70px rgba(15,23,42,.25)}
+/* checklist */
+#check{left:60px;top:560px;width:960px;height:820px;border-radius:26px;overflow:hidden;box-shadow:0 30px 80px rgba(30,41,90,.22)}
+#check .bg{position:absolute;inset:0;background:url(shots/login.png) center/cover;filter:blur(6px) brightness(.55)}
+#check .shield{position:absolute;left:380px;top:70px;width:200px;height:200px}
+.ci{position:absolute;left:110px;width:740px;height:96px;background:rgba(255,255,255,.96);border-radius:22px;display:flex;align-items:center;gap:22px;padding:0 30px;font-size:40px;font-weight:800}
+.ci b{width:56px;height:56px;border-radius:50%;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;font-size:36px;flex:none}
+/* terminal */
+#term{left:60px;top:560px;width:960px;height:820px;border-radius:26px;background:#0d1117;box-shadow:0 30px 80px rgba(15,23,42,.35);overflow:hidden}
+#term .tb{height:48px;background:#1f2430;display:flex;align-items:center;gap:10px;padding:0 20px}
+#term .tb i{width:14px;height:14px;border-radius:50%;display:block}
+#tbody{padding:34px 38px;font-family:"Noto Sans Mono CJK SC",monospace;font-size:34px;line-height:1.6;color:#c9d1d9;white-space:pre-wrap;word-break:break-all}
+#tbody .p{color:#7ee787}#tbody .c{color:#8b949e}#tbody .u{color:#79c0ff;text-decoration:underline}
+.cursor{display:inline-block;width:18px;height:36px;background:#c9d1d9;vertical-align:-6px}
+/* cta */
+#cta{left:0;top:0;width:1080px;height:1920px}
+#clogo{position:absolute;left:420px;top:330px;width:240px;height:240px}
+#cname{position:absolute;left:0;right:0;top:600px;text-align:center;font-size:110px;font-weight:900}
+#csearch{position:absolute;left:110px;right:110px;top:800px;height:150px;background:#fff;border-radius:999px;box-shadow:0 20px 50px rgba(15,23,42,.14);display:flex;align-items:center;gap:26px;padding:0 50px;font-size:60px;font-weight:900}
+#csearch svg{width:70px;height:70px;flex:none}
+#curl{position:absolute;left:0;right:0;top:1000px;text-align:center;font-size:40px;font-weight:700;color:#334155;font-family:"Noto Sans Mono CJK SC",monospace}
+#cmeta{position:absolute;left:0;right:0;top:1075px;text-align:center;font-size:38px;font-weight:700;color:#64748b}
+#star{position:absolute;left:340px;top:1170px;width:400px;height:120px;border-radius:24px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;gap:20px;font-size:52px;font-weight:900}
+#star svg{width:62px;height:62px}
+</style></head>
+<body><div id="stage"><div id="grid"></div>
+<div id="brand" class="abs"><img src="shots/logo.svg" alt=""><span>OwO! Host</span></div>
+<div id="chip" class="abs"></div>
+<div id="heads"></div>
+
+<!-- S1 phone -->
+<div id="phone" class="abs"><div id="screen">
+  <img id="p0" src="shots/m-vms-before.png"><img id="p1" src="shots/m-vms-click.png"><img id="p2" src="shots/m-vms-after.png">
+  <div id="tap"></div></div></div>
+<div id="badge" class="abs">✓ 已开机</div>
+
+<!-- S2 pain -->
+<div id="pain" class="abs">
+  <div class="pc" id="pc0" style="left:0"><svg viewBox="0 0 64 64" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"><rect x="6" y="10" width="52" height="34" rx="4"/><path d="M24 54h16M32 44v10"/><circle cx="22" cy="27" r="2.5" fill="#334155"/><circle cx="32" cy="27" r="2.5" fill="#334155"/><circle cx="42" cy="27" r="2.5" fill="#334155"/></svg><span>远程桌面</span><div class="x"></div></div>
+  <div class="pc" id="pc1" style="left:332px"><svg viewBox="0 0 64 64" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30L32 10l24 20"/><path d="M14 26v28h36V26"/><path d="M27 54V40h10v14"/></svg><span>走去书房</span><div class="x"></div></div>
+  <div class="pc" id="pc2" style="left:664px"><svg viewBox="0 0 64 64" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"><path d="M32 8v22"/><path d="M19 16a20 20 0 1 0 26 0"/></svg><span>按电源键</span><div class="x"></div></div>
+  <div id="browser"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="4"><rect x="6" y="10" width="52" height="44" rx="6"/><path d="M6 22h52"/><circle cx="14" cy="16" r="1.5" fill="#fff"/><circle cx="20" cy="16" r="1.5" fill="#fff"/></svg>打开浏览器就行</div>
+</div>
+
+<!-- S3 reveal -->
+<div id="reveal" class="abs">
+  <img class="bgshot" id="bg0" src="shots/vms.png"><img class="bgshot" id="bg1" src="shots/vms-dark.png">
+  <img id="rlogo" src="shots/logo.svg">
+  <div id="rname">OwO! Host</div>
+  <div id="rsub">装在宿主机上的管理面板</div>
+  <div id="rtags"><span class="tg" id="tg0">开源免费</span><span class="tg" id="tg1">单个程序</span><span class="tg" id="tg2">Linux / Windows</span></div>
+</div>
+
+<!-- browser window with camera -->
+<div id="window" class="abs"><div id="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><div id="url">https://192.168.1.10:8780</div></div>
+  <div id="cam"></div></div><div id="tag" class="abs">仅 Linux</div>
+
+<!-- S7 checklist -->
+<div id="check" class="abs"><div class="bg"></div>
+  <svg class="shield" viewBox="0 0 64 64"><path d="M32 4l22 8v18c0 15-10 26-22 30C20 56 10 45 10 30V12z" fill="#1d4ed8"/><path d="M22 32l7 7 14-15" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="ci" id="ci0" style="top:310px"><b>✓</b>只在局域网监听，不碰公网</div>
+  <div class="ci" id="ci1" style="top:430px"><b>✓</b>全程 HTTPS</div>
+  <div class="ci" id="ci2" style="top:550px"><b>✓</b>用这台主机的账户登录</div>
+  <div class="ci" id="ci3" style="top:670px"><b>✓</b>每一步操作都有记录</div>
+</div>
+
+<!-- terminal -->
+<div id="term" class="abs"><div class="tb"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i></div><div id="tbody"></div></div>
+
+<!-- S9 cta -->
+<div id="cta" class="abs">
+  <img id="clogo" src="shots/logo.svg">
+  <div id="cname">OwO! Host</div>
+  <div id="csearch"><svg viewBox="0 0 24 24" fill="#0f172a"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg><span id="ctext">GitHub 搜 OwO-Host</span></div>
+  <div id="curl">github.com/OwOTeam/OwO-Host</div>
+  <div id="cmeta">AGPL-3.0 开源 · 中文 / English 界面</div>
+  <div id="star"><svg viewBox="0 0 24 24" fill="#facc15"><path d="M12 2l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.6 5.6 21.2l1.6-7.1L1.8 9.3 9 8.6z"/></svg>Star</div>
+</div>
+
+<div id="subtitle" class="abs"><span id="subtext"></span></div>
+</div>
+<script src="timeline.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lin = (t, a, b) => clamp((t - a) / (b - a));
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = (x) => { const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const pop = (t, a, d = 0.35) => back(lin(t, a, a + d));
+const fade = (t, a, b, d = 0.25) => Math.min(lin(t, a, a + d), 1 - lin(t, b - d, b));
+const set = (el, o, tf = "") => { el.style.opacity = o; el.style.transform = tf; el.style.visibility = o <= 0.001 ? "hidden" : "visible"; };
+
+/* What each segment shows. Shots: keyframes [fraction, x, y, width] in panel CSS pixels; highlights [x, y, w, h, from, to] as fractions. */
+const SEG = {
+  "01": { kind: "phone", head: "躺床上，<br>给书房的<em>虚拟机</em>开个机", sub: "躺在床上，给书房电脑里的虚拟机开个机。" },
+  "02": { kind: "pain", head: "不用远程桌面<br><em>不用走过去</em>", sub: "不用远程桌面，也不用走过去，打开浏览器就行。" },
+  "03": { kind: "reveal", sub: "它叫 OwO! Host，开源免费，一个程序就能装好。" },
+  "04": { kind: "shot", img: "overview", url: "/", chip: "01 看得见", head: "整台机器<br><em>一眼看清</em><span class='sm'>CPU · 内存 · 硬盘 · 网卡 · 显卡</span>", sub: "CPU、内存、硬盘、网卡、显卡，实时数字加五分钟趋势，一屏看完。",
+    keys: [[0, 225, 70, 1210], [0.18, 241, 400, 600], [0.5, 241, 400, 600], [0.66, 828, 400, 600], [1, 828, 400, 600]] },
+  "05": { kind: "shot", img: "health", url: "/health", chip: "01 看得见", head: "硬盘健康<br>和<em>温度</em>", sub: "硬盘的健康状况和温度，也都看得到。",
+    keys: [[0, 250, 100, 960], [0.22, 255, 185, 580], [0.55, 255, 185, 580], [0.75, 822, 185, 580], [1, 822, 185, 580]] },
+  "06": { kind: "shot", img: "vms", url: "/vms", chip: "02 管得动", head: "开关机<br><em>网页里点一下</em>", sub: "虚拟机的开关机、快照、改配置，都在网页里点一下就行。",
+    keys: [[0, 230, 60, 1200], [0.2, 250, 240, 720], [0.5, 250, 240, 720], [0.7, 700, 240, 720], [1, 700, 240, 720]], hl: [[1246, 328, 107, 35, 0.72, 1]] },
+  "07": { kind: "shot", img: "vm-detail", url: "/vms/vm-01", chip: "02 管得动", head: "每台虚拟机<br>占用多少<em>看得见</em>", sub: "每台虚拟机占了多少 CPU、内存和硬盘，一目了然。",
+    keys: [[0, 230, 80, 1200], [0.25, 236, 180, 800], [0.6, 236, 180, 800], [1, 236, 250, 800]] },
+  "08": { kind: "shot", img: "console", url: "/vms/vm-01/console", chip: "02 管得动", head: "虚拟机画面<br><em>直接在浏览器里</em>", sub: "虚拟机的画面，直接在浏览器里操作。",
+    keys: [[0, 225, 60, 1210], [0.35, 300, 200, 1000], [1, 330, 225, 920]] },
+  "09": { kind: "shot", img: "schedules", url: "/schedules", chip: "02 管得动", head: "<em>定时开关</em><br>远程唤醒", sub: "还能按时间自动开关，或者唤醒局域网里的其他电脑。",
+    keys: [[0, 230, 60, 1200], [0.25, 245, 180, 820], [1, 245, 180, 820]], hl: [[252, 380, 806, 50, 0.55, 1]] },
+  "10": { kind: "shot", img: "wireguard", url: "/wireguard", chip: "03 连得回", tag: true, head: "人在外面？<br><em>扫码连回家</em>", sub: "人在外面？面板帮你装好 WireGuard。",
+    keys: [[0, 230, 60, 1200], [0.35, 240, 140, 840], [1, 240, 140, 840]] },
+  "11": { kind: "shot", img: "wireguard-qr", url: "/wireguard", chip: "03 连得回", tag: true, head: "人在外面？<br><em>扫码连回家</em>", sub: "扫个二维码，就能连回家。",
+    keys: [[0, 240, 140, 840], [0.25, 360, 222, 720], [0.5, 385, 330, 560], [1, 385, 330, 560]] },
+  "12": { kind: "shot", img: "firewall", url: "/firewall", chip: "03 连得回", head: "防火墙改错了？<br><em>90 秒自动恢复</em>", sub: "防火墙每次修改先试用 90 秒，改错了会自动恢复。",
+    keys: [[0, 230, 60, 1200], [0.25, 240, 200, 820], [1, 240, 200, 820]], hl: [[256, 262, 600, 112, 0.3, 1]] },
+  "13": { kind: "shot", img: "forwards", url: "/forwards", chip: "03 连得回", head: "端口转发<br><em>动态域名</em>", sub: "端口转发和动态域名，也都在这里。",
+    keys: [[0, 230, 60, 1200], [0.3, 240, 120, 860], [1, 240, 120, 860]] },
+  "14": { kind: "check", chip: "04 放得心", head: "安全是<br><em>默认设置</em>", sub: "面板只在局域网监听，全程 HTTPS，用这台主机自己的账户登录。" },
+  "15": { kind: "shot", img: "operations", url: "/operations", chip: "04 放得心", head: "谁做过什么<br><em>都有记录</em>", sub: "谁在什么时候做了什么，都有记录。",
+    keys: [[0, 230, 60, 1200], [0.3, 240, 380, 820], [1, 240, 380, 820]], hl: [[250, 462, 806, 40, 0.35, 1], [250, 545, 806, 40, 0.5, 1]] },
+  "16": { kind: "term", term: "stop", chip: "04 放得心", head: "面板停了<br><em>虚拟机照常跑</em>", sub: "就算面板停了，虚拟机也照常运行。" },
+  "17": { kind: "term", term: "install", chip: "05 装得快", head: "<em>一条命令</em>安装", sub: "Linux 和 Windows 都能装，一条命令就能装好。" },
+  "18": { kind: "shot", img: "update", url: "/update", chip: "05 装得快", head: "网页里<br><em>一键更新</em>", sub: "以后有新版本，在网页里一键更新。",
+    keys: [[0, 230, 60, 1100], [0.3, 240, 260, 720], [1, 240, 260, 720]], hl: [[258, 548, 110, 46, 0.4, 1]] },
+  "19": { kind: "cta", sub: "GitHub 搜 OwO-Host，觉得有用，就点个 Star 吧。" },
+};
+const segs = TL.segs.map((x) => ({ ...x, end: x.start + x.dur, ...SEG[x.id] }));
+window.segs = segs;
+const segAt = (t) => segs.find((s) => t >= s.start && t < s.end) ?? (t < 0 ? segs[0] : segs.at(-1));
+const S = (id) => segs.find((s) => s.id === id);
+
+/* headlines: consecutive segments with the same text share one element */
+const heads = [];
+segs.forEach((s) => {
+  if (!s.head) return;
+  const last = heads.at(-1);
+  if (last && last.html === s.head && last.end === s.start) last.end = s.end;
+  else heads.push({ html: s.head, start: s.start, end: s.end });
+});
+heads[0].start = -1;
+heads.forEach((h, i) => { const d = document.createElement("div"); d.className = "headline abs"; d.id = "h" + i; d.innerHTML = h.html; $("heads").append(d); });
+
+const cam = $("cam");
+segs.filter((s) => s.kind === "shot").forEach((s) => {
+  const d = document.createElement("div"); d.className = "shot"; d.id = "shot" + s.id;
+  d.innerHTML = `<img src="shots/${s.img}.png">` + (s.hl ?? []).map((h, j) => `<div class="hl" id="hl${s.id}-${j}" style="left:${h[0]}px;top:${h[1]}px;width:${h[2]}px;height:${h[3]}px"></div>`).join("");
+  cam.append(d);
+});
+function keyAt(keys, f) {
+  if (f <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 1; i < keys.length; i++) if (f <= keys[i][0]) { const a = keys[i - 1], b = keys[i], k = ease(lin(f, a[0], b[0])); return [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * k); }
+  return keys.at(-1).slice(1);
+}
+
+const termScripts = {
+  stop: [[0.3, "$ ", "sudo owohostctl stop"], [1.6, "$ ", "vmrun list"], [2.2, "", "Total running VMs: 1\n/srv/vm/Atlas Linux.vmx"]],
+  install: [[0.3, "$ ", "sudo ./owohostctl install \\\n    -vm-user dev -vm-dir /srv/vm"], [2.3, "", "# 装成系统服务，开机自启"], [2.9, "$ ", "sudo owohostctl url"], [3.8, "url", "https://192.168.1.10:8780/k3f9x2ab"]],
+};
+function termHTML(lines, t) {
+  let html = "";
+  for (let i = 0; i < lines.length; i++) {
+    const [start, kind, text] = lines[i];
+    if (t < start) break;
+    const end = lines[i + 1] ? lines[i + 1][0] - 0.15 : start + 0.6;
+    const typed = kind === "$ " ? text.slice(0, Math.round(text.length * lin(t, start, Math.min(end, start + text.length * 0.035)))) : text;
+    const esc = typed.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    if (kind === "$ ") html += `<span class="p">$ </span>${esc}`;
+    else if (kind === "url") html += `<span class="u">${esc}</span>`;
+    else if (text.startsWith("#")) html += `<span class="c">${esc}</span>`;
+    else html += esc;
+    html += "\n";
+  }
+  const cursor = `<span class="cursor" style="opacity:${Math.floor(t * 2.5) % 2 ? 0 : 1}"></span>`;
+  const typing = lines.some(([start, kind, text], i) => kind === "$ " && t >= start && t < start + text.length * 0.035);
+  return typing ? html.replace(/\n$/, "") + cursor : html + `<span class="p">$ </span>` + cursor;
+}
+
+window.render = function (t) {
+  const cur = segAt(t);
+  // brand + chip
+  const r3 = S("03"), r19 = S("19");
+  set($("brand"), t >= r19.start ? 0 : 1 - lin(t, r3.start, r3.start + 0.25) + lin(t, r3.end - 0.25, r3.end));
+  $("chip").textContent = cur.chip ?? "";
+  set($("chip"), cur.chip ? 1 : 0);
+  heads.forEach((h, i) => set($("h" + i), fade(t, h.start, h.end, 0.22), `translateY(${(1 - ease(lin(t, h.start, h.start + 0.35))) * 30}px)`));
+
+  // 01 phone
+  const p1 = S("01"), l1 = t - p1.start;
+  set($("phone"), fade(t, -1, p1.end + 0.1, 0.3));
+  const sc = 520 / 1170, top = -300 * 3 * sc;
+  ["p0", "p1", "p2"].forEach((id) => ($(id).style.top = top + "px"));
+  $("p1").style.opacity = lin(l1, 1.75, 1.85); $("p2").style.opacity = lin(l1, 3.0, 3.25);
+  const tx = 279.5 * 520 / 390, ty = (773 - 300) * 520 / 390, tp = lin(l1, 1.45, 2.0);
+  $("tap").style.left = tx - 45 + "px"; $("tap").style.top = ty - 45 + "px";
+  set($("tap"), tp > 0 && tp < 1 ? 1 - tp : 0, `scale(${0.6 + tp * 1.2})`);
+  set($("badge"), fade(t, p1.start + 3.25, p1.end + 0.1, 0.2), `scale(${pop(l1, 3.25)})`);
+
+  // 02 pain
+  const p2 = S("02"), l2 = t - p2.start;
+  set($("pain"), fade(t, p2.start, p2.end + 0.05, 0.2));
+  [0, 1, 2].forEach((i) => {
+    const a = 0.2 + i * 0.3, out = 2.6;
+    set($("pc" + i), l2 < out ? lin(l2, a, a + 0.2) : 1 - lin(l2, out, out + 0.25), `scale(${l2 < out ? pop(l2, a) : 1 - 0.1 * lin(l2, out, out + 0.25)})`);
+    const x = $("pc" + i).querySelector(".x");
+    if (!x.innerHTML) x.innerHTML = '<svg viewBox="0 0 64 64"><path d="M14 14L50 50M50 14L14 50" stroke="#dc2626" stroke-width="7" stroke-linecap="round"/></svg>';
+    const b = 1.2 + i * 0.3;
+    set(x, lin(l2, b, b + 0.1), `scale(${1.6 - 0.6 * ease(lin(l2, b, b + 0.18))})`);
+  });
+  set($("browser"), lin(l2, 2.8, 3.0), `scale(${pop(l2, 2.8, 0.45)})`);
+
+  // 03 reveal
+  const l3 = t - r3.start;
+  set($("reveal"), fade(t, r3.start, r3.end + 0.05, 0.25));
+  set($("rlogo"), lin(l3, 0.15, 0.4), `scale(${pop(l3, 0.15, 0.5)})`);
+  set($("rname"), lin(l3, 0.45, 0.7), `translateY(${(1 - ease(lin(l3, 0.45, 0.8))) * 40}px)`);
+  set($("rsub"), lin(l3, 0.7, 0.95));
+  [0, 1, 2].forEach((i) => set($("tg" + i), lin(l3, 1.6 + i * 0.5, 1.8 + i * 0.5), `scale(${pop(l3, 1.6 + i * 0.5)})`));
+  const drift = lin(t, r3.start, r3.end) * 60;
+  set($("bg0"), 0.18, `translate(${-420 + drift}px, 140px) rotate(-8deg)`);
+  set($("bg1"), 0.18, `translate(${600 - drift}px, 1430px) rotate(-8deg)`);
+
+  // window: fades in and out only where a run of shot segments begins or ends
+  let winO = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (segs[i].kind !== "shot" || (segs[i - 1] && segs[i - 1].kind === "shot")) continue;
+    let j = i; while (segs[j + 1] && segs[j + 1].kind === "shot") j++;
+    winO = Math.max(winO, fade(t, segs[i].start, segs[j].end, 0.3));
+  }
+  set($("window"), winO, cur.kind === "shot" && (segs[segs.indexOf(cur) - 1]?.kind !== "shot") ? `translateY(${(1 - ease(lin(t, cur.start, cur.start + 0.4))) * 80}px)` : "");
+  set($("tag"), cur.tag ? fade(t, cur.start, cur.end, 0.2) : 0);
+  segs.filter((s) => s.kind === "shot").forEach((s) => {
+    const el = $("shot" + s.id);
+    if (t < s.start - 0.001 || t >= s.end + 0.3) { el.style.visibility = "hidden"; return; }
+    const o = Math.min(lin(t, s.start, s.start + 0.3), 1 - lin(t, s.end, s.end + 0.3));
+    const [x, y, w] = keyAt(s.keys, lin(t, s.start, s.end)), k = 960 / w;
+    set(el, o, `scale(${k}) translate(${-x}px, ${-y}px)`);
+    (s.hl ?? []).forEach((h, j) => {
+      const a = s.start + h[4] * s.dur, b = s.start + h[5] * s.dur;
+      set($(`hl${s.id}-${j}`), fade(t, a, b + 0.01, 0.2), `scale(${1 + 0.06 * (1 - ease(lin(t, a, a + 0.3)))})`);
+    });
+  });
+  if (cur.kind === "shot") $("url").textContent = "https://192.168.1.10:8780" + (cur.url === "/" ? "" : cur.url);
+
+  // 14 checklist
+  const c = S("14"), lc = t - c.start;
+  set($("check"), fade(t, c.start, c.end + 0.05, 0.25));
+  [0.4, 1.9, 3.4, 5.0].forEach((a, i) => set($("ci" + i), lin(lc, a, a + 0.2), `translateX(${(1 - ease(lin(lc, a, a + 0.4))) * 60}px)`));
+
+  // 16, 17 terminal
+  const st = S("16"), inst = S("17");
+  set($("term"), Math.max(fade(t, st.start, st.end, 0.2), fade(t, inst.start, inst.end, 0.2)));
+  if (t >= st.start && t < inst.end) $("tbody").innerHTML = t < inst.start ? termHTML(termScripts.stop, t - st.start) : termHTML(termScripts.install, t - inst.start);
+
+  // 19 cta
+  const lt = t - r19.start;
+  set($("cta"), lin(lt, 0, 0.3));
+  set($("clogo"), lin(lt, 0.1, 0.3), `scale(${pop(lt, 0.1, 0.5)})`);
+  set($("cname"), lin(lt, 0.3, 0.5));
+  set($("csearch"), lin(lt, 0.6, 0.8), `scale(${pop(lt, 0.6)})`);
+  set($("curl"), lin(lt, 1.2, 1.4)); set($("cmeta"), lin(lt, 1.6, 1.8));
+  const press = lin(lt, 3.0, 3.15) - lin(lt, 3.15, 3.4);
+  set($("star"), lin(lt, 2.2, 2.4), `scale(${pop(lt, 2.2) * (1 - 0.08 * press)})`);
+  $("star").style.background = lt > 3.15 ? "#1d4ed8" : "#0f172a";
+
+  // subtitle: from the start of the line to the end of the segment
+  const subOn = cur.sub && t >= cur.start + TL.lead - 0.1;
+  $("subtext").textContent = subOn ? cur.sub : "";
+  set($("subtitle"), subOn ? fade(t, cur.start + TL.lead - 0.1, cur.end, 0.15) : 0);
+};
+window.render(Number(new URLSearchParams(location.search).get("t") ?? 0));
+</script></body></html>

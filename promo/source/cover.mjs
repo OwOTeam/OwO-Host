@@ -1,0 +1,22 @@
+import { createRequire } from "node:module";
+const repo = new URL("../../", import.meta.url).pathname; // promo/source → repository root
+const require = createRequire(repo + "web/package.json");
+const { chromium } = require("playwright");
+const dir = new URL(".", import.meta.url).pathname;
+const out = process.argv[2];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--allow-file-access-from-files"] });
+const page = await browser.newPage({ viewport: { width: 1080, height: 1440 } });
+await page.goto("file://" + dir + "cover.html");
+await page.waitForLoadState("networkidle");
+await page.evaluate(() => document.fonts.ready);
+await page.screenshot({ path: out + "/cover-xiaohongshu-3x4.jpg", type: "jpeg", quality: 92 });
+const v = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+await v.goto("file://" + dir + "comp.html?t=4.2");
+await v.waitForLoadState("networkidle");
+await v.evaluate(() => document.fonts.ready);
+await v.screenshot({ path: out + "/cover-tiktok-9x16.jpg", type: "jpeg", quality: 92 });
+const subs = await v.evaluate(() => window.segs.map((s) => [s.start + TL.lead, s.start + TL.lead + s.voice + 0.3, s.sub]));
+const ts = (s) => { const ms = Math.round(s * 1000); const p = (n, w = 2) => String(n).padStart(w, "0"); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
+const srt = subs.map(([a, b, text], i) => `${i + 1}\n${ts(a)} --> ${ts(b)}\n${text}\n`).join("\n");
+(await import("node:fs")).writeFileSync(out + "/owo-host-promo-zh.srt", srt);
+await browser.close();
