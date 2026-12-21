@@ -100,7 +100,7 @@ Linux 上面板以普通用户运行，读不到整张表时向 root 辅助服�
 |FR|交付物与验收|模块|验证|
 |---|---|---|---|
 |011|登录后才能读数据和操作；连续输错会限速（单一管理员密码已由 FR-059 的系统账户登录取代）|auth、httpapi|接口测试、浏览器冒烟|
-|012|可监听局域网地址，仅限 HTTPS；没给证书时自动生成自签证书（缺密码时拒绝启动的规则已随 FR-059 取消）|cmd/owohost|启动参数测试、另一台电脑访问|
+|012|可监听局域网或公网地址（FR-076 起可同时多个），仅限 HTTPS；没给证书时自动生成自签证书（缺密码时拒绝启动的规则已随 FR-059 取消）|cmd/owohost|启动参数测试、另一台电脑访问|
 |013|开机、正常关机、重启、挂起、强制关机；结果以实际电源状态为准|vmware、power、web|模拟器测试、测试虚拟机实测|
 |014|受保护的虚拟机在关机、重启、挂起前要输入名称；每次操作留记录|power、httpapi|接口测试、日志检查|
 |015|Linux 系统服务开机自启；宿主机关机时虚拟机先正常关闭|deploy/linux|宿主机整机重启|
@@ -109,7 +109,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 ### 访问与登录
 
-`-listen` 默认 `auto`：监听默认路由的局域网地址，找不到时监听 127.0.0.1（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。监听局域网地址时启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
+`-listen` 默认 `auto`：宿主机有公网地址时监听公网地址，否则监听默认路由的局域网地址，都找不到时监听 127.0.0.1（FR-076）（见 [v0.5 的监听地址与 vmrest 账号](#监听地址与-vmrest-账号)）。监听局域网地址时启用 HTTPS。证书用 `-tls-cert`、`-tls-key` 指定，没有时首次启动生成自签证书。不对公网开放。
 
 用这台主机的系统账户登录，见 [系统账户登录](#系统账户登录fr-059)（v0.7 之前是单一管理员密码）。会话放在内存，12 小时过期，重启服务后重新登录。Cookie 带 HttpOnly 和 SameSite=Strict，经 HTTPS 访问时再带 Secure。写请求用标准库跨站保护，并核对 Host。
 
@@ -402,7 +402,7 @@ vmrest 不能创建空白虚拟机，也没有快照接口，所以：
 
 两项都在“设置”页，要“系统”板块的管理权限，修改前要再输一次自己的密码。
 
-监听地址：只能选本机或网卡上的私有地址（RFC 1918、IPv6 ULA），公网地址和“全部地址”只能在命令行指定。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owohostctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成。
+监听地址：FR-076 起可同时选 1 到 4 个本机、局域网或公网网卡地址；不接受“全部地址”。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owohostctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成。
 
 vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废。创建后重启 vmrest 才生效：Linux 上只结束 `owohost-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owohostctl` 管理时结束它；其他情况提示手动重启。
 
@@ -484,7 +484,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |操作|规则|
 |---|---|
 |安装|走组件安装（FR-075）：有 `apt-get` 时安装 `wireguard-tools iptables qrencode`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
-|新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30）；端口 1–65535，不和其他接口重复；对外地址（域名或 IP）写进客户端配置；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
+|新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30），可再加一个 IPv6 地址（FR-076）；端口 1–65535，不和其他接口重复；对外地址（域名或 IP）写进客户端配置；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
 |添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对；服务端生成的私钥存在辅助服务的状态里（root 0600），之后可再次下载配置或显示二维码，每次都要再输自己的密码并留记录；新用户各有一把预共享密钥|
 |停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线|
 |删除接口|先 `disable --now`，再删配置和状态|
@@ -493,7 +493,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |轮换|换一对新密钥，地址不变，旧配置立即失效|
 |改设置|对外地址、DNS、客户端路由只影响之后下载的客户端配置；改端口会重启接口并同步防护规则，路由器的端口转发要自己改|
 
-暂不做：IPv6 地址、在网页里恢复备份（备份文件在 `/var/lib/owohost-admin/backups`，需要时在宿主机上手工恢复）。
+暂不做：只有 IPv6 的接口、在网页里恢复备份（备份文件在 `/var/lib/owohost-admin/backups`，需要时在宿主机上手工恢复）。
 
 ### 局域网网关与接管（FR-045）
 
@@ -502,7 +502,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |功能|做法|
 |---|---|
 |NAT 转发|`PostUp`/`PostDown` 用 iptables 放行 `FORWARD` 并对隧道网段做 `MASQUERADE` 到局域网网卡；网卡用 `ip route get <局域网网关>` 识别|
-|IP 转发|写 `/etc/sysctl.d/99-wireguard.conf` 并 `sysctl -w net.ipv4.ip_forward=1`|
+|IP 转发|写 `/etc/sysctl.d/99-wireguard.conf` 并 `sysctl -w net.ipv4.ip_forward=1`；有 IPv6 网段时先给局域网网卡设 `accept_ra=2`，再开启 IPv6 转发（FR-076）|
 |SSH/RDP 防护|systemd 单元 `wg-home-firewall.service` 运行 `/usr/local/sbin/wg-home-firewall.sh`：链 `WG-HOME-GUARD` 只允许局域网和隧道网段访问 SSH、RDP 端口，并放行 WireGuard 的 UDP 端口。沿用旧脚本的名称，接管时不中断；之后由面板改写|
 |诊断|IP 转发、UDP 端口放行规则、防护链、端口是否在监听、对外地址能否解析；附 `journalctl -u wg-quick@<接口>` 最近 80 行|
 |修复|重新开启 IP 转发、写防护规则、`enable` 并重启接口|
@@ -510,7 +510,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 接管手工配置的接口：
 
-1. 预览（只读）：解析 `/etc/wireguard/<接口>.conf`。`Address`、`ListenPort`、`PrivateKey` 之外的接口设置（`PostUp`、`PostDown`、`MTU`、`DNS` 等）原样保留。用户名取 `# client:名称` 注释。有 `SaveConfig = true`、多个地址、用户的 `AllowedIPs` 不是网段内单个地址时拒绝接管并说明原因。
+1. 预览（只读）：解析 `/etc/wireguard/<接口>.conf`。`Address`、`ListenPort`、`PrivateKey` 之外的接口设置（`PostUp`、`PostDown`、`MTU`、`DNS` 等）原样保留。用户名取 `# client:名称` 注释。有 `SaveConfig = true`、多于一个 IPv4 或 IPv6 地址、用户的 `AllowedIPs` 不是一个 IPv4 主机加最多一个 IPv6 主机时拒绝接管并说明原因。
 2. 旧脚本的文件：读 `/etc/wireguard/home-manager.env`（局域网网段、网关、SSH/RDP 端口、对外地址）和 `/root/wireguard-clients/`：`<名称>.conf` 里的客户端私钥、DNS 和路由导入后可以再次下载；`<名称>.disabled.peer` 导入为停用的用户。
 3. 页面预填对外地址、DNS、客户端路由，确认后接管。
 4. 写入前比较新旧配置的实际效果（接口设置和每个用户的公钥、预共享密钥、地址），不完全相同就不写。相同时只换文件并 `wg syncconf`，已连接的客户端不断线。
@@ -1188,7 +1188,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 语言包结构：
 
-- **前端（`web/src/locales/`）**：按功能拆分为多个 JSON 模块，英语放在 `locales/en/`，每种语言一个同名目录（如 `locales/zh-CN/`），在 `locales/index.ts` 注册。`locales/types.ts` 以英语键集作为类型约束，缺键在编译期直接报错；运行时由 `web/src/i18n.ts` 通过 `i18next` 加载，带变量的句子使用 `fmt` 的 `{name}` 占位符，不拼接字符串。
+- **前端（`web/src/locales/`）**：按功能拆分为多个 JSON 模块，英语放在 `locales/en/`，每种语言一个同名目录（如 `locales/zh-CN/`），在 `locales/index.ts` 注册。`locales/types.ts` 以英语键集作为类型约束，缺键在编译期直接报错；运行时由 `web/src/i18n.ts` 通过 `i18next` 加载，带变量的句子使用 `fmt` 的 `{name}` 占位符，不拼接字符串。标点也放进语言包：列举用 `t.listSeparator`（`, ` / `、`），带括号的补充说明用 `withNote()`（`a (b)` / `a（b）`），“标签：值”用 `t.labelValue`；代码里不写中文标点。
 - **Go 端（`internal/i18n/`）**：英文原文写在代码里并兼作键，`locales/*.json`（当前为 `zh-CN.json`，构建时嵌入）存放“英文原文 → 译文”映射；支持嵌套 `i18n.Message`、`i18n.List` 列表连接与 `%w` 错误包装。单测检查每种语言都译全了代码中的文本且格式占位符一致。
 - **文档**：主路径（`README.md`、`docs/*.md`）为英文，简体中文保留为 `*.zh-CN.md`，并在各自顶部互链；发布包内同时附带 `README.md` 和 `README.zh-CN.md`。
 
@@ -1200,6 +1200,8 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |HTTP 接口|`owo-lang` Cookie → `Accept-Language` → 面板默认语言 `i18n.Default()`|错误提示、操作记录说明与告警列表按读者当前语言返回；告警和邮件同时保存多语言文本，历史条目兼容旧格式|
 |`owohostctl` / `owohost`|`OWOHOST_LANG` → `LC_ALL` / `LC_MESSAGES` / `LANG` → 系统显示语言（Windows `GetUserDefaultUILanguage`）→ `en`|未识别的地区值（如 `C`、`fr_FR`）回退到英语|
 |告警、邮件与后台日志|`owohostctl config set language en\|zh-CN\|auto`（写入 Linux `OWOHOST_LANG` 或 Windows `config.json`）|`auto` 时跟随服务所在系统的语言；用于没有浏览器读者的通知场景|
+
+性能阈值表在一行放得下时每项指标一行；卡片宽度（不是窗口宽度）小于 50rem 时，和其他表格（`.row-cards`）一样每项指标变成一张小卡片：名称在上，字段并排，标签在控件上方。
 
 ## 组件检测与安装（FR-075）
 
@@ -1216,7 +1218,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 |项|规则|
 |---|---|
-|页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。概览在缺 VMware 时提示并隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
+|页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；卡片先说明缺什么，再用字段列表（与 WireGuard 页的接口信息同一样式）写出“用于”和“软件包”；VMware 写成编号步骤，命令用共用的命令样式并附复制按钮；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。概览在缺 VMware 时提示并隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
 |安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
 |Linux 服务|owohost-vmrest 带 `ConditionFileIsExecutable=/usr/bin/vmrest`，owohost 只 `Wants=` 它；`stop-guests.sh` 找不到 vmrun 时直接退出。服务文件只在 `owohostctl install` 时写入，已装好的机器重新安装一次才换上|
 |体检|`owohostctl doctor` 在没有 Workstation 时报“警告”并给出下载方法，不再检查 vmrest|
@@ -1226,6 +1228,36 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |`GET /api/v1/components`|`{"components":[{"id","installed","canInstall","packages"}]}`；任何登录账户可读（侧栏据此显示页面）。特权服务没开、太旧或在 Windows 上时只有 `vmware`|
 |`POST /api/v1/admin/components/{id}/install`|“主机访问”管理权限与再次验证；写入操作记录（`admin`/`componentInstall`，详情为组件 ID）。未知组件 404 `notFound`，没有 apt 501 `noApt`，失败 502 `installFailed`|
 |特权服务 `GET /v1/components`、`POST /v1/components/{id}/install`|只在 Linux 的 `full` 档提供；组件和软件包只写在特权服务里|
+
+## IPv6：监听地址与 WireGuard（FR-076）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|076|面板可同时监听 1 到 4 个地址，IPv4、IPv6 均可；`auto` 优先公网地址，没有时用局域网地址。WireGuard 接口可在 IPv4 之外再加一个 IPv6 网段；局域网网关同样转发、伪装并保护 IPv6|netcfg、ctl、cmd/owohost、httpapi（system、forwards）、Listen、hostadmin、agent（wireguard、gateway）、WireGuard|netcfg、ctl 与设置接口测试；双栈模型、接管与网关的特权服务测试；`settings.mjs`、`wireguard.mjs`；开发机上同时在两个地址应答|
+
+监听地址：
+
+|项|规则|
+|---|---|
+|取值|`-listen`（以及 `owohostctl config set listen`）是 `auto`，或 1 到 4 个具体的 IP 地址，用逗号分隔；不接受“全部地址”（`0.0.0.0`、`::`）、组播和链路本地地址。第一个地址用于面板的链接和 URL；每个地址各开一个监听并写进证书，启动时打不开的地址记日志后跳过，只要还有能用的|
+|`auto`|公网 IPv4，其次公网 IPv6，其次局域网 IPv4，其次局域网 IPv6，最后 `127.0.0.1`；同类里默认路由使用的地址优先。会变的 IPv6 地址（隐私临时地址、已弃用、待定或重复地址检测失败的，Linux 上读 `/proc/net/if_inet6`）既不自动选，也不列出|
+|设置页|列出本机回环和已启用网卡上的全部局域网、公网地址，放在一个带细线分隔的列表里，每行地址在上、网卡名在下（灰色小字），整行可点，已选的行带底色，公网地址右侧有琥珀色“公网”标签；图例写出已选几个、最多几个；最多勾选 4 个。勾选了公网地址时给出警告，确认窗口里也提示。试用、保留、换回对整组地址照旧|
+|节点|监听有局域网地址时对外宣告局域网地址，否则宣告第一个非本机地址。发现本身仍走 IPv4 广播|
+|端口转发|不受影响：仍只提供本机和局域网地址（`netcfg.LAN()`），默认局域网地址|
+
+行为变化：使用 `auto` 的安装，如果宿主机有公网地址，升级后改为监听公网地址，不再监听局域网地址。想保留局域网访问，在设置页勾选局域网地址（单独或与公网地址一起），或运行 `owohostctl config set listen <局域网地址>`。
+
+WireGuard IPv6（双栈，IPv4 仍必填）：
+
+|项|规则|
+|---|---|
+|接口|可选 `address6`：/48 到 /120 网段里的主机地址，不能是链路本地或组播，例如 `fd42:8::1/64`。服务端文件写 `Address = <v4>, <v6>`；默认客户端路由加上 IPv6 网段（网关还加局域网 IPv6 网段）|
+|用户|每个用户再分一个最小的空闲 IPv6 地址；手动指定的 `address6` 必须在网段内且未被占用。服务端写 `AllowedIPs = <v4>/32, <v6>/128`，客户端写 `Address = <v4>/32, <v6>/128`|
+|修改|设置里可以添加、更换或清空 IPv6 网段：换新网段时用户重新编号（需要重新下载配置），网关里面板写的转发行随之改写，手写的行保留|
+|网关|可选 `lanCidr6`。有 IPv6 网段时 `PostUp`/`PostDown` 增加 `ip6tables` 转发和伪装；`99-wireguard.conf` 在 `net.ipv6.conf.all.forwarding=1` 之前写 `net.ipv6.conf.<局域网网卡>.accept_ra=2`，否则开启 IPv6 转发的主机会忽略路由通告，丢掉自己的 IPv6 地址和路由|
+|防护|只要装了 `ip6tables`，防护脚本就用它重复一遍规则，只有 IPv4 的接口也一样（以前宿主机有公网 IPv6 时 SSH/远程桌面在 IPv6 上没有防护）。IPv6 允许的来源：`fe80::/10`、`fc00::/7`、隧道的 IPv6 网段和局域网 IPv6 网段|
+|接管|有一个 IPv4 和最多一个 IPv6 地址的文件、用户有一个 /32 和最多一个 /128 的，按原样接管|
+|诊断|接口有 IPv6 网段时多检查 IPv6 转发|
 
 ## 部署与管理工具 owohostctl
 

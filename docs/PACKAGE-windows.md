@@ -27,7 +27,7 @@ The installer asks for the vmrest address and a VM to protect; press Enter for t
 | `owohostctl update` | Update the panel |
 | `owohostctl rollback` | Switch back to the previous program |
 
-To create or register VMs in the panel, also run `owohostctl config set vm-dir D:\VMs` (use your directory). The panel listens on the LAN address over HTTPS with a self-signed certificate, so the browser warns the first time; without the sign-in entry every path returns 404; if another computer cannot open it, check Windows Firewall. Pairing with other panels on the LAN ("Nodes") uses the panel port; discovery uses UDP 8781, allow it in Windows Firewall if needed. With an NVIDIA GPU the overview shows video memory. The firewall page needs `owohostctl admin on` run once in a terminal opened with "Run as administrator".
+To create or register VMs in the panel, also run `owohostctl config set vm-dir D:\VMs` (use your directory). The panel listens on the host's public address when it has one, else on the LAN address (Settings can pick up to four, IPv4 or IPv6), over HTTPS with a self-signed certificate, so the browser warns the first time; without the sign-in entry every path returns 404; if another computer cannot open it, check Windows Firewall. Pairing with other panels on the LAN ("Nodes") uses the panel port; discovery uses UDP 8781, allow it in Windows Firewall if needed. With an NVIDIA GPU the overview shows video memory. The firewall page needs `owohostctl admin on` run once in a terminal opened with "Run as administrator".
 
 The interface follows the browser's language (English or Chinese) and can be switched at the top right. Alerts and email use the system language; set it with `owohostctl config set language en|zh-CN`.
 

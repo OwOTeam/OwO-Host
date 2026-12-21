@@ -58,7 +58,7 @@ Take them from a throwaway mock panel, never from a real host: the overview, dev
 ## Facts that are easy to get wrong in docs
 
 - `owohost-guests` stops all running VMs **at the same time** (parallel `vmrun stop … soft`, up to 10 minutes), not one by one.
-- `-listen` default is `auto` (not `127.0.0.1`).
+- `-listen` default is `auto` (not `127.0.0.1`): a public IPv4/IPv6 address when the host has one, else the LAN address; it may list up to four addresses separated by commas (FR-076).
 - VMware Workstation is optional: without it `owohost-vmrest` is skipped (`ConditionFileIsExecutable`), the panel runs and hides its VM pages. The panel never installs Workstation (Broadcom licence); WireGuard, nftables and smartmontools it can install with apt (FR-075). Unit files change only on `owohostctl install`, not on updates.
 - Session cookie gets `Secure` only over HTTPS.
 - Elevation (再次输入自己的密码) lasts 5 minutes and is required for host-access writes, forwards, DDNS, terminal/keys, listen address, vmrest account and VM folders — not for power operations or update install.

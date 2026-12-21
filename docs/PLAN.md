@@ -320,3 +320,13 @@ Design: [DESIGN.md](DESIGN.md#components-detection-and-installation-fr-075).
 | M64 Components | FR-075 | Without VMware Workstation the Linux services no longer restart in a loop and sign-in works; Workstation, WireGuard, nftables and smartmontools are detected, pages with a missing one show only how to install it, and apt-installable ones install after a confirmation and elevation. Helper, API, doctor and unit-file tests, browser tests; install acceptance on a Debian host without Workstation. |
 
 2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build and stylesheet scope check passed; `needs.mjs`, `wireguard.mjs` and the VM, settings, health, firewall, Cockpit and layout browser tests passed with stand-ins on a Linux development machine; `systemd-analyze verify` accepts the new unit files and a transient user unit confirmed the condition skips without restarts. Released in v0.10.5. Installing on a real host without Workstation is not yet accepted.
+
+## IPv6: Listen Addresses and WireGuard
+
+Design: [DESIGN.md](DESIGN.md#ipv6-listen-addresses-and-wireguard-fr-076).
+
+| Milestone | Scope | Contents and exit criteria |
+|---|---|---|
+| M65 IPv6 | FR-076 | Several listen addresses at once, `auto` preferring a public address; WireGuard dual stack with IPv6 forwarding, masquerading and guard. Unit and helper tests, browser tests; on a real host: listen on a public IPv6 address and a LAN address at once, create a dual-stack gateway interface on a test machine and connect a client over IPv6 without the host losing its own IPv6 address. |
+
+2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check, and the settings, WireGuard, layout, i18n, forwards and related browser tests passed on a Linux development machine; the panel served `127.0.0.1` and `::1` at once. Released in v0.11.0. The real-host steps above are not done yet; the gateway's IPv6 rules have only run against a stand-in for the system commands.

@@ -2,6 +2,26 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.11.0 — 2026-12-21
+
+### Added
+
+- Listen addresses: the panel can listen on up to four addresses at once, IPv4 and IPv6, LAN or public. Settings lists public addresses too, marked and with a warning; `-listen` and `owohostctl config set listen` take a comma-separated list.
+- WireGuard: an interface can have an IPv6 network beside its IPv4 one. Users get an IPv6 address too, client configurations carry both, and a LAN gateway forwards and masquerades IPv6 (keeping the host's router advertisements, so it keeps its own IPv6 address). Dual-stack interfaces can be adopted.
+
+### Changed
+
+- Settings, Alerts and the install prompts read more clearly: the listen addresses are one list with the interface under each address and a "Public" tag; the threshold table turns into cards with aligned fields when narrow; the "needs to be installed" card lists what it is for and the packages, and VMware's steps are numbered.
+- `auto` now prefers a public IPv4 or IPv6 address of the host, and uses the LAN address only when there is none. An installation on `auto` whose host has a public address moves there after the upgrade; tick the LAN address on the Settings page to keep it. IPv6 privacy addresses, which change daily, are never chosen.
+
+### Fixed
+
+- WireGuard LAN gateway: the SSH/RDP protection now also applies over IPv6. Before, a host with a public IPv6 address left the guarded ports reachable from the internet over IPv6.
+- WireGuard: the default endpoint no longer keeps the brackets when the panel was opened at an IPv6 address.
+
+- English interface: lists, notes in brackets and "label: value" pairs no longer show Chinese punctuation (for example the listen addresses in Settings and the members on Access control).
+- Alerts: the performance threshold table no longer wraps or spills its units at medium widths; when a row does not fit, each metric shows as a card with its fields aligned.
+
 ## v0.10.5 — 2026-12-21
 
 ### Added

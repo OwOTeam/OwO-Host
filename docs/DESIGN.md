@@ -100,7 +100,7 @@ Target host is headless Debian 13 (Workstation 26). Open the panel in a browser 
 | FR | Deliverable and acceptance | Module | Verification |
 |---|---|---|---|
 | 011 | Sign in required to read data or act; consecutive wrong passwords rate-limited (single admin password replaced by FR-059 host account sign-in) | auth, httpapi | API tests, browser smoke |
-| 012 | Can listen on LAN address, HTTPS only; generates self-signed cert when none given (refuse-to-start without password removed with FR-059) | cmd/owohost | Startup flag tests, remote PC access |
+| 012 | Can listen on LAN or public addresses, several at once since FR-076, HTTPS only; generates self-signed cert when none given (refuse-to-start without password removed with FR-059) | cmd/owohost | Startup flag tests, remote PC access |
 | 013 | Power on, shut down, restart, suspend, force off; outcome reflects actual power state | vmware, power, web | Simulator tests, test VM validation |
 | 014 | Protected VMs require typing the name before shut down, restart or suspend; every action recorded | power, httpapi | API tests, journal check |
 | 015 | Linux systemd services start at boot; VMs shut down gracefully on host poweroff | deploy/linux | Full host reboot |
@@ -109,7 +109,7 @@ NFR-05 Security: unauthenticated LAN clients can neither read data nor act; pass
 
 ### Access and Sign-In
 
-`-listen` defaults to `auto`: listens on the default route's LAN address, falling back to `127.0.0.1` (see [Listen Address and vmrest Account](#listen-address-and-vmrest-account)). Enables HTTPS when listening on a LAN address. Certificates are passed via `-tls-cert` and `-tls-key`, or generated self-signed on first start. Never expose to the public internet.
+`-listen` defaults to `auto`: a public address of the host when it has one, else the default route's LAN address, falling back to `127.0.0.1` (FR-076) (see [Listen Address and vmrest Account](#listen-address-and-vmrest-account)). Enables HTTPS when listening on a LAN address. Certificates are passed via `-tls-cert` and `-tls-key`, or generated self-signed on first start. Never expose to the public internet.
 
 Sign in with host OS accounts, see [Host Account Sign-In](#host-account-sign-in-fr-059) (before v0.7 this used a single admin password). Sessions live in memory for 12 hours and require re-signing in after service restarts. Cookies carry `HttpOnly` and `SameSite=Strict`, plus `Secure` over HTTPS. State-changing requests use standard-library cross-origin checks and `Host` validation.
 
@@ -402,7 +402,7 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 
 Both live in Settings, require "System" management permission, and require elevation before editing.
 
-Listen address: allows only loopback or private NIC addresses (RFC 1918, IPv6 ULA); public addresses and wildcard listeners can only be set on the CLI. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate when missing the new IP.
+Listen address: since FR-076 one to four loopback, LAN or public NIC addresses at once; wildcard listeners are refused. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate when missing the new IP.
 
 vmrest account: "Create new account" or "Use existing account." Creation runs `vmrest -C` inside a PTY and answers prompts; because `vmrest -C` always overwrites the caller's `vmrest.cfg` (`~/.vmrestCfg` on Linux) without asking, the UI confirms first when one exists. Credentials are saved in `vmrest.json` in the data dir (DPAPI-encrypted on Windows, 0600 on Linux) and invalidated if CLI flags or env vars change. Taking effect requires restarting vmrest: on Linux, kills only the process in `owohost-vmrest.service` so systemd restarts it; on Windows, kills vmrest only when managed by `owohostctl`; otherwise asks the operator to restart manually.
 
@@ -484,7 +484,7 @@ Uses only `wg`, `wg-quick` and systemd `wg-quick@<iface>`. Panel-created interfa
 | Action | Rules |
 |---|---|
 | Install | Through the component install (FR-075): installs `wireguard-tools iptables qrencode` via `apt-get` (`--no-install-recommends`), up to 10 minutes; prompts manual install if apt is absent. |
-| Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30); port 1–65535, unique across interfaces; endpoint (domain or IP) written into client configs; default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
+| Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30), plus an optional IPv6 one (FR-076); port 1–65535, unique across interfaces; endpoint (domain or IP) written into client configs; default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
 | Add peer | Name ≤ 40 chars, unique; assigns next free subnet IP or uses specified IP; accepts client-supplied public key or generates key pair server-side (private key saved in helper state `0600` root so config and QR can be re-downloaded anytime with elevation and audit); each new peer gets a unique preshared key. |
 | Disable, enable, delete peer | Updates state and regenerates config; if running, applies `wg syncconf` with `wg-quick strip` so connected peers stay online. |
 | Delete interface | `disable --now`, then removes config and state. |
@@ -492,7 +492,7 @@ Uses only `wg`, `wg-quick` and systemd `wg-quick@<iface>`. Panel-created interfa
 | Rotate | Issues a new key pair keeping the same IP; old config stops working immediately. |
 | Edit settings | Endpoint, DNS and client routes affect future config downloads only; port changes restart the interface and update guard rules (router port forwards must be updated manually). |
 
-Not included: IPv6 addresses, in-panel backup restore (backups sit in `/var/lib/owohost-admin/backups` for manual host recovery).
+Not included: IPv6-only interfaces, in-panel backup restore (backups sit in `/var/lib/owohost-admin/backups` for manual host recovery).
 
 ### LAN Gateway Mode and Adoption (FR-045)
 
@@ -501,7 +501,7 @@ Replaces the legacy manual `wireguard-manager.sh` script. Optional "LAN gateway"
 | Feature | Mechanism |
 |---|---|
 | NAT forwarding | `PostUp`/`PostDown` configure iptables `FORWARD` allow and `MASQUERADE` for the tunnel subnet out the LAN NIC; NIC detected via `ip route get <lanGateway>`. |
-| IP forwarding | Writes `/etc/sysctl.d/99-wireguard.conf` and runs `sysctl -w net.ipv4.ip_forward=1`. |
+| IP forwarding | Writes `/etc/sysctl.d/99-wireguard.conf` and runs `sysctl -w net.ipv4.ip_forward=1`; with an IPv6 network also IPv6 forwarding, after `accept_ra=2` on the LAN device (FR-076). |
 | SSH/RDP guard | systemd unit `wg-home-firewall.service` runs `/usr/local/sbin/wg-home-firewall.sh`: chain `WG-HOME-GUARD` allows SSH/RDP only from LAN and tunnel subnets plus WireGuard UDP port. Keeps legacy unit/script names so adoption causes zero interruption; rewritten by panel afterwards. |
 | Diagnose | Checks IP forwarding, UDP port allow rule, guard chain, listening port and endpoint DNS resolution; attaches last 80 lines of `journalctl -u wg-quick@<iface>`. |
 | Repair | Re-enables IP forwarding, rewrites guard rules, enables and restarts interface. |
@@ -509,7 +509,7 @@ Replaces the legacy manual `wireguard-manager.sh` script. Optional "LAN gateway"
 
 Adopting a manually configured interface:
 
-1. Preview (read-only): parses `/etc/wireguard/<iface>.conf`. Interface lines outside `Address`, `ListenPort` and `PrivateKey` (`PostUp`, `PostDown`, `MTU`, `DNS`, etc.) are preserved verbatim. Peer names read from `# client:name` comments. Refuses adoption with explanation if `SaveConfig = true`, multiple addresses exist, or a peer's `AllowedIPs` is not a single host IP inside the subnet.
+1. Preview (read-only): parses `/etc/wireguard/<iface>.conf`. Interface lines outside `Address`, `ListenPort` and `PrivateKey` (`PostUp`, `PostDown`, `MTU`, `DNS`, etc.) are preserved verbatim. Peer names read from `# client:name` comments. Refuses adoption with explanation if `SaveConfig = true`, there is more than one IPv4 or IPv6 address, or a peer's `AllowedIPs` is not one IPv4 host plus at most one IPv6 host.
 2. Legacy script files: reads `/etc/wireguard/home-manager.env` (LAN CIDR, gateway, SSH/RDP ports, endpoint) and `/root/wireguard-clients/`: `<name>.conf` imports client private key, DNS and routes for re-download; `<name>.disabled.peer` imports as disabled peer.
 3. Pre-fills endpoint, DNS and client routes in UI; adopts on confirmation.
 4. Before writing, checks effective equivalence (interface settings and every peer's public key, PSK and IP), aborting if unequal. When equivalent, replaces files and runs `wg syncconf` without dropping active clients.
@@ -1186,7 +1186,7 @@ Linux only.
 
 Catalog structure:
 
-- **Frontend (`web/src/locales/`)**: split by feature into JSON modules; English lives in `locales/en/`, each additional language in a matching folder (such as `locales/zh-CN/`) registered in `locales/index.ts`. `locales/types.ts` enforces every key in `en` at compile time; `web/src/i18n.ts` loads catalogs via `i18next`, using `fmt` `{name}` placeholders instead of string concatenation.
+- **Frontend (`web/src/locales/`)**: split by feature into JSON modules; English lives in `locales/en/`, each additional language in a matching folder (such as `locales/zh-CN/`) registered in `locales/index.ts`. `locales/types.ts` enforces every key in `en` at compile time; `web/src/i18n.ts` loads catalogs via `i18next`, using `fmt` `{name}` placeholders instead of string concatenation. Punctuation is part of the catalog too: lists join with `t.listSeparator` (`, ` / `、`), a text with a note in brackets goes through `withNote()` (`a (b)` / `a（b）`), and a label with its value through `t.labelValue`; code never writes Chinese punctuation itself.
 - **Go (`internal/i18n/`)**: English source text in code doubles as keys; `locales/*.json` (currently `zh-CN.json`, embedded at build time) maps English to translations, supporting nested `i18n.Message`, `i18n.List` joining and `%w` error wrapping. Unit tests assert every string is translated and format verbs match.
 - **Documentation**: English at primary paths (`README.md`, `docs/*.md`), Simplified Chinese at `*.zh-CN.md`, cross-linked at the top of each file; release archives ship both `README.md` and `README.zh-CN.md`.
 
@@ -1198,6 +1198,8 @@ Language selection:
 | HTTP API | `owo-lang` cookie → `Accept-Language` → panel default `i18n.Default()` | Error messages, operation history descriptions and alert lists respond in reader's language; alerts and emails store all languages with backward compatibility for older history |
 | `owohostctl` / `owohost` | `OWOHOST_LANG` → `LC_ALL` / `LC_MESSAGES` / `LANG` → OS display language (Windows `GetUserDefaultUILanguage`) → `en` | Unknown locales (e.g. `C`, `fr_FR`) fall back to English |
 | Alerts, email & daemon logs | `owohostctl config set language en\|zh-CN\|auto` (stored in Linux `OWOHOST_LANG` or Windows `config.json`) | `auto` follows the service's OS language for readerless notifications |
+
+The performance threshold table keeps one row per metric while a row fits its card; narrower (container width below 50rem, not the window's), each metric becomes a small card like other tables (`.row-cards`): the name across the top, the fields side by side with their labels above.
 
 ## Components: Detection and Installation (FR-075)
 
@@ -1214,7 +1216,7 @@ Language selection:
 
 | Topic | Rule |
 |---|---|
-| Pages | A page whose component is missing shows only its title and the install card, none of its other controls, also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
+| Pages | A page whose component is missing shows only its title and the install card, none of its other controls; the card says what is missing, then lists "Used by" and "Packages" as facts (the style of the WireGuard interface facts), VMware as numbered steps, commands in the shared command style with a copy button; also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
 | Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only accounts with manage rights on Host access get the button; others see the command. |
 | Linux services | `owohost-vmrest` has `ConditionFileIsExecutable=/usr/bin/vmrest`; `owohost` only `Wants=` it; `stop-guests.sh` exits when vmrun is missing. Unit files are written only by `owohostctl install`, so installed hosts need it once more. |
 | Health check | Without Workstation `owohostctl doctor` reports a warning with where to download it and skips vmrest. |
@@ -1224,6 +1226,36 @@ Language selection:
 | `GET /api/v1/components` | `{"components":[{"id","installed","canInstall","packages"}]}`; readable by any signed-in account (the sidebar uses it). Only `vmware` when the helper is off, too old or on Windows. |
 | `POST /api/v1/admin/components/{id}/install` | Host access manage rights and elevation; journaled (`admin`/`componentInstall`, detail is the component id). Unknown component 404 `notFound`, no apt 501 `noApt`, failure 502 `installFailed`. |
 | Helper `GET /v1/components`, `POST /v1/components/{id}/install` | Linux `full` level only; components and packages are defined only in the helper. |
+
+## IPv6: Listen Addresses and WireGuard (FR-076)
+
+| FR | Deliverable and acceptance | Modules | Verification |
+|---|---|---|---|
+| 076 | The panel listens on one to four addresses at once, IPv4 or IPv6; `auto` prefers a public address and falls back to the LAN. WireGuard interfaces may add an IPv6 network beside the IPv4 one; a LAN gateway forwards, masquerades and guards IPv6 too | netcfg, ctl, cmd/owohost, httpapi (system, forwards), Listen, hostadmin, agent (wireguard, gateway), WireGuard | netcfg, ctl and settings API tests; dual-stack model, adoption and gateway helper tests; `settings.mjs`, `wireguard.mjs`; two addresses served at once on a dev host |
+
+Listen addresses:
+
+| Topic | Rule |
+|---|---|
+| Value | `-listen` (and `owohostctl config set listen`) is `auto` or 1–4 specific IP addresses separated by commas; unspecified (`0.0.0.0`, `::`), multicast and link-local are refused. The first address makes the panel's links and URL; each address gets its own listener and certificate SAN, and one that cannot be opened at start-up is logged and skipped as long as another works. |
+| `auto` | A public IPv4 address, else a public IPv6 one, else a LAN IPv4 one, else a LAN IPv6 one, else `127.0.0.1`; within each kind the address the default route sends from comes first. IPv6 addresses that change (temporary privacy addresses, deprecated, tentative or failed duplicate detection, read from `/proc/net/if_inet6` on Linux) are never chosen or offered. |
+| Settings page | Lists the loopback and every LAN and public address on interfaces that are up in one list with thin separators: the address on top, the interface below in muted small text, the whole row clickable, ticked rows shaded, public ones with an amber "Public" tag; the legend says how many of at most how many are ticked; ticks up to four. A ticked public address shows a warning, in the confirmation too. The trial, keep and revert work as before for the whole set. |
+| Peers | Announce a LAN address when the panel listens on one, else the first non-loopback address. Discovery itself is still IPv4 broadcast. |
+| Port forwards | Unaffected: they still offer only loopback and LAN addresses (`netcfg.LAN()`), with the LAN default. |
+
+Changed behaviour: an installation on `auto` whose host has a public address now listens there instead of on the LAN address after the upgrade. To keep the LAN, tick the LAN address (alone or with the public one) on the Settings page, or `owohostctl config set listen <LAN address>`.
+
+WireGuard IPv6 (dual stack; IPv4 stays required):
+
+| Topic | Rule |
+|---|---|
+| Interface | Optional `address6`: a host address in a /48–/120 network that is not link-local or multicast, such as `fd42:8::1/64`. `Address = <v4>, <v6>` in the server file; default client routes add the IPv6 network (and the gateway's LAN IPv6 network). |
+| Users | Each user also gets the lowest free IPv6 address; a manual `address6` must be free inside the network. `AllowedIPs = <v4>/32, <v6>/128` on the server, `Address = <v4>/32, <v6>/128` for the client. |
+| Changing it | Settings may add, change or clear the IPv6 network: users are renumbered into a new one (their configurations must be downloaded again), and a gateway's forwarding lines that the panel wrote are rewritten; lines written by hand stay. |
+| Gateway | Optional `lanCidr6`. With an IPv6 network, `PostUp`/`PostDown` add `ip6tables` forwarding and masquerading; `99-wireguard.conf` adds `net.ipv6.conf.<lan>.accept_ra=2` before `net.ipv6.conf.all.forwarding=1`, because a host that forwards IPv6 otherwise ignores router advertisements and loses its own address and route. |
+| Guard | The guard script repeats its rules with `ip6tables` whenever it is installed, also on IPv4-only interfaces (before, a host with a public IPv6 address left SSH/RDP open over IPv6). Allowed IPv6 sources: `fe80::/10`, `fc00::/7`, the tunnel's IPv6 network and the LAN IPv6 network. |
+| Adoption | Files with one IPv4 and at most one IPv6 address, and users with one /32 and at most one /128, are adopted as they are. |
+| Diagnose | Adds an IPv6 forwarding check when the interface has an IPv6 network. |
 
 ## Deployment and Management Tool: owohostctl
 

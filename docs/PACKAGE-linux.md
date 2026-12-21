@@ -27,7 +27,7 @@ Sign in with an account on this host, the same username and password as for SSH:
 | `sudo owohostctl update` | Update the panel |
 | `sudo owohostctl rollback` | Switch back to the previous program |
 
-To create or register VMs in the panel, also run `sudo owohostctl config set vm-dir <VM directory>`. The panel listens on the LAN address over HTTPS with a self-signed certificate, so the browser warns the first time. Without the sign-in entry every path returns 404.
+To create or register VMs in the panel, also run `sudo owohostctl config set vm-dir <VM directory>`. The panel listens on the host's public address when it has one, else on the LAN address (Settings can pick up to four, IPv4 or IPv6), over HTTPS with a self-signed certificate, so the browser warns the first time. Without the sign-in entry every path returns 404.
 
 The interface follows the browser's language (English or Chinese) and can be switched at the top right. Alerts and email use the system language; set it with `sudo owohostctl config set language en|zh-CN`.
 

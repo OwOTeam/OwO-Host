@@ -322,3 +322,13 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M64 组件检测与安装|FR-075|没装 VMware Workstation 时 Linux 服务不再反复重启、面板照常登录；检测 Workstation、WireGuard、nftables、smartmontools，缺了的页面只显示安装方法，能用 apt 装的经确认和再次输入密码后安装。特权服务、接口、doctor 与服务文件测试，浏览器测试；在一台没有 Workstation 的 Debian 上装机验收|
 
 2026-12-21 实现与自动验收：Go 测试（含 Windows vet）、前端构建、样式作用域检查通过；`needs.mjs`、`wireguard.mjs` 及虚拟机、设置、健康、防火墙、Cockpit、布局等浏览器测试在 Linux 开发机上用替身通过；`systemd-analyze verify` 接受新的服务文件，临时用户单元确认条件不满足时不重启。随 v0.10.5 发布。没有 Workstation 的真机装机还没有验收。
+
+## IPv6：监听地址与 WireGuard
+
+设计见 [DESIGN.md](DESIGN.zh-CN.md#ipv6监听地址与-wireguardfr-076)。
+
+|批次|功能|内容与退出条件|
+|---|---|---|
+|M65 IPv6|FR-076|同时监听多个地址，`auto` 优先公网地址；WireGuard 双栈，IPv6 转发、伪装与防护。单元与特权服务测试、浏览器测试；真机上：同时监听公网 IPv6 和局域网地址，在测试机上建双栈网关接口并让客户端经 IPv6 连接，宿主机不丢自己的 IPv6 地址|
+
+2026-12-21 实现与自动验收：Go 测试（含 Windows vet）、前端构建、样式作用域检查，以及设置、WireGuard、布局、多语言、端口转发等浏览器测试在 Linux 开发机上通过；面板同时在 `127.0.0.1` 和 `::1` 应答。随 v0.11.0 发布。上面的真机步骤还没做；网关的 IPv6 规则只在系统命令的替身上跑过。
