@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.11.1 — 2026-12-21
+
+### Security
+
+- The panel listens on this machine and the LAN only, never on a public address. v0.11.0 offered public addresses on the Settings page and made `auto` prefer a public IPv4 or IPv6 address, which could put the panel on the internet. Now `auto` is the LAN IPv4 address again, the Settings page lists only loopback and LAN addresses, and `-listen` and `owohostctl config set listen` refuse public addresses. A host that runs v0.11.0 on `auto` with a public address moves back to its LAN address after this update. Several LAN addresses at once still work; a LAN IPv6 address (such as `fd00::`) listens only when ticked.
+
+### Added
+
+- WireGuard: the public endpoint is picked from the addresses this host can be reached at: its public IPv4 and IPv6 addresses, the router's public IPv4 address (asked from the services dynamic DNS uses when the host has none of its own) and its LAN addresses, or typed as a domain. A public IPv4 address is preselected, else the LAN address; IPv6 is offered but not preselected. Each choice says what it needs, such as a port mapping on the router.
+
 ## v0.11.0 — 2026-12-21
 
 ### Added

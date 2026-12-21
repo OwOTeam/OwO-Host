@@ -27,7 +27,7 @@ sudo owohostctl url               # 打印登录地址（带登录入口）
 | `sudo owohostctl update` | 更新面板 |
 | `sudo owohostctl rollback` | 换回更新前的程序 |
 
-要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。面板监听本机的公网地址，没有时监听局域网地址（设置页可选最多 4 个，IPv4、IPv6 都行），并使用 HTTPS，证书是自签的，浏览器第一次会警告。不带登录入口打开任何路径都是 404。
+要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。面板只监听局域网地址（设置页可选最多 4 个局域网地址，IPv4、IPv6 都行，从不监听公网地址），并使用 HTTPS，证书是自签的，浏览器第一次会警告。不带登录入口打开任何路径都是 404。
 
 可选功能需要宿主机这边准备：
 

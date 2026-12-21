@@ -327,6 +327,8 @@ Design: [DESIGN.md](DESIGN.md#ipv6-listen-addresses-and-wireguard-fr-076).
 
 | Milestone | Scope | Contents and exit criteria |
 |---|---|---|
-| M65 IPv6 | FR-076 | Several listen addresses at once, `auto` preferring a public address; WireGuard dual stack with IPv6 forwarding, masquerading and guard. Unit and helper tests, browser tests; on a real host: listen on a public IPv6 address and a LAN address at once, create a dual-stack gateway interface on a test machine and connect a client over IPv6 without the host losing its own IPv6 address. |
+| M65 IPv6 | FR-076 | Several LAN listen addresses at once, never a public one (v0.11.1 took back v0.11.0's public listening); WireGuard endpoint picked from detected public and LAN addresses; WireGuard dual stack with IPv6 forwarding, masquerading and guard. Unit and helper tests, browser tests; on a real host: listen on two LAN addresses at once, check the endpoint choices behind the router, create a dual-stack gateway interface on a test machine and connect a client over IPv6 without the host losing its own IPv6 address. |
 
 2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check, and the settings, WireGuard, layout, i18n, forwards and related browser tests passed on a Linux development machine; the panel served `127.0.0.1` and `::1` at once. Released in v0.11.0. The real-host steps above are not done yet; the gateway's IPv6 rules have only run against a stand-in for the system commands.
+
+2026-12-21, v0.11.1: the panel refuses public listen addresses again and `auto` is the LAN IPv4 address; the WireGuard endpoint picker was added. Go tests (plus Windows vet), the settings, WireGuard and other browser tests passed; on a dev host public addresses were refused at start-up, `auto` bound the LAN IPv4 address, and the picker preselected the router's public IPv4 address found by the outbound lookup.

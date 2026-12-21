@@ -6,7 +6,7 @@ A management panel installed on the host (formerly OwO! VM). From a browser you 
 
 - Runs on Linux or Windows x64 as a single program with the web pages built in; no Node.js or Go needed.
 - Works without VMware too: host monitoring stands on its own.
-- Listens on a public address of the machine when it has one, else on its LAN address, and requires HTTPS there; it can also listen on several addresses, IPv4 and IPv6, at once. Open the sign-in entry first, then sign in with an account on the host. On a public address, let only trusted sources reach the port.
+- Listens on the machine's LAN address and requires HTTPS there; it can listen on several LAN addresses, IPv4 and IPv6, at once. It never listens on a public address: the panel is for the LAN only. Open the sign-in entry first, then sign in with an account on the host.
 - Running VMs are not affected when the panel or vmrest stops or is upgraded.
 - The interface is available in English and Simplified Chinese, see [Language](#language).
 
@@ -145,7 +145,7 @@ sudo owohostctl url       # prints the sign-in address with the sign-in entry
 sudo owohostctl doctor    # health check; offers to repair what it can
 ```
 
-The panel listens on the host's public address when it has one, else on the LAN address, over HTTPS (see [LAN access](#lan-access) to choose). The sign-in address looks like `https://192.168.1.10:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
+The panel listens on the LAN address, over HTTPS (see [LAN access](#lan-access) to choose). The sign-in address looks like `https://192.168.1.10:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
 
 Sign in with an account on the host, the same username and password as for SSH: root with a password set, or a member of sudo (wheel). Other users must be added to a permission group on the "Access control" page, see [Sign-in and permissions](#sign-in-and-permissions).
 
@@ -310,7 +310,7 @@ owohostctl url       # prints the sign-in address with the sign-in entry
 owohostctl doctor    # health check; offers to repair what it can
 ```
 
-The panel listens on the host's public address when it has one, else on the LAN address, over HTTPS (see [LAN access](#lan-access) to choose). The sign-in address looks like `https://192.168.1.20:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
+The panel listens on the LAN address, over HTTPS (see [LAN access](#lan-access) to choose). The sign-in address looks like `https://192.168.1.20:8780/k3f9x2ab`: the last part is the sign-in entry, and without it every path returns 404. The certificate is self-signed, so the browser warns the first time; accept it.
 
 Sign in with a local account of this computer, the same username and password as for Windows (not the PIN): members of Administrators manage everything; other users must be added to a permission group on the "Access control" page, see [Sign-in and permissions](#sign-in-and-permissions).
 
@@ -460,7 +460,7 @@ The panel appears only in a browser that has opened the sign-in entry: open `htt
 
 ### LAN access
 
-The listen address is `auto` by default: a public IPv4 or IPv6 address of the host when it has one, else the LAN address of the default route (IPv6 privacy addresses, which change daily, are never used). On the "Settings" page you can tick up to four addresses to listen on at once, LAN or public, IPv4 or IPv6, and pick another port (1024 to 65535); a public address shows a warning. The panel restarts on them and everyone signs in again; within 90 seconds sign in at the new address and choose "Keep" to prove it is reachable, otherwise it switches back. If the panel manages the firewall, both ports stay open during the trial. `owohostctl config set listen <IP>[,<IP>…]` and `config set port <port>` pin them. An installation upgraded from an earlier version that uses `auto` moves to the public address if the host has one; tick the LAN address too to keep it.
+The listen address is `auto` by default: the LAN IPv4 address of the default route. On the "Settings" page you can tick up to four addresses to listen on at once, from this machine and the LAN (IPv4, or LAN IPv6 such as `fd00::`; IPv6 is off unless you tick it), and pick another port (1024 to 65535). Public addresses are never offered and `-listen` refuses them: the panel is never reachable from the internet. The panel restarts on the new addresses and everyone signs in again; within 90 seconds sign in at the new address and choose "Keep" to prove it is reachable, otherwise it switches back. If the panel manages the firewall, both ports stay open during the trial. `owohostctl config set listen <IP>[,<IP>…]` and `config set port <port>` pin them.
 
 - HTTPS is turned on automatically when listening on a non-local address.
 - Without a certificate a self-signed one is generated, and the browser warns once. To use your own, add `-tls-cert certificate -tls-key key` to the panel.

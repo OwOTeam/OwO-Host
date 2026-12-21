@@ -100,7 +100,7 @@ Target host is headless Debian 13 (Workstation 26). Open the panel in a browser 
 | FR | Deliverable and acceptance | Module | Verification |
 |---|---|---|---|
 | 011 | Sign in required to read data or act; consecutive wrong passwords rate-limited (single admin password replaced by FR-059 host account sign-in) | auth, httpapi | API tests, browser smoke |
-| 012 | Can listen on LAN or public addresses, several at once since FR-076, HTTPS only; generates self-signed cert when none given (refuse-to-start without password removed with FR-059) | cmd/owohost | Startup flag tests, remote PC access |
+| 012 | Can listen on LAN addresses, several at once since FR-076, never on a public one; HTTPS only; generates self-signed cert when none given (refuse-to-start without password removed with FR-059) | cmd/owohost | Startup flag tests, remote PC access |
 | 013 | Power on, shut down, restart, suspend, force off; outcome reflects actual power state | vmware, power, web | Simulator tests, test VM validation |
 | 014 | Protected VMs require typing the name before shut down, restart or suspend; every action recorded | power, httpapi | API tests, journal check |
 | 015 | Linux systemd services start at boot; VMs shut down gracefully on host poweroff | deploy/linux | Full host reboot |
@@ -109,7 +109,7 @@ NFR-05 Security: unauthenticated LAN clients can neither read data nor act; pass
 
 ### Access and Sign-In
 
-`-listen` defaults to `auto`: a public address of the host when it has one, else the default route's LAN address, falling back to `127.0.0.1` (FR-076) (see [Listen Address and vmrest Account](#listen-address-and-vmrest-account)). Enables HTTPS when listening on a LAN address. Certificates are passed via `-tls-cert` and `-tls-key`, or generated self-signed on first start. Never expose to the public internet.
+`-listen` defaults to `auto`: the default route's LAN IPv4 address, falling back to `127.0.0.1` (see [Listen Address and vmrest Account](#listen-address-and-vmrest-account)). Enables HTTPS when listening on a LAN address. Certificates are passed via `-tls-cert` and `-tls-key`, or generated self-signed on first start. Never expose to the public internet.
 
 Sign in with host OS accounts, see [Host Account Sign-In](#host-account-sign-in-fr-059) (before v0.7 this used a single admin password). Sessions live in memory for 12 hours and require re-signing in after service restarts. Cookies carry `HttpOnly` and `SameSite=Strict`, plus `Secure` over HTTPS. State-changing requests use standard-library cross-origin checks and `Host` validation.
 
@@ -402,7 +402,7 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 
 Both live in Settings, require "System" management permission, and require elevation before editing.
 
-Listen address: since FR-076 one to four loopback, LAN or public NIC addresses at once; wildcard listeners are refused. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate when missing the new IP.
+Listen address: one to four loopback or private LAN addresses at once (RFC 1918, IPv6 ULA, FR-076); public addresses and wildcard listeners are refused everywhere, the command line included. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate when missing the new IP.
 
 vmrest account: "Create new account" or "Use existing account." Creation runs `vmrest -C` inside a PTY and answers prompts; because `vmrest -C` always overwrites the caller's `vmrest.cfg` (`~/.vmrestCfg` on Linux) without asking, the UI confirms first when one exists. Credentials are saved in `vmrest.json` in the data dir (DPAPI-encrypted on Windows, 0600 on Linux) and invalidated if CLI flags or env vars change. Taking effect requires restarting vmrest: on Linux, kills only the process in `owohost-vmrest.service` so systemd restarts it; on Windows, kills vmrest only when managed by `owohostctl`; otherwise asks the operator to restart manually.
 
@@ -484,7 +484,7 @@ Uses only `wg`, `wg-quick` and systemd `wg-quick@<iface>`. Panel-created interfa
 | Action | Rules |
 |---|---|
 | Install | Through the component install (FR-075): installs `wireguard-tools iptables qrencode` via `apt-get` (`--no-install-recommends`), up to 10 minutes; prompts manual install if apt is absent. |
-| Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30), plus an optional IPv6 one (FR-076); port 1–65535, unique across interfaces; endpoint (domain or IP) written into client configs; default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
+| Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30), plus an optional IPv6 one (FR-076); port 1–65535, unique across interfaces; endpoint written into client configs, picked from detected addresses or typed (FR-076); default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
 | Add peer | Name ≤ 40 chars, unique; assigns next free subnet IP or uses specified IP; accepts client-supplied public key or generates key pair server-side (private key saved in helper state `0600` root so config and QR can be re-downloaded anytime with elevation and audit); each new peer gets a unique preshared key. |
 | Disable, enable, delete peer | Updates state and regenerates config; if running, applies `wg syncconf` with `wg-quick strip` so connected peers stay online. |
 | Delete interface | `disable --now`, then removes config and state. |
@@ -1231,19 +1231,26 @@ The performance threshold table keeps one row per metric while a row fits its ca
 
 | FR | Deliverable and acceptance | Modules | Verification |
 |---|---|---|---|
-| 076 | The panel listens on one to four addresses at once, IPv4 or IPv6; `auto` prefers a public address and falls back to the LAN. WireGuard interfaces may add an IPv6 network beside the IPv4 one; a LAN gateway forwards, masquerades and guards IPv6 too | netcfg, ctl, cmd/owohost, httpapi (system, forwards), Listen, hostadmin, agent (wireguard, gateway), WireGuard | netcfg, ctl and settings API tests; dual-stack model, adoption and gateway helper tests; `settings.mjs`, `wireguard.mjs`; two addresses served at once on a dev host |
+| 076 | The panel listens on one to four LAN addresses at once and never on a public one; `auto` is the LAN IPv4 address. WireGuard's endpoint is picked from this host's public IPv4/IPv6 and LAN addresses and the router's public IPv4 address, preselecting a public IPv4 address. WireGuard interfaces may add an IPv6 network beside the IPv4 one; a LAN gateway forwards, masquerades and guards IPv6 too | netcfg, ctl, cmd/owohost, httpapi (system, forwards, endpoints), Listen, hostadmin, agent (wireguard, gateway), WireGuard, WireGuardEndpoint | netcfg, ctl, settings and endpoint API tests; dual-stack model, adoption and gateway helper tests; `settings.mjs`, `wireguard.mjs`; public addresses refused at start-up on a dev host |
 
-Listen addresses:
+Listen addresses (the panel is for the LAN only, never reachable from the internet):
 
 | Topic | Rule |
 |---|---|
-| Value | `-listen` (and `owohostctl config set listen`) is `auto` or 1–4 specific IP addresses separated by commas; unspecified (`0.0.0.0`, `::`), multicast and link-local are refused. The first address makes the panel's links and URL; each address gets its own listener and certificate SAN, and one that cannot be opened at start-up is logged and skipped as long as another works. |
-| `auto` | A public IPv4 address, else a public IPv6 one, else a LAN IPv4 one, else a LAN IPv6 one, else `127.0.0.1`; within each kind the address the default route sends from comes first. IPv6 addresses that change (temporary privacy addresses, deprecated, tentative or failed duplicate detection, read from `/proc/net/if_inet6` on Linux) are never chosen or offered. |
-| Settings page | Lists the loopback and every LAN and public address on interfaces that are up in one list with thin separators: the address on top, the interface below in muted small text, the whole row clickable, ticked rows shaded, public ones with an amber "Public" tag; the legend says how many of at most how many are ticked; ticks up to four. A ticked public address shows a warning, in the confirmation too. The trial, keep and revert work as before for the whole set. |
-| Peers | Announce a LAN address when the panel listens on one, else the first non-loopback address. Discovery itself is still IPv4 broadcast. |
-| Port forwards | Unaffected: they still offer only loopback and LAN addresses (`netcfg.LAN()`), with the LAN default. |
+| Value | `-listen` (and `owohostctl config set listen`) is `auto` or 1–4 loopback or private LAN addresses (RFC 1918, IPv6 ULA) separated by commas. Public, unspecified (`0.0.0.0`, `::`), multicast and link-local addresses are refused at start-up, by `owohostctl` and by the settings page; a `listen.json` holding one is ignored. The first address makes the panel's links and URL; each address gets its own listener and certificate SAN, and one that cannot be opened at start-up is logged and skipped as long as another works. |
+| `auto` | The LAN IPv4 address the default route sends from, else the first LAN IPv4 address, else `127.0.0.1`. IPv6 is never chosen automatically: a LAN IPv6 address listens only when ticked. |
+| Settings page | Lists the loopback and the LAN addresses on interfaces that are up (IPv6 addresses that change, such as privacy addresses, left out) in one list with thin separators: the address on top, the interface below in muted small text, the whole row clickable, ticked rows shaded; the legend says how many of at most how many are ticked; ticks up to four. The trial, keep and revert work as before for the whole set. |
+| Peers | Announce the first LAN address. Discovery itself is IPv4 broadcast. |
 
-Changed behaviour: an installation on `auto` whose host has a public address now listens there instead of on the LAN address after the upgrade. To keep the LAN, tick the LAN address (alone or with the public one) on the Settings page, or `owohostctl config set listen <LAN address>`.
+v0.11.0 briefly allowed public addresses and made `auto` prefer them; v0.11.1 takes that back.
+
+WireGuard endpoint (`GET /api/v1/wireguard/endpoints`, Host access view):
+
+| Topic | Rule |
+|---|---|
+| Choices | Public IPv4 addresses on this host's adapters; without one, the router's public IPv4 address, asked from the services dynamic DNS uses (`www.cloudflare.com/cdn-cgi/trace`, `api64.ipify.org`, over IPv4 only) and kept 10 minutes; public IPv6 addresses on the adapters (stable ones only); LAN IPv4 addresses; and "domain or other address" typed in. Answer: `{"choices":[{"address","public","interface","router"}],"default"}`. |
+| Preselected | A public IPv4 address (an adapter's before the router's), else the LAN IPv4 address of the default route. A public IPv6 address is offered but never preselected. New interfaces and adoption fill it in once; settings keep the saved endpoint, and one not among the choices shows as typed. |
+| Hints | The router's address says the router must forward the UDP port to this host; a public IPv6 address that clients need IPv6; a LAN address that only the LAN can connect. |
 
 WireGuard IPv6 (dual stack; IPv4 stays required):
 
