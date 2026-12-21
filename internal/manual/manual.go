@@ -48,7 +48,7 @@ var Sections = []Section{
 		{Name: "status", Usage: "owohostctl status", Summary: "Show whether it is running, the version, the address and whether sign-in is required"},
 		{Name: "logs", Usage: "owohostctl logs [-n 100] [-f]", Summary: "Show the panel log", Details: "-n number of lines, -f keep printing, Ctrl+C ends.", Examples: []string{"owohostctl logs -n 300", "owohostctl logs -f"}},
 		{Name: "url", Usage: "owohostctl url", Summary: "Print the panel address"},
-		{Name: "doctor", Usage: "owohostctl doctor", Summary: "Health check; in a terminal it offers to repair what it can", Details: "It really signs in to vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports."},
+		{Name: "doctor", Usage: "owohostctl doctor", Summary: "Health check; in a terminal it offers to repair what it can", Details: "It really signs in to vmrest; without VMware Workstation it only says where to download it and skips vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports."},
 		{Name: "version", Usage: "owohostctl version", Summary: "Print the version of this tool"},
 		{Name: "help", Usage: "owohostctl help", Summary: "Print this help"},
 	}},

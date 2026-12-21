@@ -430,3 +430,25 @@ func TestSystemdRemembersTheVMDirectoriesAndRestartsVMRestWithThePanel(t *testin
 		t.Errorf("%v %v", err, rec.calls)
 	}
 }
+
+// Without VMware Workstation vmrest cannot start; the panel must not go down with it, and vmrest
+// must not be restarted forever.
+func TestPanelRunsWithoutVMware(t *testing.T) {
+	read := func(name string) string {
+		data, err := deploy.Linux.ReadFile("linux/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	panel, vmrest, stop := read("owohost.service"), read("owohost-vmrest.service"), read("stop-guests.sh")
+	if strings.Contains(panel, "Requires=") || !strings.Contains(panel, "Wants=owohost-vmrest.service") {
+		t.Errorf("the panel may only want vmrest:\n%s", panel)
+	}
+	if !strings.Contains(vmrest, "ConditionFileIsExecutable=/usr/bin/vmrest") {
+		t.Errorf("vmrest must be skipped when it is not installed:\n%s", vmrest)
+	}
+	if !strings.Contains(stop, `[ -x "$vmrun" ] || exit 0`) {
+		t.Errorf("the shutdown hook must not fail without vmrun:\n%s", stop)
+	}
+}

@@ -2,6 +2,9 @@
 Description=VMware REST API for OwO! Host
 Wants=vmware.service
 After=vmware.service
+# Skipped, not restarted every 5 seconds, while VMware Workstation is not installed. Once it is:
+# sudo systemctl start owohost-vmrest
+ConditionFileIsExecutable=/usr/bin/vmrest
 
 [Service]
 User=@USER@

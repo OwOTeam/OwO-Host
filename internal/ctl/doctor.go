@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"owohost/internal/i18n"
+	"runtime"
 	"strings"
 	"time"
 
@@ -49,6 +50,8 @@ type Probes struct {
 	Version func(binary string) (string, error)
 	// VMRest signs in to vmrest the way the panel does: status is "" when it answered.
 	VMRest func(endpoint, user, password string) (status, cause string)
+	// Workstation says whether VMware Workstation is installed.
+	Workstation func() bool
 }
 
 func RealProbes() Probes {
@@ -71,6 +74,14 @@ func RealProbes() Probes {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			return client.Check(ctx)
+		},
+		Workstation: func() bool {
+			vmrest := "/usr/bin/vmrest"
+			if runtime.GOOS == "windows" {
+				vmrest = defaultVMRestPath
+			}
+			_, err := os.Stat(vmrest)
+			return err == nil
 		},
 	}
 }
@@ -128,7 +139,10 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 		}
 	}
 
-	if cfg.Source == "vmware" {
+	if cfg.Source == "vmware" && !p.Workstation() {
+		add("VMware", Warn, i18n.T("VMware Workstation is not installed; the panel still runs and hides its VM pages"),
+			i18n.T("Download Workstation from the Broadcom support portal, accept its licence there and install it, then run owohostctl doctor"), "")
+	} else if cfg.Source == "vmware" {
 		user, password := cfg.VMRestUser, cfg.VMRestPassword
 		if cfg.DataDir != "" {
 			// An account entered on the settings page wins, as it does in the panel.

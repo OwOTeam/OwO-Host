@@ -1,7 +1,8 @@
 [Unit]
 Description=OwO! Host dashboard
-Requires=owohost-vmrest.service
-Wants=network-online.target
+# Wants, not Requires: without VMware Workstation vmrest never starts, and the panel must still run
+# (its VM pages are hidden then).
+Wants=owohost-vmrest.service network-online.target
 After=owohost-vmrest.service network-online.target
 
 [Service]

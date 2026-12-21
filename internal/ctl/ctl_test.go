@@ -170,11 +170,12 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Source, cfg.Endpoint, cfg.Listen = "vmware", "http://127.0.0.1:8697", "192.168.1.10"
 	probes := Probes{
-		Health:  func(string) Health { return Health{Err: "connection refused"} },
-		Dial:    func(string) error { return errors.New("refused") },
-		Stat:    func(path string) error { _, err := os.Stat(path); return err },
-		Version: func(string) (string, error) { return "owohost v1.0.0", nil },
-		VMRest:  func(string, string, string) (string, string) { return "offline", "connection refused" },
+		Health:      func(string) Health { return Health{Err: "connection refused"} },
+		Dial:        func(string) error { return errors.New("refused") },
+		Stat:        func(path string) error { _, err := os.Stat(path); return err },
+		Version:     func(string) (string, error) { return "owohost v1.0.0", nil },
+		VMRest:      func(string, string, string) (string, string) { return "offline", "connection refused" },
+		Workstation: func() bool { return true },
 	}
 	svc := fakeService{paths: Paths{Binary: binary, Data: data}, state: State{}}
 
@@ -227,5 +228,15 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	cfg.VMRestUser, cfg.VMRestPassword = "", ""
 	if c := find(Diagnose(svc, cfg, probes), "vmrest"); c.Level != Fail || !strings.Contains(c.Detail, "还没有") {
 		t.Errorf("%+v", c)
+	}
+
+	// Without Workstation the panel still runs: a warning with where to get it, no vmrest failure.
+	probes.Workstation = func() bool { return false }
+	got = Diagnose(svc, cfg, probes)
+	if c := find(got, "VMware"); c.Level != Warn || !strings.Contains(c.Detail, "VMware Workstation") || !strings.Contains(c.Fix, "owohostctl doctor") {
+		t.Errorf("%+v", c)
+	}
+	if c := find(got, "vmrest"); c.Name != "" {
+		t.Errorf("vmrest is not checked without Workstation: %+v", c)
 	}
 }

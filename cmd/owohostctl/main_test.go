@@ -108,11 +108,12 @@ func newApp(t *testing.T, state ctl.State) (*app, *fakeSvc, *bytes.Buffer) {
 	return &app{
 		svc: f, in: strings.NewReader(""), out: &out, errOut: &out,
 		probes: ctl.Probes{
-			Health:  func(string) ctl.Health { return ctl.Health{OK: true} },
-			Dial:    func(string) error { return nil },
-			Stat:    func(string) error { return nil },
-			Version: func(string) (string, error) { return "owohost v1.2.3", nil },
-			VMRest:  func(string, string, string) (string, string) { return "", "" },
+			Health:      func(string) ctl.Health { return ctl.Health{OK: true} },
+			Dial:        func(string) error { return nil },
+			Stat:        func(string) error { return nil },
+			Version:     func(string) (string, error) { return "owohost v1.2.3", nil },
+			VMRest:      func(string, string, string) (string, string) { return "", "" },
+			Workstation: func() bool { return true },
 		},
 		readSecret: func(string) (string, error) { return "", errors.New("no terminal in tests") },
 	}, f, &out

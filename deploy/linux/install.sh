@@ -67,6 +67,13 @@ if systemctl is-active --quiet owohost-admin; then
   systemctl restart owohost-admin
 fi
 
+if [[ ! -x /usr/bin/vmrest ]]; then
+  cat <<NOVMWARE
+VMware Workstation is not installed: the panel runs without its VM pages. To add them, download
+Workstation from Broadcom's support portal (you accept its licence there), install it, then run
+  sudo systemctl start owohost-vmrest && sudo systemctl restart owohost
+NOVMWARE
+fi
 # The vmrest account can be set up on the settings page, so only the panel password is required.
 if [[ -f /var/lib/owohost/password ]]; then
   systemctl restart owohost-vmrest owohost

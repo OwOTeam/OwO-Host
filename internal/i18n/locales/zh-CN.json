@@ -432,7 +432,7 @@
   "-n number of lines, -f keep printing, Ctrl+C ends.": "-n 行数，-f 持续输出，Ctrl+C 结束。",
   "Print the panel address": "打印面板地址",
   "Health check; in a terminal it offers to repair what it can": "体检；在终端里能修的逐项询问",
-  "It really signs in to vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports.": "会真的登录 vmrest。能自动修的有：启动面板、开启自启、修复登录服务（Linux）、设置 vmrest 账号、重启 vmrest；每修一项再体检一次。在脚本里只报告。",
+  "It really signs in to vmrest; without VMware Workstation it only says where to download it and skips vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports.": "会真的登录 vmrest；没装 VMware Workstation 时只提示去博通下载，不检查 vmrest。能自动修的有：启动面板、开启自启、修复登录服务（Linux）、设置 vmrest 账号、重启 vmrest；每修一项再体检一次。在脚本里只报告。",
   "Print the version of this tool": "打印本工具的版本",
   "Print this help": "打印本帮助",
   "Configuration": "配置",
@@ -492,5 +492,7 @@
   "Windows: path of the vmrest program": "Windows：vmrest 程序路径",
   "Web terminal, SSH connections and key management, for super administrators only; off by default": "网页终端、SSH 连接和密钥管理，只给超级管理员；默认关闭",
   "Language of alerts, email and the panel's messages when the reader has no preference: auto, en or zh-CN": "告警、邮件和没有访问者偏好时面板提示的语言：auto、en 或 zh-CN",
-  "language must be auto, %s": "language 只能是 auto、%s"
+  "language must be auto, %s": "language 只能是 auto、%s",
+  "VMware Workstation is not installed; the panel still runs and hides its VM pages": "没有安装 VMware Workstation，面板照常运行，虚拟机页面已隐藏",
+  "Download Workstation from the Broadcom support portal, accept its licence there and install it, then run owohostctl doctor": "到博通支持门户下载 Workstation，在那里自己同意许可并安装，再运行 owohostctl doctor"
 }
