@@ -33,15 +33,15 @@ export function VMHardware({ vm }: { vm: Machine }) {
           </div>
           <div>
             <dt>{t.editDisks}</dt>
-            <dd>{config.disks.length ? config.disks.map((d) => d.slot + (d.sizeBytes ? " · " + gib(d.sizeBytes) + " GiB" : "")).join("；") : "—"}</dd>
+            <dd>{config.disks.length ? config.disks.map((d) => d.slot + (d.sizeBytes ? " · " + gib(d.sizeBytes) + " GiB" : "")).join(t.listSeparator) : "—"}</dd>
           </div>
           <div>
             <dt>{t.editCDs}</dt>
-            <dd>{config.cds.length ? config.cds.map((d) => d.slot + " · " + (d.image ? baseName(d.image) : t.cdEmpty)).join("；") : "—"}</dd>
+            <dd>{config.cds.length ? config.cds.map((d) => d.slot + " · " + (d.image ? baseName(d.image) : t.cdEmpty)).join(t.listSeparator) : "—"}</dd>
           </div>
           <div>
             <dt>{t.editNICs}</dt>
-            <dd>{config.nics.length ? config.nics.map((n) => n.slot + " · " + (networkLabels[n.type] ?? n.type)).join("；") : "—"}</dd>
+            <dd>{config.nics.length ? config.nics.map((n) => n.slot + " · " + (networkLabels[n.type] ?? n.type)).join(t.listSeparator) : "—"}</dd>
           </div>
         </dl>
       )}

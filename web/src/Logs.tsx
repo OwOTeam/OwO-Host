@@ -346,9 +346,9 @@ function Panel({ kind, query }: { kind: Kind; query: string }) {
                   <Clip text={time(c.at)} />,
                   <Clip text={c.command} />,
                   <Clip text={c.requestedBy ?? ""} />,
-                  <Clip text={c.install.join("、") || "—"} />,
-                  <Clip text={c.upgrade.join("、") || "—"} />,
-                  <Clip text={c.remove.join("、") || "—"} />,
+                  <Clip text={c.install.join(t.listSeparator) || "—"} />,
+                  <Clip text={c.upgrade.join(t.listSeparator) || "—"} />,
+                  <Clip text={c.remove.join(t.listSeparator) || "—"} />,
                 ])}
                 empty={t.lgNone}
               />

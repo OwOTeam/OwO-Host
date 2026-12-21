@@ -212,5 +212,8 @@
   "webPorts": "Web",
   "mailPresetQQ": "QQ Mail",
   "mailPreset163": "163 Mail",
-  "mailPresetAliyun": "Alibaba Mail for business"
+  "mailPresetAliyun": "Alibaba Mail for business",
+  "listSeparator": ", ",
+  "withNote": "{text} ({note})",
+  "labelValue": "{label}: {value}"
 }

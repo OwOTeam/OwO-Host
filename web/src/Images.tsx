@@ -192,7 +192,7 @@ export function Images() {
                   </th>
                   <td data-label={t.imgSize}>{bytes(image.sizeBytes)}</td>
                   <td data-label={t.imgModified}>{stamp.format(new Date(image.modified))}</td>
-                  <td data-label={t.imgUsedBy}>{image.usedBy.length ? image.usedBy.join("、") : "—"}</td>
+                  <td data-label={t.imgUsedBy}>{image.usedBy.length ? image.usedBy.join(t.listSeparator) : "—"}</td>
                   <td className="actions">
                     <button
                       type="button"

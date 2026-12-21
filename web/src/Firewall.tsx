@@ -91,7 +91,7 @@ function Status({ view }: { view: View }) {
       <div className="card-body adm-stack">
         <p>{view.backend === "windows" ? t.fwWindowsBody : t.fwNftablesBody}</p>
         {!view.status.available && <Notice>{view.backend === "windows" ? t.fwWindowsUnavailable : t.fwNftMissing}</Notice>}
-        {view.status.others.length > 0 && <Notice>{fmt(t.fwOthers, { names: view.status.others.join("、") })}</Notice>}
+        {view.status.others.length > 0 && <Notice>{fmt(t.fwOthers, { names: view.status.others.join(t.listSeparator) })}</Notice>}
       </div>
     </section>
   );

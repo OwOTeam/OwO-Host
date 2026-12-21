@@ -3,7 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useElevation } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, withNote } from "./i18n";
 import { Notice, PageHeader, TerminalOff } from "./ui";
 import "./terminal.css";
 
@@ -407,7 +407,7 @@ export function Terminal() {
               <optgroup label={t.termGroupSaved}>
                 {saved.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.kind === "ssh" ? `${s.name}（${s.user}@${s.host}）` : s.name}
+                    {s.kind === "ssh" ? withNote(s.name, `${s.user}@${s.host}`) : s.name}
                   </option>
                 ))}
               </optgroup>

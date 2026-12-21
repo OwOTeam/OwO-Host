@@ -120,14 +120,14 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
         } else {
           setSaved(data.settings);
           setForm(toForm(data.settings));
-          const to = data.settings.to.join("、");
+          const to = data.settings.to.join(t.listSeparator);
           setMessage({ text: data.settings.enabled ? fmt(t.mailSavedOn, { to }) : t.mailSavedOff, failed: false });
           onChange();
         }
       } else if (response.status === 429) {
         setMessage({ text: t.mailTestSoon, failed: true });
       } else if (data.ok) {
-        setMessage({ text: fmt(t.mailTestOk, { to: recipients(form.to).join("、") }), failed: false });
+        setMessage({ text: fmt(t.mailTestOk, { to: recipients(form.to).join(t.listSeparator) }), failed: false });
         onChange();
       } else {
         setMessage({ text: fmt(t.mailTestFailed, { reason: data.message ?? t.apiError }), failed: true });
@@ -157,7 +157,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
           <>
             <p>
               {saved.enabled
-                ? fmt(t.mailOn, { host: saved.host, to: saved.to.join("、") })
+                ? fmt(t.mailOn, { host: saved.host, to: saved.to.join(t.listSeparator) })
                 : t.mailOff}
             </p>
             <Notice>{t.mailRequireLogin}</Notice>

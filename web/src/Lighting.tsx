@@ -206,7 +206,7 @@ function Support({ tested }: { tested: string[] }) {
           <tbody>
             <tr>
               <td>{t.rgbSupportTested}</td>
-              <td>{tested.join("、")}</td>
+              <td>{tested.join(t.listSeparator)}</td>
             </tr>
             <tr>
               <td>{t.rgbTypeDram}</td>

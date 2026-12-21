@@ -133,7 +133,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                   <Clip text={u.home} className="acc-path" />
                 </td>
                 <td data-label={t.accGroups}>
-                  <Clip text={u.groups.join("、") || "—"} />
+                  <Clip text={u.groups.join(t.listSeparator) || "—"} />
                 </td>
                 <td data-label={t.accPassword}>
                   <span className="acc-cred">
@@ -535,7 +535,7 @@ function Groups({ view, send, reload }: { view: View; send: Send; reload: Reload
                     {g.gid}
                   </td>
                   <td data-label={t.accMembers}>
-                    <Clip text={g.members.join("、") || "—"} />
+                    <Clip text={g.members.join(t.listSeparator) || "—"} />
                   </td>
                   <td data-label={t.accChangeMember}>
                     {pick ? (

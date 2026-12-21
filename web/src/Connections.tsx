@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
-import { fmt, t, locale } from "./i18n";
+import { fmt, t, locale, withNote } from "./i18n";
 import { CopyButton, download, Notice, PageHeader, TerminalOff } from "./ui";
 import { Outcome } from "./toast";
 import "./connections.css";
@@ -235,7 +235,7 @@ function SavedConnections({ list, pairs, hostKeys, send, reload }: { list: Conne
                       <optgroup label={t.keysPairs}>
                         {pairs.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name}（{p.type}）
+                            {withNote(p.name, p.type)}
                           </option>
                         ))}
                       </optgroup>
@@ -244,7 +244,7 @@ function SavedConnections({ list, pairs, hostKeys, send, reload }: { list: Conne
                       <optgroup label={t.keysHost}>
                         {hostKeys.map((k) => (
                           <option key={k.id} value={k.id}>
-                            {k.type ? `${k.name}（${k.type}）` : k.name}
+                            {k.type ? withNote(k.name, k.type) : k.name}
                           </option>
                         ))}
                       </optgroup>
@@ -344,7 +344,7 @@ function AuthorizedKeys({ keys, send, reload }: { keys: Keys; send: Send; reload
               <tr key={e.fingerprint}>
                 <td data-label={t.keysComment}>
                   {e.comment || "—"}
-                  {e.options && <small className="conn-options">{fmt("{label}：{value}", { label: t.keysOptions, value: e.options })}</small>}
+                  {e.options && <small className="conn-options">{fmt(t.labelValue, { label: t.keysOptions, value: e.options })}</small>}
                 </td>
                 <td data-label={t.keysType}>{e.type}</td>
                 <td data-label={t.keysFingerprint}>

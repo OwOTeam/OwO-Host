@@ -66,3 +66,6 @@ export function setLanguage(next: Language) {
 export function fmt(template: string, values: Record<string, string | number>) {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
 }
+
+/** A text with a note after it in brackets, in the language's own brackets. */
+export const withNote = (text: string, note: string) => fmt(t.withNote, { text, note });

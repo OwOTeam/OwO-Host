@@ -212,5 +212,8 @@
   "webPorts": "网页",
   "mailPresetQQ": "QQ 邮箱",
   "mailPreset163": "163 邮箱",
-  "mailPresetAliyun": "阿里企业邮箱"
+  "mailPresetAliyun": "阿里企业邮箱",
+  "listSeparator": "、",
+  "withNote": "{text}（{note}）",
+  "labelValue": "{label}：{value}"
 }

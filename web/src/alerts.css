@@ -50,8 +50,10 @@
   color: var(--muted);
   font-size: var(--fs-s);
 }
+/* The rules stay a table while a row fits on one line; narrower, each row becomes a card. The width
+   is the section's, not the window's: the sidebar takes a different share at each width. */
 .at-table-wrap {
-  overflow-x: auto;
+  container-type: inline-size;
 }
 .at-table {
   width: 100%;
@@ -63,6 +65,9 @@
   text-align: left;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
+}
+.at-table td:first-child {
+  white-space: nowrap;
 }
 .at-table th {
   color: var(--muted);
@@ -106,46 +111,57 @@
 .at-foot .outcome {
   margin: 0;
 }
-@media (max-width: 650px) {
-  .at-table,
-  .at-table tbody,
-  .at-table tr,
-  .at-table td {
+/* Narrow: each metric is a small card, as other tables do it (style.css .row-cards): the name across
+   the top, then its fields side by side, each label above its control. */
+@container (max-width: 50rem) {
+  .at-table-wrap .at-table,
+  .at-table-wrap .at-table tbody {
     display: block;
-    width: 100%;
   }
-  .at-table thead {
-    display: none;
+  .at-table-wrap .at-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .at-table tr {
-    padding: var(--s3) 0;
-    border-bottom: 1px solid var(--line);
+  .at-table-wrap .at-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    align-items: end;
+    gap: var(--s3) var(--s6);
+    padding: var(--s4) 0;
+    border-top: 1px solid var(--line);
   }
-  .at-table tr:last-child {
-    border-bottom: 0;
+  .at-table-wrap .at-table td,
+  .at-table-wrap .at-table td:first-child {
+    display: grid;
+    gap: var(--s1);
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
   }
-  .at-table td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s3);
-    padding: var(--s1) 0;
-    border-bottom: 0;
-  }
-  .at-table td:first-child {
-    font-weight: 600;
-    padding-bottom: var(--s2);
-  }
-  .at-table td:first-child::before {
-    content: none;
-  }
-  .at-table td::before {
+  .at-table-wrap .at-table td::before {
     content: attr(data-label);
     color: var(--muted);
     font-size: var(--fs-s);
-    flex: 0 0 auto;
   }
-  .at-check-cell {
+  .at-table-wrap .at-table td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .at-table-wrap .at-table td:first-child::before {
+    content: none;
+  }
+  .at-table-wrap .at-check-cell {
     width: auto;
+  }
+  .at-table-wrap .at-table td :is(input, select) {
+    margin: 0;
+  }
+  .at-table-wrap .at-table td input[type="checkbox"] {
+    justify-self: start;
   }
 }

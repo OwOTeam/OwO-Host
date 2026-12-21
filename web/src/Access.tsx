@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Modal } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation } from "./Elevate";
-import { fmt, t } from "./i18n";
+import { fmt, t, withNote } from "./i18n";
 import { notify } from "./toast";
 import { Clip, Notice, PageHeader } from "./ui";
 import "./access.css";
@@ -63,7 +63,7 @@ export function Access() {
 
   async function save(groups: Group[], done: string) {
     const result = await change(send, "/api/v1/access", json("PUT", { groups }), errors, done);
-    if (result.message.text) notify(result.body.detail && result.message.failed ? `${result.message.text}（${result.body.detail}）` : result.message.text, result.message.failed);
+    if (result.message.text) notify(result.body.detail && result.message.failed ? withNote(result.message.text, result.body.detail) : result.message.text, result.message.failed);
     if (result.ok) await load();
     return result.ok;
   }
@@ -112,7 +112,7 @@ export function Access() {
                     </td>
                   ))}
                   <td data-label={t.accessMembers}>
-                    <Clip text={[...g.users, ...g.systemGroups.map((s) => fmt(t.accessGroupMember, { name: s }))].join("、") || t.accessNobody} />
+                    <Clip text={[...g.users, ...g.systemGroups.map((s) => fmt(t.accessGroupMember, { name: s }))].join(t.listSeparator) || t.accessNobody} />
                   </td>
                   <td className="access-actions row-actions">
                     <button type="button" aria-label={fmt(t.accessEditFor, { name: g.name })} onClick={() => setEditing({ index: i, group: structuredClone(g) })}>
@@ -189,10 +189,10 @@ function Accounts({ users, groups }: { users: Account[]; groups: Group[] }) {
                   <Clip text={u.name} />
                 </td>
                 <td data-label={t.accessSystemGroups}>
-                  <Clip text={u.groups.join("、") || "—"} />
+                  <Clip text={u.groups.join(t.listSeparator) || "—"} />
                 </td>
                 <td data-label={t.accessStanding} className={!u.super && via.length === 0 ? "access-off" : undefined}>
-                  <Clip text={u.super ? t.accessSuper : via.length ? via.join("、") : t.accessCannot} />
+                  <Clip text={u.super ? t.accessSuper : via.length ? via.join(t.listSeparator) : t.accessCannot} />
                 </td>
               </tr>
             );

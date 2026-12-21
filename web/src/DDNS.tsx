@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
-import { fmt, t, locale } from "./i18n";
+import { fmt, t, locale, withNote } from "./i18n";
 import { usePoll } from "./poll";
 import { Dot, Notice, PageHeader } from "./ui";
 import "./admin.css";
@@ -71,7 +71,7 @@ export const ddnsMessages: Record<string, string> = {
   saveFailed: t.opSaveFailed,
 };
 /** The reason with the provider's own words, when it sent some. */
-const reason = (code: string, detail?: string) => (ddnsMessages[code] ?? t.apiError) + (detail ? `（${detail}）` : "");
+const reason = (code: string, detail?: string) => (detail ? withNote(ddnsMessages[code] ?? t.apiError, detail) : (ddnsMessages[code] ?? t.apiError));
 
 async function ddnsChange(send: Send, path: string, init: RequestInit, done: string) {
   const result = await change(send, api + path, init, ddnsMessages, done);

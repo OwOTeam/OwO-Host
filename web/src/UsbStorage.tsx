@@ -4,7 +4,7 @@ import { AdminState, Modal } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
 import { bytes } from "./format";
-import { fmt, t } from "./i18n";
+import { fmt, t, withNote } from "./i18n";
 import { notify } from "./toast";
 import { Clip } from "./ui";
 
@@ -27,7 +27,7 @@ interface UsbDisk {
 }
 
 const title = (d: UsbDisk) => [d.vendor, d.model].filter(Boolean).join(" ") || d.name;
-const partTitle = (p: UsbPart) => (p.label ? `${p.label}（${p.name}）` : p.name);
+const partTitle = (p: UsbPart) => (p.label ? withNote(p.label, p.name) : p.name);
 
 /** USB drives on the devices page: shown when the privileged helper offers them (Linux). */
 export function UsbStorage() {
@@ -110,7 +110,7 @@ function UsbStorageCard() {
                           <td data-label={t.usbFs}>{p.fsType || t.usbUnknownFs}</td>
                           <td data-label={t.usbSize}>{bytes(p.size)}</td>
                           <td data-label={t.usbMountedAt}>
-                            <Clip text={p.mounts.join("、") || t.usbNotMounted} className={p.mounts.length ? "code" : undefined} />
+                            <Clip text={p.mounts.join(t.listSeparator) || t.usbNotMounted} className={p.mounts.length ? "code" : undefined} />
                           </td>
                           <td className="usb-actions row-actions">
                             {!d.system && p.mounts.length > 0 && (

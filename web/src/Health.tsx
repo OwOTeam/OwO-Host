@@ -423,7 +423,7 @@ function SystemErrors() {
         <>
           <div className="card-body adm-stack">
             {data.unclean.length > 0 ? (
-              <Notice>{fmt(t.hlUnclean, { n: data.unclean.length, times: data.unclean.slice(0, 5).map(at).join("、") })}</Notice>
+              <Notice>{fmt(t.hlUnclean, { n: data.unclean.length, times: data.unclean.slice(0, 5).map(at).join(t.listSeparator) })}</Notice>
             ) : (
               <p className="result">{t.hlCleanStarts}</p>
             )}
