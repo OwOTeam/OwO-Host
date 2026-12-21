@@ -1,0 +1,21 @@
+{
+ "01": "Start a virtual machine on the PC in your study, without leaving your bed.",
+ "02": "No remote desktop, no walking over. Just open a browser.",
+ "03": "Meet OwO Host. It's free, open source, and just one program to install.",
+ "04": "CPU, memory, disks, network and graphics, live, with five-minute trends, all on one page.",
+ "05": "Drive health and temperature are here too.",
+ "06": "Power on, shut down, take snapshots, change settings. It's all a click away.",
+ "07": "See how much CPU, memory and disk space each virtual machine is using.",
+ "08": "Use a virtual machine's screen right in the browser.",
+ "09": "Turn machines on and off on a schedule, or wake other computers on your network.",
+ "10": "Away from home? The panel sets up WireGuard for you.",
+ "11": "Scan a QR code, and you're connected.",
+ "12": "Every firewall change gets a ninety-second trial. If it goes wrong, it rolls back by itself.",
+ "13": "Port forwarding and dynamic DNS are here as well.",
+ "14": "The panel listens on your local network only, always uses HTTPS, and you sign in with an account on the host.",
+ "15": "Who did what, and when, is all on record.",
+ "16": "Even if the panel stops, your virtual machines keep running.",
+ "17": "It runs on Linux and Windows, and installs with one command.",
+ "18": "When there's a new version, update with one click on the web page.",
+ "19": "Search for OwO Host on GitHub. If you find it useful, give it a star."
+}

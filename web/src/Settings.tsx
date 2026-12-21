@@ -12,7 +12,7 @@ import { setPanelTitle, titleMax, usePanelTitle } from "./panelTitle";
 import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
 import { missing, useNeeds } from "./needs";
-import { NeedsCard } from "./Needs";
+import { NeedsCard } from "./NeedViews";
 import { Outcome, type Report } from "./toast";
 
 interface SettingsInfo {

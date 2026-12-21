@@ -1,0 +1,16 @@
+# Everything the pipeline produces; only the scripts and the narration are kept.
+*.mp4
+*.m4a
+*.jpg
+*.srt
+stems/
+voice-samples/
+source/shots/
+source/audio/
+source/frames/
+source/check/
+source/review/
+source/timeline-*.js
+source/timeline-*.json
+source/panel.log
+source/__pycache__/

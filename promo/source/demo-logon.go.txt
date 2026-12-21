@@ -1,0 +1,29 @@
+package sysauth
+
+// Screenshots only: panel.mjs swaps this in for logon_windows.go in a temporary build.
+// It is a .txt file so that no normal build can include it.
+
+import (
+	"context"
+
+	"owohost/internal/auth"
+	"owohost/internal/hostadmin"
+)
+
+type demo struct{}
+
+func New(*hostadmin.Client) auth.Verifier { return demo{} }
+
+func (demo) Verify(ctx context.Context, name, password string) (auth.Account, error) {
+	if password != "owohost-dev" {
+		return auth.Account{}, auth.ErrWrongPassword
+	}
+	return demo{}.Lookup(ctx, name)
+}
+
+func (demo) Lookup(_ context.Context, name string) (auth.Account, error) {
+	if name != "admin" {
+		return auth.Account{}, auth.ErrNoAccount
+	}
+	return auth.Account{Name: name, Groups: []string{"admin", "sudo"}, Super: true}, nil
+}
