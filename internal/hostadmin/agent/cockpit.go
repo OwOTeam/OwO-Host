@@ -3,12 +3,10 @@ package agent
 import (
 	"net/http"
 	"time"
-
-	"owohost/internal/hostadmin"
 )
 
-// cockpitPackages are installed without apt's recommendations: those pull in NetworkManager,
-// which could take over the host's network configuration. packagekit is what does updates.
+// cockpitPackages: packagekit is what does updates. Without apt's recommendations, which would
+// pull in NetworkManager and could take over the host's network configuration.
 var cockpitPackages = []string{"cockpit", "cockpit-packagekit", "cockpit-storaged"}
 
 func (a *Agent) cockpitState(*http.Request) (any, error) {
@@ -19,14 +17,7 @@ func (a *Agent) cockpitState(*http.Request) (any, error) {
 // makes sure the socket is on.
 func (a *Agent) installCockpit(r *http.Request) (any, error) {
 	if !a.Run.Has("cockpit-bridge") {
-		if !a.Run.Has("apt-get") {
-			return nil, hostadmin.Fail(http.StatusNotImplemented, "noApt")
-		}
-		if _, err := a.run(r.Context(), 5*time.Minute, "", "installFailed", "apt-get", "update"); err != nil {
-			return nil, err
-		}
-		args := append([]string{"install", "-y", "--no-install-recommends"}, cockpitPackages...)
-		if _, err := a.run(r.Context(), 10*time.Minute, "", "installFailed", "apt-get", args...); err != nil {
+		if err := a.aptInstall(r.Context(), cockpitPackages...); err != nil {
 			return nil, err
 		}
 	}

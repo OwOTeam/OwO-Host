@@ -5,6 +5,8 @@ import { usePoll } from "./poll";
 import { Clip, Dot, Notice, PageHeader } from "./ui";
 import { ScopeTag } from "./scope";
 import { HelperMissing, Modal } from "./adminUi";
+import { missing, useNeeds } from "./needs";
+import { NeedBody } from "./Needs";
 import "./admin.css";
 import "./diagnostics.css";
 
@@ -115,6 +117,7 @@ export function Health() {
 
 function DriveCards() {
   const { data, failed } = usePoll<Drives>("/api/v1/host/drives", 15000);
+  const smartctl = missing(useNeeds(), "smartmontools");
   return (
     <section className="card" aria-labelledby="drives-title">
       <div className="listHead">
@@ -127,6 +130,8 @@ function DriveCards() {
         <p className="empty">{t.collecting}</p>
       ) : data.code && data.code !== "loading" && !data.disks.length ? (
         <HelperMissing code={data.code} />
+      ) : !data.installed && !data.disks.length && smartctl ? (
+        <NeedBody need={smartctl} />
       ) : !data.installed && !data.disks.length ? (
         <div className="card-body adm-stack">
           <p>{t.hlNoSmartctl}</p>

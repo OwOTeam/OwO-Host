@@ -101,7 +101,7 @@ func (a *Agent) systemctl(ctx context.Context, args ...string) string {
 
 func (a *Agent) wireGuard(r *http.Request) (any, error) {
 	installed := a.Run.Has("wg") && a.Run.Has("wg-quick")
-	view := map[string]any{"installed": installed, "canInstall": a.Run.Has("apt-get"), "qr": a.Run.Has("qrencode"), "interfaces": []interfaceView{}}
+	view := map[string]any{"installed": installed, "qr": a.Run.Has("qrencode"), "interfaces": []interfaceView{}}
 	if !installed {
 		return view, nil
 	}
@@ -160,23 +160,6 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 	}
 	view["interfaces"] = list
 	return view, nil
-}
-
-func (a *Agent) installWireGuard(r *http.Request) (any, error) {
-	if a.Run.Has("wg") && a.Run.Has("wg-quick") && a.Run.Has("qrencode") {
-		return map[string]string{"result": "installed"}, nil
-	}
-	if !a.Run.Has("apt-get") {
-		return nil, hostadmin.Fail(http.StatusNotImplemented, "noApt")
-	}
-	if _, err := a.run(r.Context(), 5*time.Minute, "", "installFailed", "apt-get", "update"); err != nil {
-		return nil, err
-	}
-	// iptables for the gateway's forwarding and guard, qrencode for the configurations' QR codes.
-	if _, err := a.run(r.Context(), 10*time.Minute, "", "installFailed", "apt-get", "install", "-y", "--no-install-recommends", "wireguard-tools", "iptables", "qrencode"); err != nil {
-		return nil, err
-	}
-	return map[string]string{"result": "ok"}, nil
 }
 
 func (a *Agent) requireWireGuard() error {

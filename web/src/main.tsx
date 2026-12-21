@@ -30,6 +30,8 @@ import { Settings } from "./Settings";
 import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
+import { missing, useNeeds } from "./needs";
+import { NeedPage } from "./Needs";
 import { followLinks, useCurrentFirst, usePath, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
@@ -123,6 +125,7 @@ const pages = [
     skip: t.skip,
     target: "#inventory",
     Page: Inventory,
+    needs: "vmware",
   },
   {
     group: t.navVirtual,
@@ -134,6 +137,7 @@ const pages = [
     target: "#images",
     Page: Images,
     manage: true,
+    needs: "vmware",
   },
   {
     group: t.navVirtual,
@@ -145,6 +149,7 @@ const pages = [
     target: "#networks",
     Page: Networks,
     manage: true,
+    needs: "vmware",
   },
   {
     group: t.navVirtual,
@@ -155,6 +160,7 @@ const pages = [
     skip: t.skipSchedules,
     target: "#schedules",
     Page: Schedules,
+    needs: "vmware",
   },
   {
     group: t.navVirtual,
@@ -198,6 +204,7 @@ const pages = [
     target: "#wireguard",
     Page: WireGuard,
     feature: "wireguard",
+    needs: "wireguard",
   },
   {
     group: t.navAccess,
@@ -209,6 +216,7 @@ const pages = [
     target: "#firewall",
     Page: Firewall,
     feature: "firewall",
+    needs: "nftables",
   },
   {
     group: t.navAccess,
@@ -503,13 +511,21 @@ function App() {
   const terminal = useTerminalEnabled(!!session && !locked);
   const admin = useAdminFeatures(!!session?.authenticated);
   const features: string[] = [...admin, ...(terminal ? ["terminal"] : [])];
+  const needs = useNeeds(!!session?.authenticated);
+  const lacking = (page: (typeof pages)[number]) => missing(needs, "needs" in page ? page.needs : undefined);
+  // A page whose program is missing shows only how to install it; the navigation leaves it out
+  // when the panel cannot install it either (VMware Workstation, or no apt).
+  const offered = (page: (typeof pages)[number]) => {
+    const need = lacking(page);
+    return !need || (need.id !== "vmware" && need.canInstall);
+  };
   // A page shows when the account may at least look at its section; "super" pages need a super user.
   const permitted = (page: (typeof pages)[number]) => {
     if (!("section" in page)) return true;
     if (page.section === "super") return !!session?.user?.super;
     return levelRank[session?.permissions?.[page.section as Section] ?? "none"] > 0;
   };
-  const visible = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)));
+  const visible = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)) && offered(page));
   const shown = !locked && !!session;
   useUsbChanges(shown && (!!session?.user?.super || levelRank[session?.permissions?.monitor ?? "none"] > 0));
   const nav = useRef<HTMLElement>(null);
@@ -520,8 +536,8 @@ function App() {
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
       {!locked && (
-        <a className="skip" href={sub ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
-          {sub ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
+        <a className="skip" href={sub && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
+          {sub && !lacking(current) ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
         </a>
       )}
       <div className="app">
@@ -621,6 +637,8 @@ function App() {
                     <main id={current.target.slice(1)} tabIndex={-1}>
                       <Notice role="status">{t.noPermission}</Notice>
                     </main>
+                  ) : lacking(current) ? (
+                    <NeedPage need={lacking(current)!} title={current.title} target={current.target.slice(1)} />
                   ) : creating ? (
                     <NewVM />
                   ) : editId ? (

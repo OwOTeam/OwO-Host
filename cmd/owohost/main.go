@@ -344,6 +344,12 @@ func run() error {
 	admin := httpapi.NewAdmin(gate, record, helper)
 	httpapi.RegisterAdmin(mux, admin)
 	httpapi.RegisterBackups(mux, admin)
+	var vmwareInstalled func() bool
+	if *source == "vmware" {
+		// Looked up each time, so Workstation installed later shows without a restart.
+		vmwareInstalled = func() bool { _, err := exec.LookPath(*vmrestProgram); return err == nil }
+	}
+	httpapi.RegisterComponents(mux, admin, vmwareInstalled)
 	directory, _ := accounts.(httpapi.Directory)
 	httpapi.RegisterAccess(mux, gate, policy, directory, record)
 	httpapi.RegisterEntry(mux, gate, door, record)

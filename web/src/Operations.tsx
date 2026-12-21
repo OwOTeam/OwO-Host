@@ -29,7 +29,8 @@ const terminalActions: Record<string, string> = {
   download: t.opKeyDownload,
 };
 const adminActions: Record<string, string> = {
-  wgInstall: t.opWgInstall,
+  wgInstall: t.opWgInstall, // journaled before components installed through one route
+  componentInstall: t.opComponentInstall,
   usbMount: t.opUsbMount,
   usbUnmount: t.opUsbUnmount,
   usbEject: t.opUsbEject,

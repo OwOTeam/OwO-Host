@@ -7,8 +7,9 @@ import { fmt, t } from "./i18n";
 import { usePanelTitle } from "./panelTitle";
 import { useInventory } from "./Inventory";
 import { ScopeTag } from "./scope";
-import { Connection, Dot, PageHeader } from "./ui";
+import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMComparison } from "./VMUsage";
+import { missing, useNeeds } from "./needs";
 import "./overview.css";
 
 interface Rate {
@@ -200,7 +201,9 @@ const faulty = new Set([
 export function Overview() {
   const panelTitle = usePanelTitle();
   const { view, offline } = useHost();
-  const seesVMs = useCan("vms");
+  const noVMware = !!missing(useNeeds(), "vmware");
+  const mayVMs = useCan("vms");
+  const seesVMs = mayVMs && !noVMware;
   const inventory = useInventory(seesVMs);
   const [choice, setChoice] = useState("");
   const points = view?.history ?? [];
@@ -281,6 +284,11 @@ export function Overview() {
             ))}
           </ul>
         </section>
+      )}
+      {noVMware && mayVMs && (
+        <Notice>
+          {t.needVmwareMissing} <a href="/vms">{t.needHowTo}</a>
+        </Notice>
       )}
       {seesVMs && <VMwareSummary inventory={inventory} />}
       {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}

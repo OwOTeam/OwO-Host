@@ -43,7 +43,6 @@ interface Iface {
 }
 interface View {
   installed: boolean;
-  canInstall: boolean;
   qr: boolean;
   version?: string;
   interfaces: Iface[];
@@ -88,7 +87,7 @@ export function WireGuard() {
       <AdminState load={load}>
         {(view) =>
           !view.installed ? (
-            <Install view={view} send={send} reload={load.reload} />
+            <Notice role="status">{t.wgNotInstalled}</Notice>
           ) : (
             <>
               {view.version && <p className="result">{view.version}</p>}
@@ -104,45 +103,6 @@ export function WireGuard() {
       </AdminState>
       {dialog}
     </main>
-  );
-}
-
-function Install({ view, send, reload }: { view: View; send: Send; reload: Reload }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(none);
-  async function install() {
-    setBusy(true);
-    setMessage({ text: t.wgInstalling, failed: false, busy: true });
-    const result = await adminChange(send, "/wireguard/install", "POST");
-    setBusy(false);
-    setMessage(result.message);
-    if (result.ok) await reload();
-  }
-  return (
-    <section className="card" aria-labelledby="wg-install">
-      <div className="listHead">
-        <h2 id="wg-install">{t.wgNotInstalled}</h2>
-      </div>
-      <div className="card-body adm-stack">
-        {view.canInstall ? (
-          <>
-            <p>{t.wgInstallBody}</p>
-            <div className="buttons">
-              <button className="primary" disabled={busy} onClick={() => void install()}>
-                {busy && <span className="spinner" aria-hidden="true" />}
-                {busy ? t.wgInstalling : t.wgInstall}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p>{t.wgInstallManual}</p>
-            <code className="command">sudo apt install wireguard-tools iptables qrencode</code>
-          </>
-        )}
-        <ResultLine message={message} />
-      </div>
-    </section>
   );
 }
 

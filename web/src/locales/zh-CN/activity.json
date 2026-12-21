@@ -381,5 +381,6 @@
   "lgFailedWith": "{method} 失败",
   "lgConnLabel": "{user} 从 {ip}：{result}，{start}",
   "lgShutdownAt": "{time} 关机时断开",
-  "opMailTarget": "邮件通知"
+  "opMailTarget": "邮件通知",
+  "opComponentInstall": "安装组件"
 }

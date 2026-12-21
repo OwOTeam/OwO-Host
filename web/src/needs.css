@@ -1,0 +1,32 @@
+.need-body {
+  display: grid;
+  gap: var(--s3);
+}
+.need-body p {
+  margin: 0;
+}
+.need-body .need-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.need-body .need-command code {
+  overflow-wrap: anywhere;
+}
+.need-body .need-muted {
+  color: var(--muted);
+}
+.need-list .need-table td:last-child {
+  text-align: right;
+}
+.need-list .need-manual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+}
+.need-list .need-code {
+  min-width: 0;
+  font-family: var(--mono);
+}

@@ -381,5 +381,6 @@
   "lgFailedWith": "{method} failed",
   "lgConnLabel": "{user} from {ip}: {result}, {start}",
   "lgShutdownAt": "Disconnected at shutdown, {time}",
-  "opMailTarget": "Email notifications"
+  "opMailTarget": "Email notifications",
+  "opComponentInstall": "Install component"
 }

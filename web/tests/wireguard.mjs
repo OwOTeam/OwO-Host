@@ -45,14 +45,14 @@ const fake = async (route) => {
   if (method === "GET") {
     if (p === "/wireguard") {
       state.gets++;
-      return ok({ installed: state.installed, canInstall: true, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
+      return ok({ installed: state.installed, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
     }
     if (p === "/wireguard/interfaces/home/adopt") return ok(homePreview);
     if (p.endsWith("/diagnose")) return ok({ checks: [{ id: "running", ok: true }, { id: "forwarding", ok: true }, { id: "udpOpen", ok: false, detail: "51820" }], logs: "wg-quick: [#] ip link add home type wireguard" });
   }
   sent.push({ method, path: p, body });
   let m;
-  if (p === "/wireguard/install") {
+  if (p === "/components/wireguard/install") {
     state.installed = true;
     return ok({ result: "ok" });
   }
@@ -107,6 +107,10 @@ try {
     if (route.request().method() !== "GET" && !elevated) return route.fulfill({ status: 403, json: { error: "elevationRequired" } });
     return fake(route);
   });
+  // Until it is installed the page only offers the install (needs.mjs covers the prompt itself).
+  await page.route("**/api/v1/components", (route) =>
+    route.fulfill({ json: { schemaVersion: 1, components: [{ id: "wireguard", installed: state.installed, canInstall: !state.installed, packages: ["wireguard-tools", "iptables", "qrencode"] }] } }),
+  );
   await page.route("**/api/v1/elevate", async (route) => {
     const response = await route.fetch();
     elevated = response.ok();
@@ -133,6 +137,7 @@ try {
   };
 
   await page.getByRole("button", { name: "安装 WireGuard" }).click();
+  await page.getByRole("dialog", { name: "安装 WireGuard？" }).getByRole("button", { name: "安装", exact: true }).click();
   const elevate = page.getByRole("dialog", { name: "再次输入密码" });
   await elevate.getByLabel("密码", { exact: true }).fill(password);
   await elevate.getByRole("button", { name: "确认" }).click();

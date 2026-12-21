@@ -362,18 +362,30 @@ func TestWireGuardInterfaceAndPeers(t *testing.T) {
 	}
 }
 
-func TestInstallUsesAptOnlyWhenNeeded(t *testing.T) {
+func TestComponentsInstallWithAptOnlyWhenMissing(t *testing.T) {
 	a, f, _ := newAgent(t)
-	f.has["qrencode"] = true
-	if _, answer := call(t, a, "POST", "/v1/wireguard/install", ""); answer["result"] != "installed" || f.ran("apt-get") {
+	f.has["nft"], f.has["smartctl"] = true, false
+	_, list := call(t, a, "GET", "/v1/components", "")
+	installed := map[string]bool{}
+	for _, c := range list["components"].([]any) {
+		c := c.(map[string]any)
+		installed[c["id"].(string)] = c["installed"].(bool)
+	}
+	if list["apt"] != true || !installed["wireguard"] || !installed["nftables"] || installed["smartmontools"] {
+		t.Fatalf("%v", list)
+	}
+	if _, answer := call(t, a, "POST", "/v1/components/wireguard/install", ""); answer["result"] != "installed" || f.ran("apt-get") {
 		t.Fatalf("%v", answer)
 	}
 	f.has["wg"] = false
-	if code, _ := call(t, a, "POST", "/v1/wireguard/install", ""); code != 200 || !f.ran("apt-get install -y --no-install-recommends wireguard-tools iptables qrencode") {
+	if code, _ := call(t, a, "POST", "/v1/components/wireguard/install", ""); code != 200 || !f.ran("apt-get install -y --no-install-recommends wireguard-tools iptables qrencode") {
 		t.Fatalf("%v", f.calls)
 	}
+	if code, answer := call(t, a, "POST", "/v1/components/vmware/install", ""); code != 404 || answer["error"] != "notFound" {
+		t.Fatalf("only the listed components install: %d %v", code, answer)
+	}
 	f.has["apt-get"] = false
-	if code, answer := call(t, a, "POST", "/v1/wireguard/install", ""); code != 501 || answer["error"] != "noApt" {
+	if code, answer := call(t, a, "POST", "/v1/components/smartmontools/install", ""); code != 501 || answer["error"] != "noApt" {
 		t.Fatalf("%d %v", code, answer)
 	}
 }

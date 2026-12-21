@@ -11,6 +11,8 @@ import { Notice, PageHeader } from "./ui";
 import { setPanelTitle, titleMax, usePanelTitle } from "./panelTitle";
 import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
+import { missing, useNeeds } from "./needs";
+import { NeedsCard } from "./Needs";
 import { Outcome, type Report } from "./toast";
 
 interface SettingsInfo {
@@ -23,6 +25,8 @@ export function Settings() {
   const [failed, setFailed] = useState(false);
   // One copy of the alert state, so a saved mail setting shows up in the channel list at once.
   const { view, refresh } = useAlerts();
+  // Without Workstation there is no vmrest account to set and no VM folder to choose.
+  const vmware = !missing(useNeeds(), "vmware");
   useEffect(() => {
     fetch("/api/v1/settings", { signal: AbortSignal.timeout(5000) })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -35,8 +39,9 @@ export function Settings() {
       <PanelTitleCard />
       <EntryCard />
       <ListenCard />
-      <VMRestAccountCard />
-      <PlacesCard />
+      {vmware && <VMRestAccountCard />}
+      {vmware && <PlacesCard />}
+      <NeedsCard />
       {info && (
         <section className="card" aria-labelledby="terminal-title">
           <div className="listHead">

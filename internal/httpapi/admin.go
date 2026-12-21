@@ -37,8 +37,8 @@ type adminRoute struct {
 }
 
 var adminRoutes = []adminRoute{
+	{"POST", "/components/{id}/install", "componentInstall", 16 * time.Minute},
 	{"GET", "/wireguard", "", 0},
-	{"POST", "/wireguard/install", "wgInstall", 11 * time.Minute},
 	{"POST", "/wireguard/interfaces", "wgCreate", 0},
 	{"DELETE", "/wireguard/interfaces/{name}", "wgDelete", 0},
 	{"POST", "/wireguard/interfaces/{name}/service", "wgService", 0},
