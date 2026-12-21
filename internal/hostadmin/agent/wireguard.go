@@ -231,7 +231,10 @@ func (a *Agent) apply(ctx context.Context, i hostadmin.Interface) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(a.wgDir(), "."+i.Name+".sync")
+	// Next to the configuration: Ubuntu's AppArmor profile for wg (26.04 and later) lets it read
+	// /etc/wireguard and nothing under /var/lib. The name does not end in .conf, so it is never
+	// taken for an interface.
+	tmp := filepath.Join(a.Paths.WireGuard, "."+i.Name+".sync")
 	if err := writeFile(tmp, []byte(stripped), 0o600); err != nil {
 		return err
 	}

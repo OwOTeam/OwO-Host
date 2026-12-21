@@ -312,7 +312,8 @@ func TestWireGuardInterfaceAndPeers(t *testing.T) {
 	if code != 200 || answer["address"] != "10.8.0.2" || !strings.Contains(answer["config"].(string), "PrivateKey = ") {
 		t.Fatalf("%d %v", code, answer)
 	}
-	if !f.ran("wg syncconf wg0 ") || f.ran("systemctl restart") {
+	// The file wg reads sits beside the configuration, where AppArmor lets wg read it.
+	if !f.ran("wg syncconf wg0 "+filepath.Join(p.WireGuard, ".wg0.sync")) || f.ran("systemctl restart") {
 		t.Fatalf("%v", f.calls)
 	}
 	id := answer["id"].(string)

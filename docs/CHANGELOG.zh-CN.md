@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · 简体中文
 
+## 未发布
+
+### 修复
+
+- Ubuntu 26.04 及更新版本上的 WireGuard：修改用户后不再提示“配置已保存，但没能套用到运行中的接口（fopen: Permission denied）”。交给 `wg syncconf` 的临时配置改写在 `/etc/wireguard` 里，Ubuntu 的 AppArmor 只允许 `wg` 读这里。
+
 ## v0.11.1 — 2026-12-21
 
 ### 安全

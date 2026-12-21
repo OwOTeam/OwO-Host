@@ -2,6 +2,12 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Fixed
+
+- WireGuard on Ubuntu 26.04 and later: changing users no longer ends with "saved, but could not be applied to the running interface (fopen: Permission denied)". The stripped configuration for `wg syncconf` is now written in `/etc/wireguard`, the only place Ubuntu's AppArmor profile lets `wg` read.
+
 ## v0.11.1 — 2026-12-21
 
 ### Security
