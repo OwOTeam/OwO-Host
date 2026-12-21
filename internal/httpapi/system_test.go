@@ -116,7 +116,7 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	expect(401, "loginRequired", "GET", "/api/v1/settings/vmrest", "")
 	expect(200, "authenticated", "POST", "/api/v1/login", signIn)
 	expect(403, "elevationRequired", "POST", "/api/v1/settings/vmrest", create)
-	expect(403, "elevationRequired", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1"}`)
+	expect(403, "elevationRequired", "POST", "/api/v1/settings/listen", `{"addresses":["127.0.0.1"]}`)
 	expect(200, `"status":"unauthorized"`, "GET", "/api/v1/settings/vmrest", "")
 	expect(200, "ok", "POST", "/api/v1/elevate", `{"password":"long enough password"}`)
 
@@ -134,12 +134,13 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		t.Fatal("the password must never be sent back", body)
 	}
 
-	// Addresses outside this host's private ones are refused, and nothing restarts.
-	for _, bad := range []string{`{"address":"0.0.0.0"}`, `{"address":"8.8.8.8"}`, `{"address":"10.255.255.254"}`} {
+	// Addresses this host does not have, "all addresses", or one bad address among good ones are
+	// refused, and nothing restarts.
+	for _, bad := range []string{`{"addresses":["0.0.0.0"]}`, `{"addresses":["8.8.8.8"]}`, `{"addresses":["10.255.255.254"]}`, `{"addresses":["127.0.0.1","8.8.8.8"]}`, `{"addresses":["127.0.0.1","fe80::1"]}`} {
 		expect(400, "invalid", "POST", "/api/v1/settings/listen", bad)
 	}
-	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1"}`)
-	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"address":"127.0.0.1","port":47999}`)
+	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"addresses":["127.0.0.1"]}`)
+	expect(409, "unchanged", "POST", "/api/v1/settings/listen", `{"addresses":["127.0.0.1"],"port":47999}`)
 	// Ports the panel's user may not open, or that are taken, are refused too.
 	expect(400, "port", "POST", "/api/v1/settings/listen", `{"port":80}`)
 	expect(400, "port", "POST", "/api/v1/settings/listen", `{"port":70000}`)

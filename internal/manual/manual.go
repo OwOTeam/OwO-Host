@@ -55,7 +55,7 @@ var Sections = []Section{
 	{Title: "Configuration", Program: "owohostctl", Commands: []Command{
 		{Name: "config", Usage: "owohostctl config", Summary: "Show the current configuration", Details: "Passwords only show whether they are set; alert channels show only the format and host name."},
 		{Name: "config", Usage: "owohostctl config set <key> <value>", Summary: "Change one setting; the keys are listed below", Details: "It then offers to restart the panel. vmrest-password without a value is asked for in the terminal, so it stays out of the shell history.",
-			Examples: []string{"owohostctl config set vm-dir /srv/vms", "owohostctl config set listen 192.168.1.10", "owohostctl config set vmrest-password"}, Admin: true},
+			Examples: []string{"owohostctl config set vm-dir /srv/vms", "owohostctl config set listen 192.168.1.10", "owohostctl config set listen 192.168.1.10,2001:db8::7", "owohostctl config set vmrest-password"}, Admin: true},
 		{Name: "config", Usage: "owohostctl config protect add|rm <VM name>", Summary: "Protected VMs: shutting down, restarting, suspending, reverting or deleting a snapshot needs the name typed, and the panel cannot delete them", Examples: []string{"owohostctl config protect add owo-vm-production"}, Admin: true},
 		{Name: "config", Usage: "owohostctl config host add|rm <domain>", Summary: "Extra domain names browsers may use for the panel", Admin: true},
 		{Name: "config", Usage: "owohostctl config alert list|add <format>=<address>|rm <number>", Summary: "Alert push channels",
@@ -92,7 +92,7 @@ var Sections = []Section{
 var Settings = []Setting{
 	{"source", "Data source: none, mock or vmware", "vmware"},
 	{"endpoint", "vmrest address; a unix:/// socket works on Linux", "http://127.0.0.1:8697"},
-	{"listen", "IP to listen on, or auto: the LAN address of the default route; a LAN address uses HTTPS", "auto"},
+	{"listen", "IPs to listen on, separated by commas, or auto: a public IPv4 or IPv6 address of this host when it has one, else its LAN address; anything but the loopback uses HTTPS", "auto"},
 	{"port", "Port", "8780"},
 	{"update-check", "Whether to check for a new version every 6 hours", "true"},
 	{"language", "Language of alerts, email and the panel's messages when the reader has no preference: auto, en or zh-CN", "auto"},

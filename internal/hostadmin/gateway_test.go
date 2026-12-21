@@ -1,6 +1,7 @@
 package hostadmin
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -58,7 +59,9 @@ func TestParseConfigRefusesWhatItCannotKeep(t *testing.T) {
 	base := "[Interface]\nAddress = 10.0.0.1/24\nListenPort = 51820\nPrivateKey = " + priv + "\n"
 	for label, text := range map[string]string{
 		"save config": base + "SaveConfig = true\n",
-		"two address": "[Interface]\nAddress = 10.0.0.1/24, fd00::1/64\nListenPort = 1\nPrivateKey = " + priv + "\n",
+		"two ipv4":    "[Interface]\nAddress = 10.0.0.1/24, 10.1.0.1/24\nListenPort = 1\nPrivateKey = " + priv + "\n",
+		"two ipv6":    "[Interface]\nAddress = 10.0.0.1/24, fd00::1/64, fd01::1/64\nListenPort = 1\nPrivateKey = " + priv + "\n",
+		"peer v6 net": base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32, fd00::/64\n",
 		"site route":  base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32, 192.168.5.0/24\n",
 		"peer option": base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:5\n",
 		"no key":      "[Interface]\nAddress = 10.0.0.1/24\nListenPort = 1\n",
@@ -94,7 +97,7 @@ func TestGatewayPieces(t *testing.T) {
 	if RouteDevice("192.168.0.1 dev enp3s0 src 192.168.0.15 uid 0\n    cache\n") != "enp3s0" || RouteDevice("192.168.0.1 dev ;rm src x") != "" {
 		t.Fatal("route device")
 	}
-	lines := NATLines("wg0", netip.MustParsePrefix("10.66.66.1/24"), "enp3s0")
+	lines := NATLines("wg0", netip.MustParsePrefix("10.66.66.1/24"), netip.Prefix{}, "enp3s0")
 	if lines[0] != "PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -s 10.66.66.0/24 -o enp3s0 -j MASQUERADE" ||
 		!strings.HasPrefix(lines[1], "PostDown = iptables -D FORWARD -i wg0") {
 		t.Fatalf("the same lines the old script wrote: %v", lines)
@@ -116,6 +119,62 @@ func TestGatewayPieces(t *testing.T) {
 	for _, bad := range []NewGateway{{LANCIDR: "192.168.0.1/24", LANGateway: "192.168.0.1"}, {LANCIDR: "192.168.0.0/24", LANGateway: "10.0.0.1"}, {LANCIDR: "192.168.0.0/24", LANGateway: "192.168.0.1", GuardPorts: []int{0}}} {
 		if _, err := (NewInterface{Name: "wg0", Address: "10.66.66.1/24", ListenPort: 1, Endpoint: "x", Gateway: &bad}).Check(nil); err == nil {
 			t.Errorf("%+v accepted", bad)
+		}
+	}
+}
+
+// A dual-stack file is adopted as it is: one IPv4 and one IPv6 address for the server and each
+// user, and written back the same way.
+func TestParseConfigKeepsDualStack(t *testing.T) {
+	priv, _, _ := GenerateKey()
+	_, pub, _ := GenerateKey()
+	text := "[Interface]\nAddress = 10.0.0.1/24, fd42::1/64\nListenPort = 51820\nPrivateKey = " + priv + "\n\n[Peer]\n# client:phone\nPublicKey = " + pub + "\nAllowedIPs = 10.0.0.2/32, fd42::2/128\n"
+	c, err := ParseConfig(text)
+	if err != nil || c.Address6.String() != "fd42::1/64" || len(c.Peers) != 1 || c.Peers[0].Address6.String() != "fd42::2" {
+		t.Fatalf("%v %+v", err, c)
+	}
+	i := Interface{Name: "wg0", Address: c.Address, Address6: c.Address6, ListenPort: c.ListenPort, PrivateKey: priv,
+		Peers: []Peer{{Name: "phone", PublicKey: pub, Address: c.Peers[0].Address, Address6: c.Peers[0].Address6}}}
+	again, err := ParseConfig(i.ServerConfig())
+	if err != nil || !SameEffect(c, again) {
+		t.Fatalf("%v\n%s", err, i.ServerConfig())
+	}
+	again.Peers[0].Address6 = netip.MustParseAddr("fd42::3")
+	if SameEffect(c, again) {
+		t.Fatal("a different IPv6 address is a different effect")
+	}
+}
+
+// The guard covers IPv6 as well; the tunnel's IPv6 network is forwarded and masqueraded too.
+func TestGatewayIPv6(t *testing.T) {
+	i, err := NewInterface{Name: "wg0", Address: "10.66.66.1/24", Address6: "fd42:66::1/64", ListenPort: 51820, Endpoint: "2001:db8::5",
+		Gateway: &NewGateway{LANCIDR: "192.168.0.0/24", LANGateway: "192.168.0.1", LANCIDR6: "2001:db8:1::/64", GuardPorts: []int{22}}}.Check(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strs := fmt.Sprint(i.Routes); strs != "[10.66.66.0/24 fd42:66::/64 192.168.0.0/24 2001:db8:1::/64]" {
+		t.Fatalf("clients route both networks of the tunnel and the LAN: %s", strs)
+	}
+	script := i.GuardScript()
+	for _, want := range []string{"command -v ip6tables", `SOURCES6="fe80::/10 fc00::/7 fd42:66::/64 2001:db8:1::/64"`, `ip6tables -A "${CHAIN}" -p tcp -m multiport --dports "${PORTS}" -j REJECT`, `ip6tables -I INPUT 1 -p udp --dport "${WG_PORT}" -j ACCEPT`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("guard lacks %s", want)
+		}
+	}
+	// Without an IPv6 network the IPv6 guard still stops the internet reaching SSH.
+	plain, _ := NewInterface{Name: "wg0", Address: "10.66.66.1/24", ListenPort: 51820, Endpoint: "x",
+		Gateway: &NewGateway{LANCIDR: "192.168.0.0/24", LANGateway: "192.168.0.1", GuardPorts: []int{22}}}.Check(nil)
+	if !strings.Contains(plain.GuardScript(), `SOURCES6="fe80::/10 fc00::/7"`) {
+		t.Error(plain.GuardScript())
+	}
+	lines := NATLines("wg0", i.Address, i.Address6, "enp3s0")
+	if !strings.Contains(lines[0], "ip6tables -t nat -A POSTROUTING -s fd42:66::/64 -o enp3s0 -j MASQUERADE") || !strings.Contains(lines[1], "ip6tables -D FORWARD -o wg0") {
+		t.Fatalf("%v", lines)
+	}
+	for _, bad := range []string{"2001:db8:1::1/64", "192.168.0.0/24", "fe80::/64", "2001:db8::/16"} {
+		g := NewGateway{LANCIDR: "192.168.0.0/24", LANGateway: "192.168.0.1", LANCIDR6: bad}
+		if _, err := g.Check(); err == nil {
+			t.Errorf("LAN IPv6 %s accepted", bad)
 		}
 	}
 }

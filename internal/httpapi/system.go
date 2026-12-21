@@ -16,6 +16,7 @@ import (
 	"owohost/internal/vmware"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,7 +30,7 @@ type System struct {
 	Helper   *hostadmin.Client // keeps the panel's ports open in the firewall it manages
 	Listen   string            // the -listen option
 	BasePort int               // the -port option
-	Address  string            // where the panel listens now
+	Address  string            // where the panel listens now: one address or several, comma-separated
 	Port     int
 	TLS      bool   // the administrator gave a certificate, so even the loopback serves HTTPS
 	Restart  func() // restarts the panel after a change; called once the reply has been sent
@@ -103,6 +104,11 @@ func (s *System) url(address string, port int) string {
 	return u
 }
 
+// all reports whether every item passes ok.
+func all(items []string, ok func(string) bool) bool {
+	return !slices.ContainsFunc(items, func(i string) bool { return !ok(i) })
+}
+
 // MinPort is the lowest port the settings page offers: below it needs root.
 const MinPort = 1024
 
@@ -113,7 +119,7 @@ func RegisterSystem(mux *http.ServeMux, s *System) {
 
 func (s *System) registerListen(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/settings/listen", func(w http.ResponseWriter, r *http.Request) {
-		answer := map[string]any{"schemaVersion": 1, "current": s.Address, "port": s.Port, "options": netcfg.Candidates(), "pending": nil}
+		answer := map[string]any{"schemaVersion": 1, "current": netcfg.Split(s.Address), "port": s.Port, "options": netcfg.Candidates(), "max": netcfg.MaxAddresses, "pending": nil}
 		if c := s.Choices.Load(); c != nil && c.Pending() && c.Base == s.Listen {
 			answer["pending"] = map[string]any{"seconds": max(0, int(time.Until(c.ConfirmBy)/time.Second))}
 		}
@@ -124,20 +130,25 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			return
 		}
 		var body struct {
-			Address string
-			Port    int
+			Addresses []string
+			Port      int
 		}
 		if !decode(w, r, 4<<10, &body) {
 			return
 		}
-		if body.Address == "" {
-			body.Address = s.Address
+		address := netcfg.Join(netcfg.Split(strings.Join(body.Addresses, ",")))
+		if address == "" {
+			address = s.Address
 		}
 		if body.Port == 0 {
 			body.Port = s.Port
 		}
-		offered := body.Address == s.Address || slices.ContainsFunc(netcfg.Candidates(), func(a netcfg.Address) bool { return a.IP == body.Address })
-		if !netcfg.Allowed(body.Address) || !offered {
+		// Each address must be one the page offers, or one the panel already listens on.
+		current, candidates := netcfg.Split(s.Address), netcfg.Candidates()
+		offered := func(a string) bool {
+			return netcfg.Allowed(a) && (slices.Contains(current, a) || slices.ContainsFunc(candidates, func(c netcfg.Address) bool { return c.IP == a }))
+		}
+		if netcfg.Check(address) != nil || !all(netcfg.Split(address), offered) {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 			return
 		}
@@ -146,31 +157,38 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "port"})
 			return
 		}
-		if body.Address == s.Address && body.Port == s.Port {
+		if address == s.Address && body.Port == s.Port {
 			reply(w, http.StatusConflict, map[string]string{"error": "unchanged"})
 			return
 		}
-		// Make sure the address and port are free before giving up the current ones.
-		probe, err := net.Listen("tcp", net.JoinHostPort(body.Address, strconv.Itoa(body.Port)))
-		if err != nil {
-			slog.Warn("listen address", "address", body.Address, "port", body.Port, "error", err)
-			reply(w, http.StatusConflict, map[string]string{"error": "unavailable"})
-			return
+		// Make sure the addresses and port are free before giving up the current ones. The ones
+		// the panel holds now are free once it restarts.
+		for _, a := range netcfg.Split(address) {
+			if slices.Contains(current, a) && body.Port == s.Port {
+				continue
+			}
+			probe, err := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(body.Port)))
+			if err != nil {
+				slog.Warn("listen address", "address", a, "port", body.Port, "error", err)
+				reply(w, http.StatusConflict, map[string]string{"error": "unavailable"})
+				return
+			}
+			probe.Close()
 		}
-		probe.Close()
+		first := netcfg.Split(address)[0]
 		port := body.Port
 		if port == s.BasePort {
 			port = 0 // the command line's own port
 		}
-		if _, err := s.Choices.Try(body.Address, port, s.Listen, s.BasePort, time.Now()); err != nil {
+		if _, err := s.Choices.Try(address, port, s.Listen, s.BasePort, time.Now()); err != nil {
 			slog.Error("save listen address", "error", err)
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		where := net.JoinHostPort(body.Address, strconv.Itoa(body.Port))
+		where := address + " :" + strconv.Itoa(body.Port)
 		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: where, Result: "trying"})
 		s.keepOpen(s.Port, body.Port)
-		reply(w, http.StatusOK, map[string]any{"url": s.url(body.Address, body.Port), "seconds": int(netcfg.ConfirmWithin / time.Second)})
+		reply(w, http.StatusOK, map[string]any{"url": s.url(first, body.Port), "seconds": int(netcfg.ConfirmWithin / time.Second)})
 		s.restartSoon()
 	})
 	// A request that gets here came in on the new address, which is the proof that it works.
@@ -180,7 +198,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: net.JoinHostPort(s.Address, strconv.Itoa(s.Port)), Result: "ok"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address + " :" + strconv.Itoa(s.Port), Result: "ok"})
 		s.keepOpen(s.Port)
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
@@ -190,7 +208,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: net.JoinHostPort(s.Address, strconv.Itoa(s.Port)), Result: "reverted"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address + " :" + strconv.Itoa(s.Port), Result: "reverted"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		s.restartSoon()
 	})

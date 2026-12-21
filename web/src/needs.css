@@ -1,3 +1,4 @@
+/* The card in place of a page whose program is missing, and the components list in Settings. */
 .need-body {
   display: grid;
   gap: var(--s3);
@@ -5,17 +6,22 @@
 .need-body p {
   margin: 0;
 }
+.need-body .need-steps {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding-left: var(--s6);
+}
 .need-body .need-command {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
+  margin-top: var(--s2);
 }
-.need-body .need-command code {
+.need-body .need-command code.command {
+  margin: 0;
   overflow-wrap: anywhere;
-}
-.need-body .need-muted {
-  color: var(--muted);
 }
 .need-list .need-table td:last-child {
   text-align: right;

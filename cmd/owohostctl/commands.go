@@ -313,7 +313,7 @@ func (a *app) install(args []string) error {
 	binary := flags.String("binary", filepath.Join(exeDir(), "owohost"+exeSuffix()), i18n.T("owohost program to install"))
 	source := flags.String("source", "", i18n.T("none, mock or vmware"))
 	endpoint := flags.String("endpoint", "", i18n.T("vmrest address"))
-	listen := flags.String("listen", "", i18n.T("IP to listen on, or auto (default: the LAN address)"))
+	listen := flags.String("listen", "", i18n.T("IPs to listen on, separated by commas, or auto (default: a public address, else the LAN address)"))
 	port := flags.Int("port", 0, i18n.T("port"))
 	manage := flags.Bool("manage-vmrest", false, i18n.T("Windows: let this tool start vmrest too"))
 	vmUser := flags.String("vm-user", os.Getenv("SUDO_USER"), i18n.T("Linux: user who owns the VMs"))

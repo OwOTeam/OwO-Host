@@ -4,7 +4,7 @@ import { AdminState, Modal, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { bytes } from "./format";
-import { fmt, t, locale } from "./i18n";
+import { fmt, t, locale, withNote } from "./i18n";
 import { Clip, CopyButton, Dot, download, Notice, PageHeader } from "./ui";
 import "./admin.css";
 import "./wireguard.css";
@@ -14,6 +14,7 @@ interface Peer {
   name?: string;
   publicKey: string;
   address: string;
+  address6?: string;
   disabled: boolean;
   hasKey?: boolean;
   endpoint?: string;
@@ -24,12 +25,14 @@ interface Peer {
 interface Gateway {
   lanCidr: string;
   lanGateway: string;
+  lanCidr6?: string;
   guardPorts: number[] | null;
 }
 interface Iface {
   name: string;
   managed: boolean;
   address?: string;
+  address6?: string;
   listenPort?: number;
   endpoint?: string;
   dns: string[];
@@ -49,6 +52,7 @@ interface View {
 }
 interface Preview {
   address: string;
+  address6?: string;
   listenPort: number;
   extra: string[];
   endpoint: string;
@@ -57,8 +61,11 @@ interface Preview {
   gateway: Gateway | null;
   guard: boolean;
   skipped: string[];
-  peers: { name: string; address: string; disabled: boolean; hasKey: boolean }[];
+  peers: { name: string; address: string; address6?: string; disabled: boolean; hasKey: boolean }[];
 }
+
+/** A user's addresses on one line: IPv4, then IPv6 when there is one. */
+const addresses = (p: { address: string; address6?: string }) => (p.address6 ? p.address + ", " + p.address6 : p.address);
 /** A client configuration as the helper returns it. */
 interface ClientConfig {
   name: string;
@@ -236,6 +243,14 @@ function Facts({ iface }: { iface: Iface }) {
             <code>{iface.address}</code>
           </dd>
         </div>
+        {iface.address6 && (
+          <div>
+            <dt>{t.wgAddress6}</dt>
+            <dd>
+              <code>{iface.address6}</code>
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t.wgPort}</dt>
           <dd>{iface.listenPort}</dd>
@@ -284,9 +299,17 @@ function GatewayFacts({ gateway }: { gateway: Gateway }) {
           <small className="adm-sub">{fmt(t.wgLanGatewayValue, { ip: gateway.lanGateway })}</small>
         </dd>
       </div>
+      {gateway.lanCidr6 && (
+        <div>
+          <dt>{t.wgLan6}</dt>
+          <dd>
+            <code>{gateway.lanCidr6}</code>
+          </dd>
+        </div>
+      )}
       <div>
         <dt>{t.wgGuard}</dt>
-        <dd>{gateway.guardPorts?.length ? fmt(t.wgGuardValue, { ports: gateway.guardPorts.join("、") }) : t.wgGuardNone}</dd>
+        <dd>{gateway.guardPorts?.length ? fmt(t.wgGuardValue, { ports: gateway.guardPorts.join(t.listSeparator) }) : t.wgGuardNone}</dd>
       </div>
     </>
   );
@@ -306,7 +329,14 @@ function ExtraLines({ lines }: { lines: string[] }) {
 
 /** Edit what clients are told and the port, in a window. onClose gets a message after a save. */
 function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose: (text: string) => Promise<void> }) {
-  const [form, setForm] = useState({ endpoint: iface.endpoint ?? "", listenPort: iface.listenPort ?? 51820, dns: iface.dns.join(", "), routes: iface.routes.join(", ") });
+  const [form, setForm] = useState({
+    endpoint: iface.endpoint ?? "",
+    listenPort: iface.listenPort ?? 51820,
+    dns: iface.dns.join(", "),
+    routes: iface.routes.join(", "),
+    address6: iface.address6 ?? "",
+    lanCidr6: iface.gateway?.lanCidr6 ?? "",
+  });
   const [message, setMessage] = useState(none);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -314,7 +344,14 @@ function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose:
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const body = { endpoint: form.endpoint.trim(), listenPort: form.listenPort, dns: list(form.dns), routes: list(form.routes) };
+    const body = {
+      endpoint: form.endpoint.trim(),
+      listenPort: form.listenPort,
+      dns: list(form.dns),
+      routes: list(form.routes),
+      address6: form.address6.trim(),
+      ...(iface.gateway ? { lanCidr6: form.lanCidr6.trim() } : {}),
+    };
     const result = await adminChange(send, path(iface.name), "PUT", body);
     setBusy(false);
     if (!result.ok) return setMessage(result.message);
@@ -332,6 +369,18 @@ function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose:
           <input id={prefix + "port"} type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} aria-describedby={prefix + "port-hint"} />
           <small id={prefix + "port-hint"}>{t.wgPortHint}</small>
         </div>
+        <div className="field">
+          <label htmlFor={prefix + "address6"}>{t.wgAddress6}</label>
+          <input id={prefix + "address6"} spellCheck={false} autoCapitalize="off" value={form.address6} onChange={(e) => set("address6", e.target.value)} aria-describedby={prefix + "address6-hint"} />
+          <small id={prefix + "address6-hint"}>{t.wgAddress6Change}</small>
+        </div>
+        {iface.gateway && (
+          <div className="field">
+            <label htmlFor={prefix + "lan6"}>{t.wgLan6}</label>
+            <input id={prefix + "lan6"} spellCheck={false} autoCapitalize="off" value={form.lanCidr6} onChange={(e) => set("lanCidr6", e.target.value)} aria-describedby={prefix + "lan6-hint"} />
+            <small id={prefix + "lan6-hint"}>{t.wgLan6Hint}</small>
+          </div>
+        )}
         <div className="field">
           <label htmlFor={prefix + "routes"}>{t.wgRoutes}</label>
           <input id={prefix + "routes"} spellCheck={false} value={form.routes} onChange={(e) => set("routes", e.target.value)} />
@@ -370,7 +419,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
     const body = await response?.json().catch(() => ({}));
     if (!response?.ok) {
       setPreview(null);
-      return setMessage({ text: body?.detail ? `${t.wgErrCannotAdopt}（${body.detail}）` : t.apiError, failed: true });
+      return setMessage({ text: body?.detail ? withNote(t.wgErrCannotAdopt, body.detail) : t.apiError, failed: true });
     }
     setPreview(body);
     setForm({ endpoint: body.endpoint, dns: body.dns.join(", "), routes: body.routes.join(", ") });
@@ -406,7 +455,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
             <div>
               <dt>{t.wgAddress}</dt>
               <dd>
-                <code>{preview.address}</code>
+                <code>{preview.address6 ? preview.address + ", " + preview.address6 : preview.address}</code>
               </dd>
             </div>
             <div>
@@ -433,7 +482,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
                     <Clip text={p.name} />
                   </td>
                   <td data-label={t.wgAddress}>
-                    <Clip text={p.address} className="code" />
+                    <Clip text={addresses(p)} className="code" />
                   </td>
                   <td data-label={t.wgState}>{p.disabled ? t.wgPeerOff : t.wgPeerOn}</td>
                   <td data-label={t.wgClientConfig}>{p.hasKey ? t.wgAdoptHasKey : t.wgAdoptNoKey}</td>
@@ -441,7 +490,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
               ))}
             </tbody>
           </table>
-          {preview.skipped.length > 0 && <Notice>{fmt(t.wgAdoptSkipped, { names: preview.skipped.join("、") })}</Notice>}
+          {preview.skipped.length > 0 && <Notice>{fmt(t.wgAdoptSkipped, { names: preview.skipped.join(t.listSeparator) })}</Notice>}
           {preview.guard && !preview.gateway && <Notice>{t.wgAdoptGuardOnly}</Notice>}
           <form className="form-grid" onSubmit={adopt}>
             <div className="field">
@@ -482,6 +531,7 @@ interface Check {
 const checkLabels: Record<string, string> = {
   running: t.wgCheckRunning,
   forwarding: t.wgCheckForwarding,
+  forwarding6: t.wgCheckForwarding6,
   udpOpen: t.wgCheckUdp,
   guard: t.wgCheckGuard,
   listening: t.wgCheckListening,
@@ -632,7 +682,7 @@ function Peers({ iface, send, reload }: { iface: Iface; send: Send; reload: Relo
                   {p.endpoint && <Clip text={p.endpoint} className="code" />}
                 </td>
                 <td data-label={t.wgAddress}>
-                  <Clip text={p.address} className="code" />
+                  <Clip text={addresses(p)} className="code" />
                 </td>
                 <td data-label={t.wgState}>
                   <span className={"pill " + (p.disabled ? "hold" : online(p) ? "on" : "")}>
@@ -805,9 +855,10 @@ function AddPeer({ iface, send, reload, onClose }: { iface: Iface; send: Send; r
 }
 
 function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
-  const [form, setForm] = useState({ name: "wg0", address: "10.8.0.1/24", listenPort: 51820, endpoint: location.hostname, dns: "", routes: "" });
+  // location.hostname keeps the brackets of an IPv6 address; the endpoint is written without them.
+  const [form, setForm] = useState({ name: "wg0", address: "10.8.0.1/24", address6: "", listenPort: 51820, endpoint: location.hostname.replace(/^\[|\]$/g, ""), dns: "", routes: "" });
   const [gateway, setGateway] = useState(false);
-  const [lan, setLan] = useState({ lanCidr: "192.168.0.0/24", lanGateway: "192.168.0.1", guardPorts: "22, 3389" });
+  const [lan, setLan] = useState({ lanCidr: "192.168.0.0/24", lanGateway: "192.168.0.1", lanCidr6: "", guardPorts: "22, 3389" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -818,10 +869,11 @@ function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
     const body = {
       ...form,
       name: form.name.trim(),
+      address6: form.address6.trim(),
       endpoint: form.endpoint.trim(),
       dns: list(form.dns),
       routes: list(form.routes),
-      gateway: gateway ? { lanCidr: lan.lanCidr.trim(), lanGateway: lan.lanGateway.trim(), guardPorts: list(lan.guardPorts).map(Number) } : null,
+      gateway: gateway ? { lanCidr: lan.lanCidr.trim(), lanGateway: lan.lanGateway.trim(), lanCidr6: lan.lanCidr6.trim(), guardPorts: list(lan.guardPorts).map(Number) } : null,
     };
     const result = await adminChange(send, "/wireguard/interfaces", "POST", body, fmt(t.wgCreated, { name: body.name }));
     setBusy(false);
@@ -840,13 +892,18 @@ function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
           <input id="wg-name" required maxLength={15} spellCheck={false} value={form.name} onChange={(e) => set("name", e.target.value)} />
         </div>
         <div className="field">
+          <label htmlFor="wg-port">{t.wgPort}</label>
+          <input id="wg-port" type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} />
+        </div>
+        <div className="field">
           <label htmlFor="wg-address">{t.wgAddress}</label>
           <input id="wg-address" required spellCheck={false} value={form.address} onChange={(e) => set("address", e.target.value)} aria-describedby="wg-address-hint" />
           <small id="wg-address-hint">{t.wgAddressHint}</small>
         </div>
         <div className="field">
-          <label htmlFor="wg-port">{t.wgPort}</label>
-          <input id="wg-port" type="number" required min={1} max={65535} value={form.listenPort} onChange={(e) => set("listenPort", Number(e.target.value))} />
+          <label htmlFor="wg-address6">{t.wgAddress6}</label>
+          <input id="wg-address6" spellCheck={false} autoCapitalize="off" placeholder="fd42:8::1/64" value={form.address6} onChange={(e) => set("address6", e.target.value)} aria-describedby="wg-address6-hint" />
+          <small id="wg-address6-hint">{t.wgAddress6Hint}</small>
         </div>
         <div className="field">
           <label htmlFor="wg-endpoint">{t.wgEndpoint}</label>
@@ -877,6 +934,11 @@ function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
             <div className="field">
               <label htmlFor="wg-lan-gw">{t.wgLanGateway}</label>
               <input id="wg-lan-gw" required spellCheck={false} value={lan.lanGateway} onChange={(e) => setLan({ ...lan, lanGateway: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="wg-lan6">{t.wgLan6}</label>
+              <input id="wg-lan6" spellCheck={false} autoCapitalize="off" value={lan.lanCidr6} onChange={(e) => setLan({ ...lan, lanCidr6: e.target.value })} aria-describedby="wg-lan6-hint" />
+              <small id="wg-lan6-hint">{t.wgLan6Hint}</small>
             </div>
             <div className="field wide">
               <label htmlFor="wg-guard">{t.wgGuardPorts}</label>

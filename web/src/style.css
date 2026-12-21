@@ -1982,9 +1982,65 @@ main.login {
   align-items: center;
   gap: var(--s2) var(--s3);
 }
-.listen-form select {
-  flex: 0 1 22rem;
+/* The addresses the panel may listen on: one bordered list, a row each, whole rows clickable. */
+.listen-addresses {
   min-width: 0;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  border: 0;
+}
+.listen-addresses legend {
+  padding: 0;
+  margin-bottom: var(--s2);
+  color: var(--muted);
+}
+.listen-list {
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+  overflow: hidden;
+}
+.listen-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--control);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+  cursor: pointer;
+}
+.listen-option + .listen-option {
+  border-top: 1px solid var(--line);
+}
+.listen-option:hover {
+  background: var(--hover);
+}
+.listen-option.on {
+  background: var(--surface-2);
+}
+.listen-option input {
+  flex: none;
+  margin: 0;
+}
+.listen-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.listen-ip {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.listen-text small {
+  color: var(--muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+.listen-option .pill {
+  flex: none;
+}
+.listen-addresses:disabled .listen-option {
+  cursor: default;
 }
 .listen-form .listen-port {
   width: 7rem;

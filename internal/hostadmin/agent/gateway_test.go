@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func oldScriptHost(t *testing.T, p Paths) (serverConf string, iphonePriv string)
 	_, padPub, _ := hostadmin.GenerateKey()
 	oldPriv, oldPub, _ := hostadmin.GenerateKey()
 	serverConf = "[Interface]\nAddress = 10.66.66.1/24\nListenPort = 51820\nPrivateKey = " + serverPriv + "\n\n" +
-		hostadmin.NATLines("wg0", netip.MustParsePrefix("10.66.66.0/24"), "enp3s0")[0] + "\n" + hostadmin.NATLines("wg0", netip.MustParsePrefix("10.66.66.0/24"), "enp3s0")[1] + "\n" +
+		hostadmin.NATLines("wg0", netip.MustParsePrefix("10.66.66.0/24"), netip.Prefix{}, "enp3s0")[0] + "\n" + hostadmin.NATLines("wg0", netip.MustParsePrefix("10.66.66.0/24"), netip.Prefix{}, "enp3s0")[1] + "\n" +
 		"\n[Peer]\n# client:iphone\nPublicKey = " + iphonePub + "\nAllowedIPs = 10.66.66.2/32\n" +
 		"\n[Peer]\n# client:ipad\nPublicKey = " + padPub + "\nAllowedIPs = 10.66.66.3/32\n"
 	os.MkdirAll(p.WireGuard, 0o700)
@@ -46,6 +47,7 @@ func gatewayAgent(t *testing.T) (*Agent, *fake, Paths) {
 	p.GuardUnit = filepath.Join(dir, "guard.service")
 	p.Sysctl = filepath.Join(dir, "99-wireguard.conf")
 	p.IPForward = filepath.Join(dir, "ip_forward")
+	p.IPForward6 = filepath.Join(dir, "forwarding6")
 	a.Paths = p
 	return a, f, p
 }
@@ -208,5 +210,79 @@ func TestAdoptReadsTheGuardScriptWhenTheSettingsFileIsGone(t *testing.T) {
 	g, ok := preview["gateway"].(map[string]any)
 	if !ok || g["lanCidr"] != "192.168.0.0/24" || g["lanGateway"] != "192.168.0.1" || len(g["guardPorts"].([]any)) != 2 {
 		t.Fatalf("%v", preview["gateway"])
+	}
+}
+
+// A gateway with an IPv6 network forwards and masquerades IPv6 too. The LAN device keeps taking
+// router advertisements (accept_ra=2, set before forwarding), or the host would lose its own IPv6
+// address. Adding or taking away the IPv6 network later renumbers the users and rewrites the
+// panel's own forwarding lines; the guard covers IPv6 with ip6tables.
+func TestAGatewayForwardsIPv6(t *testing.T) {
+	a, f, p := gatewayAgent(t)
+	f.has["ip6tables"] = true
+	f.answers["ip route get 192.168.0.1"] = "192.168.0.1 dev enp3s0 src 192.168.0.15 uid 0\n"
+	body := `{"name":"wg0","address":"10.66.66.1/24","address6":"fd42:66::1/64","listenPort":51820,"endpoint":"vpn.example.com","dns":[],"routes":[],"gateway":{"lanCidr":"192.168.0.0/24","lanGateway":"192.168.0.1","lanCidr6":"2001:db8:1::/64","guardPorts":[22]}}`
+	if code, answer := call(t, a, "POST", "/v1/wireguard/interfaces", body); code != 200 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	conf, _ := os.ReadFile(filepath.Join(p.WireGuard, "wg0.conf"))
+	if !strings.Contains(string(conf), "Address = 10.66.66.1/24, fd42:66::1/64") || !strings.Contains(string(conf), "ip6tables -t nat -A POSTROUTING -s fd42:66::/64 -o enp3s0 -j MASQUERADE") {
+		t.Fatalf("%s", conf)
+	}
+	sysctl, _ := os.ReadFile(p.Sysctl)
+	if string(sysctl) != "net.ipv4.ip_forward=1\nnet.ipv6.conf.enp3s0.accept_ra=2\nnet.ipv6.conf.all.forwarding=1\n" {
+		t.Fatalf("%s", sysctl)
+	}
+	ra, fwd := slices.Index(f.calls, "sysctl -w net.ipv6.conf.enp3s0.accept_ra=2"), slices.Index(f.calls, "sysctl -w net.ipv6.conf.all.forwarding=1")
+	if ra < 0 || fwd < ra {
+		t.Fatalf("accept_ra before forwarding: %v", f.calls)
+	}
+	if guard, _ := os.ReadFile(p.GuardFile); !strings.Contains(string(guard), "2001:db8:1::/64") {
+		t.Fatalf("%s", guard)
+	}
+
+	_, peer := call(t, a, "POST", "/v1/wireguard/interfaces/wg0/peers", `{"name":"phone"}`)
+	if peer["address6"] != "fd42:66::2" || !strings.Contains(peer["config"].(string), "Address = 10.66.66.2/32, fd42:66::2/128") {
+		t.Fatalf("%v", peer)
+	}
+	if _, answer := call(t, a, "POST", "/v1/wireguard/interfaces/wg0/peers", `{"name":"laptop","address6":"fd43::9"}`); answer["error"] != "address6" {
+		t.Fatalf("an address outside the IPv6 network: %v", answer)
+	}
+
+	// Taking IPv6 away: no IPv6 addresses or IPv6 forwarding lines left.
+	settings := `{"endpoint":"vpn.example.com","listenPort":51820,"dns":[],"routes":[],"address6":""}`
+	if code, answer := call(t, a, "PUT", "/v1/wireguard/interfaces/wg0", settings); code != 200 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	conf, _ = os.ReadFile(filepath.Join(p.WireGuard, "wg0.conf"))
+	if strings.Contains(string(conf), "fd42") || strings.Contains(string(conf), "ip6tables") || !strings.Contains(string(conf), "iptables -t nat -A POSTROUTING -s 10.66.66.0/24") {
+		t.Fatalf("%s", conf)
+	}
+	// And back, with another network: users are renumbered into it.
+	settings = strings.Replace(settings, `"address6":""`, `"address6":"fd99::1/64"`, 1)
+	if code, answer := call(t, a, "PUT", "/v1/wireguard/interfaces/wg0", settings); code != 200 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	conf, _ = os.ReadFile(filepath.Join(p.WireGuard, "wg0.conf"))
+	if !strings.Contains(string(conf), "AllowedIPs = 10.66.66.2/32, fd99::2/128") || !strings.Contains(string(conf), "-s fd99::/64 -o enp3s0 -j MASQUERADE") {
+		t.Fatalf("%s", conf)
+	}
+
+	os.WriteFile(p.IPForward, []byte("1\n"), 0o644)
+	os.WriteFile(p.IPForward6, []byte("0\n"), 0o644)
+	_, diag := call(t, a, "GET", "/v1/wireguard/interfaces/wg0/diagnose", "")
+	found := false
+	for _, c := range diag["checks"].([]any) {
+		c := c.(map[string]any)
+		if c["id"] == "forwarding6" {
+			found = c["ok"] == false
+		}
+	}
+	if !found {
+		t.Fatalf("IPv6 forwarding is checked: %v", diag["checks"])
+	}
+
+	if code, _ := call(t, a, "DELETE", "/v1/wireguard/interfaces/wg0", ""); code != 200 || !f.ran("ip6tables -X WG-HOME-GUARD") {
+		t.Fatalf("the IPv6 guard goes too: %v", f.calls)
 	}
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { change, json, type Send } from "./Elevate";
-import { t } from "./i18n";
+import { t, withNote } from "./i18n";
 
 /** Error codes of the host access helper, as messages. */
 export const adminMessages: Record<string, string> = {
@@ -37,6 +37,7 @@ export const adminMessages: Record<string, string> = {
   noApt: t.wgErrNoApt,
   installFailed: t.wgErrInstall,
   address: t.wgErrAddress,
+  address6: t.wgErrAddress6,
   port: t.wgErrPort,
   portTaken: t.wgErrPortTaken,
   endpoint: t.wgErrEndpoint,
@@ -55,6 +56,7 @@ export const adminMessages: Record<string, string> = {
   gatewayTaken: t.wgErrGatewayTaken,
   lanDevice: t.wgErrLanDevice,
   lan: t.wgErrLan,
+  lan6: t.wgErrLan6,
   forwardFailed: t.wgErrForward,
   guardFailed: t.wgErrGuard,
   backupFailed: t.wgErrBackup,
@@ -87,7 +89,7 @@ export const adminMessages: Record<string, string> = {
 /** A failure's message, with the program's own words when the helper sent them. */
 export function adminError(body: { error?: string; detail?: string }) {
   const text = adminMessages[body.error ?? ""] ?? t.apiError;
-  return body.detail ? `${text}（${body.detail}）` : text;
+  return body.detail ? withNote(text, body.detail) : text;
 }
 
 /** The host access pages this panel offers: none without a password or on other systems. */

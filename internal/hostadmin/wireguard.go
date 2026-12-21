@@ -18,8 +18,10 @@ import (
 // it as JSON and writes the wg-quick file from it, so disabled peers stay here and only enabled
 // ones reach the file.
 type Interface struct {
-	Name       string         `json:"name"`
-	Address    netip.Prefix   `json:"address"` // the server's address with the network's length, 10.8.0.1/24
+	Name    string       `json:"name"`
+	Address netip.Prefix `json:"address"` // the server's address with the network's length, 10.8.0.1/24
+	// Address6 is the server's IPv6 address with its network's length, fd42:8::1/64; optional.
+	Address6   netip.Prefix   `json:"address6,omitzero"`
 	ListenPort int            `json:"listenPort"`
 	Endpoint   string         `json:"endpoint"` // host name or IP clients dial
 	DNS        []netip.Addr   `json:"dns,omitempty"`
@@ -39,6 +41,7 @@ type Peer struct {
 	PresharedKey string     `json:"presharedKey,omitempty"` // users adopted from a hand-written file may have none
 	PrivateKey   string     `json:"privateKey,omitempty"`   // the client's key when the server made it
 	Address      netip.Addr `json:"address"`
+	Address6     netip.Addr `json:"address6,omitzero"` // when the interface has an IPv6 network
 	Disabled     bool       `json:"disabled"`
 	Created      time.Time  `json:"created"`
 }
@@ -47,6 +50,7 @@ type Peer struct {
 type NewInterface struct {
 	Name       string      `json:"name"`
 	Address    string      `json:"address"`
+	Address6   string      `json:"address6"` // optional
 	ListenPort int         `json:"listenPort"`
 	Endpoint   string      `json:"endpoint"`
 	DNS        []string    `json:"dns"`
@@ -82,14 +86,55 @@ func (n NewInterface) Check(taken []int) (Interface, error) {
 		return Interface{}, Fail(http.StatusConflict, "portTaken")
 	}
 	i := Interface{Name: n.Name, Address: address, ListenPort: n.ListenPort, Peers: []Peer{}}
+	if i.Address6, err = ParseAddress6(n.Address6); err != nil {
+		return Interface{}, err
+	}
 	if n.Gateway != nil {
-		g, err := n.Gateway.check()
+		g, err := n.Gateway.Check()
 		if err != nil {
 			return Interface{}, err
 		}
 		i.Gateway = &g
 	}
 	return i, i.SetClientSettings(n.Endpoint, n.DNS, n.Routes)
+}
+
+// ParseAddress6 reads the optional IPv6 address of an interface: a host address in a /48 to /120
+// network that is not link-local or multicast. Empty means none.
+func ParseAddress6(text string) (netip.Prefix, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return netip.Prefix{}, nil
+	}
+	p, err := netip.ParsePrefix(text)
+	if err != nil || !p.Addr().Is6() || p.Addr().Is4In6() || p.Addr().Zone() != "" || p.Bits() < 48 || p.Bits() > 120 ||
+		!p.Addr().IsGlobalUnicast() || p.Addr() == p.Masked().Addr() {
+		return netip.Prefix{}, invalid("address6")
+	}
+	return p, nil
+}
+
+// SetAddress6 gives the interface a new IPv6 network, or takes it away when p is not valid. Every
+// user gets an address in it, so their client configurations change.
+func (i *Interface) SetAddress6(p netip.Prefix) error {
+	if p == i.Address6 {
+		return nil
+	}
+	i.Address6 = p
+	for n := range i.Peers {
+		i.Peers[n].Address6 = netip.Addr{}
+	}
+	if !p.IsValid() {
+		return nil
+	}
+	for n := range i.Peers {
+		a, err := i.NextAddress6()
+		if err != nil {
+			return err
+		}
+		i.Peers[n].Address6 = a
+	}
+	return nil
 }
 
 // SetClientSettings checks and sets what goes into client configurations. Empty routes mean the
@@ -122,8 +167,14 @@ func (i *Interface) SetClientSettings(endpoint string, dns, routes []string) err
 	}
 	if len(i.Routes) == 0 {
 		i.Routes = []netip.Prefix{i.Address.Masked()}
+		if i.Address6.IsValid() {
+			i.Routes = append(i.Routes, i.Address6.Masked())
+		}
 		if i.Gateway != nil {
 			i.Routes = append(i.Routes, i.Gateway.LANCIDR)
+			if i.Gateway.LANCIDR6.IsValid() {
+				i.Routes = append(i.Routes, i.Gateway.LANCIDR6)
+			}
 		}
 	}
 	if len(i.DNS) == 0 && i.Gateway != nil {
@@ -163,6 +214,53 @@ func (i Interface) AddressFree(a netip.Addr) bool {
 	return i.Contains(a) && a != i.Address.Addr() && !slices.ContainsFunc(i.Peers, func(p Peer) bool { return p.Address == a })
 }
 
+// maxIPv6Search bounds the walk for a free IPv6 address; a tunnel never has this many users.
+const maxIPv6Search = 1 << 16
+
+// NextAddress6 is the lowest free IPv6 host address in the interface's IPv6 network.
+func (i Interface) NextAddress6() (netip.Addr, error) {
+	network := i.Address6.Masked()
+	used := map[netip.Addr]bool{i.Address6.Addr(): true}
+	for _, p := range i.Peers {
+		used[p.Address6] = true
+	}
+	a := network.Addr().Next()
+	for range maxIPv6Search {
+		if !network.Contains(a) {
+			break
+		}
+		if !used[a] {
+			return a, nil
+		}
+		a = a.Next()
+	}
+	return netip.Addr{}, Fail(http.StatusConflict, "networkFull")
+}
+
+// AddressFree6 says whether a can go to a new peer as its IPv6 address.
+func (i Interface) AddressFree6(a netip.Addr) bool {
+	network := i.Address6.Masked()
+	return i.Address6.IsValid() && a.Is6() && network.Contains(a) && a != network.Addr() && a != i.Address6.Addr() &&
+		!slices.ContainsFunc(i.Peers, func(p Peer) bool { return p.Address6 == a })
+}
+
+// serverAddresses is the interface's Address line: IPv4, then IPv6 when it has one.
+func (i Interface) serverAddresses() string {
+	if i.Address6.IsValid() {
+		return i.Address.String() + ", " + i.Address6.String()
+	}
+	return i.Address.String()
+}
+
+// hostRoutes is a peer's own addresses as single-host networks: v4/32, then v6/128.
+func (p Peer) hostRoutes() string {
+	s := p.Address.String() + "/32"
+	if p.Address6.IsValid() {
+		s += ", " + p.Address6.String() + "/128"
+	}
+	return s
+}
+
 // GenerateKey makes a WireGuard key pair, base64 like wg genkey and wg pubkey print them.
 func GenerateKey() (private, public string, err error) {
 	key, err := ecdh.X25519().GenerateKey(rand.Reader)
@@ -197,7 +295,7 @@ func joinAddrs[T fmt.Stringer](items []T) string {
 func (i Interface) ServerConfig() string {
 	var b strings.Builder
 	b.WriteString("# Written by OwO! Host from its own records; edits here are replaced. Use the panel.\n")
-	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.Address, i.ListenPort, i.PrivateKey)
+	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.serverAddresses(), i.ListenPort, i.PrivateKey)
 	for _, line := range i.Extra {
 		b.WriteString(line + "\n")
 	}
@@ -209,7 +307,7 @@ func (i Interface) ServerConfig() string {
 		if p.PresharedKey != "" {
 			fmt.Fprintf(&b, "PresharedKey = %s\n", p.PresharedKey)
 		}
-		fmt.Fprintf(&b, "AllowedIPs = %s/32\n", p.Address)
+		fmt.Fprintf(&b, "AllowedIPs = %s\n", p.hostRoutes())
 	}
 	return b.String()
 }
@@ -217,7 +315,7 @@ func (i Interface) ServerConfig() string {
 // ClientConfig is the file a user imports into their WireGuard app.
 func (i Interface) ClientConfig(p Peer, privateKey string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s · %s\n[Interface]\nPrivateKey = %s\nAddress = %s/32\n", p.Name, i.Name, privateKey, p.Address)
+	fmt.Fprintf(&b, "# %s · %s\n[Interface]\nPrivateKey = %s\nAddress = %s\n", p.Name, i.Name, privateKey, p.hostRoutes())
 	if len(i.DNS) > 0 {
 		fmt.Fprintf(&b, "DNS = %s\n", joinAddrs(i.DNS))
 	}

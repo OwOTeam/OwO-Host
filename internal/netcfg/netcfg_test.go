@@ -1,26 +1,85 @@
 package netcfg
 
 import (
+	"net"
 	"os"
 	"testing"
 	"time"
 )
 
-func TestOnlyPrivateAndLoopbackAddresses(t *testing.T) {
-	for _, ip := range []string{"127.0.0.1", "::1", "10.0.0.5", "172.16.1.1", "192.168.1.10", "fd00::1"} {
+func TestLoopbackLANAndPublicAddressesOnly(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "::1", "10.0.0.5", "172.16.1.1", "192.168.1.10", "fd00::1", "8.8.8.8", "2001:db8::5"} {
 		if !Allowed(ip) {
 			t.Errorf("refused %s", ip)
 		}
 	}
-	for _, ip := range []string{"0.0.0.0", "::", "8.8.8.8", "37.120.174.208", "169.254.1.1", "fe80::1", "host.lan", ""} {
+	for _, ip := range []string{"0.0.0.0", "::", "169.254.1.1", "fe80::1", "ff02::1", "host.lan", ""} {
 		if Allowed(ip) {
 			t.Errorf("accepted %s", ip)
 		}
 	}
 	for _, a := range Candidates() {
-		if !Allowed(a.IP) {
-			t.Errorf("offered %s", a.IP)
+		if !Allowed(a.IP) || a.Public == net.ParseIP(a.IP).IsPrivate() && a.IP != loopback {
+			t.Errorf("offered %+v", a)
 		}
+	}
+}
+
+// auto prefers a public address of either family, then a LAN one; within a kind the one the
+// default route sends from.
+func TestAutoPrefersPublicThenLAN(t *testing.T) {
+	lan4, lan6 := Address{IP: "192.168.1.10"}, Address{IP: "fd00::10"}
+	pub4, pub6, pub6b := Address{IP: "203.0.113.7", Public: true}, Address{IP: "2001:db8::7", Public: true}, Address{IP: "2001:db8::8", Public: true}
+	cases := []struct {
+		found          []Address
+		route4, route6 string
+		want           string
+	}{
+		{[]Address{{IP: loopback}, lan4, pub6, pub4}, "192.168.1.10", "", "203.0.113.7"},
+		{[]Address{{IP: loopback}, lan4, pub6, pub6b}, "192.168.1.10", "2001:db8::8", "2001:db8::8"},
+		{[]Address{{IP: loopback}, lan6, lan4}, "", "", "192.168.1.10"},
+		{[]Address{{IP: loopback}, lan6}, "", "", "fd00::10"},
+		{[]Address{{IP: loopback}}, "", "", loopback},
+	}
+	for _, c := range cases {
+		if got := pick(c.found, c.route4, c.route6); got != c.want {
+			t.Errorf("%v: %s, want %s", c.found, got, c.want)
+		}
+	}
+}
+
+func TestListenValues(t *testing.T) {
+	if got := Join(Split(" 192.168.1.10, 2001:DB8::7,192.168.1.10 ")); got != "192.168.1.10,2001:db8::7" {
+		t.Fatal(got)
+	}
+	for _, ok := range []string{"auto", "::1", "192.168.1.10,2001:db8::7"} {
+		if Check(ok) != nil {
+			t.Errorf("refused %s", ok)
+		}
+	}
+	for _, bad := range []string{"", "0.0.0.0", "::", "192.168.1.10,::", "host.lan", "ff02::1", "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4,10.0.0.5"} {
+		if Check(bad) == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestSeveralAddressesAreChosenTogether(t *testing.T) {
+	s := Open(t.TempDir())
+	if _, err := s.Try("192.168.1.10,2001:db8::7", 0, "auto", 8780, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Effective("auto", 8780, time.Now(), nil); got != "192.168.1.10,2001:db8::7" {
+		t.Fatal(got)
+	}
+	// One that cannot be used now sends all of them back to the command line.
+	busy := func(a string, _ int) bool { return a != "2001:db8::7" }
+	if got, _ := s.Effective("10.0.0.1", 8780, time.Now(), busy); got != "10.0.0.1" {
+		t.Fatal("a choice made under another -listen does not count:", got)
+	}
+	s.Try("192.168.1.10,2001:db8::7", 0, "10.0.0.1", 8780, time.Now())
+	if got, _ := s.Effective("10.0.0.1", 8780, time.Now(), busy); got != "10.0.0.1" {
+		t.Fatal(got)
 	}
 }
 

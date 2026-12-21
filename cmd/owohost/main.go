@@ -132,7 +132,7 @@ func openLights(address, dir string) (*rgb.Manager, error) {
 func run() error {
 	source := flag.String("source", "none", "none, mock or vmware")
 	endpoint := flag.String("endpoint", "", "vmrest base URL")
-	listen := flag.String("listen", netcfg.Auto, "IP address to listen on, or auto: the LAN address once a password is set, else the loopback")
+	listen := flag.String("listen", netcfg.Auto, "IP addresses to listen on, separated by commas, or auto: a public address of this host when it has one, else its LAN address")
 	port := flag.Uint("port", 8780, "port")
 	dataDir := flag.String("data", defaultDataDir(), "directory for the password and certificate")
 	certFile := flag.String("tls-cert", "", "TLS certificate file")
@@ -155,8 +155,8 @@ func run() error {
 	}
 
 	listenOption := *listen
-	if a := net.ParseIP(listenOption); listenOption != netcfg.Auto && (a == nil || a.IsUnspecified()) {
-		return errors.New("listen needs one specific IP address, or auto")
+	if err := netcfg.Check(listenOption); err != nil {
+		return err
 	}
 	if (*certFile == "") != (*keyFile == "") {
 		return errors.New("tls-cert and tls-key go together")
@@ -183,12 +183,20 @@ func run() error {
 		}
 		return err == nil
 	})
-	address := net.ParseIP(chosen)
-	hosts := []string{"localhost", "127.0.0.1", "::1", address.String()}
+	addresses := netcfg.Split(chosen)
+	// The first address makes the panel's links; peers get a LAN one when there is one.
+	address, announced := net.ParseIP(addresses[0]), ""
+	hosts := []string{"localhost", "127.0.0.1", "::1"}
+	for _, a := range addresses {
+		hosts = append(hosts, a)
+		if ip := net.ParseIP(a); !ip.IsLoopback() && (announced == "" || ip.IsPrivate() && !net.ParseIP(announced).IsPrivate()) {
+			announced = a
+		}
+	}
 	for _, name := range names {
 		hosts = append(hosts, strings.ToLower(name))
 	}
-	if !address.IsLoopback() {
+	if announced != "" {
 		if *certFile == "" {
 			var err error
 			if *certFile, *keyFile, err = selfSigned(*dataDir, hosts); err != nil {
@@ -329,7 +337,7 @@ func run() error {
 	}
 	httpapi.RegisterTitle(mux, titles, record)
 	system := &httpapi.System{
-		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: address.String(), Port: listenPort, TLS: ownCert,
+		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: chosen, Port: listenPort, TLS: ownCert,
 		Entry: door, Helper: helper,
 		Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
 		ProgramEnv: shell.Env(),
@@ -404,8 +412,8 @@ func run() error {
 	cockpit := &host.Cockpit{Host: address.String()}
 	httpapi.RegisterCockpit(mux, cockpit)
 	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
-	if !address.IsLoopback() && *certFile != "" {
-		peerOptions.URL, peerOptions.Fingerprint = peer.Address(address.String(), listenPort), certFingerprint(*certFile)
+	if announced != "" && *certFile != "" {
+		peerOptions.URL, peerOptions.Fingerprint = peer.Address(announced, listenPort), certFingerprint(*certFile)
 	}
 	if peers, err = peer.Open(peerOptions); err != nil {
 		return fmt.Errorf("peers: %w", err)
@@ -419,9 +427,22 @@ func run() error {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
-	ln, e := net.Listen("tcp", net.JoinHostPort(address.String(), strconv.Itoa(listenPort)))
-	if e != nil {
-		return e
+	// An address that cannot be opened (a public IPv6 address the router took back) does not keep
+	// the panel off the others.
+	var listeners []net.Listener
+	for _, a := range addresses {
+		ln, e := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(listenPort)))
+		if e != nil {
+			if len(addresses) == 1 {
+				return e
+			}
+			slog.Error("cannot listen on this address", "address", a, "error", e)
+			continue
+		}
+		listeners = append(listeners, ln)
+	}
+	if len(listeners) == 0 {
+		return errors.New("none of the listen addresses can be used")
 	}
 	srv := http.Server{Handler: httpapi.Secure(mux, gate, policy, door, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go deviceMonitor.Run(ctx)
@@ -437,15 +458,17 @@ func run() error {
 		go terminals.Run(ctx)
 	}
 	go dns.Run(ctx)
-	done := make(chan error, 1)
-	go func() {
-		if *certFile != "" {
-			done <- srv.ServeTLS(ln, *certFile, *keyFile)
-			return
-		}
-		done <- srv.Serve(ln)
-	}()
-	slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "")
+	done := make(chan error, len(listeners))
+	for _, ln := range listeners {
+		go func() {
+			if *certFile != "" {
+				done <- srv.ServeTLS(ln, *certFile, *keyFile)
+				return
+			}
+			done <- srv.Serve(ln)
+		}()
+		slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "")
+	}
 	select {
 	case e := <-done:
 		return e

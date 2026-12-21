@@ -17,13 +17,36 @@ import (
 	"owohost/internal/hostadmin"
 )
 
+// lanDevice is the device the LAN's gateway is reached through; "" when there is no route.
+func (a *Agent) lanDevice(ctx context.Context, i hostadmin.Interface) string {
+	out, _ := a.Run.Run(ctx, "", "ip", "route", "get", i.Gateway.LANGateway.String())
+	return hostadmin.RouteDevice(out)
+}
+
+// forwardingSettings are the kernel settings a gateway needs. With an IPv6 network, IPv6 is
+// forwarded too; a host that forwards IPv6 stops taking router advertisements unless accept_ra is
+// 2, and would lose its own IPv6 address and route, so the LAN device gets that first.
+func forwardingSettings(i hostadmin.Interface, device string) []string {
+	out := []string{"net.ipv4.ip_forward=1"}
+	if i.Address6.IsValid() {
+		if device != "" {
+			out = append(out, "net.ipv6.conf."+device+".accept_ra=2")
+		}
+		out = append(out, "net.ipv6.conf.all.forwarding=1")
+	}
+	return out
+}
+
 // setUpGateway turns on IP forwarding for good and installs the SSH/RDP guard.
 func (a *Agent) setUpGateway(ctx context.Context, i hostadmin.Interface) error {
-	if err := writeFile(a.Paths.Sysctl, []byte("net.ipv4.ip_forward=1\n"), 0o644); err != nil {
+	settings := forwardingSettings(i, a.lanDevice(ctx, i))
+	if err := writeFile(a.Paths.Sysctl, []byte(strings.Join(settings, "\n")+"\n"), 0o644); err != nil {
 		return err
 	}
-	if _, err := a.run(ctx, 30*time.Second, "", "forwardFailed", "sysctl", "-w", "net.ipv4.ip_forward=1"); err != nil {
-		return err
+	for _, s := range settings {
+		if _, err := a.run(ctx, 30*time.Second, "", "forwardFailed", "sysctl", "-w", s); err != nil {
+			return err
+		}
 	}
 	return a.writeGuard(ctx, i)
 }
@@ -59,12 +82,22 @@ WantedBy=multi-user.target
 	return err
 }
 
+// tables are the guard's two rule sets: IPv4, and IPv6 where ip6tables is installed.
+func (a *Agent) tables() []string {
+	if a.Run.Has("ip6tables") {
+		return []string{"iptables", "ip6tables"}
+	}
+	return []string{"iptables"}
+}
+
 // closePort takes away the guard's rule that let WireGuard's old port in.
 func (a *Agent) closePort(ctx context.Context, port int) {
 	rule := []string{"-D", "INPUT", "-p", "udp", "--dport", strconv.Itoa(port), "-j", "ACCEPT"}
-	for range 5 {
-		if _, err := a.Run.Run(ctx, "", "iptables", rule...); err != nil {
-			return
+	for _, table := range a.tables() {
+		for range 5 {
+			if _, err := a.Run.Run(ctx, "", table, rule...); err != nil {
+				break
+			}
 		}
 	}
 }
@@ -72,14 +105,18 @@ func (a *Agent) closePort(ctx context.Context, port int) {
 // removeGuard stops the guard and takes its rules out; the interface is going away.
 func (a *Agent) removeGuard(ctx context.Context, i hostadmin.Interface) {
 	a.Run.Run(ctx, "", "systemctl", "disable", "--now", guardUnit)
-	for range 5 {
-		if _, err := a.Run.Run(ctx, "", "iptables", "-D", "INPUT", "-j", hostadmin.GuardChain); err != nil {
-			break
+	for _, table := range a.tables() {
+		for range 5 {
+			if _, err := a.Run.Run(ctx, "", table, "-D", "INPUT", "-j", hostadmin.GuardChain); err != nil {
+				break
+			}
 		}
 	}
 	a.closePort(ctx, i.ListenPort)
-	a.Run.Run(ctx, "", "iptables", "-F", hostadmin.GuardChain)
-	a.Run.Run(ctx, "", "iptables", "-X", hostadmin.GuardChain)
+	for _, table := range a.tables() {
+		a.Run.Run(ctx, "", table, "-F", hostadmin.GuardChain)
+		a.Run.Run(ctx, "", table, "-X", hostadmin.GuardChain)
+	}
 	os.Remove(a.Paths.GuardFile)
 	os.Remove(a.Paths.GuardUnit)
 	a.systemctl(ctx, "daemon-reload")
@@ -115,7 +152,7 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 	if !ok {
 		return ad, &hostadmin.Error{Status: http.StatusConflict, Code: "cannotAdopt", Detail: "PrivateKey"}
 	}
-	i := hostadmin.Interface{Name: name, Address: c.Address, ListenPort: c.ListenPort, PrivateKey: c.PrivateKey, PublicKey: public, Extra: c.Extra, Peers: []hostadmin.Peer{}}
+	i := hostadmin.Interface{Name: name, Address: c.Address, Address6: c.Address6, ListenPort: c.ListenPort, PrivateKey: c.PrivateKey, PublicKey: public, Extra: c.Extra, Peers: []hostadmin.Peer{}}
 
 	// The old script's own settings.
 	env := map[string]string{}
@@ -162,7 +199,7 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 		}
 	}
 	add := func(cp hostadmin.ConfigPeer, disabled bool) {
-		p := hostadmin.Peer{ID: rand.Text()[:16], Name: cp.Name, PublicKey: cp.PublicKey, PresharedKey: cp.PresharedKey, Address: cp.Address, Disabled: disabled, Created: a.Now().UTC()}
+		p := hostadmin.Peer{ID: rand.Text()[:16], Name: cp.Name, PublicKey: cp.PublicKey, PresharedKey: cp.PresharedKey, Address: cp.Address, Address6: cp.Address6, Disabled: disabled, Created: a.Now().UTC()}
 		if n := names[cp.PublicKey]; n != "" {
 			p.Name = n
 		}
@@ -254,15 +291,15 @@ func (a *Agent) adoptPreview(r *http.Request) (any, error) {
 	i := ad.iface
 	peers := []map[string]any{}
 	for _, p := range i.Peers {
-		peers = append(peers, map[string]any{"name": p.Name, "address": p.Address.String(), "disabled": p.Disabled, "hasKey": p.PrivateKey != ""})
+		peers = append(peers, map[string]any{"name": p.Name, "address": p.Address.String(), "address6": addr6(p.Address6), "disabled": p.Disabled, "hasKey": p.PrivateKey != ""})
 	}
 	view := map[string]any{
-		"address": i.Address.String(), "listenPort": i.ListenPort, "extra": append([]string{}, i.Extra...),
+		"address": i.Address.String(), "address6": prefix6(i.Address6), "listenPort": i.ListenPort, "extra": append([]string{}, i.Extra...),
 		"endpoint": i.Endpoint, "dns": strs(i.DNS), "routes": strs(i.Routes), "peers": peers,
 		"gateway": nil, "guard": ad.guard, "skipped": append([]string{}, ad.skipped...),
 	}
 	if g := i.Gateway; g != nil {
-		view["gateway"] = gatewayView{LANCIDR: g.LANCIDR.String(), LANGateway: g.LANGateway.String(), GuardPorts: g.GuardPorts}
+		view["gateway"] = newGatewayView(g)
 	}
 	return view, nil
 }
@@ -328,15 +365,19 @@ func (a *Agent) diagnose(r *http.Request) (any, error) {
 	if c, err := hostadmin.ParseConfig(string(text)); err == nil {
 		port = c.ListenPort
 	}
-	var gateway bool
+	var gateway, ipv6 bool
 	var endpoint string
 	if i, err := a.loadInterface(name); err == nil {
-		port, gateway, endpoint = i.ListenPort, i.Gateway != nil, i.Endpoint
+		port, gateway, endpoint, ipv6 = i.ListenPort, i.Gateway != nil, i.Endpoint, i.Address6.IsValid()
 	}
 	checks := []check{{ID: "running", OK: a.systemctl(ctx, "is-active", unit(name)) == "active"}}
 	if gateway {
 		forward, _ := os.ReadFile(a.Paths.IPForward)
 		checks = append(checks, check{ID: "forwarding", OK: strings.TrimSpace(string(forward)) == "1"})
+		if ipv6 {
+			forward6, _ := os.ReadFile(a.Paths.IPForward6)
+			checks = append(checks, check{ID: "forwarding6", OK: strings.TrimSpace(string(forward6)) == "1"})
+		}
 		rules, _ := a.Run.Run(ctx, "", "iptables", "-S")
 		checks = append(checks,
 			check{ID: "udpOpen", OK: port > 0 && strings.Contains(rules, "-p udp") && strings.Contains(rules, fmt.Sprintf("--dport %d -j ACCEPT", port)), Detail: strconv.Itoa(port)},

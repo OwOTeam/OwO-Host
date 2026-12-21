@@ -77,7 +77,11 @@ const fake = async (route) => {
     return ok({});
   }
   if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)$/)) && method === "PUT") {
-    Object.assign(state.interfaces.find((i) => i.name === m[1]), { endpoint: body.endpoint, listenPort: body.listenPort, dns: body.dns, routes: body.routes });
+    const i = state.interfaces.find((i) => i.name === m[1]);
+    Object.assign(i, { endpoint: body.endpoint, listenPort: body.listenPort, dns: body.dns, routes: body.routes, address6: body.address6 || undefined });
+    // A new IPv6 network numbers the users into it, as the helper does.
+    i.peers.forEach((x, n) => (x.address6 = body.address6 ? body.address6.replace(/::1\/\d+$/, "::" + (n + 2)) : undefined));
+    if (i.gateway) i.gateway.lanCidr6 = body.lanCidr6 || undefined;
     return ok({ name: m[1] });
   }
   if ((m = p.match(/^\/wireguard\/interfaces\/(\w+)\/service$/))) {
@@ -242,9 +246,18 @@ try {
   await home.getByRole("button", { name: "修改设置" }).click();
   const settings = page.getByRole("dialog", { name: "修改 home 的设置" });
   await settings.getByLabel("端口").fill("51888");
+  await settings.getByLabel("IPv6 地址").fill("fd42:66::1/64");
+  await settings.getByLabel("局域网 IPv6 网段").fill("2001:db8:1::/64");
+  await accessible("settings window");
   await settings.getByRole("button", { name: "保存" }).click();
   await settings.waitFor({ state: "detached" });
   await page.locator(".toasts").getByText("已改为端口 51888").waitFor();
+  const put = sent.findLast((s) => s.method === "PUT" && s.path === "/wireguard/interfaces/home");
+  assert.equal(put.body.address6, "fd42:66::1/64");
+  assert.equal(put.body.lanCidr6, "2001:db8:1::/64");
+  await home.getByText("fd42:66::1/64").waitFor();
+  await home.getByText("2001:db8:1::/64").waitFor();
+  await home.getByText(/10\.66\.66\.2, fd42:66::2/).first().waitFor();
   await home.getByRole("button", { name: "诊断与日志" }).click();
   const diag = page.getByRole("dialog", { name: "home 的诊断与日志" });
   await diag.getByText("防火墙放行了 WireGuard 的 UDP 端口").waitFor();

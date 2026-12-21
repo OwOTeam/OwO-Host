@@ -18,6 +18,8 @@ import (
 type Gateway struct {
 	LANCIDR    netip.Prefix `json:"lanCidr"`
 	LANGateway netip.Addr   `json:"lanGateway"`
+	// LANCIDR6 is the LAN's IPv6 network, optional: clients reach it, and its hosts pass the guard.
+	LANCIDR6   netip.Prefix `json:"lanCidr6,omitzero"`
 	GuardPorts []int        `json:"guardPorts"` // TCP ports only the LAN and the tunnel may reach
 }
 
@@ -25,10 +27,12 @@ type Gateway struct {
 type NewGateway struct {
 	LANCIDR    string `json:"lanCidr"`
 	LANGateway string `json:"lanGateway"`
+	LANCIDR6   string `json:"lanCidr6"`
 	GuardPorts []int  `json:"guardPorts"`
 }
 
-func (n NewGateway) check() (Gateway, error) {
+// Check turns the request into a gateway.
+func (n NewGateway) Check() (Gateway, error) {
 	lan, err := netip.ParsePrefix(strings.TrimSpace(n.LANCIDR))
 	if err != nil || !lan.Addr().Is4() || lan != lan.Masked() {
 		return Gateway{}, invalid("lan")
@@ -37,10 +41,17 @@ func (n NewGateway) check() (Gateway, error) {
 	if err != nil || !lan.Contains(gw) {
 		return Gateway{}, invalid("lan")
 	}
+	var lan6 netip.Prefix
+	if text := strings.TrimSpace(n.LANCIDR6); text != "" {
+		lan6, err = netip.ParsePrefix(text)
+		if err != nil || !lan6.Addr().Is6() || lan6.Addr().Is4In6() || lan6 != lan6.Masked() || lan6.Bits() < 32 || !lan6.Addr().IsGlobalUnicast() {
+			return Gateway{}, invalid("lan6")
+		}
+	}
 	if len(n.GuardPorts) > 8 || slices.ContainsFunc(n.GuardPorts, func(p int) bool { return p < 1 || p > 65535 }) {
 		return Gateway{}, invalid("port")
 	}
-	return Gateway{LANCIDR: lan, LANGateway: gw, GuardPorts: n.GuardPorts}, nil
+	return Gateway{LANCIDR: lan, LANGateway: gw, LANCIDR6: lan6, GuardPorts: n.GuardPorts}, nil
 }
 
 // Linux interface names that are safe inside the shell commands wg-quick runs for PostUp.
@@ -56,13 +67,32 @@ func RouteDevice(out string) string {
 }
 
 // NATLines are the PostUp and PostDown lines that forward the tunnel to the LAN, the same lines
-// the old script wrote.
-func NATLines(name string, tunnel netip.Prefix, lanDevice string) []string {
+// the old script wrote. With an IPv6 network the same rules follow for IPv6: the tunnel's
+// addresses are private, so they leave the host masqueraded like the IPv4 ones.
+func NATLines(name string, tunnel, tunnel6 netip.Prefix, lanDevice string) []string {
 	rules := func(op string) string {
-		return fmt.Sprintf("iptables -%[1]s FORWARD -i %[2]s -j ACCEPT; iptables -%[1]s FORWARD -o %[2]s -j ACCEPT; iptables -t nat -%[1]s POSTROUTING -s %[3]s -o %[4]s -j MASQUERADE",
+		s := fmt.Sprintf("iptables -%[1]s FORWARD -i %[2]s -j ACCEPT; iptables -%[1]s FORWARD -o %[2]s -j ACCEPT; iptables -t nat -%[1]s POSTROUTING -s %[3]s -o %[4]s -j MASQUERADE",
 			op, name, tunnel.Masked(), lanDevice)
+		if tunnel6.IsValid() {
+			s += fmt.Sprintf("; ip6tables -%[1]s FORWARD -i %[2]s -j ACCEPT; ip6tables -%[1]s FORWARD -o %[2]s -j ACCEPT; ip6tables -t nat -%[1]s POSTROUTING -s %[3]s -o %[4]s -j MASQUERADE",
+				op, name, tunnel6.Masked(), lanDevice)
+		}
+		return s
 	}
 	return []string{"PostUp = " + rules("A"), "PostDown = " + rules("D")}
+}
+
+// GuardSources6 are the IPv6 sources the guard lets reach the guarded ports: link-local and
+// unique local addresses never come from the internet; then the tunnel's and the LAN's networks.
+func (i Interface) GuardSources6() []string {
+	out := []string{"fe80::/10", "fc00::/7"}
+	if i.Address6.IsValid() {
+		out = append(out, i.Address6.Masked().String())
+	}
+	if i.Gateway != nil && i.Gateway.LANCIDR6.IsValid() {
+		out = append(out, i.Gateway.LANCIDR6.String())
+	}
+	return out
 }
 
 // GuardChain is the iptables chain of the SSH/RDP guard; the name is the old script's, so an
@@ -93,12 +123,32 @@ iptables -A "${CHAIN}" -p tcp -m multiport --dports "${PORTS}" -j REJECT
 	b.WriteString(`iptables -C INPUT -j "${CHAIN}" 2>/dev/null || iptables -I INPUT 1 -j "${CHAIN}"
 iptables -C INPUT -p udp --dport "${WG_PORT}" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p udp --dport "${WG_PORT}" -j ACCEPT
 `)
+	// The same over IPv6: without it a host with a public IPv6 address leaves the ports open.
+	fmt.Fprintf(&b, "\nSOURCES6=%q\n", strings.Join(i.GuardSources6(), " "))
+	b.WriteString(`if command -v ip6tables >/dev/null; then
+  ip6tables -N "${CHAIN}" 2>/dev/null || true
+  ip6tables -F "${CHAIN}"
+  ip6tables -A "${CHAIN}" -i lo -j RETURN
+  ip6tables -A "${CHAIN}" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+`)
+	if len(ports) > 0 {
+		b.WriteString(`  for source in ${SOURCES6}; do
+    ip6tables -A "${CHAIN}" -s "${source}" -p tcp -m multiport --dports "${PORTS}" -j ACCEPT
+  done
+  ip6tables -A "${CHAIN}" -p tcp -m multiport --dports "${PORTS}" -j REJECT
+`)
+	}
+	b.WriteString(`  ip6tables -C INPUT -j "${CHAIN}" 2>/dev/null || ip6tables -I INPUT 1 -j "${CHAIN}"
+  ip6tables -C INPUT -p udp --dport "${WG_PORT}" -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p udp --dport "${WG_PORT}" -j ACCEPT
+fi
+`)
 	return b.String()
 }
 
 // Config is a wg-quick file as read for adoption.
 type Config struct {
 	Address    netip.Prefix
+	Address6   netip.Prefix // optional
 	ListenPort int
 	PrivateKey string
 	Extra      []string // other [Interface] lines, "Key = value"
@@ -109,6 +159,7 @@ type Config struct {
 type ConfigPeer struct {
 	Name, PublicKey, PresharedKey string
 	Address                       netip.Addr
+	Address6                      netip.Addr // optional
 }
 
 func cannotAdopt(reason string) *Error {
@@ -180,11 +231,17 @@ func parseConfig(text string) (Config, error) {
 		if section == "interface" {
 			switch strings.ToLower(key) {
 			case "address":
-				p, err := netip.ParsePrefix(value)
-				if err != nil || !p.Addr().Is4() || c.Address.IsValid() {
-					return c, cannotAdopt("only one IPv4 Address is supported: " + value)
+				for _, part := range strings.Split(value, ",") {
+					p, err := netip.ParsePrefix(strings.TrimSpace(part))
+					switch {
+					case err == nil && p.Addr().Is4() && !c.Address.IsValid():
+						c.Address = p
+					case err == nil && p.Addr().Is6() && !c.Address6.IsValid():
+						c.Address6 = p
+					default:
+						return c, cannotAdopt("Address must be one IPv4 address and at most one IPv6 address: " + value)
+					}
 				}
-				c.Address = p
 			case "listenport":
 				port, err := strconv.Atoi(value)
 				if err != nil || port < 1 || port > 65535 {
@@ -208,11 +265,17 @@ func parseConfig(text string) (Config, error) {
 		case "presharedkey":
 			peer.PresharedKey = value
 		case "allowedips":
-			p, err := netip.ParsePrefix(value)
-			if err != nil || !p.Addr().Is4() || p.Bits() != 32 {
-				return c, cannotAdopt("AllowedIPs must be one IPv4 address: " + value)
+			for _, part := range strings.Split(value, ",") {
+				p, err := netip.ParsePrefix(strings.TrimSpace(part))
+				switch {
+				case err == nil && p.Addr().Is4() && p.Bits() == 32 && !peer.Address.IsValid():
+					peer.Address = p.Addr()
+				case err == nil && p.Addr().Is6() && p.Bits() == 128 && !peer.Address6.IsValid():
+					peer.Address6 = p.Addr()
+				default:
+					return c, cannotAdopt("AllowedIPs must be one IPv4 address and at most one IPv6 address: " + value)
+				}
 			}
-			peer.Address = p.Addr()
 		default:
 			return c, cannotAdopt("unsupported peer setting " + key)
 		}
@@ -236,7 +299,9 @@ func PublicKeyOf(private string) (string, bool) {
 // SameEffect says whether two files configure the interface the same way: names and comments
 // aside, the same settings and the same peers with the same keys and addresses.
 func SameEffect(a, b Config) bool {
-	key := func(p ConfigPeer) string { return p.PublicKey + "|" + p.PresharedKey + "|" + p.Address.String() }
+	key := func(p ConfigPeer) string {
+		return p.PublicKey + "|" + p.PresharedKey + "|" + p.Address.String() + "|" + p.Address6.String()
+	}
 	peers := func(c Config) []string {
 		list := make([]string, len(c.Peers))
 		for n, p := range c.Peers {
@@ -245,7 +310,7 @@ func SameEffect(a, b Config) bool {
 		slices.Sort(list)
 		return list
 	}
-	return a.Address == b.Address && a.ListenPort == b.ListenPort && a.PrivateKey == b.PrivateKey &&
+	return a.Address == b.Address && a.Address6 == b.Address6 && a.ListenPort == b.ListenPort && a.PrivateKey == b.PrivateKey &&
 		slices.Equal(a.Extra, b.Extra) && slices.Equal(peers(a), peers(b))
 }
 

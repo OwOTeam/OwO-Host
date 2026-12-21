@@ -1,6 +1,7 @@
 package hostadmin
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -158,5 +159,50 @@ func TestIncludesAndAccountFiles(t *testing.T) {
 	set := WithPassword("alice:$y$abc:1::::::\nbob:!:1::::::\ncarol:*:1::::::\ndan::1::::::\neve:!$y$locked:1::::::\n")
 	if !set["alice"] || set["bob"] || set["carol"] || set["dan"] || set["eve"] {
 		t.Fatalf("%v", set)
+	}
+}
+
+// An interface may have an IPv6 network beside its IPv4 one: each user gets one address of each,
+// and both reach the server and client files.
+func TestDualStackAddresses(t *testing.T) {
+	for _, bad := range []string{"fe80::1/64", "fd42::/64", "fd42::1/40", "fd42::1/124", "10.0.0.1/24", "ff02::1/64", "::ffff:10.0.0.1/120"} {
+		if _, err := ParseAddress6(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	i, err := NewInterface{Name: "wg0", Address: "10.8.0.1/24", Address6: "fd42:8::1/64", ListenPort: 51820, Endpoint: "2001:db8::5"}.Check(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(i.Routes) != "[10.8.0.0/24 fd42:8::/64]" {
+		t.Fatal(i.Routes)
+	}
+	a, _ := i.NextAddress()
+	a6, err := i.NextAddress6()
+	if err != nil || a6.String() != "fd42:8::2" {
+		t.Fatal(a6, err)
+	}
+	i.Peers = append(i.Peers, Peer{Name: "phone", PublicKey: "k", Address: a, Address6: a6})
+	if next, _ := i.NextAddress6(); next.String() != "fd42:8::3" || i.AddressFree6(a6) || !i.AddressFree6(netip.MustParseAddr("fd42:8::99")) || i.AddressFree6(netip.MustParseAddr("fd43::5")) {
+		t.Fatal("IPv6 addresses are handed out once, inside the network")
+	}
+	server, client := i.ServerConfig(), i.ClientConfig(i.Peers[0], "priv")
+	for _, want := range []string{"Address = 10.8.0.1/24, fd42:8::1/64", "AllowedIPs = 10.8.0.2/32, fd42:8::2/128"} {
+		if !strings.Contains(server, want) {
+			t.Errorf("server lacks %q:\n%s", want, server)
+		}
+	}
+	for _, want := range []string{"Address = 10.8.0.2/32, fd42:8::2/128", "Endpoint = [2001:db8::5]:51820", "AllowedIPs = 10.8.0.0/24, fd42:8::/64"} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client lacks %q:\n%s", want, client)
+		}
+	}
+	// A new IPv6 network renumbers everyone; none takes it away.
+	if err := i.SetAddress6(netip.MustParsePrefix("fd99::1/64")); err != nil || i.Peers[0].Address6.String() != "fd99::2" {
+		t.Fatal(i.Peers[0].Address6, err)
+	}
+	i.SetAddress6(netip.Prefix{})
+	if i.Peers[0].Address6.IsValid() || strings.Contains(i.ServerConfig(), "fd99") {
+		t.Fatal(i.ServerConfig())
 	}
 }

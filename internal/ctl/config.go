@@ -59,8 +59,8 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("source must be none, mock or vmware, not %q", c.Source)
 	}
-	if ip := net.ParseIP(c.Listen); c.Listen != netcfg.Auto && (ip == nil || ip.IsUnspecified()) {
-		return errors.New("listen must be one specific IP address, or auto")
+	if err := netcfg.Check(c.Listen); err != nil {
+		return err
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return errors.New("port must be between 1 and 65535")
@@ -93,13 +93,13 @@ func (c Config) listening() (string, int) {
 	if c.Listen == netcfg.Auto {
 		return netcfg.Default(), c.Port
 	}
-	return c.Listen, c.Port
+	return netcfg.Join(netcfg.Split(c.Listen)), c.Port
 }
 
-// Address is the IP address the panel listens on.
+// Address is the first IP address the panel listens on, the one its URL uses.
 func (c Config) Address() string {
 	address, _ := c.listening()
-	return address
+	return netcfg.Split(address)[0]
 }
 
 // ListenPort is the port the panel listens on: -port, or the one picked on the settings page.
@@ -110,8 +110,8 @@ func (c Config) ListenPort() int {
 
 // Loopback reports whether only this machine can reach the panel.
 func (c Config) Loopback() bool {
-	ip := net.ParseIP(c.Address())
-	return ip != nil && ip.IsLoopback()
+	address, _ := c.listening()
+	return !slices.ContainsFunc(netcfg.Split(address), func(a string) bool { ip := net.ParseIP(a); return ip == nil || !ip.IsLoopback() })
 }
 
 // URL is where a browser reaches the panel. A LAN address means HTTPS.
@@ -120,8 +120,7 @@ func (c Config) URL() string {
 	if !c.Loopback() {
 		scheme = "https"
 	}
-	address, port := c.listening()
-	return scheme + "://" + net.JoinHostPort(address, strconv.Itoa(port))
+	return scheme + "://" + net.JoinHostPort(c.Address(), strconv.Itoa(c.ListenPort()))
 }
 
 // Args builds the options for owohost. core adds the ones a systemd unit already passes itself.

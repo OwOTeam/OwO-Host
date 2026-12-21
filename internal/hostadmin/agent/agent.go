@@ -36,6 +36,7 @@ type Paths struct {
 	GuardUnit   string // its systemd unit
 	Sysctl      string // where IP forwarding is turned on for good
 	IPForward   string // the running kernel's setting
+	IPForward6  string // the same for IPv6
 	FwUnit      string // the systemd unit that loads the firewall at boot
 	SMBIOS      string // the firmware table, read for the device page's memory modules
 	Proc        string // the process table
@@ -74,7 +75,7 @@ func DefaultPaths(state string) Paths {
 		CAPublic: "/etc/ssh/owohost_user_ca.pub", Revoked: "/etc/ssh/owohost_revoked_keys",
 		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
 		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
-		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward",
+		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward", IPForward6: "/proc/sys/net/ipv6/conf/all/forwarding",
 		FwUnit: "/etc/systemd/system/owohost-firewall.service",
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",

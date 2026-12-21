@@ -123,7 +123,7 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 	case state.Running:
 		add(i18n.T("Panel response"), Fail, i18n.T("the service is running but %s does not answer: %s", cfg.URL(), health.Err), i18n.T("Check owohostctl logs; make sure the port is free"), RepairRestart)
 	default:
-		if err := p.Dial(net.JoinHostPort(cfg.Listen, fmt.Sprint(cfg.Port))); err == nil {
+		if err := p.Dial(net.JoinHostPort(cfg.Address(), fmt.Sprint(cfg.ListenPort()))); err == nil {
 			add(i18n.T("Panel response"), Warn, i18n.T("port %d is used by another program", cfg.Port), i18n.T("Use another port: owohostctl config set port 8781"), "")
 		} else {
 			add(i18n.T("Panel response"), Warn, i18n.T("the panel is not running, so there is no answer"), "", "")

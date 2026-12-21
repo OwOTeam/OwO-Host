@@ -128,7 +128,14 @@ try {
 
   // Move to the LAN address: confirmed only after asking, and the panel restarts there.
   const listen = page.locator("section", { has: page.getByRole("heading", { name: "监听地址与端口" }) });
-  await listen.getByLabel("地址").selectOption(lan);
+  // Tick only this address.
+  const only = async (ip) => {
+    for (const box of await listen.getByRole("checkbox").all()) {
+      const address = await box.evaluate((el) => el.closest("label").querySelector(".listen-ip").textContent);
+      await box.setChecked(address === ip);
+    }
+  };
+  await only(lan);
   await listen.getByRole("button", { name: "更改" }).click();
   await page.getByRole("dialog").getByText("自动换回现在的").waitFor();
   await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
@@ -147,7 +154,7 @@ try {
   await vmrest.getByText("已连接 vmrest").first().waitFor();
 
   // Back to this machine only, then take it back from the trial: the LAN address stays.
-  await listen.getByLabel("地址").selectOption("127.0.0.1");
+  await only("127.0.0.1");
   await listen.getByRole("button", { name: "更改" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
   await elevate();

@@ -65,7 +65,7 @@
   "owohost program to install": "要安装的 owohost 程序",
   "none, mock or vmware": "none、mock 或 vmware",
   "vmrest address": "vmrest 地址",
-  "IP to listen on, or auto (default: the LAN address)": "监听的 IP 或 auto（默认：局域网地址）",
+  "IPs to listen on, separated by commas, or auto (default: a public address, else the LAN address)": "监听的 IP（多个用逗号分隔）或 auto（默认：有公网地址时用公网地址，否则用局域网地址）",
   "port": "端口",
   "Windows: let this tool start vmrest too": "Windows：由本工具一并启动 vmrest",
   "Linux: user who owns the VMs": "Linux：虚拟机所属用户",
@@ -481,7 +481,7 @@
   "auth only checks passwords, full adds host access management. Set by the owohostctl installation and owohostctl admin on|off; you do not run it yourself.": "auth 只核对密码，full 再加上主机访问管理。由 owohostctl 安装和 owohostctl admin on|off 设置，不需要手动运行。",
   "Data source: none, mock or vmware": "数据来源：none、mock 或 vmware",
   "vmrest address; a unix:/// socket works on Linux": "vmrest 地址，Linux 上可用 unix:/// 套接字",
-  "IP to listen on, or auto: the LAN address of the default route; a LAN address uses HTTPS": "监听的 IP，或 auto：默认路由所在的局域网地址；局域网地址改用 HTTPS",
+  "IPs to listen on, separated by commas, or auto: a public IPv4 or IPv6 address of this host when it has one, else its LAN address; anything but the loopback uses HTTPS": "监听的 IP（多个用逗号分隔），或 auto：有公网 IPv4 或 IPv6 地址时用它，否则用局域网地址；本机以外的地址都用 HTTPS",
   "Port": "端口",
   "Whether to check for a new version every 6 hours": "是否每 6 小时检测新版本",
   "Path of the vmrun program": "vmrun 程序路径",
@@ -494,5 +494,6 @@
   "Language of alerts, email and the panel's messages when the reader has no preference: auto, en or zh-CN": "告警、邮件和没有访问者偏好时面板提示的语言：auto、en 或 zh-CN",
   "language must be auto, %s": "language 只能是 auto、%s",
   "VMware Workstation is not installed; the panel still runs and hides its VM pages": "没有安装 VMware Workstation，面板照常运行，虚拟机页面已隐藏",
-  "Download Workstation from the Broadcom support portal, accept its licence there and install it, then run owohostctl doctor": "到博通支持门户下载 Workstation，在那里自己同意许可并安装，再运行 owohostctl doctor"
+  "Download Workstation from the Broadcom support portal, accept its licence there and install it, then run owohostctl doctor": "到博通支持门户下载 Workstation，在那里自己同意许可并安装，再运行 owohostctl doctor",
+  "listen must be auto, or 1 to %d specific IP addresses separated by commas": "listen 只能是 auto，或 1 到 %d 个具体的 IP 地址，用逗号分隔"
 }

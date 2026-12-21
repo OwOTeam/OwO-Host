@@ -7,6 +7,7 @@ import { loadNeeds, useNeeds, type Need } from "./needs";
 import { useCan } from "./session";
 import { notify } from "./toast";
 import { Clip, CopyButton, Dot, PageHeader } from "./ui";
+import "./admin.css";
 import "./needs.css";
 
 /** Broadcom's own steps for downloading Workstation; the licence is accepted there. */
@@ -54,7 +55,7 @@ function useInstall(need: Need, done?: () => void) {
           }}
           onNo={() => setAsking(false)}
         >
-          <p>{fmt(t.needConfirmBody, { packages: need.packages.join("、") })}</p>
+          <p>{fmt(t.needConfirmBody, { packages: need.packages.join(t.listSeparator) })}</p>
         </Confirm>
       )}
       {dialog}
@@ -65,10 +66,10 @@ function useInstall(need: Need, done?: () => void) {
 
 function Command({ text }: { text: string }) {
   return (
-    <p className="need-command">
-      <code>{text}</code>
+    <div className="need-command">
+      <code className="command">{text}</code>
       <CopyButton text={text} label={t.needCopy} />
-    </p>
+    </div>
   );
 }
 
@@ -77,18 +78,37 @@ export function NeedBody({ need, onInstalled }: { need: Need; onInstalled?: () =
   const install = useInstall(need, onInstalled);
   return (
     <div className="card-body need-body">
-      <p>{fmt(t.needBody, { use: uses[need.id] ?? need.id })}</p>
+      <p>{fmt(t.needBody, { name: needName(need.id) })}</p>
+      <dl className="adm-facts">
+        <div className={need.packages.length ? undefined : "adm-wide"}>
+          <dt>{t.needColUse}</dt>
+          <dd>{uses[need.id] ?? need.id}</dd>
+        </div>
+        {need.packages.length > 0 && (
+          <div>
+            <dt>{t.needColPackages}</dt>
+            <dd>
+              <code>{need.packages.join(" ")}</code>
+            </dd>
+          </div>
+        )}
+      </dl>
       {need.id === "vmware" ? (
         <>
-          <p>
-            {t.needVmwareSteps}{" "}
-            <a href={workstationGuide} target="_blank" rel="noreferrer">
-              {t.needVmwareGuide}
-            </a>
-          </p>
-          <p>{t.needVmwareAfter}</p>
-          <Command text="owohostctl doctor" />
-          <small className="need-muted">{t.needVmwareSudo}</small>
+          <p>{t.needVmwareSteps}</p>
+          <ol className="need-steps">
+            <li>
+              {t.needVmwareStep1}{" "}
+              <a href={workstationGuide} target="_blank" rel="noreferrer">
+                {t.needVmwareGuide}
+              </a>
+            </li>
+            <li>{t.needVmwareStep2}</li>
+            <li>
+              {t.needVmwareStep3}
+              <Command text="owohostctl doctor" />
+            </li>
+          </ol>
         </>
       ) : install.offered ? (
         <div className="buttons">
