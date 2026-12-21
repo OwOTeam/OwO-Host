@@ -182,3 +182,12 @@ T200 (Debian 13, Ryzen 7 5700G, X570 I AORUS PRO WIFI, production host) and `ubu
 | Nodes | Paired both hosts via pairing code (operated by user in browser); bidirectional read-only status and messages worked. Pairing survived upgrades and reflected updated version, VMs, GPUs, alerts and Cockpit links. Stranger page access, `/peer/` paths, wrong token and pairing without code all returned 404. |
 | Cockpit | Port 9090 reachable on both hosts; status carried link. |
 | Not tested | Scheduled power on/off and real Wake-on-LAN; alert linkage to lighting; UDP 8781 discovery on T200 under default-deny firewall. |
+
+## WireGuard Client Tunnels (2026-12-22, Two Real Hosts)
+
+v0.12.0 (FR-077, M66) on `ubuntu.owoserver.com` (Ubuntu 26.04.1, the development host) and T200 (Debian 13, production host).
+
+| Item | Result |
+|---|---|
+| Client tunnels | Accepted by the user on both hosts. |
+| Not recorded | Which tunnels were used (split or full), and the outcome of each step listed for M66 in [PLAN.md](PLAN.md#wireguard-client-tunnels). |
