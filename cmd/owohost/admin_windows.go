@@ -12,6 +12,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+
+	"owohost/internal/adminfolder"
 )
 
 // DefaultAdminSocket is where the helper listens and the panel looks for it.
@@ -19,35 +21,17 @@ var DefaultAdminSocket = filepath.Join(os.Getenv("ProgramData"), "OwOHost", "adm
 
 var defaultAdminState = filepath.Join(os.Getenv("ProgramData"), "OwOHost", "admin-state")
 
-// protect gives a folder a fresh access list: SYSTEM and Administrators, plus extra entries.
-// Nothing is inherited from the parent, so other users cannot reach what is inside.
-func protect(dir, extra string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)" + extra)
-	if err != nil {
-		return err
-	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
-	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
-}
-
 func prepareAdminState(dir string) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errors.New("admin-agent must run as an administrator or as the OwOHostAdmin service")
 	}
-	return protect(dir, "")
+	return adminfolder.Protect(dir, "")
 }
 
 // listenAdmin opens the socket in a folder only SYSTEM, Administrators and the panel's user may
 // open. Windows has no peer credentials on Unix sockets, so the folder's access list is the check.
 func listenAdmin(path string, u *user.User) (net.Listener, error) {
-	if err := protect(filepath.Dir(path), "(A;OICI;GRGWGX;;;"+u.Uid+")"); err != nil {
+	if err := adminfolder.Protect(filepath.Dir(path), "(A;OICI;GRGWGX;;;"+u.Uid+")"); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {

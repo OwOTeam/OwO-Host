@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"owohost/internal/adminfolder"
 	"owohost/internal/services"
 )
 
@@ -34,6 +35,10 @@ func (w *winTask) SetAdmin(on bool) error {
 	}
 	if w.programFiles == "" {
 		return i18n.Errorf("cannot find the Program Files directory")
+	}
+	// The service checks its folder too, but nobody would see its message.
+	if err := adminfolder.Protect(w.adminState(), ""); err != nil {
+		return err
 	}
 	port := 8780
 	if c, err := w.Load(); err == nil && c.ListenPort() > 0 {
@@ -75,6 +80,10 @@ func (w *winTask) AllowedServices() ([]string, error) { return services.Allowed(
 func (w *winTask) SetAllowedServices(names []string) error {
 	if w.elevated == nil || !w.elevated() {
 		return i18n.Errorf("administrator rights are needed: run this in a terminal opened with \"Run as administrator\"")
+	}
+	// This may run before the service ever did, so the folder is made and checked the same way.
+	if err := adminfolder.Protect(w.adminState(), ""); err != nil {
+		return err
 	}
 	return services.SetAllowed(w.adminState(), names)
 }

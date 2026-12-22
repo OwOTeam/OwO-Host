@@ -402,6 +402,8 @@
   "cannot read %s; the service may not be installed yet: %w": "读不到 %s，服务可能还没有安装：%w",
   "cannot parse OWOHOST_ARGS: %w": "OWOHOST_ARGS 无法解析：%w",
   "cannot find vmrest; install VMware Workstation first: %w": "找不到 vmrest，请先安装 VMware Workstation：%w",
+  "%s is a link or a file, not a folder. Delete it and try again": "%s 是链接或文件，不是文件夹。请删除后重试",
+  "%s was not created by an administrator, so other users may have put files in it. Check what is inside, delete the folder and try again": "%s 不是管理员创建的，其他用户可能在里面放过文件。请检查内容，删除这个文件夹后重试",
   "administrator rights are needed: run this in a terminal opened with \"Run as administrator\"": "需要管理员权限：请在“以管理员身份运行”的终端里执行",
   "deleting the service failed: %s": "删除服务失败：%s",
   "cannot find the Program Files directory": "找不到 Program Files 目录",

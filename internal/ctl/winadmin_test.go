@@ -16,7 +16,7 @@ func TestWindowsAdminServiceIsInstalledFromProgramFiles(t *testing.T) {
 		t.Fatalf("not elevated: %v", err)
 	}
 	f.w.elevated = func() bool { return true }
-	f.w.programFiles = t.TempDir()
+	f.w.programFiles, f.w.programData = t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Dir(f.w.Paths().Binary), 0o755)
 	os.WriteFile(f.w.Paths().Binary, []byte("panel v2"), 0o755)
 	if err := f.w.SetAdmin(true); err != nil {
