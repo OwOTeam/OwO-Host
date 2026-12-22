@@ -1,5 +1,5 @@
 import { useCan } from "./session";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useContext } from "react";
 import { bytes, clock, percent } from "./format";
 import { Bar, levelOf, Meter, Trend } from "./charts";
 import { Icon } from "./Icon";
@@ -9,7 +9,7 @@ import { useInventory } from "./Inventory";
 import { ScopeTag } from "./scope";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMComparison } from "./VMUsage";
-import { missing, useNeeds } from "./needs";
+import { missing, useNeeds, VMwareReminder } from "./needs";
 import "./overview.css";
 
 interface Rate {
@@ -203,6 +203,7 @@ export function Overview() {
   const { view, offline } = useHost();
   const noVMware = !!missing(useNeeds(), "vmware");
   const mayVMs = useCan("vms");
+  const reminder = useContext(VMwareReminder);
   const seesVMs = mayVMs && !noVMware;
   const inventory = useInventory(seesVMs);
   const [choice, setChoice] = useState("");
@@ -285,9 +286,12 @@ export function Overview() {
           </ul>
         </section>
       )}
-      {noVMware && mayVMs && (
+      {noVMware && mayVMs && !reminder.ignored && (
         <Notice>
-          {t.needVmwareMissing} <a href="/vms">{t.needHowTo}</a>
+          {t.needVmwareMissing} <a href="/vms">{t.needHowTo}</a>{" "}
+          <button type="button" onClick={() => reminder.ignore(true)}>
+            {t.needIgnore}
+          </button>
         </Notice>
       )}
       {seesVMs && <VMwareSummary inventory={inventory} />}

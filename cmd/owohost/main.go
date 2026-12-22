@@ -360,7 +360,7 @@ func run() error {
 	admin := httpapi.NewAdmin(gate, policy, record, helper)
 	httpapi.RegisterAdmin(mux, admin)
 	httpapi.RegisterBackups(mux, admin)
-	httpapi.RegisterComponents(mux, admin, vmwareInstalled)
+	httpapi.RegisterComponents(mux, admin, vmwareInstalled, guides)
 	directory, _ := accounts.(httpapi.Directory)
 	httpapi.RegisterAccess(mux, gate, policy, directory, record)
 	httpapi.RegisterEntry(mux, gate, door, record)

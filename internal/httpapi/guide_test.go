@@ -68,4 +68,11 @@ func TestEachAccountKeepsItsOwnTier(t *testing.T) {
 	expect(bob, 200, `"tier":"basic"`, "PUT", `{"tier":"basic","done":true}`)
 	expect(alice, 200, `"tier":"full"`, "GET", "")
 	expect(bob, 200, `"tier":"basic"`, "GET", "")
+
+	// Ignoring the missing VMware is each account's own, and neither it nor the level resets the other.
+	expect(alice, 200, `"tier":"full"`, "PUT", `{"ignoreVmware":true}`)
+	expect(alice, 200, `"ignoreVmware":true`, "PUT", `{"tier":"basic","done":true}`)
+	expect(alice, 200, `"tier":"basic"`, "GET", "")
+	expect(bob, 200, `"ignoreVmware":false`, "GET", "")
+	expect(alice, 200, `"ignoreVmware":false`, "PUT", `{"ignoreVmware":false}`)
 }

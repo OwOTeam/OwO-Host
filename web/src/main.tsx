@@ -1,5 +1,6 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { PageBoundary } from "./Boundary";
 import { CLIGuide } from "./CLIGuide";
 import { Connections } from "./Connections";
 import { DDNS } from "./DDNS";
@@ -31,7 +32,7 @@ import { Settings } from "./Settings";
 import { Update, useUpdate } from "./Update";
 import { Images } from "./Images";
 import { useManage } from "./manageApi";
-import { missing, useNeeds } from "./needs";
+import { missing, useNeeds, VMwareReminder } from "./needs";
 import { NeedPage } from "./NeedViews";
 import { followLinks, go, useCurrentFirst, usePath, useRailLabels, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
@@ -174,7 +175,6 @@ const pages = [
     skip: t.skipSchedules,
     target: "#schedules",
     Page: Schedules,
-    needs: "vmware",
   },
   {
     group: t.navVirtual,
@@ -619,13 +619,21 @@ function App() {
   const needed: Tier = gateKey === "vm-edit" ? "standard" : current.tier;
   const enough = reaches(tier, needed) || peeks.includes(gateKey);
   const viewOnly = !enough && used.includes(gateKey);
-  const gated = !enough && !viewOnly && permitted(current);
+  // Creating and changing a machine need more than looking at the list does.
+  const allowed = permitted(current) && (!(creating || editId) || reach.can("vms", "manage"));
+  const gated = !enough && !viewOnly && allowed;
 
-  async function keep(next: GuideState) {
+  async function keep(next: Partial<GuideState>, failed = t.tierSaveFailed) {
     saves.current++;
-    if (next.tier !== guide?.tier) setPeeks([]);
-    setGuide(next);
-    if (!(await saveGuide(next))) notify(t.tierSaveFailed, true);
+    if (next.tier && next.tier !== guide?.tier) setPeeks([]);
+    setGuide((last) => last && { ...last, ...next });
+    const saved = await saveGuide(next);
+    if (!saved) notify(failed, true);
+    return saved;
+  }
+  async function ignoreVMware(on: boolean) {
+    if (!(await keep({ ignoreVmware: on }, t.needIgnoreFailed))) setGuide((last) => last && { ...last, ignoreVmware: !on });
+    else if (on && reach.can("system", "view")) notify(t.needIgnored);
   }
   const chooseTier = (needed: Tier | null = null) => {
     setWanted(needed);
@@ -649,7 +657,7 @@ function App() {
   }, [phase]);
   const more = guide ? advancedSteps(reach, guide.tier, machine) : [];
   function endTour(skipped: boolean) {
-    if (guide && !guide.done) void keep({ ...guide, done: true });
+    if (guide && !guide.done) void keep({ done: true });
     if (skipped) notify(t.tourSkipped);
     setPhase(skipped || phase === "advanced" ? null : "summary");
   }
@@ -663,9 +671,10 @@ function App() {
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
     <TierContext.Provider value={tier}>
+    <VMwareReminder.Provider value={{ ignored: !!guide?.ignoreVmware, ignore: (on) => void ignoreVMware(on) }}>
       {!locked && (
-        <a className="skip" href={sub && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
-          {sub && !lacking(current) ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
+        <a className="skip" href={sub && allowed && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
+          {sub && allowed && !lacking(current) ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
         </a>
       )}
       <div className="app">
@@ -775,8 +784,8 @@ function App() {
               </div>
             ) : (
               session && (
-                <Fragment key={path}>
-                  {!permitted(current) ? (
+                <PageBoundary key={path} title={sub ? subTitle : current.title} target={current.target.slice(1)}>
+                  {!allowed ? (
                     <main id={current.target.slice(1)} tabIndex={-1}>
                       <Notice role="status">{t.noPermission}</Notice>
                     </main>
@@ -810,7 +819,7 @@ function App() {
                       )}
                     </Suspense>
                   )}
-                </Fragment>
+                </PageBoundary>
               )
             )}
           </div>
@@ -825,13 +834,13 @@ function App() {
           onClose={() => {
             // Skipping the first step keeps the level a new account starts with.
             if (phase === "choose" && !guide.done) {
-              void keep({ ...guide, done: true });
+              void keep({ done: true });
               notify(fmt(t.tierDefaulted, { name: tierNames[guide.tier] }));
             }
             setPhase(null);
           }}
           onDone={(next) => {
-            void keep({ tier: next, done: guide.done });
+            void keep({ tier: next });
             if (phase === "tier") notify(fmt(t.tierSaved, { name: tierNames[next] }));
             setPhase(phase === "tier" ? null : "tour");
           }}
@@ -851,6 +860,7 @@ function App() {
       )}
       {guide && phase === "advanced" && <Tour key="advanced" label={t.tourLabelMore} steps={more} onDone={() => endTour(false)} onSkip={() => endTour(true)} />}
       <Toasts />
+    </VMwareReminder.Provider>
     </TierContext.Provider>
     </SessionContext.Provider>
   );

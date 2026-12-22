@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"owohost/internal/entry"
+	"owohost/internal/guide"
 	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
 )
@@ -49,7 +50,10 @@ func TestComponentsSayWhatIsMissing(t *testing.T) {
 	admin := NewAdmin(gate, noGroups(), record, hostadmin.NewClient(socket))
 	RegisterAdmin(mux, admin)
 	vmware := false
-	RegisterComponents(mux, admin, func() bool { return vmware })
+	guides, _ := guide.Open(t.TempDir(), nil)
+	yes := true
+	guides.Change("alice", guide.Change{IgnoreVMware: &yes})
+	RegisterComponents(mux, admin, func() bool { return vmware }, guides)
 	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
@@ -102,9 +106,15 @@ func TestComponentsSayWhatIsMissing(t *testing.T) {
 	if c := got["nftables"]; !c.Installed || c.CanInstall {
 		t.Fatalf("an installed component offers no install: %+v", c)
 	}
+	if !guides.Get("alice").IgnoreVMware {
+		t.Fatal("the ignored reminder came back while VMware is still missing")
+	}
 	vmware = true
 	if !list()["vmware"].Installed {
 		t.Fatal("Workstation installed later shows without a restart")
+	}
+	if guides.Get("alice").IgnoreVMware {
+		t.Fatal("once installed, a later removal is reported again")
 	}
 
 	if status, body := send("POST", "/api/v1/admin/components/wireguard/install", ""); status != 403 || !strings.Contains(body, "elevationRequired") {

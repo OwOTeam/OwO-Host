@@ -116,3 +116,47 @@ func TestATaskWaitsForTheFirstReading(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+// Without Workstation no machine is listed: its tasks can still be paused and deleted, not resumed.
+func TestTasksOfAMissingMachineCanBePaused(t *testing.T) {
+	gate, record := testGate(), journal.Open("")
+	s := &Schedules{Gate: gate, Machines: inventory.New("vmware", nil), Record: record}
+	s.Store, _ = schedule.Open(t.TempDir(), s.Run)
+	kept, err := s.Store.Put(schedule.Task{Name: "night", Kind: "vm", VMID: "1", VMName: "prod", Action: "shutdown", At: "23:00", Days: []int{1}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterSchedules(mux, s)
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
+	defer server.Close()
+	jar, _ := cookiejar.New(nil)
+	browser := &http.Client{Jar: jar}
+	send := func(method, path, body string) int {
+		req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		res, err := browser.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	send("POST", "/api/v1/login", signIn)
+	path := "/api/v1/schedules/" + kept.ID
+	if code := send("PUT", path, `{"kind":"vm","vmId":"1","enabled":false}`); code != 403 {
+		t.Fatalf("without the password: %d", code)
+	}
+	send("POST", "/api/v1/elevate", `{"password":"long enough password"}`)
+	if code := send("PUT", path, `{"kind":"vm","vmId":"1","enabled":false,"name":"changed"}`); code != 200 {
+		t.Fatalf("pause: %d", code)
+	}
+	if got := s.Store.List()[0]; got.Enabled || got.Name != "night" || got.VMName != "prod" || got.Action != "shutdown" {
+		t.Fatalf("pausing changes nothing else: %+v", got)
+	}
+	if code := send("PUT", path, `{"name":"night","kind":"vm","vmId":"1","action":"shutdown","at":"23:00","days":[1],"enabled":true}`); code != 404 {
+		t.Fatalf("resume: %d", code)
+	}
+	if code := send("DELETE", path, ""); code != 200 || len(s.Store.List()) != 0 {
+		t.Fatalf("delete: %d", code)
+	}
+}

@@ -9,13 +9,19 @@ import (
 
 var fresh = Profile{Tier: Standard}
 
+// set saves a level and the guide's progress, as the panel's page does.
+func set(s *Store, account, tier string, done bool) error {
+	_, err := s.Change(account, Change{Tier: &tier, Done: &done})
+	return err
+}
+
 func TestANewAccountHasTheGuideAheadUntilItIsDone(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "not-there-yet")
 	s, err := Open(dir, nil)
 	if err != nil || s.Get("alice") != fresh {
 		t.Fatal(s.Get("alice"), err)
 	}
-	if err := s.Set("alice", Profile{Tier: Basic, Done: true}); err != nil {
+	if err := set(s, "alice", Basic, true); err != nil {
 		t.Fatal(err)
 	}
 	// The journal knows alice and bob by now, but the file exists: bob is new, not from before.
@@ -39,7 +45,7 @@ func TestAccountsFromBeforeTheGuideKeepEverything(t *testing.T) {
 func TestAnUnknownTierIsRefused(t *testing.T) {
 	s, _ := Open(t.TempDir(), nil)
 	for _, tier := range []string{"", "root", "Full"} {
-		if err := s.Set("alice", Profile{Tier: tier, Done: true}); !errors.Is(err, ErrInvalid) {
+		if err := set(s, "alice", tier, true); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v", tier, err)
 		}
 	}
@@ -58,10 +64,38 @@ func TestADamagedFileIsSetAside(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "guide.json.damaged")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set("bob", Profile{Tier: Basic}); err != nil {
+	if err := set(s, "bob", Basic, false); err != nil {
 		t.Fatal(err)
 	}
 	if again, err := Open(dir, nil); err != nil || again.Get("bob").Tier != Basic {
 		t.Fatal(err)
+	}
+}
+
+func TestIgnoringVMwareLastsUntilItIsInstalled(t *testing.T) {
+	dir := t.TempDir()
+	// A file from before the choice existed.
+	os.WriteFile(filepath.Join(dir, "guide.json"), []byte(`{"schemaVersion":1,"accounts":{"alice":{"tier":"basic","done":true}}}`), 0o600)
+	s, err := Open(dir, nil)
+	if err != nil || s.Get("alice") != (Profile{Tier: Basic, Done: true}) {
+		t.Fatal(s.Get("alice"), err)
+	}
+	yes := true
+	want := Profile{Tier: Basic, Done: true, IgnoreVMware: true}
+	if p, err := s.Change("alice", Change{IgnoreVMware: &yes}); err != nil || p != want {
+		t.Fatal(p, err)
+	}
+	if err := set(s, "alice", Full, true); err != nil || !s.Get("alice").IgnoreVMware {
+		t.Fatal("saving a level brought the reminder back", err)
+	}
+	again, _ := Open(dir, nil)
+	if !again.Get("alice").IgnoreVMware {
+		t.Fatal("not kept across restarts")
+	}
+	if err := again.VMwareFound(); err != nil {
+		t.Fatal(err)
+	}
+	if last, _ := Open(dir, nil); last.Get("alice") != (Profile{Tier: Full, Done: true}) {
+		t.Fatal(last.Get("alice"))
 	}
 }

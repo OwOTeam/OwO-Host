@@ -1,5 +1,5 @@
-// Package guide remembers how much of the panel each account wants to see and whether it has been
-// through the first-use guide. A tier only hides pages and buttons; what an account may do is
+// Package guide remembers how much of the panel each account wants to see, whether it has been
+// through the first-use guide and whether it ignores that VMware is missing. A tier only hides pages and buttons; what an account may do is
 // decided by package access.
 package guide
 
@@ -30,6 +30,15 @@ var ErrInvalid = errors.New("invalid tier")
 type Profile struct {
 	Tier string `json:"tier"`
 	Done bool   `json:"done"` // the guide was finished or skipped
+	// IgnoreVMware turns off the reminder that VMware Workstation is not installed.
+	IgnoreVMware bool `json:"ignoreVmware,omitempty"`
+}
+
+// Change is what a request sets of a profile; what it leaves out stays.
+type Change struct {
+	Tier         *string `json:"tier"`
+	Done         *bool   `json:"done"`
+	IgnoreVMware *bool   `json:"ignoreVmware"`
 }
 
 type file struct {
@@ -79,21 +88,58 @@ func Open(dir string, known []string) (*Store, error) {
 func (s *Store) Get(account string) Profile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.get(account)
+}
+
+func (s *Store) get(account string) Profile {
 	if p, ok := s.accounts[account]; ok {
 		return p
 	}
 	return Profile{Tier: Standard}
 }
 
-// Set saves the account's profile.
-func (s *Store) Set(account string, p Profile) error {
-	if !slices.Contains(tiers, p.Tier) {
-		return ErrInvalid
+// Change saves what c sets in the account's profile and returns the result.
+func (s *Store) Change(account string, c Change) (Profile, error) {
+	if c.Tier != nil && !slices.Contains(tiers, *c.Tier) {
+		return Profile{}, ErrInvalid
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	p := s.get(account)
+	if c.Tier != nil {
+		p.Tier = *c.Tier
+	}
+	if c.Done != nil {
+		p.Done = *c.Done
+	}
+	if c.IgnoreVMware != nil {
+		p.IgnoreVMware = *c.IgnoreVMware
+	}
 	next := maps.Clone(s.accounts)
 	next[account] = p
+	if err := s.save(next); err != nil {
+		return Profile{}, err
+	}
+	s.accounts = next
+	return p, nil
+}
+
+// VMwareFound turns every account's reminder back on once Workstation is installed, so that
+// removing it later is reported again.
+func (s *Store) VMwareFound() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := maps.Clone(s.accounts)
+	changed := false
+	for name, p := range next {
+		if p.IgnoreVMware {
+			p.IgnoreVMware, changed = false, true
+			next[name] = p
+		}
+	}
+	if !changed {
+		return nil
+	}
 	if err := s.save(next); err != nil {
 		return err
 	}

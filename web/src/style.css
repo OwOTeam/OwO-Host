@@ -806,6 +806,13 @@ button.copy {
   color: var(--warn);
   border-radius: var(--small);
 }
+/* A notice that can be answered: its link and button after the text, on lines of their own when narrow. */
+.notice:has(> button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
 .pill {
   font-family: var(--body);
   background: var(--surface-2);

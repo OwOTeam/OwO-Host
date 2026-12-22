@@ -20,10 +20,14 @@ export interface Reach {
 }
 
 type Row = { path: string; what: string; when?: (reach: Reach) => boolean };
-const offers: Record<Tier, { who: string; limit: string; rows: Row[] }> = {
+/** Whether the virtual machine pages are there: not without VMware, nor without the right to them. */
+const machines = (reach: Reach) => !!reach.title("/vms");
+/** host: the same words for a panel without virtual machines. */
+const offers: Record<Tier, { who: string; limit: string; host?: { who: string; limit: string }; rows: Row[] }> = {
   basic: {
     who: t.tierWhoBasic,
     limit: t.tierLimitBasic,
+    host: { who: t.tierWhoBasicHost, limit: t.tierLimitBasicHost },
     rows: [
       { path: "/", what: t.tierOverview },
       { path: "/devices", what: t.tierDevices },
@@ -38,11 +42,13 @@ const offers: Record<Tier, { who: string; limit: string; rows: Row[] }> = {
   standard: {
     who: t.tierWhoStandard,
     limit: t.tierLimitStandard,
+    host: { who: t.tierWhoStandardHost, limit: t.tierLimitStandard },
     rows: [
       { path: "/vms", what: t.tierVMsManage, when: (r) => r.can("vms", "manage") },
       { path: "/vms", what: t.tierVMsOperate, when: (r) => r.can("vms", "operate") && !r.can("vms", "manage") },
       { path: "/images", what: t.tierImages },
-      { path: "/schedules", what: t.tierSchedules },
+      { path: "/schedules", what: t.tierSchedules, when: machines },
+      { path: "/schedules", what: t.tierSchedulesHost, when: (r) => !machines(r) },
       { path: "/processes", what: t.tierProcesses },
       { path: "/logs", what: t.tierLogs },
       { path: "/cleanup", what: t.tierCleanup },
@@ -67,7 +73,8 @@ const offers: Record<Tier, { who: string; limit: string; rows: Row[] }> = {
       { path: "/terminal", what: t.tierTerminal },
       { path: "/connections", what: t.tierConnections },
       { path: "/access", what: t.tierAccess },
-      { path: "/settings", what: t.tierDanger, when: (r) => r.can("system", "manage") },
+      { path: "/settings", what: t.tierDanger, when: (r) => r.can("system", "manage") && machines(r) },
+      { path: "/settings", what: t.tierDangerHost, when: (r) => r.can("system", "manage") && !machines(r) },
     ],
   },
 };
@@ -79,7 +86,7 @@ const tiersFor = (reach: Reach) => tiers.filter((tier) => tier === "basic" || ro
 /** The levels, each with all it adds; what the account has no permission for is left out. */
 function TierCards({ value, onChange, reach }: { value: Tier; onChange: (tier: Tier) => void; reach: Reach }) {
   const id = useId();
-  const shown = tiersFor(reach).map((tier) => ({ tier, ...offers[tier], rows: rowsFor(tier, reach) }));
+  const shown = tiersFor(reach).map((tier) => ({ tier, ...offers[tier], ...(machines(reach) ? {} : offers[tier].host), rows: rowsFor(tier, reach) }));
   const missing = tiers.some((tier) => offers[tier].rows.some((r) => !reach.title(r.path)));
   return (
     <>

@@ -26,6 +26,12 @@
 .need-list .need-table td:last-child {
   text-align: right;
 }
+.need-list .need-table th:first-child {
+  width: 16rem;
+}
+.need-list .need-table th:nth-child(2) {
+  width: 13rem;
+}
 .need-list .need-manual {
   display: inline-flex;
   align-items: center;

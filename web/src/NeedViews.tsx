@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { adminChange } from "./adminApi";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
 import { fmt, t } from "./i18n";
-import { loadNeeds, useNeeds, type Need } from "./needs";
+import { loadNeeds, useNeeds, VMwareReminder, type Need } from "./needs";
 import { useCan } from "./session";
 import { notify } from "./toast";
 import { Clip, CopyButton, Dot, PageHeader } from "./ui";
@@ -155,23 +155,33 @@ export function NeedPage({ need, title, target }: { need: Need; title: string; t
 function NeedRow({ need }: { need: Need }) {
   const install = useInstall(need);
   const command = "sudo apt install " + need.packages.join(" ");
+  const reminder = useContext(VMwareReminder);
+  const optional = need.id === "vmware";
+  const ignored = optional && !need.installed && reminder.ignored;
   return (
     <tr>
-      <td className="row-title">{needName(need.id)}</td>
+      <td className="row-title">{optional ? fmt(t.needOptional, { name: needName(need.id) }) : needName(need.id)}</td>
       <td data-label={t.needColState}>
-        <span className={"pill " + (need.installed ? "on" : "hold")}>
+        <span className={"pill " + (need.installed ? "on" : optional ? "" : "hold")}>
           <Dot />
-          {need.installed ? t.needInstalledState : t.needMissingState}
+          {need.installed ? t.needInstalledState : ignored ? t.needIgnoredState : t.needMissingState}
         </span>
       </td>
       <td data-label={t.needColUse}>
         <Clip text={uses[need.id] ?? ""} />
       </td>
       <td className="row-actions">
-        {need.installed ? null : need.id === "vmware" ? (
-          <a className="button" href="/vms">
-            {t.needHowTo}
-          </a>
+        {need.installed ? null : optional ? (
+          <>
+            {ignored && (
+              <button type="button" onClick={() => reminder.ignore(false)}>
+                {t.needRemind}
+              </button>
+            )}
+            <a className="button" href="/vms">
+              {t.needHowTo}
+            </a>
+          </>
         ) : install.offered ? (
           <button disabled={install.busy} onClick={install.start}>
             {install.busy ? t.needInstalling : t.needInstall}

@@ -15,6 +15,8 @@ export interface GuideState {
   tier: Tier;
   /** The first-use guide was finished or skipped. */
   done: boolean;
+  /** The account does not want to hear that VMware is not installed. */
+  ignoreVmware?: boolean;
 }
 
 /** The account's level and guide progress, or null when the panel does not answer. */
@@ -27,7 +29,8 @@ export async function readGuide(): Promise<GuideState | null> {
   }
 }
 
-export async function saveGuide(state: GuideState) {
+/** Saves what changed; the server keeps the rest. */
+export async function saveGuide(state: Partial<GuideState>) {
   try {
     return (await fetch("/api/v1/guide", { method: "PUT", body: JSON.stringify(state) })).ok;
   } catch {

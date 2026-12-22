@@ -1,5 +1,6 @@
 // Missing programs, with GET /api/v1/components and the helper stood in by the page's routes:
-// without VMware Workstation the VM pages leave the navigation and say where to get it; WireGuard
+// without VMware Workstation the VM pages leave the navigation and say where to get it, and the
+// reminder can be ignored; scheduled tasks stay. WireGuard
 // installs after a confirmation and the password, then its page works; nftables that cannot be
 // installed hides the firewall. Nothing is installed. Needs a panel from devpanel.mjs.
 import assert from "node:assert/strict";
@@ -42,9 +43,37 @@ try {
   await page.goto(base + "/");
   const nav = page.getByRole("navigation", { name: "页面导航" });
   await nav.getByRole("link", { name: "WireGuard" }).waitFor();
-  for (const hidden of ["虚拟机", "系统镜像", "虚拟网络", "计划任务", "防火墙"])
+  for (const hidden of ["虚拟机", "系统镜像", "虚拟网络", "防火墙"])
     assert.equal(await nav.getByRole("link", { name: hidden, exact: true }).count(), 0, `${hidden} is hidden`);
-  await page.locator("main .notice").getByText("没有安装 VMware Workstation").waitFor();
+  await nav.getByRole("link", { name: "计划任务", exact: true }).waitFor();
+  const notice = page.locator("main .notice", { hasText: "没有安装 VMware Workstation" });
+  await notice.waitFor();
+
+  // Ignored, the reminder stays away for the account, in other browsers too; Settings brings it back.
+  const profile = () => page.evaluate(async () => (await fetch("/api/v1/guide")).json());
+  const before = await profile();
+  await page.route("**/api/v1/guide", (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, json: { error: "saveFailed" } }) : route.continue()));
+  await notice.getByRole("button", { name: "忽略" }).click();
+  await page.locator(".toasts").getByText("没能保存这个选择").waitFor();
+  await notice.waitFor();
+  await page.unroute("**/api/v1/guide");
+  await notice.getByRole("button", { name: "忽略" }).click();
+  await page.locator(".toasts").getByText("可以在“设置 → 组件”里恢复").waitFor();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(await profile(), { ...before, ignoreVmware: true }, "nothing else changed");
+  await page.reload();
+  await nav.getByRole("link", { name: "WireGuard" }).waitFor();
+  await page.locator("main .meters").first().waitFor();
+  assert.equal(await notice.count(), 0);
+  await page.goto(base + "/settings");
+  const vmware = page.locator("main .need-list tr", { hasText: "VMware Workstation（可选）" });
+  await vmware.getByText("未安装，已忽略提醒").waitFor();
+  assert.equal(await vmware.locator(".pill.hold").count(), 0, "an optional component is no warning");
+  await vmware.getByRole("button", { name: "恢复提醒" }).click();
+  await vmware.getByText("未安装", { exact: true }).waitFor();
+  assert.deepEqual(await profile(), before);
+  await page.goto(base + "/");
+  await notice.waitFor();
   assert.equal(await page.locator("main").getByText("尚未配置 VMware 数据源").count(), 0);
 
   // The VM pages, opened directly, only say how to get Workstation: never an install button.

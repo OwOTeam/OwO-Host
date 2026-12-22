@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, useEffect, useSyncExternalStore } from "react";
 
 /** A program some pages need, as GET /api/v1/components reports it. */
 export interface Need {
@@ -40,3 +40,6 @@ export function useNeeds(enabled = true) {
 
 /** The need when it is reported missing; unknown ones count as present. */
 export const missing = (list: Need[], id: string | undefined) => list.find((n) => n.id === id && !n.installed);
+
+/** Whether the account ignores that VMware is missing, and how it changes that. */
+export const VMwareReminder = createContext({ ignored: false, ignore: (_on: boolean): void => {} });

@@ -23,7 +23,8 @@ const main: Offer[] = [
   { tier: "basic", page: "/vms", targets: ["#inventory"], title: t.tourVMs, body: t.tourVMsBody },
   { tier: "basic", page: "/vms", targets: [".vm-list .vm-actions", "#inventory"], title: t.tourPower, body: t.tourPowerBody, when: (r) => r.can("vms", "operate") },
   { tier: "standard", page: "/vms", targets: ['main a[href="/vms/new"]', "#inventory"], title: t.tourNewVM, body: t.tourNewVMBody, when: (r) => r.can("vms", "manage") && !!r.title("/images") },
-  { tier: "standard", page: "/schedules", targets: ["#schedules section.card:has(form)"], title: t.tourSchedules, body: t.tourSchedulesBody, when: (r) => r.can("vms", "manage") },
+  { tier: "standard", page: "/schedules", targets: ["#schedules section.card:has(form)"], title: t.tourSchedules, body: t.tourSchedulesBody, when: (r) => r.can("vms", "manage") && !!r.title("/vms") },
+  { tier: "standard", page: "/schedules", targets: ["#schedules section.card:has(form)"], title: t.tourSchedulesHost, body: t.tourSchedulesHostBody, when: (r) => r.can("vms", "manage") && !r.title("/vms") },
   { tier: "basic", page: "/operations", targets: ["#operations section.card"], title: t.tourOperations, body: t.tourOperationsBody },
   { tier: "basic", page: "/settings", targets: ["#settings section.mail"], title: t.tourMail, body: t.tourMailBody, when: (r) => r.can("system", "manage") },
 ];

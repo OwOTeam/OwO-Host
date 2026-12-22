@@ -64,14 +64,14 @@ await withPanel(
     const more = await walk("tour-advanced");
     for (const title of ["新建虚拟机从这里开始", "让虚拟机按时开关", "大改之前先拍快照", "查看进程和服务", "把端口转给另一台设备", "分配别人的权限", "需要时再打开"]) assert(more.includes(title), `${title}: ${more}`);
     assert.deepEqual(writes.filter((w) => w !== "PUT /api/v1/guide"), [], "nor does the advanced one");
-    assert.deepEqual(await profile(), { schemaVersion: 1, tier: "basic", done: true });
+    assert.deepEqual(await profile(), { schemaVersion: 1, tier: "basic", done: true, ignoreVmware: false });
     assert.deepEqual(await links(), basic);
 
     // Basic keeps to looking and clean power actions.
     await page.goto(base + "/vms");
     await page.locator(".vm-list").waitFor();
     assert.equal(await page.getByRole("link", { name: "新建虚拟机" }).count(), 0);
-    assert.equal(await page.getByRole("button", { name: "新建分组" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "新建分类" }).count(), 0);
     const running = page.locator("tr.row", { hasText: "运行中" }).first();
     await running.locator(".vm-more").click();
     const items = await page.getByRole("menuitem").allInnerTexts();
@@ -124,6 +124,21 @@ await withPanel(
     await other.getByRole("button", { name: "登录" }).click();
     await other.getByRole("link", { name: "访问控制" }).waitFor();
     assert.equal(await other.getByRole("dialog").count(), 0);
+
+    // Without VMware the levels and the tour are about the host; scheduled tasks wake devices.
+    await page.route("**/api/v1/components", (route) => route.fulfill({ json: { schemaVersion: 1, components: [{ id: "vmware", installed: false, canInstall: false, packages: [] }] } }));
+    await page.goto(base + "/");
+    await nav.getByRole("link", { name: "计划任务" }).waitFor();
+    await page.locator(".user-menu summary").click();
+    await page.getByRole("button", { name: "新手引导" }).click();
+    await choose.getByText("适合第一次管理主机的人：看状态和告警。").waitFor();
+    await choose.getByText("定时唤醒设备").waitFor();
+    for (const gone of ["定时开关虚拟机，唤醒设备", "新建、修改、快照、强制关机、删除"]) assert.equal(await choose.getByText(gone).count(), 0, gone);
+    await choose.getByRole("button", { name: "下一步" }).click();
+    const host = await walk("tour-host");
+    assert(host.includes("按时唤醒设备") && !host.some((title) => title.includes("虚拟机")), String(host));
+    await summary.getByRole("button", { name: "开始使用" }).click();
+    await page.unroute("**/api/v1/components");
 
     // An ordinary account is offered only what its permissions reach; skipping leaves it at Standard.
     await page.evaluate(async (password) => {

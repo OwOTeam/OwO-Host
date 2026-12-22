@@ -83,6 +83,15 @@ func (s *Schedules) machine(id string) (inventory.Machine, bool) {
 	return list[i], true
 }
 
+func (s *Schedules) task(id string) (schedule.Task, bool) {
+	list := s.Store.List()
+	i := slices.IndexFunc(list, func(t schedule.Task) bool { return t.ID == id })
+	if i < 0 {
+		return schedule.Task{}, false
+	}
+	return list[i], true
+}
+
 func RegisterSchedules(mux *http.ServeMux, s *Schedules) {
 	mux.HandleFunc("GET /api/v1/schedules", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tasks": s.Store.List()})
@@ -99,6 +108,13 @@ func RegisterSchedules(mux *http.ServeMux, s *Schedules) {
 		t.ID = id
 		if t.Kind == "vm" {
 			m, ok := s.machine(t.VMID)
+			// Pausing needs no machine: without Workstation, or once it is deleted, there is none.
+			if old, found := s.task(id); !ok && found && !t.Enabled {
+				old.Enabled = false
+				saved, err := s.Store.Put(old)
+				s.done(w, r, "set", saved, err)
+				return
+			}
 			if !ok {
 				reply(w, http.StatusNotFound, map[string]string{"error": "notFound"})
 				return
