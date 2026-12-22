@@ -243,3 +243,11 @@ FR-081 (M71) on the Windows development machine, Workstation 17.6.3, with a thro
 | VNC's own resize request | Not usable: VMware does not offer it, and closed the connection when it was sent. |
 | "Install VMware Tools" with an installer ISO in the drive | Changed the disc in 3 s, but `vmrun installTools` did not return until the installation in the guest had ended. **Fixed**: the panel answered after 4.2 s and ended `vmrun`; the installation then finished normally and VMware put the Windows ISO back. |
 | Linux host | On `ubuntu.owoserver.com` (Workstation 26.0.0) `vmcli` reached a running VM without a system and answered as on Windows. All browser tests of the console, wizard and English pages passed there, and the Go tests except one unrelated UDP forwarding test, which failed once and then passed 45 times. A guest with VMware Tools was not tested there. |
+## Hardening, 2026-12-22
+
+Ubuntu 26.04, test build v0.17.0-test.2 over v0.16.0.
+
+- **Reinstalling:** the panel and the helper ran the new program afterwards, `owohostctl doctor` passed and settings stayed. The first try stopped because the VM directory given earlier had been deleted; the installer now goes on with a note. A second installation from the installed program kept v0.16.0 for rollback. The rollback itself was not run.
+- **Firewall**, the helper's code with real nftables in a separate network namespace, IPv4 and IPv6: deny by default kept SSH and the panel open, a change that was not confirmed was taken back in time, rules flushed by the distribution's `nftables.conf` were reported as missing and worked again after loading the panel's file. No reboot.
+- **WireGuard**, in the same way with real tunnels: a gateway whose LAN is on a VLAN adapter, a changed IPv6 network on a running interface, taking over a file edited by hand, and refusing a network the host is on.
+- **VMware**, the panel's VM code with real `vmrun` and `vmware-vdiskmanager` on a blank VM of 4 GB that was not registered: a VM or snapshot with a linked clone is not deleted, even when the clone is not in the list; full clone, grow, defragment, compact; snapshot and revert of a running VM.

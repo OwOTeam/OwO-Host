@@ -400,8 +400,8 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |---|---|---|
 |M72 加固|—|会话、权限、特权服务、防火墙、WireGuard、更新、链接克隆与耗时的磁盘操作、计划任务与告警、`.vmx` 编码、VMware 可选。单元、竞态、特权服务、接口和浏览器测试；再做下面的真机检查|
 
-2026-12-22：已实现，在 Linux 开发机上通过单元、竞态、特权服务、接口和浏览器测试。尚未发布。还要在真实系统上检查，只用测试机和测试虚拟机：
+2026-12-22：已实现，在 Linux 开发机上通过单元、竞态、特权服务、接口和浏览器测试。尚未发布。也在一台真实的 Linux 宿主机上检查过，见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#加固2026-12-22)。还要在真实系统上检查，只用测试机和测试虚拟机：
 
-- Linux：用 systemd 安装和重新安装，包括没有 Workstation 的主机；安装软件包时更新面板；开着 `nftables` 服务时重启后的防火墙规则；VLAN 网卡上的 WireGuard 和修改 IPv6 网段；btrfs 和 LUKS 的 USB 盘；DHCP 换地址；没有 Workstation 时的网络唤醒任务。
+- Linux：在没有 Workstation 的主机上安装；安装软件包时更新面板；开着 `nftables` 服务时真正重启后的防火墙规则；btrfs 和 LUKS 的 USB 盘；DHCP 换地址；没有 Workstation 时的网络唤醒任务。
 - Windows：防火墙服务的文件夹权限、中文备注的规则、中文系统上的提示信息、`admin on` 之后卸载、中文编码的 `.vmx`。
-- VMware：有链接克隆时拒绝删除虚拟机或快照、压缩和扩容大磁盘、恢复运行中的虚拟机时不误报告警。
+- VMware：压缩或扩容磁盘超过 10 分钟、恢复运行中的虚拟机时不误报告警。
