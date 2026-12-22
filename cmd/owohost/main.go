@@ -357,7 +357,7 @@ func run() error {
 		}
 	}
 	httpapi.RegisterSystem(mux, system)
-	admin := httpapi.NewAdmin(gate, record, helper)
+	admin := httpapi.NewAdmin(gate, policy, record, helper)
 	httpapi.RegisterAdmin(mux, admin)
 	httpapi.RegisterBackups(mux, admin)
 	var vmwareInstalled func() bool

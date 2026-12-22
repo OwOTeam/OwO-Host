@@ -23,11 +23,12 @@ import (
 type Admin struct {
 	Gate   *auth.Gate
 	Record *journal.Journal
+	policy *access.Store
 	client *hostadmin.Client
 }
 
-func NewAdmin(gate *auth.Gate, record *journal.Journal, client *hostadmin.Client) *Admin {
-	return &Admin{Gate: gate, Record: record, client: client}
+func NewAdmin(gate *auth.Gate, policy *access.Store, record *journal.Journal, client *hostadmin.Client) *Admin {
+	return &Admin{Gate: gate, Record: record, policy: policy, client: client}
 }
 
 // adminRoute is one operation. action names it in the journal; an empty action is a read.
@@ -99,7 +100,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/cockpit", "", 0},
 	{"POST", "/cockpit/install", "cockpitInstall", 17 * time.Minute},
 	{"GET", "/backups", "", 0}, // deleting has its own route: it asks for the password every time
-	{"POST", "/cleanup/{id}", "cleanup", 15 * time.Minute},
+	{"POST", "/cleanup/{id}", "cleanup", 16 * time.Minute},
 }
 
 func RegisterAdmin(mux *http.ServeMux, a *Admin) {
@@ -149,6 +150,18 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 			return
 		}
+		if account, _ := accountOf(r); !account.Super {
+			grants, ok := givesRights(route.action, r.PathValue("name"), body, a.policy.Get())
+			if !ok {
+				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+				return
+			}
+			if grants {
+				a.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: "superOnly"})
+				reply(w, http.StatusForbidden, map[string]string{"error": "superOnly"})
+				return
+			}
+		}
 		timeout := route.timeout
 		if timeout == 0 {
 			timeout = 2 * time.Minute
@@ -177,6 +190,33 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 		w.WriteHeader(status)
 		w.Write(answer)
 	}
+}
+
+// givesRights says whether an account change would put someone into a permission group: by joining a
+// system group it lists, or by a new account whose name, or whose group of the same name, it lists.
+// Only super users decide that. ok is false for a body that cannot be read.
+func givesRights(action, group string, body []byte, p access.Policy) (grants, ok bool) {
+	listed := auth.Account{}
+	switch action {
+	case "groupMember":
+		var change struct{ Member bool }
+		if json.Unmarshal(body, &change) != nil {
+			return false, false
+		}
+		if change.Member {
+			listed.Groups = []string{group}
+		}
+	case "userCreate":
+		var user struct {
+			Name   string
+			Groups []string
+		}
+		if json.Unmarshal(body, &user) != nil {
+			return false, false
+		}
+		listed.Name, listed.Groups = user.Name, append(user.Groups, user.Name)
+	}
+	return p.MaySignIn(listed), true
 }
 
 // subject is what a change touched, for the journal: the names in the path, else the name or user

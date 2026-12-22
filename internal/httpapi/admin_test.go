@@ -8,6 +8,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"owohost/internal/access"
+	"owohost/internal/auth"
 	"owohost/internal/entry"
 	"owohost/internal/hostadmin"
 	"owohost/internal/journal"
@@ -16,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -56,7 +59,7 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	record := journal.Open("")
 	mux := http.NewServeMux()
 	RegisterSettings(mux, false)
-	RegisterAdmin(mux, NewAdmin(gate, record, hostadmin.NewClient(socket)))
+	RegisterAdmin(mux, NewAdmin(gate, noGroups(), record, hostadmin.NewClient(socket)))
 	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
@@ -136,5 +139,97 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	}
 	if _, body := call("GET", "/api/v1/admin", ""); body["running"] != false {
 		t.Fatalf("%v", body)
+	}
+}
+
+// bob may manage host access but is no super user. He cannot hand out rights in the panel by
+// putting an account into a group, or making one, that access.json names.
+func TestOnlySuperUsersPutAccountsIntoPermissionGroups(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the helper listens on a Unix socket")
+	}
+	socket := filepath.Join(t.TempDir(), "agent.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached atomic.Int32
+	helper := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		w.Write([]byte(`{}`))
+	})}
+	go helper.Serve(ln)
+	defer helper.Close()
+
+	policy, _ := access.Open("")
+	manage := map[access.Section]access.Level{access.Host: access.Manage}
+	if _, err := policy.Save(access.Policy{Groups: []access.Group{
+		{Name: "hosts", Permissions: manage, Users: []string{"bob", "gone"}},
+		{Name: "system", Permissions: map[access.Section]access.Level{access.System: access.Manage}, SystemGroups: []string{"ops"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	gate := auth.NewGate(testAccounts{}, func(a auth.Account) bool { return policy.Get().MaySignIn(a) })
+	record := journal.Open("")
+	mux := http.NewServeMux()
+	RegisterAdmin(mux, NewAdmin(gate, policy, record, hostadmin.NewClient(socket)))
+	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, record))
+	defer server.Close()
+	client := func(user string) func(path, body string) (int, string) {
+		jar, _ := cookiejar.New(nil)
+		c := &http.Client{Jar: jar}
+		post := func(path, body string) (int, string) {
+			t.Helper()
+			res, err := c.Post(server.URL+path, "application/json", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			data, _ := io.ReadAll(res.Body)
+			return res.StatusCode, string(data)
+		}
+		post("/api/v1/login", `{"user":"`+user+`","password":"`+testPassword+`"}`)
+		if code, body := post("/api/v1/elevate", `{"password":"`+testPassword+`"}`); code != 200 {
+			t.Fatalf("%d %s", code, body)
+		}
+		return post
+	}
+	const accounts = "/api/v1/admin/accounts"
+	refused := [][2]string{
+		{accounts + "/groups/ops/members", `{"user":"bob","member":true}`},
+		{accounts + "/groups/%6fps/members", `{"user":"bob","Member":false,"member":true}`},
+		{accounts + "/users", `{"name":"eve","groups":["dev","ops"]}`},
+		{accounts + "/users", `{"name":"ops"}`},  // useradd makes a group of the same name
+		{accounts + "/users", `{"name":"gone"}`}, // a deleted user's rights are still there
+	}
+	bob, alice := client("bob"), client("alice")
+	for _, c := range refused {
+		if code, body := bob(c[0], c[1]); code != 403 || !strings.Contains(body, "superOnly") {
+			t.Errorf("%v: %d %s", c, code, body)
+		}
+	}
+	if code, body := bob(accounts+"/groups/ops/members", `{"user":"bob","member":true} {}`); code != 400 {
+		t.Errorf("%d %s", code, body)
+	}
+	if reached.Load() != 0 {
+		t.Fatal("the helper was reached")
+	}
+	if entries, _ := json.Marshal(record.Recent("", 9)); !strings.Contains(string(entries), `"action":"groupMember","detail":"ops bob","result":"superOnly"`) {
+		t.Errorf("%s", entries)
+	}
+	for _, c := range [][2]string{
+		{accounts + "/groups/ops/members", `{"user":"bob","member":false}`}, // taking rights away is fine
+		{accounts + "/groups/dev/members", `{"user":"bob","member":true}`},
+		{accounts + "/users", `{"name":"eve","groups":["dev"]}`},
+		{accounts + "/groups", `{"name":"ops"}`},
+	} {
+		if code, body := bob(c[0], c[1]); code != 200 {
+			t.Errorf("%v: %d %s", c, code, body)
+		}
+	}
+	for _, c := range refused {
+		if code, body := alice(c[0], c[1]); code != 200 {
+			t.Errorf("a super user, %v: %d %s", c, code, body)
+		}
 	}
 }

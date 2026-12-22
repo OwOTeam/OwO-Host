@@ -46,7 +46,7 @@ func TestComponentsSayWhatIsMissing(t *testing.T) {
 
 	gate, record := testGate(), journal.Open("")
 	mux := http.NewServeMux()
-	admin := NewAdmin(gate, record, hostadmin.NewClient(socket))
+	admin := NewAdmin(gate, noGroups(), record, hostadmin.NewClient(socket))
 	RegisterAdmin(mux, admin)
 	vmware := false
 	RegisterComponents(mux, admin, func() bool { return vmware })

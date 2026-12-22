@@ -47,7 +47,7 @@ func TestBackupDeleteAsksForThePasswordEveryTime(t *testing.T) {
 
 	gate, record := testGate(), journal.Open("")
 	mux := http.NewServeMux()
-	admin := NewAdmin(gate, record, hostadmin.NewClient(socket))
+	admin := NewAdmin(gate, noGroups(), record, hostadmin.NewClient(socket))
 	RegisterAdmin(mux, admin)
 	RegisterBackups(mux, admin)
 	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
