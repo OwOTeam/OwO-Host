@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Modal } from "./adminUi";
+import { failure } from "./failure";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import type { Group, Machine } from "./Inventory";
@@ -15,7 +16,7 @@ const groupErrors: Record<string, string> = {
   notFound: t.gpErrGone,
   saveFailed: t.opSaveFailed,
 };
-export const groupError = (code: string) => groupErrors[code] ?? t.apiError;
+export const groupError = (code: string) => failure(code, groupErrors);
 
 /** Puts a VM into a group, "" for none, and says how it went. */
 export async function moveTo(vm: Machine, group: string, groups: Group[]) {

@@ -1,5 +1,6 @@
 {
   "forbidden": "This account is not allowed to read this",
+  "changeForbidden": "Your account does not have the right to do this. An administrator can grant it under \"Access control\".",
   "login": "Sign in",
   "username": "Username",
   "loginHint": "Sign in with an account on this host: the same username and password as for SSH or the desktop.",
@@ -30,7 +31,7 @@
   "accessHost": "Host access",
   "accessSystem": "System",
   "accessMonitorHint": "View: overview, devices, alerts, health and processes. Operate: mount and eject USB storage, start and stop listed services.",
-  "accessVMsHint": "View: VMs, images, networks and operation history. Operate: power, notes, groups. Manage: create, change, snapshot, delete.",
+  "accessVMsHint": "View: VMs, images, networks, scheduled tasks and operation history. Operate: power, notes, groups. Manage: create, change, snapshot, delete, scheduled tasks and Wake-on-LAN.",
   "accessHostHint": "View: accounts, SSH certificates, WireGuard, firewall, forwarding and dynamic DNS. Manage: change them.",
   "accessSystemHint": "View: settings and software update. Manage: change settings, alert channels and the panel title, install updates.",
   "accessNone": "None",

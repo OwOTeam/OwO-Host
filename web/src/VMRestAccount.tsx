@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
+import { failure } from "./failure";
 import { fmt, t } from "./i18n";
 import { Outcome, type Report } from "./toast";
 
@@ -77,7 +78,7 @@ export function VMRestAccountCard() {
         setAsking(true);
         setMessage({ text: "", failed: false });
       } else if (body.error !== "elevationRequired") {
-        setMessage({ text: errors[body.error] ?? t.apiError, failed: true });
+        setMessage({ text: failure(body.error, errors), failed: true });
       } else setMessage({ text: "", failed: false });
     } catch {
       setMessage({ text: t.apiError, failed: true });

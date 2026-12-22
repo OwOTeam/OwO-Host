@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { failure } from "./failure";
 import { Icon } from "./Icon";
 import { t } from "./i18n";
 import { useTier } from "./tiers";
@@ -41,7 +42,6 @@ const errors: Record<string, string> = {
   stateConflict: t.powerState,
   confirmRequired: t.powerConfirm,
   unsupported: t.powerUnsupported,
-  loginRequired: t.sessionExpired,
 };
 
 export interface PowerTarget {
@@ -86,7 +86,7 @@ export function usePower(
         });
       } else {
         setMessage({
-          text: labels[action] + " · " + (errors[result.error] ?? t.powerFailed),
+          text: labels[action] + " · " + (failure(result.error, errors, t.powerFailed)),
           failed: true,
         });
       }

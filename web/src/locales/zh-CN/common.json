@@ -78,6 +78,8 @@
   "noAdapters": "未配置网卡",
   "skipAccess": "跳到访问控制",
   "noPermission": "你的账户没有这个页面的权限。需要的话，请管理员在“访问控制”里调整。",
+  "pageFailed": "这个页面出错了，无法显示。其他页面不受影响。",
+  "pageReload": "重新加载",
   "protected": "受保护",
   "powerActions": "电源操作",
   "confirmInterrupt": "虚拟机里的服务会中断。",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { useElevation } from "./Elevate";
+import { failure } from "./failure";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
 import { Outcome, type Report } from "./toast";
@@ -84,7 +85,7 @@ export function PlacesCard() {
         });
         await reload();
       } else if (body.error !== "elevationRequired") {
-        setMessage({ text: errors[body.error] ?? t.apiError, failed: true });
+        setMessage({ text: failure(body.error, errors), failed: true });
       }
     } catch {
       setMessage({ text: t.apiError, failed: true });

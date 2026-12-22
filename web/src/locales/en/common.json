@@ -78,6 +78,8 @@
   "noAdapters": "No network adapter configured",
   "skipAccess": "Skip to access control",
   "noPermission": "Your account does not have permission for this page. If you need it, ask an administrator to change it under \"Access control\".",
+  "pageFailed": "This page ran into an error and cannot be shown. The other pages still work.",
+  "pageReload": "Reload",
   "protected": "Protected",
   "powerActions": "Power actions",
   "confirmInterrupt": "Services inside the VM will be interrupted.",

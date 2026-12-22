@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { failure } from "./failure";
 import { t } from "./i18n";
 import type { Report } from "./toast";
 
 const passwordErrors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
   locked: t.locked,
-  loginRequired: t.sessionExpired,
 };
 
 /** Asks for the password and sends it with request; onDone(true) once the server accepts, while a
@@ -46,7 +46,7 @@ export function PasswordDialog({
       const response = await request(password);
       if (response.ok) return onDone(true);
       const body = await response.json().catch(() => ({}));
-      setMessage(errors[body.error] ?? passwordErrors[body.error] ?? t.apiError);
+      setMessage(failure(body.error, { ...passwordErrors, ...errors }));
       setPassword("");
     } catch {
       setMessage(t.apiError);
@@ -124,7 +124,7 @@ export async function change(send: Send, url: string, init: RequestInit, errors:
     const body = await response.json().catch(() => ({}));
     if (response.ok) return { ok: true, body, message: { text: done, failed: false } };
     if (body.error === "elevationRequired") return { ok: false, body, message: { text: "", failed: false } };
-    return { ok: false, body, message: { text: errors[body.error] ?? t.apiError, failed: true } };
+    return { ok: false, body, message: { text: failure(body.error, errors), failed: true } };
   } catch {
     return { ok: false, body: {}, message: { text: t.apiError, failed: true } };
   }

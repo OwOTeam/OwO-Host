@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { failure } from "./failure";
 import { t } from "./i18n";
 import { Outcome, type Report } from "./toast";
 
 const LIMIT = 200;
 const errors: Record<string, string> = {
   tooLong: t.noteTooLong,
-  loginRequired: t.sessionExpired,
 };
 
 /** The note is kept by the panel, so it works for any VM without touching its files. */
@@ -35,7 +35,7 @@ export function VMNote({
         setReport({ text: t.noteSaved, failed: false });
       } else {
         const result = await response.json();
-        setReport({ text: errors[result.error] ?? t.noteFailed, failed: true });
+        setReport({ text: failure(result.error, errors, t.noteFailed), failed: true });
       }
     } catch {
       setReport({ text: t.apiError, failed: true });

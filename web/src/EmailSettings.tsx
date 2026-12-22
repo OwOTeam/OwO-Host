@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { failure } from "./failure";
 import { fmt, t } from "./i18n";
 import { Notice } from "./ui";
 import { Outcome, type Report } from "./toast";
@@ -116,7 +117,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
       const data = await response.json();
       if (kind === "save") {
         if (!response.ok) {
-          setMessage({ text: data.message ?? t.apiError, failed: true });
+          setMessage({ text: data.message ?? failure(data.error), failed: true });
         } else {
           setSaved(data.settings);
           setForm(toForm(data.settings));
@@ -130,7 +131,7 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
         setMessage({ text: fmt(t.mailTestOk, { to: recipients(form.to).join(t.listSeparator) }), failed: false });
         onChange();
       } else {
-        setMessage({ text: fmt(t.mailTestFailed, { reason: data.message ?? t.apiError }), failed: true });
+        setMessage({ text: fmt(t.mailTestFailed, { reason: data.message ?? failure(data.error) }), failed: true });
         onChange();
       }
     } catch {

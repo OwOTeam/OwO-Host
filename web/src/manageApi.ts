@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { failure } from "./failure";
 import { fmt, t } from "./i18n";
 
 export interface Capabilities {
@@ -43,7 +44,7 @@ export async function call<T = Record<string, never>>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await response.json().catch(() => ({}));
-    return { ok: response.ok, data, error: response.ok ? "" : (data.error ?? "apiError") };
+    return { ok: response.ok, data, error: response.ok ? "" : (data.error ?? "failed") };
   } catch {
     return { ok: false, data: {} as T, error: "apiError" };
   }
@@ -77,10 +78,8 @@ export const manageMessages: Record<string, string> = {
   noSuchDisk: t.placeNone,
   readOnlyDisk: t.placeNotWritable,
   outsideVMDir: t.mgOutsideVMDir,
-  loginRequired: t.sessionExpired,
-  apiError: t.apiError,
 };
-export const manageError = (code: string) => manageMessages[code] ?? t.mgFailed;
+export const manageError = (code: string) => failure(code, manageMessages);
 
 /** Why deleting a VM or a snapshot was refused, with the linked clones that still need it. */
 export const deleteError = (result: { error: string; data: { clones?: string[] } }) =>

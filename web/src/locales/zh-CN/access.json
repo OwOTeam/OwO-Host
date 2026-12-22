@@ -1,5 +1,6 @@
 {
   "forbidden": "当前账户无权读取",
+  "changeForbidden": "当前账户没有这项操作的权限，请管理员在“访问控制”里调整。",
   "login": "登录",
   "username": "用户名",
   "loginHint": "用这台主机的账户登录，和 SSH 或桌面登录的用户名、密码相同。",
@@ -30,7 +31,7 @@
   "accessHost": "主机访问",
   "accessSystem": "系统",
   "accessMonitorHint": "查看：概览、设备、告警、健康和进程。操作：挂载、弹出 USB 存储，启停名单里的服务。",
-  "accessVMsHint": "查看：虚拟机、镜像、网络和操作记录。操作：开关机、备注、分类。管理：新建、修改、快照、删除。",
+  "accessVMsHint": "查看：虚拟机、镜像、网络、计划任务和操作记录。操作：开关机、备注、分类。管理：新建、修改、快照、删除，计划任务和网络唤醒。",
   "accessHostHint": "查看：账户、SSH 证书、WireGuard、防火墙、转发和动态域名。管理：修改它们。",
   "accessSystemHint": "查看：设置和软件更新。管理：修改设置、告警渠道和面板标题，安装更新。",
   "accessNone": "无",

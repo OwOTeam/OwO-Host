@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { change, json, useElevation, type Message, type Send } from "./Elevate";
+import { failure } from "./failure";
 import { bytes } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t, locale } from "./i18n";
@@ -76,7 +77,7 @@ export const forwardMessages: Record<string, string> = {
   saveFailed: t.opSaveFailed,
 };
 const reason = (code: string, process?: string) =>
-  code === "portInUse" && process ? fmt(t.fwdErrPortInUseBy, { process }) : (forwardMessages[code] ?? t.apiError);
+  code === "portInUse" && process ? fmt(t.fwdErrPortInUseBy, { process }) : failure(code, forwardMessages);
 
 /** Bytes per second for each forward, from the last two answers. */
 function useRates(view: View | null, time: number) {

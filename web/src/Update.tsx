@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { failure } from "./failure";
 import { clock } from "./format";
 import { fmt, t, locale } from "./i18n";
 import { Markdown } from "./Markdown";
@@ -89,7 +90,6 @@ const failures: Record<string, string> = {
   notNewer: t.updFailNotNewer,
   busy: t.updFailBusy,
   blocked: t.updFailBlocked,
-  loginRequired: t.sessionExpired,
 };
 const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
@@ -156,7 +156,7 @@ export function Update() {
       });
       const result = await response.json();
       if (!response.ok) {
-        setMessage({ text: failures[result.error] ?? t.updFailed, failed: true });
+        setMessage({ text: failure(result.error, failures, t.updFailed), failed: true });
       } else if (result.result === "installed") {
         setMessage({ text: "", failed: false });
         setRestart({ tag, restartIn: result.restartIn ?? 10 });

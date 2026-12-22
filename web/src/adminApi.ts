@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { change, json, type Send } from "./Elevate";
+import { failure } from "./failure";
 import { t, withNote } from "./i18n";
 
 /** Error codes of the host access helper, as messages. */
@@ -112,12 +113,12 @@ export const adminMessages: Record<string, string> = {
   unmountFailed: t.usbErrUnmount,
   ejectFailed: t.usbErrEject,
   cleanupFailed: t.clErrFailed,
-  failed: t.apiError,
+  failed: t.mgFailed,
 };
 
 /** A failure's message, with the program's own words when the helper sent them. */
 export function adminError(body: { error?: string; detail?: string }) {
-  const text = adminMessages[body.error ?? ""] ?? t.apiError;
+  const text = failure(body.error, adminMessages);
   return body.detail ? withNote(text, body.detail) : text;
 }
 
