@@ -226,6 +226,8 @@ const allInlines = (blocks) => {
   timed("many open links", "[a](".repeat(5000));
   timed("many backticks", "`a".repeat(8000));
   timed("many tildes", "~~a".repeat(8000));
+  timed("long fence with a backtick", "~".repeat(8000) + "`");
+  timed("url with many brackets", "http://x" + ")".repeat(8000));
   timed("long line", "word ".repeat(200000));
   timed("many lines", "- item\n".repeat(20000));
   timed("many headings", "# h\n".repeat(20000));

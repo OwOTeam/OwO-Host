@@ -73,7 +73,7 @@ function linkTarget(s: string, open: number): { href: string; end: number } | nu
     let depth = 0;
     const from = i;
     while (i < s.length && !/\s/.test(s[i])) {
-      if (s[i] === "(") depth++;
+      if (s[i] === "(" && ++depth > 32) return null; // no real address nests this deep
       if (s[i] === ")") {
         if (depth === 0) break;
         depth--;
@@ -99,11 +99,15 @@ const TRAILING = ".,;:!?'\"";
 function bareUrlEnd(s: string, i: number): number {
   let end = i;
   while (end < s.length && !/[\s<]/.test(s[end])) end++;
+  let unopened = 0; // closing brackets without an opening one
+  for (let k = i; k < end; k++) unopened += s[k] === ")" ? 1 : s[k] === "(" ? -1 : 0;
   while (end > i) {
     const c = s[end - 1];
     if (TRAILING.includes(c)) end--;
-    else if (c === ")" && (s.slice(i, end).match(/\(/g)?.length ?? 0) < (s.slice(i, end).match(/\)/g)?.length ?? 0)) end--;
-    else if ("]}".includes(c)) end--;
+    else if (c === ")" && unopened > 0) {
+      end--;
+      unopened--;
+    } else if ("]}".includes(c)) end--;
     else break;
   }
   return end;
@@ -242,7 +246,8 @@ export function parseInline(s: string, depth = 0): Inline[] {
 
 // ---- blocks ----
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+// The lookaheads take the whole run of marks at once, so a long one is not tried again and again.
+const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))([^`]*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>/;
@@ -350,7 +355,7 @@ function blocks(lines: string[], depth: number): Block[] {
       const closing = new RegExp("^ {0,3}" + (mark[0] === "`" ? "`" : "~") + "{" + mark.length + ",}\\s*$");
       while (i < lines.length && !closing.test(lines[i])) body.push(lines[i++]);
       i++; // the closing fence; a missing one runs to the end
-      out.push({ type: "code", lang: fence[2] ?? "", text: body.join("\n") });
+      out.push({ type: "code", lang: fence[2].trim().split(/\s/)[0], text: body.join("\n") });
       continue;
     }
     const heading = HEADING.exec(line);
