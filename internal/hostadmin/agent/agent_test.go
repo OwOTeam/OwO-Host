@@ -401,8 +401,10 @@ func TestPeerListenerRefusesOtherUsers(t *testing.T) {
 }
 
 func TestPasswordsChangeForEveryOrdinaryUserOnStdin(t *testing.T) {
-	a, f, _ := newAgent(t)
-	for _, name := range []string{"alice", "vmowner"} { // the panel's own user too
+	a, f, p := newAgent(t)
+	os.WriteFile(p.Group, []byte(strings.Replace(group, "sudo:x:27:vmowner", "sudo:x:27:", 1)), 0o644)
+	os.WriteFile(p.Passwd, []byte(passwd+"john.doe:x:1003:1003::/home/john.doe:/bin/bash\n"), 0o644)
+	for _, name := range []string{"alice", "vmowner", "john.doe"} { // the panel's own user too, and one useradd would refuse
 		f.calls, f.inputs = nil, nil
 		if code, answer := call(t, a, "PUT", "/v1/accounts/users/"+name+"/password", `{"password":"correct horse 2"}`); code != 200 {
 			t.Fatalf("%s: %d %v", name, code, answer)
@@ -442,11 +444,12 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	want := []string{
 		"runuser -u alice -- test -d /home/alice",
 		"runuser -u alice -- mkdir -p -m 700 /home/alice/.ssh",
-		"runuser -u alice -- dd of=" + file + ".owohost-new status=none",
+		"runuser -u alice -- rm -f " + file + ".owohost-new",
+		"runuser -u alice -- dd of=" + file + ".owohost-new conv=excl status=none",
 		"runuser -u alice -- chmod 600 " + file + ".owohost-new",
 		"runuser -u alice -- mv -f " + file + ".owohost-new " + file,
 	}
-	if !slices.Equal(f.calls, want) || f.inputs[2] != "# laptop\n"+line+"\n" {
+	if !slices.Equal(f.calls, want) || f.inputs[3] != "# laptop\n"+line+"\n" {
 		t.Fatalf("%v %q", f.calls, f.inputs)
 	}
 
@@ -478,8 +481,11 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	}
 
 	// Reading also runs as the user; a missing file is no keys.
-	f.answers["runuser -u alice -- cat "+file] = line + "\n"
-	f.fail["runuser -u vmowner -- cat /home/vmowner/.ssh/authorized_keys"] = "cat: /home/vmowner/.ssh/authorized_keys: No such file or directory"
+	read := func(user string) string {
+		return "runuser -u " + user + " -- dd if=/home/" + user + "/.ssh/authorized_keys iflag=nonblock,fullblock bs=65537 count=1 status=none"
+	}
+	f.answers[read("alice")] = line + "\n"
+	f.fail[read("vmowner")] = "dd: failed to open '/home/vmowner/.ssh/authorized_keys': No such file or directory"
 	_, answer = call(t, a, "GET", "/v1/accounts/users/alice/keys", "")
 	if answer["text"] != line+"\n" || answer["keys"].([]any)[0].(map[string]any)["comment"] != "alice@laptop" {
 		t.Fatalf("%v", answer)
@@ -488,6 +494,10 @@ func TestKeysAreWrittenAsTheUserAndMovedIntoPlace(t *testing.T) {
 	users := list["users"].([]any)
 	if users[0].(map[string]any)["keys"] != 0.0 || users[1].(map[string]any)["keys"] != 1.0 {
 		t.Fatalf("%v", users)
+	}
+	f.answers[read("alice")] = strings.Repeat("#", 65537)
+	if _, answer := call(t, a, "GET", "/v1/accounts/users/alice/keys", ""); answer["error"] != "keysTooLarge" {
+		t.Fatalf("%.80v", answer)
 	}
 }
 

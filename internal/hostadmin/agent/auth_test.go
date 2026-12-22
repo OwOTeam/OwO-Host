@@ -1,8 +1,13 @@
 package agent
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // signIn sets up shadow entries: alice (sudo through the group file), bob (ordinary), carol
@@ -68,6 +73,160 @@ func TestLookupAndDirectoryListOnlyAccountsThatCanSignIn(t *testing.T) {
 	groups := answer["groups"].([]any)
 	if len(groups) == 0 || groups[0] != "root" {
 		t.Fatalf("groups %v", groups)
+	}
+}
+
+func TestPasswordAgeAndUnusualNames(t *testing.T) {
+	a, _ := signIn(t)
+	today := int(a.Now().Unix() / 86400)
+	verify := func(user string) int {
+		code, _ := call(t, a, "POST", "/v1/auth/verify", `{"user":"`+user+`","password":"right"}`)
+		return code
+	}
+	shadow := func(last, inactive int) string {
+		return fmt.Sprintf("alice:$y$alice:%d:0:90:7:%d::\n", last, inactive)
+	}
+	os.WriteFile(a.Paths.Shadow, []byte(shadow(today-97, 7)), 0o600)
+	if verify("alice") != 200 {
+		t.Fatal("still within the inactive days")
+	}
+	os.WriteFile(a.Paths.Shadow, []byte(shadow(today-98, 7)), 0o600)
+	if verify("alice") != 401 {
+		t.Fatal("PAM refuses this account, so the panel does too")
+	}
+	os.WriteFile(a.Paths.Shadow, []byte(strings.Replace(shadow(today-400, 7), ":7::", ":::", 1)), 0o600)
+	if verify("alice") != 200 {
+		t.Fatal("without inactive days the account stays usable; the password only has to change")
+	}
+
+	// A name the directory lists signs in, also one useradd would refuse today.
+	os.WriteFile(a.Paths.Passwd, []byte("john.doe:x:1005:1005::/home/john.doe:/bin/bash\n"), 0o644)
+	os.WriteFile(a.Paths.Shadow, []byte("john.doe:$y$john:20000::::::\n"), 0o600)
+	if verify("john.doe") != 200 {
+		t.Fatal("john.doe cannot sign in")
+	}
+	if code, _ := call(t, a, "GET", "/v1/auth/users/john.doe", ""); code != 200 {
+		t.Fatal("john.doe is not found")
+	}
+}
+
+// Debian and Ubuntu have no group called wheel: one made later says nothing about sudo.
+func TestOnlySystemGroupsMakeAFullAdministrator(t *testing.T) {
+	a, f := signIn(t)
+	super := func() any {
+		_, answer := call(t, a, "GET", "/v1/auth/users/bob", "")
+		return answer["super"]
+	}
+	groups, _ := os.ReadFile(a.Paths.Group)
+	os.WriteFile(a.Paths.Group, append(groups, "wheel:x:1011:bob\n"...), 0o644)
+	if super() != false {
+		t.Fatal("an ordinary group called wheel made a full administrator")
+	}
+	if code, answer := call(t, a, "POST", "/v1/accounts/groups/wheel/members", `{"user":"alice","member":true}`); code != 403 || answer["error"] != "protected" {
+		t.Fatalf("%d %v", code, answer)
+	}
+	_, list := call(t, a, "GET", "/v1/accounts", "")
+	if s, _ := json.Marshal(list["groups"]); strings.Contains(string(s), "wheel") {
+		t.Fatalf("offered for managing: %s", s)
+	}
+	os.WriteFile(a.Paths.Group, append(groups, "wheel:x:10:bob\n"...), 0o644)
+	if super() != true {
+		t.Fatal("the system's own wheel counts")
+	}
+	// Neither a group nor a user (whose group has the same name) of these names is made, and a new
+	// user does not inherit a leftover membership.
+	os.WriteFile(a.Paths.Group, []byte("sudo:x:27:gone\n"), 0o644)
+	f.calls = nil
+	for path, name := range map[string]string{"/v1/accounts/groups": "wheel", "/v1/accounts/users": "wheel", "/v1/accounts/users#": "gone"} {
+		if code, answer := call(t, a, "POST", strings.TrimSuffix(path, "#"), `{"name":"`+name+`"}`); code != 403 || answer["error"] != "protected" {
+			t.Fatalf("%s %s: %d %v", path, name, code, answer)
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("ran %v", f.calls)
+	}
+}
+
+// Whoever can sign in as a sudo account is root, so the helper itself asks for that account's
+// password before a change that opens it, whatever the panel says.
+func TestSudoAccountsChangeOnlyWithTheirOwnPassword(t *testing.T) {
+	a, f := signIn(t)
+	passwd, _ := os.ReadFile(a.Paths.Passwd)
+	groups, _ := os.ReadFile(a.Paths.Group)
+	// eve is in sudo through her primary group.
+	os.WriteFile(a.Paths.Passwd, append(passwd, "eve:x:1006:27::/home/eve:/bin/bash\n"...), 0o644)
+	os.WriteFile(a.Paths.Shadow, []byte("alice:$y$alice:20000::::::\neve:$y$eve:20000::::::\nbob:$y$bob:20000::::::\n"), 0o600)
+	if code, answer := call(t, a, "POST", "/v1/certs/ca", ""); code != 200 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	f.fail["unix_chkpwd alice nonull"], f.fail["unix_chkpwd eve nonull"] = "", ""
+	changes := func(user string) [][3]string {
+		at := "/v1/accounts/users/" + user
+		return [][3]string{
+			{"PUT", at + "/password", `"password":"correct horse 2"`},
+			{"PUT", at + "/keys", `"keys":""`},
+			{"PUT", at + "/ssh", `"mode":"deny"`},
+			{"POST", "/v1/certs", `"user":"` + user + `","days":1,"passphrase":"a long passphrase"`},
+			{"DELETE", at, `"removeHome":false`},
+		}
+	}
+	changed := func() bool {
+		return f.ran("chpasswd") || f.ran("runuser") || f.ran("userdel") || f.ran("systemctl try-reload")
+	}
+	f.calls = nil
+	for _, user := range []string{"alice", "eve"} {
+		for i, c := range changes(user) {
+			if code, answer := call(t, a, c[0], c[1], "{"+c[2]+"}"); code != 403 || answer["error"] != "sudoPassword" {
+				t.Fatalf("%v without a password: %d %v", c, code, answer)
+			}
+			want := "sudoWrongPassword"
+			if code, answer := call(t, a, c[0], c[1], "{"+c[2]+`,"current":"guess"}`); code != 403 || answer["error"] != want {
+				t.Fatalf("%v with a wrong one, try %d: %d %v", c, i, code, answer)
+			}
+		}
+	}
+	if changed() {
+		t.Fatalf("ran %v", f.calls)
+	}
+	// Five wrong ones: not even the right one is tried for a minute.
+	delete(f.fail, "unix_chkpwd alice nonull")
+	tries := len(f.calls)
+	change := changes("alice")[0]
+	if code, answer := call(t, a, change[0], change[1], "{"+change[2]+`,"current":"right"}`); code != 429 || answer["error"] != "sudoLocked" || len(f.calls) != tries {
+		t.Fatalf("%d %v", code, answer)
+	}
+	now := a.Now()
+	a.Now = func() time.Time { return now.Add(61 * time.Second) }
+	for _, c := range changes("alice") {
+		if code, answer := call(t, a, c[0], c[1], "{"+c[2]+`,"current":"right"}`); code != 200 {
+			t.Fatalf("%v with the account's password: %d %v", c, code, answer)
+		}
+	}
+	if i := slices.Index(f.calls, "unix_chkpwd alice nonull"); i < 0 || f.inputs[len(f.inputs)-1] == "right" {
+		t.Fatalf("%v", f.calls)
+	}
+
+	// Others need none, reading keys stays open, and the list says which accounts ask.
+	os.WriteFile(a.Paths.Group, groups, 0o644)
+	for _, c := range changes("bob") {
+		if code, answer := call(t, a, c[0], c[1], "{"+c[2]+"}"); code != 200 {
+			t.Fatalf("%v: %d %v", c, code, answer)
+		}
+	}
+	if code, _ := call(t, a, "GET", "/v1/accounts/users/alice/keys", ""); code != 200 {
+		t.Fatal("public keys may be read")
+	}
+	_, list := call(t, a, "GET", "/v1/accounts", "")
+	for _, u := range list["users"].([]any) {
+		u := u.(map[string]any)
+		if want := u["name"] == "alice" || u["name"] == "eve"; u["sudo"] != want {
+			t.Fatalf("%v", u)
+		}
+	}
+	// Without a password there is nothing to confirm with.
+	os.WriteFile(a.Paths.Shadow, []byte("alice:!:20000::::::\n"), 0o600)
+	if code, answer := call(t, a, change[0], change[1], "{"+change[2]+`,"current":"right"}`); code != 403 || answer["error"] != "sudoNoPassword" {
+		t.Fatalf("%d %v", code, answer)
 	}
 }
 

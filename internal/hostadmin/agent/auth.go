@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"slices"
@@ -15,8 +16,28 @@ import (
 // the helper PAM's pam_unix uses itself, so every hash the system accepts works (yescrypt, SHA-512
 // crypt) and nothing about hashes lives here. Run as root, it checks any user's password.
 
-// superGroups make an account a full administrator of the panel, as they do of the host.
+// superGroups make an account a full administrator of the panel, as they do of the host. Only the
+// system's own groups count: one with an ordinary number says nothing about sudo.
 var superGroups = []string{"sudo", "wheel"}
+
+// sudoGroups are the groups through which u can use sudo, whatever their number.
+func (f accountsFile) sudoGroups(u hostadmin.Account) []hostadmin.Group {
+	var list []hostadmin.Group
+	for _, g := range f.groups {
+		if slices.Contains(superGroups, g.Name) && f.in(u, g) {
+			list = append(list, g)
+		}
+	}
+	return list
+}
+
+func (f accountsFile) in(u hostadmin.Account, g hostadmin.Group) bool {
+	return g.GID == u.GID || slices.Contains(g.Members, u.Name)
+}
+
+func (f accountsFile) super(u hostadmin.Account) bool {
+	return u.UID == 0 || slices.ContainsFunc(f.sudoGroups(u), func(g hostadmin.Group) bool { return g.GID < hostadmin.MinID })
+}
 
 // loginAccount is a user who could sign in: root or an ordinary user, with a usable password.
 type loginAccount struct {
@@ -26,23 +47,36 @@ type loginAccount struct {
 	Super  bool     `json:"super"`
 }
 
-// usable reads /etc/shadow: who has a password that is set, not locked and not expired.
+// usable reads /etc/shadow: who has a password that is set and not locked, in an account that has
+// not expired. A password past its maximum age and the inactive days after it counts as expired,
+// as it does for PAM.
 func (a *Agent) usable() (map[string]bool, error) {
 	data, err := os.ReadFile(a.Paths.Shadow)
 	if err != nil {
 		return nil, err
 	}
 	today := int(a.Now().Unix() / 86400)
+	days := func(f []string, i int) (int, bool) {
+		if len(f) <= i {
+			return 0, false
+		}
+		n, err := strconv.Atoi(f[i])
+		return n, err == nil && n >= 0
+	}
 	out := map[string]bool{}
 	for _, line := range strings.Split(string(data), "\n") {
 		f := strings.Split(line, ":")
 		if len(f) < 2 || f[1] == "" || f[1] == "*" || strings.HasPrefix(f[1], "!") {
 			continue
 		}
-		if len(f) > 7 && f[7] != "" {
-			if expires, err := strconv.Atoi(f[7]); err == nil && expires <= today {
-				continue
-			}
+		if expires, ok := days(f, 7); ok && expires <= today {
+			continue
+		}
+		changed, ok1 := days(f, 2)
+		maxAge, ok2 := days(f, 4)
+		inactive, ok3 := days(f, 6)
+		if ok1 && ok2 && ok3 && today-changed > maxAge+inactive {
+			continue
 		}
 		out[f[0]] = true
 	}
@@ -64,11 +98,10 @@ func (a *Agent) loginAccounts() ([]loginAccount, accountsFile, error) {
 		if !ok[u.Name] || (u.UID != 0 && !hostadmin.Ordinary(u.UID)) {
 			continue
 		}
-		acc := loginAccount{Name: u.Name, UID: u.UID, Groups: []string{}, Super: u.UID == 0}
+		acc := loginAccount{Name: u.Name, UID: u.UID, Groups: []string{}, Super: f.super(u)}
 		for _, g := range f.groups {
-			if g.GID == u.GID || slices.Contains(g.Members, u.Name) {
+			if f.in(u, g) {
 				acc.Groups = append(acc.Groups, g.Name)
-				acc.Super = acc.Super || slices.Contains(superGroups, g.Name)
 			}
 		}
 		list = append(list, acc)
@@ -97,33 +130,71 @@ func (a *Agent) verifyLogin(r *http.Request) (any, error) {
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
-	wrong := hostadmin.Fail(http.StatusUnauthorized, "wrongPassword")
-	if !hostadmin.ValidAccount(body.User) || body.Password == "" || len(body.Password) > 512 || strings.ContainsRune(body.Password, 0) {
-		return nil, wrong
-	}
 	if !a.Run.Has("unix_chkpwd") {
 		return nil, hostadmin.Fail(http.StatusServiceUnavailable, "authUnavailable")
 	}
 	acc, err := a.loginAccount(body.User)
-	if hostadmin.AsError(err) != nil {
-		return nil, wrong
-	}
-	if err != nil {
+	if err != nil && hostadmin.AsError(err) == nil {
 		return nil, err
 	}
-	// The password goes on stdin, never on the command line, ended by a NUL as pam_unix sends it.
-	if _, err := a.run(r.Context(), 10*time.Second, body.Password+"\x00", "wrongPassword", "unix_chkpwd", acc.Name, "nonull"); err != nil {
-		return nil, wrong
+	if err != nil || !a.rightPassword(r.Context(), acc.Name, body.Password) {
+		return nil, hostadmin.Fail(http.StatusUnauthorized, "wrongPassword")
 	}
 	return acc, nil
 }
 
-func (a *Agent) lookupLogin(r *http.Request) (any, error) {
-	name := r.PathValue("name")
-	if !hostadmin.ValidAccount(name) {
-		return nil, hostadmin.Fail(http.StatusNotFound, "noAccount")
+// rightPassword asks unix_chkpwd. name is one from the passwd file.
+func (a *Agent) rightPassword(ctx context.Context, name, password string) bool {
+	if password == "" || len(password) > 512 || strings.ContainsRune(password, 0) {
+		return false
 	}
-	return a.loginAccount(name)
+	// The password goes on stdin, never on the command line, ended by a NUL as pam_unix sends it.
+	_, err := a.run(ctx, 10*time.Second, password+"\x00", "wrongPassword", "unix_chkpwd", name, "nonull")
+	return err == nil
+}
+
+// guesses counts wrong passwords given for one account.
+type guesses struct {
+	count int
+	until time.Time // when they are forgotten
+}
+
+const maxGuesses, guessPause = 5, time.Minute
+
+// confirmSudo guards an account that can use sudo: whoever can sign in as it is root, so a change
+// that opens it needs its current password. The check is here because the panel may be the one
+// asking on its own. The caller holds the lock.
+func (a *Agent) confirmSudo(ctx context.Context, f accountsFile, u hostadmin.Account, password string) error {
+	if len(f.sudoGroups(u)) == 0 {
+		return nil
+	}
+	shadow, err := os.ReadFile(a.Paths.Shadow)
+	if err != nil {
+		return err
+	}
+	g := a.guessed[u.Name]
+	if !a.Now().Before(g.until) {
+		g = guesses{}
+	}
+	switch {
+	case !hostadmin.WithPassword(string(shadow))[u.Name]:
+		return hostadmin.Fail(http.StatusForbidden, "sudoNoPassword")
+	case password == "":
+		return hostadmin.Fail(http.StatusForbidden, "sudoPassword")
+	case !a.Run.Has("unix_chkpwd"):
+		return hostadmin.Fail(http.StatusServiceUnavailable, "authUnavailable")
+	case g.count >= maxGuesses:
+		return hostadmin.Fail(http.StatusTooManyRequests, "sudoLocked")
+	case !a.rightPassword(ctx, u.Name, password):
+		a.guessed[u.Name] = guesses{g.count + 1, a.Now().Add(guessPause)}
+		return hostadmin.Fail(http.StatusForbidden, "sudoWrongPassword")
+	}
+	delete(a.guessed, u.Name)
+	return nil
+}
+
+func (a *Agent) lookupLogin(r *http.Request) (any, error) {
+	return a.loginAccount(r.PathValue("name"))
 }
 
 // directory lists who could sign in and the groups they are in, for the panel's access list.

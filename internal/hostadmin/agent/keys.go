@@ -57,15 +57,22 @@ func (a *Agent) asUser(ctx context.Context, u hostadmin.Account, input string, a
 	return a.run(ctx, 30*time.Second, input, "commandFailed", "runuser", append([]string{"-u", u.Name, "--"}, args...)...)
 }
 
-// readKeys returns the user's authorized_keys; a missing file is an empty one.
+// maxKeysFile is the largest authorized_keys read; a request saving one is no larger either.
+const maxKeysFile = 64 << 10
+
+// readKeys returns the user's authorized_keys; a missing file is an empty one. The user may have put
+// anything there: dd takes no more than it needs from an endless file and does not wait for a pipe.
 func (a *Agent) readKeys(ctx context.Context, u hostadmin.Account) (string, error) {
 	file, err := keysFile(u)
 	if err != nil {
 		return "", err
 	}
-	out, err := a.asUser(ctx, u, "", "cat", file)
+	out, err := a.asUser(ctx, u, "", "dd", "if="+file, "iflag=nonblock,fullblock", "bs="+strconv.Itoa(maxKeysFile+1), "count=1", "status=none")
 	if err != nil && strings.Contains(out, "No such file or directory") {
 		return "", nil
+	}
+	if err == nil && len(out) > maxKeysFile {
+		return "", hostadmin.Fail(http.StatusConflict, "keysTooLarge")
 	}
 	return out, err
 }
@@ -92,7 +99,7 @@ func (a *Agent) userKeys(r *http.Request) (any, error) {
 
 // setKeys replaces the user's authorized_keys: written next to it, then moved over it in one step.
 func (a *Agent) setKeys(r *http.Request) (any, error) {
-	var body struct{ Keys string }
+	var body struct{ Keys, Current string }
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
@@ -112,6 +119,9 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
+		return nil, err
+	}
 	file, err := keysFile(u)
 	if err != nil {
 		return nil, err
@@ -126,7 +136,8 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 		args  []string
 	}{
 		{"", []string{"mkdir", "-p", "-m", "700", path.Dir(file)}},
-		{text, []string{"dd", "of=" + next, "status=none"}}, // writes nothing back, unlike tee
+		{"", []string{"rm", "-f", next}},
+		{text, []string{"dd", "of=" + next, "conv=excl", "status=none"}}, // writes nothing back, unlike tee; excl never opens a pipe left there
 		{"", []string{"chmod", "600", next}},
 		{"", []string{"mv", "-f", next, file}},
 	}
@@ -138,9 +149,10 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	return map[string]any{"name": u.Name, "keys": keys}, nil
 }
 
-// setPassword sets a new password for any ordinary user, the panel's own included.
+// setPassword sets a new password for any ordinary user, the panel's own included. An account that
+// can use sudo also needs its current one.
 func (a *Agent) setPassword(r *http.Request) (any, error) {
-	var body struct{ Password string }
+	var body struct{ Password, Current string }
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
@@ -153,6 +165,9 @@ func (a *Agent) setPassword(r *http.Request) (any, error) {
 	}
 	u, err := ordinaryUser(f, r.PathValue("name"))
 	if err != nil {
+		return nil, err
+	}
+	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	// On standard input, never as an argument other users could see.

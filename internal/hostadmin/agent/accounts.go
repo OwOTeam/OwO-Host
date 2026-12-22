@@ -18,6 +18,7 @@ type userView struct {
 	SSH         string   `json:"ssh"`
 	Keys        *int     `json:"keys"` // lines in authorized_keys; null when it cannot be read
 	Self        bool     `json:"self"` // the panel's own user: only its password and keys change
+	Sudo        bool     `json:"sudo"` // can use sudo: changes need its current password
 }
 
 // sshState is the panel's record of each user's login mode; the drop-in file is written from it.
@@ -58,10 +59,11 @@ func (f accountsFile) group(name string) (hostadmin.Group, bool) {
 	return f.groups[i], true
 }
 
-// ordinaryUser returns the user if it is an ordinary account, not root or a system user.
+// ordinaryUser returns the user if it is an ordinary account, not root or a system user. The name
+// may be one useradd would no longer make, such as john.doe.
 func ordinaryUser(f accountsFile, name string) (hostadmin.Account, error) {
 	u, ok := f.user(name)
-	if !hostadmin.ValidAccount(name) || !ok {
+	if !hostadmin.ExistingAccount(name) || !ok {
 		return u, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
 	if !hostadmin.Ordinary(u.UID) {
@@ -80,12 +82,18 @@ func (a *Agent) changeableUser(f accountsFile, name string) (hostadmin.Account, 
 	return u, err
 }
 
+// managedGroup is an ordinary group. One called sudo or wheel is not, even with an ordinary number:
+// sudo goes by the name.
+func managedGroup(g hostadmin.Group) bool {
+	return hostadmin.Ordinary(g.GID) && !slices.Contains(superGroups, g.Name)
+}
+
 func changeableGroup(f accountsFile, name string) (hostadmin.Group, error) {
 	g, ok := f.group(name)
-	if !hostadmin.ValidAccount(name) || !ok {
+	if !hostadmin.ExistingAccount(name) || !ok {
 		return g, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
-	if !hostadmin.Ordinary(g.GID) {
+	if !managedGroup(g) {
 		return g, hostadmin.Fail(http.StatusForbidden, "protected")
 	}
 	return g, nil
@@ -112,7 +120,7 @@ func (a *Agent) accounts(r *http.Request) (any, error) {
 		if !hostadmin.Ordinary(u.UID) {
 			continue
 		}
-		v := userView{Account: u, Groups: []string{}, HasPassword: withPassword[u.Name], SSH: hostadmin.SSHSystem, Self: u.Name == a.Self}
+		v := userView{Account: u, Groups: []string{}, HasPassword: withPassword[u.Name], SSH: hostadmin.SSHSystem, Self: u.Name == a.Self, Sudo: len(f.sudoGroups(u)) > 0}
 		if mode, ok := ssh.Users[u.Name]; ok {
 			v.SSH = mode
 		}
@@ -123,7 +131,7 @@ func (a *Agent) accounts(r *http.Request) (any, error) {
 			}
 		}
 		for _, g := range f.groups {
-			if g.GID == u.GID || slices.Contains(g.Members, u.Name) {
+			if f.in(u, g) {
 				v.Groups = append(v.Groups, g.Name)
 			}
 		}
@@ -131,7 +139,7 @@ func (a *Agent) accounts(r *http.Request) (any, error) {
 	}
 	groups := []hostadmin.Group{}
 	for _, g := range f.groups {
-		if hostadmin.Ordinary(g.GID) {
+		if managedGroup(g) {
 			groups = append(groups, g)
 		}
 	}
@@ -158,6 +166,9 @@ func (a *Agent) createUser(r *http.Request) (any, error) {
 	switch {
 	case !hostadmin.ValidAccount(body.Name):
 		return nil, hostadmin.Fail(http.StatusBadRequest, "name")
+	// Its own group would be one of these, or a group still lists a deleted user of this name.
+	case slices.Contains(superGroups, body.Name), len(f.sudoGroups(hostadmin.Account{Name: body.Name, GID: -1})) > 0:
+		return nil, hostadmin.Fail(http.StatusForbidden, "protected")
 	case body.Password != "" && !hostadmin.ValidSecret(body.Password):
 		return nil, hostadmin.Fail(http.StatusBadRequest, "password")
 	case !hostadmin.ValidSSHMode(body.SSH):
@@ -203,7 +214,10 @@ func (a *Agent) createUser(r *http.Request) (any, error) {
 }
 
 func (a *Agent) deleteUser(r *http.Request) (any, error) {
-	var body struct{ RemoveHome bool }
+	var body struct {
+		RemoveHome bool
+		Current    string
+	}
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
@@ -213,6 +227,9 @@ func (a *Agent) deleteUser(r *http.Request) (any, error) {
 	}
 	u, err := a.changeableUser(f, r.PathValue("name"))
 	if err != nil {
+		return nil, err
+	}
+	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	args := []string{u.Name}
@@ -242,7 +259,7 @@ func (a *Agent) deleteUser(r *http.Request) (any, error) {
 }
 
 func (a *Agent) setSSH(r *http.Request) (any, error) {
-	var body struct{ Mode string }
+	var body struct{ Mode, Current string }
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
@@ -255,6 +272,9 @@ func (a *Agent) setSSH(r *http.Request) (any, error) {
 	}
 	u, err := a.changeableUser(f, r.PathValue("name"))
 	if err != nil {
+		return nil, err
+	}
+	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	return map[string]string{"name": u.Name}, a.changeSSH(r.Context(), u.Name, body.Mode)
@@ -338,6 +358,9 @@ func (a *Agent) createGroup(r *http.Request) (any, error) {
 	}
 	if !hostadmin.ValidAccount(body.Name) {
 		return nil, hostadmin.Fail(http.StatusBadRequest, "name")
+	}
+	if slices.Contains(superGroups, body.Name) {
+		return nil, hostadmin.Fail(http.StatusForbidden, "protected")
 	}
 	f, err := a.readAccounts()
 	if err != nil {

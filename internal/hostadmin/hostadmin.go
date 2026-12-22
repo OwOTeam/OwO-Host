@@ -44,10 +44,17 @@ const (
 	MaxID = 59999
 )
 
-var accountName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+var (
+	accountName  = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	existingName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
+)
 
 // ValidAccount is the portable user and group name rule (useradd's default, without a trailing $).
 func ValidAccount(name string) bool { return accountName.MatchString(name) }
+
+// ExistingAccount also takes names the host already has that the rule for new ones refuses, such as
+// john.doe. None can be mistaken for an option, a list or an sshd pattern.
+func ExistingAccount(name string) bool { return existingName.MatchString(name) }
 
 // Ordinary says whether an id belongs to an account the panel may change.
 func Ordinary(id int) bool { return id >= MinID && id <= MaxID }

@@ -29,8 +29,10 @@ const base = "http://127.0.0.1:8824";
 const state = {
   off: false,
   users: [
-    { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner"], hasPassword: true, ssh: "system", keys: 1, self: true },
+    { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner", "sudo"], hasPassword: true, ssh: "system", keys: 1, self: true, sudo: true },
     { name: "alice", uid: 1001, gid: 1001, home: "/home/alice", shell: "/bin/bash", groups: ["alice", "dev"], hasPassword: false, ssh: "system", keys: 0, self: false },
+    { name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "sudo"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: true },
+    { name: "keyonly", uid: 1007, gid: 1007, home: "/home/keyonly", shell: "/bin/bash", groups: ["keyonly", "sudo"], hasPassword: false, ssh: "system", keys: 1, self: false, sudo: true },
     // Long enough to be cut in every column: the cells must stay one line and show it all on hover.
     { name: "svc_nightly_backup_archiver", uid: 1005, gid: 1005, home: "/srv/backup/service-accounts/svc_nightly_backup_archiver/home", shell: "/bin/bash", groups: ["svc_nightly_backup_archiver", "dev", "ops"], hasPassword: true, ssh: "key", keys: 12, self: false },
   ],
@@ -67,6 +69,7 @@ const fake = async (route) => {
   if (state.off) return route.fulfill({ status: 503, json: { error: "agentOff" } });
   if (method === "GET") {
     if (p === "/accounts") return ok({ users: state.users, groups: state.groups, sshd: { installed: true, includes: true } });
+    if (p === "/accounts/users/carol/keys") return ok({ name: "carol", text: "", keys: [] });
     if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:qgSBOCuomBqPJiotOxsxJnitgBs6elEEPfJ7uRsuXsQ", comment: "alice@laptop" }] : [] });
     if (p === "/certs") return ok({ ca: state.ca, certs: state.certs });
     if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
@@ -80,6 +83,9 @@ const fake = async (route) => {
     return ok({ name: body.name });
   }
   let m;
+  // Like the helper: an account that can use sudo changes only with its own password.
+  const target = state.users.find((u) => u.name === (p.match(/^\/accounts\/users\/(\w+)/)?.[1] ?? (p === "/certs" && body.user)));
+  if (target?.sudo && body.current !== "carol's own") return route.fulfill({ status: 403, json: { error: body.current ? "sudoWrongPassword" : "sudoPassword" } });
   if ((m = p.match(/^\/accounts\/users\/(\w+)\/password$/))) {
     state.users.find((u) => u.name === m[1]).hasPassword = true;
     return ok({ name: m[1] });
@@ -305,6 +311,45 @@ try {
   await keys.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1280, height: 900 });
 
+  // An account that can use sudo asks for its own password with every change, once a wrong one is
+  // refused again; one without a password cannot be changed here, and others are never asked.
+  const own = "carol 的当前密码";
+  await users.getByRole("button", { name: "重设 carol 的密码" }).click();
+  const sudoPass = page.getByRole("dialog", { name: "设置 carol 的密码" });
+  await sudoPass.getByLabel("新密码").fill("another long one");
+  await sudoPass.getByLabel("再输一次").fill("another long one");
+  assert(await sudoPass.getByRole("button", { name: "保存" }).isDisabled(), "nothing is sent without the current password");
+  await sudoPass.getByLabel(own).fill("guess");
+  await sudoPass.getByRole("button", { name: "保存" }).click();
+  await sudoPass.getByText("这个账户的当前密码不对").waitFor();
+  assert.equal(await sudoPass.getByLabel(own).inputValue(), "");
+  await accessible("sudo password dialog");
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "sudo-password.png") });
+  await sudoPass.getByLabel(own).fill("carol's own");
+  await sudoPass.getByRole("button", { name: "保存" }).click();
+  await page.locator(".toasts").getByText("已设置 carol 的密码").waitFor();
+  assert.deepEqual(sent.at(-1).body, { password: "another long one", current: "carol's own" });
+  await users.getByRole("button", { name: "管理 carol 的登录公钥" }).click();
+  const sudoKeys = page.getByRole("dialog", { name: "carol 的登录公钥" });
+  await sudoKeys.getByLabel(own).fill("carol's own");
+  await sudoKeys.getByLabel("公钥", { exact: true }).fill(key);
+  await sudoKeys.getByRole("button", { name: "保存" }).click();
+  await page.locator(".toasts").getByText("已保存 carol 的公钥").waitFor();
+  assert.deepEqual(sent.at(-1).body, { keys: key, current: "carol's own" });
+  await users.getByLabel("carol 的 SSH 登录方式").selectOption("key");
+  const mode = page.getByRole("dialog", { name: /把 carol 的 SSH 登录改为/ });
+  assert(await mode.getByRole("button", { name: "修改" }).isDisabled());
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "sudo-ssh.png") });
+  await mode.getByLabel(own).fill("carol's own");
+  await mode.getByRole("button", { name: "修改" }).click();
+  await page.locator(".toasts").getByText("已把 carol 的 SSH 登录改为").waitFor();
+  assert.deepEqual(sent.at(-1).body, { mode: "key", current: "carol's own" });
+  await users.getByRole("button", { name: "设置 keyonly 的密码" }).click();
+  const noPass = page.getByRole("dialog", { name: "设置 keyonly 的密码" });
+  await noPass.getByText("没有密码，无法确认修改").waitFor();
+  assert(await noPass.getByRole("button", { name: "保存" }).isDisabled());
+  await noPass.getByRole("button", { name: "取消" }).click();
+
   // Groups: add and remove members.
   const groups = page.locator("section", { has: page.getByRole("heading", { name: "用户组", exact: true }) });
   await groups.getByLabel("选择要加入或移出 ops 的用户").selectOption("bob");
@@ -323,13 +368,33 @@ try {
   await remove.getByRole("button", { name: "删除" }).click();
   await page.locator(".toasts").getByText("已删除用户 bob").waitFor();
   assert.deepEqual(sent.at(-1).body, { removeHome: true });
+  await users.getByRole("row", { name: /carol/ }).getByRole("button", { name: "删除" }).click();
+  const removeSudo = page.getByRole("dialog", { name: "删除用户 carol？" });
+  await removeSudo.getByRole("textbox", { name: /输入/ }).last().fill("carol");
+  assert(await removeSudo.getByRole("button", { name: "删除" }).isDisabled(), "the name alone is not enough");
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "sudo-delete.png") });
+  await removeSudo.getByLabel(own).fill("carol's own");
+  await removeSudo.getByRole("button", { name: "删除" }).click();
+  await page.locator(".toasts").getByText("已删除用户 carol").waitFor();
+  assert.deepEqual(sent.at(-1).body, { removeHome: false, current: "carol's own" });
+  state.users.push({ name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "sudo"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: true });
 
   // SSH certificates: create the CA, then issue with a passphrase that is required.
   await nav.getByRole("link", { name: "SSH 证书" }).click();
   await page.getByRole("button", { name: "创建证书颁发机构" }).click();
   await page.getByText("SHA256:caFingerprint").waitFor();
   const issue = page.locator("section", { has: page.getByRole("heading", { name: "签发证书" }) });
+  await issue.getByLabel("用户").selectOption("carol");
+  await issue.getByLabel(own).fill("carol's own");
+  await issue.getByLabel("私钥密码").fill("a long passphrase");
+  await issue.getByLabel("再输一次").fill("a long passphrase");
+  await accessible("certificate for a sudo account");
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "sudo-cert.png"), fullPage: true });
+  await issue.getByRole("button", { name: "签发并导出" }).click();
+  await issue.locator(".adm-once").getByRole("button", { name: "我已保存，关闭" }).click();
+  assert.deepEqual(sent.at(-1).body, { user: "carol", days: 30, passphrase: "a long passphrase", current: "carol's own" });
   await issue.getByLabel("用户").selectOption("alice");
+  assert.equal(await issue.getByLabel(/的当前密码/).count(), 0, "only sudo accounts are asked");
   await issue.getByLabel("有效期").selectOption("90");
   await issue.getByLabel("私钥密码").fill("short");
   assert(await issue.getByRole("button", { name: "签发并导出" }).isDisabled(), "a short passphrase cannot export");

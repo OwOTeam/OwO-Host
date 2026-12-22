@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { adminChange, useAdmin } from "./adminApi";
-import { AdminState, ResultLine } from "./adminUi";
+import { AdminState, confirmed, OwnPassword, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
@@ -17,6 +17,7 @@ interface User {
   ssh: string;
   keys: number | null;
   self: boolean;
+  sudo?: boolean;
 }
 interface Group {
   name: string;
@@ -67,18 +68,20 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
   const [message, setMessage] = useState(none);
   const [removing, setRemoving] = useState<User | null>(null);
   const [removeHome, setRemoveHome] = useState(false);
-  const [denying, setDenying] = useState<User | null>(null);
+  // A login mode that asks first: denying, or any change to an account that can use sudo.
+  const [switching, setSwitching] = useState<{ user: User; mode: string } | null>(null);
+  const [current, setCurrent] = useState("");
   const [passwordFor, setPasswordFor] = useState<User | null>(null);
   const [keysFor, setKeysFor] = useState<User | null>(null);
   const sshReady = view.sshd.installed && view.sshd.includes;
 
-  async function setSSH(u: User, mode: string) {
-    const result = await adminChange(send, `/accounts/users/${u.name}/ssh`, "PUT", { mode }, fmt(t.accSSHChanged, { name: u.name, mode: sshLabels[mode] }));
+  async function setSSH(u: User, mode: string, own?: string) {
+    const result = await adminChange(send, `/accounts/users/${u.name}/ssh`, "PUT", { mode, current: own }, fmt(t.accSSHChanged, { name: u.name, mode: sshLabels[mode] }));
     setMessage(result.message);
     await reload();
   }
-  async function remove(u: User, home: boolean) {
-    const result = await adminChange(send, `/accounts/users/${u.name}`, "DELETE", { removeHome: home }, fmt(t.accDeleted, { name: u.name }));
+  async function remove(u: User, home: boolean, own?: string) {
+    const result = await adminChange(send, `/accounts/users/${u.name}`, "DELETE", { removeHome: home, current: own }, fmt(t.accDeleted, { name: u.name }));
     setMessage(result.message);
     await reload();
   }
@@ -158,8 +161,10 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                     disabled={u.self || !sshReady}
                     onChange={(e) => {
                       const mode = e.target.value;
-                      if (mode === "deny") setDenying(u);
-                      else void setSSH(u, mode);
+                      if (mode === "deny" || u.sudo) {
+                        setCurrent("");
+                        setSwitching({ user: u, mode });
+                      } else void setSSH(u, mode);
                     }}
                   >
                     {sshModes.map((m) => (
@@ -177,6 +182,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                       className="caution"
                       onClick={() => {
                         setRemoveHome(false);
+                        setCurrent("");
                         setRemoving(u);
                       }}
                     >
@@ -199,10 +205,11 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
           title={fmt(t.accDeleteTitle, { name: removing.name })}
           name={removing.name}
           label={t.admDelete}
+          ready={confirmed(removing, current)}
           onYes={() => {
             const u = removing;
             setRemoving(null);
-            void remove(u, removeHome);
+            void remove(u, removeHome, current || undefined);
           }}
           onNo={() => setRemoving(null)}
         >
@@ -211,6 +218,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
             <input id="acc-remove-home" type="checkbox" checked={removeHome} onChange={(e) => setRemoveHome(e.target.checked)} />
             <label htmlFor="acc-remove-home">{fmt(t.accRemoveHome, { home: removing.home })}</label>
           </p>
+          <OwnPassword user={removing} value={current} onChange={setCurrent} />
         </Confirm>
       )}
       {passwordFor && (
@@ -237,18 +245,20 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
           }}
         />
       )}
-      {denying && (
+      {switching && (
         <Confirm
-          title={fmt(t.accDenyTitle, { name: denying.name })}
-          label={t.sshDeny}
+          title={fmt(switching.mode === "deny" ? t.accDenyTitle : t.accSSHTitle, { name: switching.user.name, mode: sshLabels[switching.mode] })}
+          label={switching.mode === "deny" ? t.sshDeny : t.accSSHChange}
+          ready={confirmed(switching.user, current)}
           onYes={() => {
-            const u = denying;
-            setDenying(null);
-            void setSSH(u, "deny");
+            const { user, mode } = switching;
+            setSwitching(null);
+            void setSSH(user, mode, current || undefined);
           }}
-          onNo={() => setDenying(null)}
+          onNo={() => setSwitching(null)}
         >
-          <p>{t.accDenyBody}</p>
+          {switching.mode === "deny" && <p>{t.accDenyBody}</p>}
+          <OwnPassword user={switching.user} value={current} onChange={setCurrent} />
         </Confirm>
       )}
     </section>
@@ -278,6 +288,7 @@ type Done = (text?: string) => void;
 function PasswordDialog({ user, send, onDone }: { user: User; send: Send; onDone: Done }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
+  const [current, setCurrent] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const mismatch = password !== again;
@@ -286,8 +297,9 @@ function PasswordDialog({ user, send, onDone }: { user: User; send: Send; onDone
     event.preventDefault();
     setBusy(true);
     const done = fmt(t.accPasswordSet, { name: user.name });
-    const result = await adminChange(send, `/accounts/users/${user.name}/password`, "PUT", { password }, done);
+    const result = await adminChange(send, `/accounts/users/${user.name}/password`, "PUT", { password, current: current || undefined }, done);
     setBusy(false);
+    setCurrent("");
     if (result.ok) onDone(done);
     else setMessage(result.message);
   }
@@ -295,6 +307,7 @@ function PasswordDialog({ user, send, onDone }: { user: User; send: Send; onDone
   return (
     <Modal title={fmt(t.accPasswordTitle, { name: user.name })} onClose={() => onDone()}>
       <form className="acc-dialog-form" onSubmit={submit}>
+        <OwnPassword user={user} value={current} onChange={setCurrent} />
         <div className="field">
           <label htmlFor="acc-new-pass">{t.accNewPassword}</label>
           <input id="acc-new-pass" type="password" required autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="acc-new-pass-hint" />
@@ -312,7 +325,7 @@ function PasswordDialog({ user, send, onDone }: { user: User; send: Send; onDone
           <button type="button" onClick={() => onDone()}>
             {t.cancel}
           </button>
-          <button className="primary" disabled={busy || mismatch}>
+          <button className="primary" disabled={busy || mismatch || !confirmed(user, current)}>
             {t.accSave}
           </button>
         </div>
@@ -330,6 +343,7 @@ interface Key {
 function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Done }) {
   const load = useAdmin<{ text: string; keys: Key[] | null }>(`/accounts/users/${user.name}/keys`);
   const [text, setText] = useState<string | null>(null);
+  const [current, setCurrent] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const value = text ?? load.data?.text ?? "";
@@ -337,8 +351,9 @@ function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Do
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const result = await adminChange(send, `/accounts/users/${user.name}/keys`, "PUT", { keys: value });
+    const result = await adminChange(send, `/accounts/users/${user.name}/keys`, "PUT", { keys: value, current: current || undefined });
     setBusy(false);
+    setCurrent("");
     if (result.ok) onDone(fmt(t.accKeysSaved, { name: user.name, count: (result.body.keys as Key[]).length }));
     else setMessage(result.message);
   }
@@ -372,12 +387,13 @@ function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Do
               <textarea id="acc-keys-text" rows={8} spellCheck={false} autoCapitalize="off" value={value} onChange={(e) => setText(e.target.value)} aria-describedby="acc-keys-hint" />
               <small id="acc-keys-hint">{fmt(t.accKeysHint, { file: `${user.home}/.ssh/authorized_keys` })}</small>
             </div>
+            <OwnPassword user={user} value={current} onChange={setCurrent} />
             <ResultLine message={message} />
             <div className="buttons">
               <button type="button" onClick={() => onDone()}>
                 {t.cancel}
               </button>
-              <button className="primary" disabled={busy}>
+              <button className="primary" disabled={busy || !confirmed(user, current)}>
                 {t.accSave}
               </button>
             </div>

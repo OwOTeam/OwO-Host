@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { Message } from "./Elevate";
-import { t } from "./i18n";
+import { fmt, t } from "./i18n";
 import { CopyButton, download, Notice } from "./ui";
 import type { Load } from "./adminApi";
 import { Outcome } from "./toast";
@@ -34,6 +34,30 @@ export function HelperMissing({ code }: { code: string }) {
 /** How the last change of a form went. */
 export function ResultLine({ message }: { message: Message }) {
   return <Outcome report={message} className="result wide" />;
+}
+
+/** What a page needs to know about an account to change it; sudo is missing from an older helper. */
+export interface SudoUser {
+  name: string;
+  hasPassword?: boolean;
+  sudo?: boolean;
+}
+
+/** Whether a change to the account may be sent: one that can use sudo needs its own password. */
+export const confirmed = (user: SudoUser, current: string) => !user.sudo || (!!user.hasPassword && current !== "");
+
+/** The account's current password, asked for only when it can use sudo. */
+export function OwnPassword({ user, value, onChange }: { user: SudoUser; value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  if (!user.sudo) return null;
+  if (!user.hasPassword) return <p className="warn">{t.admErrSudoNoPassword}</p>;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{fmt(t.accCurrent, { name: user.name })}</label>
+      <input id={id} type="password" autoComplete="off" maxLength={512} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={id + "-hint"} />
+      <small id={id + "-hint"}>{t.accCurrentHint}</small>
+    </div>
+  );
 }
 
 export interface OnceFile {

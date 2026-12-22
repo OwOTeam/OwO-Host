@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 
 	"owohost/internal/auth"
 	"owohost/internal/hostadmin"
@@ -26,7 +27,7 @@ func (h helper) Verify(ctx context.Context, name, password string) (auth.Account
 }
 
 func (h helper) Lookup(ctx context.Context, name string) (auth.Account, error) {
-	status, data, err := h.c.Do(ctx, http.MethodGet, "/auth/users/"+name, nil)
+	status, data, err := h.c.Do(ctx, http.MethodGet, "/auth/users/"+url.PathEscape(name), nil)
 	return answer(status, data, err, auth.ErrNoAccount)
 }
 

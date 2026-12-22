@@ -122,6 +122,7 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 		User       string
 		Days       int
 		Passphrase string
+		Current    string // the user's own password, for an account that can use sudo
 	}
 	if err := decode(r, &body); err != nil {
 		return nil, err
@@ -136,11 +137,15 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ordinaryUser(accounts, body.User); err != nil {
+	u, err := ordinaryUser(accounts, body.User)
+	if err != nil {
 		return nil, err
 	}
 	ca, err := a.caSigner()
 	if err != nil {
+		return nil, err
+	}
+	if err := a.confirmSudo(r.Context(), accounts, u, body.Current); err != nil {
 		return nil, err
 	}
 	records, err := a.loadCerts()

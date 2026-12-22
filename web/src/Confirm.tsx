@@ -3,13 +3,14 @@ import { t } from "./i18n";
 
 /**
  * Modal confirmation. Mount it to ask, unmount it when answered. With name set, the
- * button stays disabled until that exact name is typed.
+ * button stays disabled until that exact name is typed; ready={false} keeps it disabled too.
  */
 export function Confirm({
   title,
   children,
   name,
   label = t.confirm,
+  ready = true,
   onYes,
   onNo,
 }: {
@@ -17,6 +18,7 @@ export function Confirm({
   children: ReactNode;
   name?: string;
   label?: string;
+  ready?: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -46,7 +48,7 @@ export function Confirm({
         )}
         <div className="buttons">
           <button value="">{t.cancel}</button>
-          <button className="danger" value="yes" disabled={name !== undefined && typed !== name}>
+          <button className="danger" value="yes" disabled={!ready || (name !== undefined && typed !== name)}>
             {label}
           </button>
         </div>

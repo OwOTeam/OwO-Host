@@ -1132,6 +1132,9 @@ dialog.confirm h3,
 dialog.confirm p {
   margin: 0 0 var(--s3);
 }
+dialog.confirm .field {
+  margin-bottom: var(--s4);
+}
 dialog.confirm label {
   display: flex;
   flex-direction: column;

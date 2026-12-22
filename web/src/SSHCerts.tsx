@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { adminChange, useAdmin } from "./adminApi";
-import { AdminState, OnceResult, ResultLine, type OnceFile } from "./adminUi";
+import { AdminState, confirmed, OnceResult, OwnPassword, ResultLine, type OnceFile, type SudoUser } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t, locale } from "./i18n";
@@ -22,7 +22,7 @@ interface View {
   certs: Cert[];
 }
 interface Users {
-  users: { name: string }[];
+  users: SudoUser[];
 }
 type Reload = () => Promise<void>;
 
@@ -104,25 +104,28 @@ function Authority({ view, send, reload }: { view: View; send: Send; reload: Rel
   );
 }
 
-function Issue({ users, send, reload }: { users: { name: string }[]; send: Send; reload: Reload }) {
+function Issue({ users, send, reload }: { users: SudoUser[]; send: Send; reload: Reload }) {
   const [user, setUser] = useState("");
   const [days, setDays] = useState(30);
   const [passphrase, setPassphrase] = useState("");
   const [again, setAgain] = useState("");
+  const [current, setCurrent] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const [once, setOnce] = useState<{ user: string; files: OnceFile[] } | null>(null);
-  const chosen = users.some((u) => u.name === user) ? user : (users[0]?.name ?? "");
+  const account = users.find((u) => u.name === user) ?? users[0];
+  const chosen = account?.name ?? "";
   const short = [...passphrase].length < 10;
   const mismatch = passphrase !== again;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const result = await adminChange(send, "/certs", "POST", { user: chosen, days, passphrase });
+    const result = await adminChange(send, "/certs", "POST", { user: chosen, days, passphrase, current: current || undefined });
     setBusy(false);
     setPassphrase("");
     setAgain("");
+    setCurrent("");
     if (!result.ok) return setMessage(result.message);
     const file = `id_ed25519_${chosen}`;
     setMessage({ text: fmt(t.certIssued, { user: chosen, serial: result.body.cert.serial }), failed: false });
@@ -155,7 +158,11 @@ function Issue({ users, send, reload }: { users: { name: string }[]; send: Send;
           <form className="form-grid" onSubmit={submit}>
             <div className="field">
               <label htmlFor="cert-user">{t.accUser}</label>
-              <select id="cert-user" value={chosen} onChange={(e) => setUser(e.target.value)}>
+              <select id="cert-user" value={chosen} onChange={(e) => {
+                  setUser(e.target.value);
+                  setCurrent("");
+                }}
+              >
                 {users.map((u) => (
                   <option key={u.name} value={u.name}>
                     {u.name}
@@ -185,8 +192,9 @@ function Issue({ users, send, reload }: { users: { name: string }[]; send: Send;
                 {mismatch && again !== "" ? t.admMismatch : " "}
               </small>
             </div>
+            <OwnPassword user={account} value={current} onChange={setCurrent} />
             <div className="buttons wide">
-              <button className="primary" disabled={busy || short || mismatch}>
+              <button className="primary" disabled={busy || short || mismatch || !confirmed(account, current)}>
                 {busy && <span className="spinner" aria-hidden="true" />}
                 {t.certIssueButton}
               </button>

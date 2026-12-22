@@ -128,12 +128,13 @@ type Agent struct {
 	windows  bool
 	services serviceManager
 	ask      func(ctx context.Context, server netip.Addr, name string, kind uint16) (dnsAnswer, error)
-	dnsWait  time.Duration // how long a restarted DNS service may take to answer
-	mu       sync.Mutex    // one change at a time
+	dnsWait  time.Duration      // how long a restarted DNS service may take to answer
+	mu       sync.Mutex         // one change at a time
+	guessed  map[string]guesses // wrong passwords for sudo accounts, by account; under mu
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
-	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second}
+	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second, guessed: map[string]guesses{}}
 	if runtime.GOOS == "windows" {
 		a.windows = true
 		a.firewall = windowsFirewall{}
