@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,6 +43,8 @@ type System struct {
 	Program       string      // vmrest executable
 	ProgramEnv    []string    // its environment, without the panel's secrets
 	RestartVMRest func() bool // makes vmrest read a new account; false when it did not restart
+
+	ports sync.Mutex // one message about the ports at a time, in order
 }
 
 // ScheduleRevert takes a choice on trial back when its time runs out, then restarts. Until then
@@ -49,14 +52,14 @@ type System struct {
 func (s *System) ScheduleRevert() {
 	c := s.Choices.Load()
 	if c == nil || !c.Pending() || c.Base != s.Listen {
-		s.keepOpen(s.Port)
+		go s.keepOpen(s.Port) // the helper may be busy, and the panel starts meanwhile
 		return
 	}
 	back := c.RevertPort
 	if back == 0 {
 		back = s.BasePort
 	}
-	s.keepOpen(s.Port, back)
+	go s.keepOpen(s.Port, back)
 	time.AfterFunc(time.Until(c.ConfirmBy), func() {
 		if now := s.Choices.Load(); now == nil || !now.Pending() {
 			return // confirmed meanwhile
@@ -83,6 +86,8 @@ func (s *System) restartSoon() {
 // keepOpen tells the helper which ports the panel needs; without the helper, or on a firewall the
 // panel does not manage, there is nothing to open.
 func (s *System) keepOpen(ports ...int) {
+	s.ports.Lock()
+	defer s.ports.Unlock()
 	ports = slices.Compact(ports)
 	body, _ := json.Marshal(map[string][]int{"ports": ports})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

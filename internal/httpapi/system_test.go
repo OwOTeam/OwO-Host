@@ -179,3 +179,46 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		}
 	}
 }
+
+// A busy helper must not keep the panel from starting, and what it hears stays in order.
+func TestStartingDoesNotWaitForTheHelper(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "helper.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	heard, release := make(chan string, 2), make(chan struct{})
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		heard <- string(body)
+		<-release
+		w.Write([]byte(`{}`))
+	}))
+	s := &System{Choices: netcfg.Open(t.TempDir()), Listen: "127.0.0.1", Port: 47999, Helper: hostadmin.NewClient(socket)}
+	started := make(chan struct{})
+	go func() {
+		s.ScheduleRevert()
+		close(started)
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the panel waits for the helper")
+	}
+	if got := <-heard; got != `{"ports":[47999]}` {
+		t.Fatal(got)
+	}
+	next := make(chan struct{})
+	go func() {
+		s.keepOpen(47999, 48000)
+		close(next)
+	}()
+	select {
+	case got := <-heard:
+		t.Fatal("a later message must not overtake the first: ", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-next
+}
