@@ -116,3 +116,28 @@ func TestGeneratedPairsSignAndExport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Two browsers that read the same version: one change wins, the other is told to read again.
+func TestConcurrentEditsDoNotOverwriteEachOther(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "authorized_keys")
+	store := OpenStore(t.TempDir())
+	for range 30 {
+		os.Remove(path)
+		a, _ := ReadAuthorized(path)
+		results := make(chan error, 2)
+		for range 2 {
+			pair, _, err := store.Generate("panel", "ed25519", false, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func() { results <- Add(path, a.Version, pair.PublicKey) }()
+		}
+		first, second := <-results, <-results
+		if (first == nil) == (second == nil) || !errors.Is(errors.Join(first, second), ErrChanged) {
+			t.Fatalf("%v, %v", first, second)
+		}
+		if now, _ := ReadAuthorized(path); len(now.Entries) != 1 {
+			t.Fatalf("%+v", now.Entries)
+		}
+	}
+}

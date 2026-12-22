@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -21,6 +22,9 @@ var (
 	ErrNoSuchKey  = errors.New("no such key")
 	ErrChanged    = errors.New("the file changed since it was read")
 )
+
+// editing keeps two changes from reading the same version and writing over each other.
+var editing sync.Mutex
 
 // Entry is one key line of authorized_keys.
 type Entry struct {
@@ -91,6 +95,8 @@ func Add(path, version, line string) error {
 	if !ok {
 		return ErrInvalidKey
 	}
+	editing.Lock()
+	defer editing.Unlock()
 	a, err := current(path, version)
 	if err != nil {
 		return err
@@ -105,6 +111,8 @@ func Add(path, version, line string) error {
 
 // Remove deletes every line holding the key with this fingerprint.
 func Remove(path, version, fingerprint string) error {
+	editing.Lock()
+	defer editing.Unlock()
 	a, err := current(path, version)
 	if err != nil {
 		return err
