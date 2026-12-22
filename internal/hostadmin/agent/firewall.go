@@ -3,10 +3,12 @@ package agent
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,6 +25,9 @@ import (
 
 // TrialPeriod is how long a firewall change has to be confirmed from the panel before it is undone.
 const TrialPeriod = 90 * time.Second
+
+// trialRetry is how soon going back is tried again when it fails.
+const trialRetry = 15 * time.Second
 
 func (a *Agent) trialPeriod() time.Duration {
 	if a.Trial > 0 {
@@ -44,6 +49,8 @@ type fwStatus struct {
 	Available     bool     `json:"available"`
 	Others        []string `json:"others"`        // other firewall managers that are running
 	SystemDefault string   `json:"systemDefault"` // Windows: the default inbound action before the panel set one
+	Off           []string `json:"off"`           // Windows: profiles whose firewall is turned off, so no rule counts there
+	Missing       bool     `json:"missing"`       // Linux: rules were set, but another program removed them
 }
 
 // fwTrial is a change on probation. It is kept on disk too, so a restarted helper undoes it.
@@ -52,6 +59,18 @@ type fwTrial struct {
 	Next     firewall.Policy `json:"next"`
 	Deadline time.Time       `json:"deadline"`
 	timer    *time.Timer
+	over     bool // going back has begun; it is tried again until it works
+}
+
+// withFirewall runs an operation under the firewall's own lock. The firewall does not use the lock
+// for other changes: a package install holds that one for minutes, and the rules on trial must be
+// taken back on time. Whoever needs both takes the general lock first (see refreshFirewall).
+func (a *Agent) withFirewall(f func(*http.Request) (any, error)) func(*http.Request) (any, error) {
+	return func(r *http.Request) (any, error) {
+		a.fwMu.Lock()
+		defer a.fwMu.Unlock()
+		return f(r)
+	}
 }
 
 const (
@@ -88,14 +107,26 @@ func (a *Agent) setPanelPorts(r *http.Request) (any, error) {
 	if err := a.saveJSON(portsFile, body.Ports); err != nil {
 		return nil, err
 	}
-	return map[string]any{"ports": body.Ports}, a.refreshFirewall(r.Context())
+	return map[string]any{"ports": body.Ports}, a.rewriteFirewall(r.Context())
 }
 
 // refreshFirewall writes the rules in force again after something that must stay reachable changed:
-// the panel's ports, a WireGuard interface or the internal DNS.
+// a WireGuard interface or the internal DNS.
 func (a *Agent) refreshFirewall(ctx context.Context) error {
+	a.fwMu.Lock()
+	defer a.fwMu.Unlock()
+	return a.rewriteFirewall(ctx)
+}
+
+// hasRules says whether the panel has confirmed rules; before that it leaves the firewall alone.
+func (a *Agent) hasRules() bool {
 	_, err := os.Stat(filepath.Join(a.Paths.State, fwFile))
-	saved := err == nil
+	return err == nil
+}
+
+// rewriteFirewall is refreshFirewall for callers that hold the firewall's lock.
+func (a *Agent) rewriteFirewall(ctx context.Context) error {
+	saved := a.hasRules()
 	if !saved && a.trial == nil {
 		return nil // the panel has not set any rules: nothing is closed
 	}
@@ -114,10 +145,13 @@ func (a *Agent) refreshFirewall(ctx context.Context) error {
 			return err
 		}
 	}
-	if a.trial != nil {
-		return a.firewall.apply(ctx, a, a.trial.Next, keep)
+	switch {
+	case a.trial == nil:
+		return nil
+	case a.trial.over:
+		return a.endTrial(ctx)
 	}
-	return nil
+	return a.firewall.apply(ctx, a, a.trial.Next, keep)
 }
 
 // confirmed is the last confirmed policy; before the first one, nothing is changed: everything is
@@ -127,11 +161,19 @@ func (a *Agent) confirmed(ctx context.Context) (firewall.Policy, error) {
 	if s := a.firewall.status(ctx, a); s.SystemDefault == firewall.Drop {
 		p.DefaultInbound = firewall.Drop
 	}
-	return p, a.loadJSON(fwFile, &p)
+	if err := a.loadJSON(fwFile, &p); err != nil {
+		return p, err
+	}
+	if err := p.CheckSaved(); err != nil {
+		return p, fmt.Errorf("%s: %v", fwFile, err)
+	}
+	return p, nil
 }
 
 // protected lists what stays open while the default is drop.
 func (a *Agent) protected(ctx context.Context) []firewall.Protected {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	keep := []firewall.Protected{{Label: "ICMP", Protocol: "icmp"}}
 	for _, port := range a.panelPorts() {
 		keep = append(keep, firewall.Protected{Label: "OwO! Host panel", Protocol: firewall.TCP, Port: port})
@@ -144,12 +186,8 @@ func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	ports := map[int]bool{}
 	if a.Run.Has("sshd") {
 		out, _ := a.Run.Run(ctx, "", "sshd", "-T")
-		for _, line := range strings.Split(out, "\n") {
-			if f := strings.Fields(line); len(f) == 2 && f[0] == "port" {
-				if p, err := strconv.Atoi(f[1]); err == nil {
-					ports[p] = true
-				}
-			}
+		for _, port := range sshPorts(out) {
+			ports[port] = true
 		}
 	}
 	if len(ports) == 0 {
@@ -167,6 +205,29 @@ func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 	return append(keep, firewall.Protected{Label: "DHCP", Protocol: firewall.UDP, Port: 68}, firewall.Protected{Label: "DHCPv6", Protocol: firewall.UDP, Port: 546})
 }
 
+// sshPorts reads the ports out of `sshd -T`. An address may bring its own, and "port" then still
+// says 22: listenaddress 0.0.0.0:2222.
+func sshPorts(out string) []int {
+	var ports []int
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		text := ""
+		switch f[0] {
+		case "port":
+			text = f[1]
+		case "listenaddress":
+			_, text, _ = net.SplitHostPort(f[1])
+		}
+		if p, err := strconv.Atoi(text); err == nil && p > 0 && p < 65536 {
+			ports = append(ports, p)
+		}
+	}
+	return ports
+}
+
 func (a *Agent) firewallView(r *http.Request) (any, error) {
 	ctx := r.Context()
 	policy, err := a.confirmed(ctx)
@@ -177,11 +238,15 @@ func (a *Agent) firewallView(r *http.Request) (any, error) {
 		"backend": a.firewall.name(), "status": a.firewall.status(ctx, a), "policy": policy,
 		"protected": a.protected(ctx), "trial": nil, "trialSeconds": int(a.trialPeriod() / time.Second),
 	}
-	a.mu.Lock()
+	a.fwMu.Lock()
 	if t := a.trial; t != nil {
-		view["trial"] = map[string]any{"policy": t.Next, "seconds": max(0, int(time.Until(t.Deadline)/time.Second))}
+		seconds := max(0, int(time.Until(t.Deadline)/time.Second))
+		if t.over {
+			seconds = 0
+		}
+		view["trial"] = map[string]any{"policy": t.Next, "seconds": seconds}
 	}
-	a.mu.Unlock()
+	a.fwMu.Unlock()
 	return view, nil
 }
 
@@ -228,41 +293,59 @@ func (a *Agent) changeFirewall(r *http.Request) (any, error) {
 	if err := a.saveJSON(trialFile, t); err != nil {
 		return nil, err
 	}
+	a.trial = t
 	if err := a.firewall.apply(ctx, a, next, keep); err != nil {
-		a.firewall.apply(context.WithoutCancel(ctx), a, previous, keep)
-		os.Remove(filepath.Join(a.Paths.State, trialFile))
+		back := a.endTrial(context.WithoutCancel(ctx))
+		if back != nil && a.firewall.name() == "nftables" {
+			// nft loads all or nothing, so the old rules never left. Windows may have stopped halfway
+			// and keeps trying.
+			a.dropTrial()
+		}
 		return nil, err
 	}
-	a.startTrial(t)
+	a.armTrial(t, t.Deadline.Sub(a.Now()))
 	return map[string]any{"seconds": int(a.trialPeriod() / time.Second)}, nil
 }
 
-func (a *Agent) startTrial(t *fwTrial) {
-	a.trial = t
-	t.timer = time.AfterFunc(t.Deadline.Sub(a.Now()), func() {
-		a.mu.Lock()
-		defer a.mu.Unlock()
+// armTrial goes back to the previous rules after wait. The caller holds the firewall's lock.
+func (a *Agent) armTrial(t *fwTrial, wait time.Duration) {
+	if t.timer != nil {
+		t.timer.Stop()
+	}
+	t.timer = time.AfterFunc(wait, func() {
+		a.fwMu.Lock()
+		defer a.fwMu.Unlock()
 		if a.trial != t {
 			return // confirmed or taken back meanwhile
 		}
 		slog.Warn("the firewall change was not confirmed in time; going back")
 		if err := a.endTrial(context.Background()); err != nil {
-			slog.Error("take back the firewall change", "error", err)
+			slog.Error("take back the firewall change; trying again shortly", "error", err)
 		}
 	})
 }
 
-// endTrial goes back to the previous rules. The caller holds the lock.
+// endTrial goes back to the previous rules. The trial is over only once they are in force; until
+// then it is tried again. The caller holds the firewall's lock.
 func (a *Agent) endTrial(ctx context.Context) error {
 	t := a.trial
 	if t == nil {
 		return hostadmin.Fail(http.StatusConflict, "noTrial")
 	}
-	t.timer.Stop()
-	a.trial = nil
+	t.over = true
 	if err := a.firewall.apply(ctx, a, t.Previous, a.protected(ctx)); err != nil {
+		a.armTrial(t, min(trialRetry, a.trialPeriod()))
 		return err
 	}
+	return a.dropTrial()
+}
+
+// dropTrial forgets the trial, here and on disk.
+func (a *Agent) dropTrial() error {
+	if a.trial.timer != nil {
+		a.trial.timer.Stop()
+	}
+	a.trial = nil
 	return removeFile(filepath.Join(a.Paths.State, trialFile))
 }
 
@@ -284,23 +367,34 @@ func (a *Agent) confirmFirewall(r *http.Request) (any, error) {
 	if err := a.saveJSON(fwFile, t.Next); err != nil {
 		return nil, err
 	}
-	t.timer.Stop()
-	a.trial = nil
-	return map[string]string{"result": "ok"}, removeFile(filepath.Join(a.Paths.State, trialFile))
+	return map[string]string{"result": "ok"}, a.dropTrial()
 }
 
 // RecoverFirewall undoes a change that was on trial when the helper stopped.
 func (a *Agent) RecoverFirewall(ctx context.Context) {
-	var t fwTrial
-	if err := a.loadJSON(trialFile, &t); err != nil || t.Deadline.IsZero() {
+	a.fwMu.Lock()
+	defer a.fwMu.Unlock()
+	if _, err := os.Stat(filepath.Join(a.Paths.State, trialFile)); err != nil {
 		return
 	}
 	slog.Warn("a firewall change was still on trial when the helper stopped; going back")
-	if err := a.firewall.apply(ctx, a, t.Previous, a.protected(ctx)); err != nil {
-		slog.Error("take back the firewall change", "error", err)
-		return
+	t := &fwTrial{}
+	err := a.loadJSON(trialFile, t)
+	if err == nil {
+		err = t.Previous.CheckSaved()
 	}
-	removeFile(filepath.Join(a.Paths.State, trialFile))
+	if err != nil {
+		slog.Error("the saved trial cannot be used; going back to the confirmed rules", "error", err)
+		if t.Previous, err = a.confirmed(ctx); err != nil {
+			slog.Error("read the confirmed firewall rules", "error", err)
+			return
+		}
+	}
+	t.Next = t.Previous // the change itself is not coming back
+	a.trial = t
+	if err := a.endTrial(ctx); err != nil {
+		slog.Error("take back the firewall change; trying again shortly", "error", err)
+	}
 }
 
 func removeFile(path string) error {
@@ -316,7 +410,13 @@ type nftables struct{}
 func (nftables) name() string { return "nftables" }
 
 func (nftables) status(ctx context.Context, a *Agent) fwStatus {
-	s := fwStatus{Available: a.Run.Has("nft"), Others: []string{}, SystemDefault: firewall.Accept}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	s := fwStatus{Available: a.Run.Has("nft"), Others: []string{}, Off: []string{}, SystemDefault: firewall.Accept}
+	if s.Available && a.hasRules() {
+		_, err := a.Run.Run(ctx, "", "nft", "list", "table", "inet", firewall.Table)
+		s.Missing = err != nil
+	}
 	for _, unit := range []string{"ufw", "firewalld"} {
 		if a.systemctl(ctx, "is-active", unit) == "active" {
 			s.Others = append(s.Others, unit)
@@ -335,6 +435,8 @@ func (nftables) apply(ctx context.Context, a *Agent, p firewall.Policy, keep []f
 	return err
 }
 
+// persist's unit starts after the distribution's own nftables.service, whose usual configuration
+// begins with "flush ruleset".
 func (nftables) persist(ctx context.Context, a *Agent, p firewall.Policy, keep []firewall.Protected) error {
 	file := filepath.Join(a.Paths.State, "firewall.nft")
 	if err := writeFile(file, []byte(p.Nftables(keep)), 0o600); err != nil {
@@ -345,13 +447,13 @@ Description=OwO! Host firewall (nftables table inet %[1]s)
 DefaultDependencies=no
 Wants=network-pre.target
 Before=network-pre.target
-After=local-fs.target
+After=local-fs.target nftables.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f %[2]s
-ExecStop=/usr/sbin/nft delete table inet %[1]s
+ExecStop=-/usr/sbin/nft delete table inet %[1]s
 
 [Install]
 WantedBy=multi-user.target
@@ -370,26 +472,42 @@ type windowsFirewall struct{}
 func (windowsFirewall) name() string { return "windows" }
 
 func (windowsFirewall) powershell(ctx context.Context, a *Agent, script string) (string, error) {
-	return a.run(ctx, time.Minute, script, "firewallFailed", "powershell", "-NoProfile", "-NonInteractive", "-Command", "-")
+	return a.run(ctx, time.Minute, asciiScript(script), "firewallFailed", "powershell", "-NoProfile", "-NonInteractive", "-Command", "-")
 }
 
+// asciiScript wraps a script in one ASCII line for PowerShell's standard input. PowerShell reads
+// that in the console's code page, where the bytes of a comment could swallow the quote behind it,
+// and line by line, so that it would carry on after a failed one. It runs in the global scope:
+// cmdlets of modules only see the ErrorActionPreference set there.
+func asciiScript(script string) string {
+	return "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+		"try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}; " +
+		"try { Invoke-Expression ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64.StdEncoding.EncodeToString([]byte(script)) + "'))) } " +
+		"catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }\n"
+}
+
+// profilesScript prints one object per firewall profile.
+const profilesScript = "ConvertTo-Json -Compress -InputObject @(Get-NetFirewallProfile | ForEach-Object { @{ name = $_.Name; action = $_.DefaultInboundAction.ToString(); enabled = $_.Enabled.ToString() } })"
+
 func (w windowsFirewall) status(ctx context.Context, a *Agent) fwStatus {
-	s := fwStatus{Others: []string{}, SystemDefault: firewall.Accept}
-	out, err := w.powershell(ctx, a, "Get-NetFirewallProfile | ForEach-Object { $_.DefaultInboundAction.ToString() } | ConvertTo-Json -Compress\n")
+	s := fwStatus{Others: []string{}, Off: []string{}, SystemDefault: firewall.Accept}
+	out, err := w.powershell(ctx, a, profilesScript)
 	if err != nil {
 		return s
 	}
-	var actions []string
-	if json.Unmarshal([]byte(strings.TrimSpace(out)), &actions) != nil {
-		var one string
-		json.Unmarshal([]byte(strings.TrimSpace(out)), &one)
-		actions = []string{one}
+	var profiles []struct{ Name, Action, Enabled string }
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &profiles); err != nil {
+		slog.Warn("read the Windows Firewall profiles", "error", err)
+		return s
 	}
 	s.Available = true
-	for _, v := range actions {
+	for _, p := range profiles {
 		// NotConfigured means Windows' own default, which blocks inbound connections.
-		if v == "Block" || v == "NotConfigured" {
+		if p.Action == "Block" || p.Action == "NotConfigured" {
 			s.SystemDefault = firewall.Drop
+		}
+		if p.Enabled == "False" {
+			s.Off = append(s.Off, p.Name)
 		}
 	}
 	return s

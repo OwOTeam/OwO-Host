@@ -155,7 +155,8 @@ type Agent struct {
 	Full     bool
 	Trial    time.Duration // how long a firewall change waits for confirmation; TrialPeriod when 0
 	firewall fwBackend     // nftables on Linux, Windows Firewall on Windows
-	trial    *fwTrial      // a firewall change that is not confirmed yet
+	fwMu     sync.Mutex    // the firewall's own lock, taken after mu when both are needed
+	trial    *fwTrial      // a firewall change that is not confirmed yet; under fwMu
 	windows  bool
 	services serviceManager
 	ask      func(ctx context.Context, server netip.Addr, name string, kind uint16) (dnsAnswer, error)
@@ -206,10 +207,11 @@ func (a *Agent) Handler() http.Handler {
 	}
 
 	read("GET /v1/firewall", a.firewallView)
-	write("PUT /v1/firewall", a.changeFirewall)
-	write("POST /v1/firewall/confirm", a.confirmFirewall)
-	write("POST /v1/firewall/revert", a.revertFirewall)
-	write("PUT /v1/firewall/panel-ports", a.setPanelPorts)
+	// The firewall has a lock of its own, see withFirewall.
+	read("PUT /v1/firewall", a.withFirewall(a.changeFirewall))
+	read("POST /v1/firewall/confirm", a.withFirewall(a.confirmFirewall))
+	read("POST /v1/firewall/revert", a.withFirewall(a.revertFirewall))
+	read("PUT /v1/firewall/panel-ports", a.withFirewall(a.setPanelPorts))
 
 	read("GET /v1/disks", a.disks)
 	read("GET /v1/events", a.events)
@@ -338,7 +340,7 @@ func (a *Agent) run(ctx context.Context, timeout time.Duration, input, code stri
 	}
 	out, err := a.Run.Run(ctx, input, name, args...)
 	if err != nil {
-		detail := tail(out)
+		detail := tail(readable(out))
 		if detail == "" {
 			detail = err.Error()
 		}

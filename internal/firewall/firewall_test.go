@@ -113,3 +113,35 @@ func TestRiskyNamesTheEntrancesADenyCloses(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// A comment goes into a quoted string: PowerShell also ends one at a typographic quote, and nft takes
+// 128 bytes at most.
+func TestCommentsFitBothFirewalls(t *testing.T) {
+	policy := func(comment string) Policy {
+		r := rule("x", Allow, TCP, "443", "")
+		r.Comment = comment
+		return Policy{DefaultInbound: Accept, Rules: []Rule{r}}
+	}
+	for _, good := range []string{"远程桌面呢", "“web” server", strings.Repeat("a", 60), strings.Repeat("网", 42)} {
+		if p := policy(good); p.Check() != nil {
+			t.Errorf("%q refused", good)
+		}
+	}
+	for _, bad := range []string{"a’;calc;#", "a‘b", "a‚b", "a‛b", "a'b", strings.Repeat("网", 43), strings.Repeat("a", 61), "a\xffb"} {
+		if p := policy(bad); hostadmin.AsError(p.Check()) == nil || hostadmin.AsError(p.Check()).Code != "comment" {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	// Rules saved by an earlier version are kept, with the comment cut down.
+	for before, after := range map[string]string{"Bob’s PC": "Bobs PC", strings.Repeat("网", 60): strings.Repeat("网", 42)} {
+		p := policy(before)
+		if err := p.CheckSaved(); err != nil || p.Rules[0].Comment != after {
+			t.Errorf("%q: %v %q", before, err, p.Rules[0].Comment)
+		}
+	}
+	p := policy("")
+	p.Rules[0].Protocol = "tcp; evil"
+	if p.CheckSaved() == nil {
+		t.Error("everything else is checked as in a request")
+	}
+}

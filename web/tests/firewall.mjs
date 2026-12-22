@@ -25,6 +25,8 @@ const state = {
   off: false,
   policy: { defaultInbound: "accept", rules: [{ id: "web1", action: "allow", protocol: "tcp", ports: "443", source: "", comment: "网页", enabled: true }] },
   trial: null,
+  trialSeconds: 90,
+  status: {},
 };
 const protectedList = [
   { label: "ICMP", protocol: "icmp" },
@@ -41,8 +43,9 @@ const fake = async (route) => {
   if (p === "") return ok({ schemaVersion: 1, supported: true, running: !state.off, features: ["firewall"] });
   if (state.off) return route.fulfill({ status: 503, json: { error: "agentOff" } });
   if (method === "GET") {
+    if (state.trial?.until < Date.now()) state.trial = null;
     return ok({
-      backend: "nftables", status: { available: true, others: ["ufw"], systemDefault: "accept" }, policy: state.policy,
+      backend: "nftables", status: { available: true, others: ["ufw"], systemDefault: "accept", ...state.status }, policy: state.policy,
       protected: protectedList, trial: state.trial, trialSeconds: 90,
     });
   }
@@ -51,7 +54,7 @@ const fake = async (route) => {
     if (body.rules.some((r) => r.action === "deny" && r.ports === "2045" && !r.source) && !body.acceptRisk) {
       return route.fulfill({ status: 409, json: { error: "risky", detail: "SSH" } });
     }
-    state.trial = { policy: { defaultInbound: body.defaultInbound, rules: body.rules.map((r, n) => ({ ...r, id: r.id || "R" + n })) }, seconds: 90 };
+    state.trial = { policy: { defaultInbound: body.defaultInbound, rules: body.rules.map((r, n) => ({ ...r, id: r.id || "R" + n })) }, seconds: state.trialSeconds };
     return ok({ seconds: 90 });
   }
   if (p === "/firewall/confirm") {
@@ -151,11 +154,30 @@ try {
   await page.locator(".listHead").getByText("默认拒绝").waitFor();
   assert.equal(sent.at(-1).path, "/firewall/confirm");
 
+  // Nobody confirms: the helper goes back a little after the count ends, and the page notices.
+  state.trialSeconds = 1;
+  await page.getByLabel("放行（默认）").check();
+  await page.getByRole("button", { name: "应用并试用 90 秒" }).click();
+  await page.getByRole("dialog", { name: "这些规则会挡住保留入口" }).getByRole("button", { name: "仍然应用" }).click();
+  await page.getByRole("heading", { name: "正在试用新的规则" }).waitFor();
+  Object.assign(state.trial, { seconds: 0, until: Date.now() + 3500 });
+  await page.getByText("时间到，正在换回原来的规则").waitFor();
+  assert(await page.getByRole("button", { name: "保留" }).isDisabled());
+  await page.getByRole("heading", { name: "正在试用新的规则" }).waitFor({ state: "detached", timeout: 8000 });
+  assert(await page.getByRole("button", { name: "应用并试用 90 秒" }).isEnabled(), "the draft can be edited again");
+
+  // Rules that are not in force are not shown as if they were.
+  state.status = { missing: true, off: ["Public", "Domain"] };
+  await page.reload();
+  await page.getByText("sudo systemctl restart owohost-firewall").waitFor();
+  await page.getByText("Public、Domain").waitFor();
+  await accessible("not in force");
+
   // The helper off: the page says how to turn it on.
   state.off = true;
   await page.reload();
   await page.getByText("sudo owohostctl admin on").waitFor();
-  console.log("Firewall: rules, presets, default drop, risky consent, trial, keep and axe passed");
+  console.log("Firewall: rules, presets, default drop, risky consent, trial, keep, expiry, rules not in force and axe passed");
 } finally {
   await browser.close();
   panel.kill();

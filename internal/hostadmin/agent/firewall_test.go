@@ -19,10 +19,10 @@ func firewallAgent(t *testing.T) (*Agent, *fake, Paths) {
 }
 
 // nftLoads counts the loads so far. The timer that takes a change back runs on its own goroutine
-// while holding the agent's lock, so the count is read under it.
+// while holding the firewall's lock, so the count is read under it.
 func nftLoads(a *Agent, f *fake) int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.fwMu.Lock()
+	defer a.fwMu.Unlock()
 	n := 0
 	for _, c := range f.calls {
 		if strings.HasPrefix(c, "nft -f ") {
@@ -93,9 +93,9 @@ func TestAnUnconfirmedChangeIsTakenBack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.State, trialFile)); err == nil {
 		t.Fatal("the trial is over")
 	}
-	a.mu.Lock()
+	a.fwMu.Lock()
 	over := a.trial == nil
-	a.mu.Unlock()
+	a.fwMu.Unlock()
 	if !over {
 		t.Fatal("trial still set")
 	}
@@ -130,9 +130,9 @@ func TestRiskyDenyRulesNeedConsent(t *testing.T) {
 	if code, _ := call(t, a, "PUT", "/v1/firewall", strings.Replace(body, `"rules"`, `"acceptRisk":true,"rules"`, 1)); code != 200 {
 		t.Fatal(code)
 	}
-	a.mu.Lock()
+	a.fwMu.Lock()
 	a.trial.timer.Stop()
-	a.mu.Unlock()
+	a.fwMu.Unlock()
 }
 
 func TestFirewallRefusesBadRulesAndFailedLoads(t *testing.T) {

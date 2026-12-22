@@ -125,6 +125,11 @@ func (a *Agent) system() string {
 	return "linux"
 }
 
+// sameService compares service names; Windows ignores case in them.
+func (a *Agent) sameService(x, y string) bool {
+	return x == y || a.windows && strings.EqualFold(x, y)
+}
+
 func (a *Agent) serviceList(r *http.Request) (any, error) {
 	allowed, err := services.Allowed(a.Paths.State)
 	if err != nil {
@@ -135,11 +140,11 @@ func (a *Agent) serviceList(r *http.Request) (any, error) {
 		return nil, err
 	}
 	for i := range list {
-		list[i].Allowed = slices.Contains(allowed, list[i].Name)
+		list[i].Allowed = slices.ContainsFunc(allowed, func(name string) bool { return a.sameService(name, list[i].Name) })
 	}
 	// Units that are not loaded do not show up, but the administrator named them, so they do here.
 	for _, name := range allowed {
-		if !slices.ContainsFunc(list, func(s services.Service) bool { return s.Name == name }) {
+		if !slices.ContainsFunc(list, func(s services.Service) bool { return a.sameService(s.Name, name) }) {
 			list = append(list, services.Service{Name: name, State: "stopped", Allowed: true})
 		}
 	}
@@ -159,7 +164,7 @@ func (a *Agent) allowedService(r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !slices.Contains(allowed, name) {
+	if !slices.ContainsFunc(allowed, func(one string) bool { return a.sameService(one, name) }) {
 		return "", hostadmin.Fail(http.StatusForbidden, "notAllowed")
 	}
 	return name, nil

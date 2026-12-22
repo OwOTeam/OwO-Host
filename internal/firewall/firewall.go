@@ -32,6 +32,12 @@ const (
 	maxRules   = 200
 	maxPorts   = 15
 	maxSources = 10
+	maxComment = 60  // characters
+	nftComment = 128 // bytes, nft's own limit
+
+	// notInComment are the characters that could end the quoted string a comment goes into.
+	// PowerShell takes the typographic single quotes for one too.
+	notInComment = "\"'`\\$\u2018\u2019\u201A\u201B"
 )
 
 // Rule is one inbound rule. Empty Ports means every port, empty Source every address.
@@ -148,7 +154,7 @@ func (p *Policy) Check() error {
 		}
 		// The comment goes into quoted strings in both renderings, so quotes and control
 		// characters are refused rather than escaped.
-		if utf8.RuneCountInString(r.Comment) > 60 || strings.ContainsAny(r.Comment, "\"'`\\$") || strings.ContainsFunc(r.Comment, unicode.IsControl) {
+		if utf8.RuneCountInString(r.Comment) > maxComment || len(r.Comment) > nftComment || !utf8.ValidString(r.Comment) || strings.ContainsAny(r.Comment, notInComment) || strings.ContainsFunc(r.Comment, unicode.IsControl) {
 			return invalid("comment", line)
 		}
 		if r.Ports == "" && r.Source == "" && r.Action == Deny && r.Protocol == Any {
@@ -156,6 +162,25 @@ func (p *Policy) Check() error {
 		}
 	}
 	return nil
+}
+
+// CheckSaved is Check for a policy read from disk. Earlier versions accepted longer comments and
+// typographic quotes; those are cut down to what is allowed now instead of losing the rules.
+func (p *Policy) CheckSaved() error {
+	for n := range p.Rules {
+		c := strings.Map(func(r rune) rune {
+			if strings.ContainsRune("\u2018\u2019\u201A\u201B", r) {
+				return -1
+			}
+			return r
+		}, p.Rules[n].Comment)
+		for len(c) > nftComment {
+			_, size := utf8.DecodeLastRuneInString(c)
+			c = c[:len(c)-size]
+		}
+		p.Rules[n].Comment = c
+	}
+	return p.Check()
 }
 
 func join[T fmt.Stringer](items []T) string {

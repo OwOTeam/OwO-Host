@@ -30,7 +30,8 @@ interface Protected {
 }
 interface View {
   backend: "nftables" | "windows";
-  status: { available: boolean; others: string[]; systemDefault: string };
+  /** off and missing are absent from an older helper. */
+  status: { available: boolean; others: string[]; systemDefault: string; off?: string[]; missing?: boolean };
   policy: Policy;
   protected: Protected[];
   trial: { policy: Policy; seconds: number } | null;
@@ -94,6 +95,8 @@ function Status({ view }: { view: View }) {
       <div className="card-body adm-stack">
         <p>{view.backend === "windows" ? t.fwWindowsBody : t.fwNftablesBody}</p>
         {!view.status.available && <Notice>{view.backend === "windows" ? t.fwWindowsUnavailable : t.fwNftMissing}</Notice>}
+        {!!view.status.off?.length && <Notice>{fmt(t.fwProfilesOff, { names: view.status.off.join(t.listSeparator) })}</Notice>}
+        {view.status.missing && <Notice>{t.fwMissing}</Notice>}
         {view.status.others.length > 0 && <Notice>{fmt(t.fwOthers, { names: view.status.others.join(t.listSeparator) })}</Notice>}
       </div>
     </section>
@@ -109,8 +112,13 @@ function Trial({ view, send, reload }: { view: View; send: Send; reload: Reload 
     const timer = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
   }, []);
+  // The helper takes the change back up to a second after this count ends, or later if the firewall
+  // refuses at first, so ask until the trial is gone.
   useEffect(() => {
-    if (left === 0) void reload();
+    if (left > 0) return;
+    void reload();
+    const timer = window.setInterval(() => void reload(), 1000);
+    return () => clearInterval(timer);
   }, [left, reload]);
   async function finish(action: "confirm" | "revert") {
     setBusy(true);
@@ -122,9 +130,9 @@ function Trial({ view, send, reload }: { view: View; send: Send; reload: Reload 
   return (
     <section className="fw-trial" aria-labelledby="fw-trial" role="region">
       <h2 id="fw-trial">{t.fwTrialTitle}</h2>
-      <p role="status">{fmt(t.fwTrialBody, { n: left })}</p>
+      <p role="status">{left > 0 ? fmt(t.fwTrialBody, { n: left }) : t.fwTrialOver}</p>
       <div className="buttons">
-        <button className="primary" disabled={busy} onClick={() => void finish("confirm")}>
+        <button className="primary" disabled={busy || left === 0} onClick={() => void finish("confirm")}>
           {t.fwKeep}
         </button>
         <button type="button" disabled={busy} onClick={() => void finish("revert")}>
