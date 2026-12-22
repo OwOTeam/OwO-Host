@@ -159,7 +159,7 @@ try {
   await page.getByRole("button", { name: "下载并更新" }).click();
   await dialog.getByRole("button", { name: "下载并更新" }).click();
   await page.getByText("sudo /usr/local/bin/owohost apply-update -data /var/lib/owohost").waitFor();
-  await page.getByText("sudo systemctl restart owohost").waitFor();
+  await page.getByText("sudo systemctl restart owohost-admin owohost").waitFor();
   await accessible("staged");
 
   // On a system service a root-owned helper finishes the job without a password: the page says

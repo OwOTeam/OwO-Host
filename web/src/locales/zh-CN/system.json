@@ -29,7 +29,7 @@
   "updConfirmTitle": "更新到 {tag}",
   "updConfirmBody": "面板会下载发布包，核对签名和哈希，再替换面板和 owohostctl 并重启。运行中的虚拟机不受影响，重启约需几秒，之后需要重新登录。旧程序的名字后加 .previous 保留，可用 owohost rollback 换回。",
   "updStaged": "已下载并验证，但面板无权改写程序文件。请在宿主机上运行下面的命令，再重启面板：",
-  "updStagedRestart": "安装后重启：sudo systemctl restart owohost",
+  "updStagedRestart": "安装后重启：sudo systemctl restart owohost-admin owohost",
   "updBlockedNoKey": "这个版本没有内置发布签名公钥，只能提示新版本，不能在线更新。",
   "updBlockedPlatform": "在线更新只支持 Windows 和 Linux 的 x64 版本。",
   "updBlockedNoAsset": "这个发布没有适用于本机系统的安装包。",

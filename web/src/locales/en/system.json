@@ -29,7 +29,7 @@
   "updConfirmTitle": "Update to {tag}",
   "updConfirmBody": "The panel downloads the release, checks its signature and hash, replaces the panel and owohostctl, and restarts. Running VMs are not affected. The restart takes a few seconds, after which you sign in again. The old programs are kept with .previous added to their names; owohost rollback restores them.",
   "updStaged": "Downloaded and verified, but the panel cannot overwrite the program file. Run the command below on the host, then restart the panel:",
-  "updStagedRestart": "Restart after installing: sudo systemctl restart owohost",
+  "updStagedRestart": "Restart after installing: sudo systemctl restart owohost-admin owohost",
   "updBlockedNoKey": "This build has no release signing key, so it can only announce new versions, not update online.",
   "updBlockedPlatform": "Online update supports only the x64 builds for Windows and Linux.",
   "updBlockedNoAsset": "This release has no package for this system.",
