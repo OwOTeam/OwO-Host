@@ -102,6 +102,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - `config set port` and `config set listen` take effect when another address or port was picked on the Settings page. During a trial they refuse and say until when.
 - A vmrest account set with `owohostctl` replaces the one saved on the Settings page.
 - VM directories with spaces, quotes or `%` in their name work with the Linux services.
+- Reinstalling goes on when the VM directory given earlier is gone or not mounted, and says so. `owohostctl rollback` after an installation brings back `owohostctl` too.
 - Reinstalling the program already installed no longer overwrites the version kept for rollback.
 - Host names a certificate cannot hold are refused with a hint instead of stopping the panel at start-up.
 - Windows: the panel no longer restarts in a tight loop when an updated program fails at once, keeps logging when the log file cannot be rotated, runs at normal priority, and shows system messages in readable text.

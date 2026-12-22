@@ -18,12 +18,17 @@ units=/etc/systemd/system
 id "$user" >/dev/null
 # The directories as systemd reads them: quoted where needed, % doubled.
 mounts=
+known=$(sed -n 's/^RequiresMountsFor=//p' "$units/owohost-guests.service" 2>/dev/null || true)
 for dir in "$@"; do
-  [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1; }
   word=${dir//%/%%}
   if [[ $word == *[[:space:]\"\'\\]* ]]; then
     word=${word//\\/\\\\}
     word="\"${word//\"/\\\"}\""
+  fi
+  if [[ ! -d $dir ]]; then
+    # One kept from the last installation may be gone or not mounted now; a new one is a typo.
+    [[ " $known " == *" $word "* ]] || { echo "missing directory $dir" >&2; exit 1; }
+    echo "Note: the VM directory $dir is not there now. It stays in the settings; if the VMs moved, install again with their new directory."
   fi
   mounts+="${mounts:+ }$word"
 done
@@ -36,21 +41,24 @@ autostart=yes autoapply=yes
 if turned_off owohost.service; then autostart=no; fi
 if turned_off owohost-update.path; then autoapply=no; fi
 
+# Copy, then rename: the old .previous may still be running (the root helper keeps the program it
+# started with), and a running program cannot be overwritten in place.
+keep_previous() {
+  [[ -x $1 ]] || return 0
+  cp -p "$1" "$1.previous.new"
+  mv -f "$1.previous.new" "$1.previous"
+}
+
 # Given the installed program itself (sudo owohostctl install), there is nothing to copy, and the
 # version kept for rollback must stay.
 if [[ ! $binary -ef /usr/local/bin/owohost ]]; then
-  # Keep the running version for rollback. Copy, then rename: the old .previous may still be
-  # running (the root helper keeps the program it started with), and a running program cannot be
-  # overwritten in place.
-  if [[ -x /usr/local/bin/owohost ]]; then
-    cp -p /usr/local/bin/owohost /usr/local/bin/owohost.previous.new
-    mv -f /usr/local/bin/owohost.previous.new /usr/local/bin/owohost.previous
-  fi
+  keep_previous /usr/local/bin/owohost
   install -m 755 "$binary" /usr/local/bin/owohost
 fi
 # owohostctl ships beside the panel; putting it on the PATH lets `sudo owohostctl ...` work.
 ctl=$(dirname "$binary")/owohostctl
 if [[ -x $ctl && ! $ctl -ef /usr/local/bin/owohostctl ]]; then
+  keep_previous /usr/local/bin/owohostctl # rollback switches both when their versions match
   install -m 755 "$ctl" /usr/local/bin/owohostctl
 fi
 install -D -m 755 "$here/stop-guests.sh" /usr/local/lib/owohost/stop-guests.sh

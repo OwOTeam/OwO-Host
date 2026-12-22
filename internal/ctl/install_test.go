@@ -136,13 +136,39 @@ func TestInstallScriptWithTheInstalledProgramKeepsTheRollbackCopy(t *testing.T) 
 	h := newScriptHost(t)
 	h.write("usr/local/bin/owohost", "current")
 	h.write("usr/local/bin/owohost.previous", "older")
+	h.write("usr/local/bin/owohostctl", "current ctl")
+	h.write("usr/local/bin/owohostctl.previous", "older ctl")
+	h.write("package/owohostctl", "new ctl")
 	h.run(filepath.Join(h.root, "usr/local/bin/owohost"), h.user)
-	if h.read("usr/local/bin/owohost") != "current" || h.read("usr/local/bin/owohost.previous") != "older" {
+	if h.read("usr/local/bin/owohost") != "current" || h.read("usr/local/bin/owohost.previous") != "older" || h.read("usr/local/bin/owohostctl.previous") != "older ctl" {
 		t.Fatal("reinstalling the installed program must not touch either copy")
 	}
 	h.run(filepath.Join(h.root, "package/owohost"), h.user)
 	if h.read("usr/local/bin/owohost") != "new" || h.read("usr/local/bin/owohost.previous") != "current" {
 		t.Fatal("another program is installed and the current one kept")
+	}
+	if h.read("usr/local/bin/owohostctl") != "new ctl" || h.read("usr/local/bin/owohostctl.previous") != "current ctl" {
+		t.Fatal("rollback needs owohostctl of the same version")
+	}
+}
+
+func TestInstallScriptGoesOnWithoutAKnownVMDirectory(t *testing.T) {
+	h := newScriptHost(t)
+	binary := filepath.Join(h.root, "package/owohost")
+	dir := filepath.Join(h.root, "Virtual Machines")
+	os.MkdirAll(dir, 0o755)
+	h.run(binary, h.user, dir)
+	os.Remove(dir)
+	if _, out := h.run(binary, h.user, dir); !strings.Contains(out, "is not there now") {
+		t.Fatalf("a directory that is gone since is named: %s", out)
+	}
+	if guests := h.read("etc/systemd/system/owohost-guests.service"); !strings.Contains(guests, dir) {
+		t.Fatalf("its disk may only be unmounted, so it stays:\n%s", guests)
+	}
+	cmd := exec.Command("bash", h.script, binary, h.user, filepath.Join(h.root, "typo"))
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(h.root, "stubs")+":"+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "missing directory") {
+		t.Fatalf("a new directory must exist: %v\n%s", err, out)
 	}
 }
 

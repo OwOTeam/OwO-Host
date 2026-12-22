@@ -137,7 +137,7 @@ Protected VMs are configured via `-protect <name>`, verified server-side. Force 
 
 Existing `owo-vm-production` and `owo-vm-test` units continue handling boot auto-start. Their `active` state does not prove the VM is running; the panel shows the live state reported by vmrest. VMs started from the panel are caught at host shutdown by `owohost-guests`.
 
-Install scripts are idempotent: a reinstall restarts what was running and keeps autostart and passwordless updates off when they were turned off. Update, upgrade and rollback restart `owohost-admin` first and `owohost` after it, each only if it was running: a new panel may ask for something an old helper does not know. Running VMs are not affected.
+Install scripts are idempotent: a reinstall restarts what was running and keeps autostart and passwordless updates off when they were turned off. A VM directory given earlier that is gone is only pointed out and kept, because its disk may just not be mounted; a new one must exist. Update, upgrade and rollback restart `owohost-admin` first and `owohost` after it, each only if it was running: a new panel may ask for something an old helper does not know. Running VMs are not affected.
 
 ### Key Decisions
 
