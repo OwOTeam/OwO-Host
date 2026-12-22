@@ -6,14 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>OwO! Host</title>
     <link rel="icon" type="image/svg+xml" href="/src/logo.svg" />
-    <script>
-      // Apply a saved theme before first paint so dark mode never flashes white.
-      try {
-        var saved = localStorage.getItem("owo-theme");
-        if (saved === "light" || saved === "dark")
-          document.documentElement.dataset.theme = saved;
-      } catch (e) {}
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,10 +1,9 @@
 // Update page and header chip with the update API faked. Needs a panel on :8780.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { base, signedIn } from "./session.mjs";
 
-const require = createRequire(import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -81,7 +80,7 @@ try {
           label + " overflow " + width,
         );
       }
-      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      await loadAxe(page);
       const result = await page.evaluate(() =>
         window.axe.run(document, {
           runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] },

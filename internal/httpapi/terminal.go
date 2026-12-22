@@ -44,6 +44,15 @@ func ClosedFunc(record *journal.Journal) func(terminal.Info, string) {
 	}
 }
 
+// TerminalOwner tells terminal.NewTable whether the login that opened a terminal may keep it:
+// terminals are for super users only.
+func TerminalOwner(gate *auth.Gate) func(token string) bool {
+	return func(token string) bool {
+		a, ok := gate.Owner(token)
+		return ok && a.Super
+	}
+}
+
 // elevated refuses the request unless the password was entered again recently.
 func (t *Terminal) elevated(w http.ResponseWriter, r *http.Request) bool {
 	if t.Gate.Elevated(sessionToken(r)) {

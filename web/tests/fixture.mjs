@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { fillLogin, signInHelper } from "./signin.mjs";
 
-const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 export const shots = process.env.SHOTS; // a folder for screenshots to look at
 
@@ -74,7 +73,7 @@ export async function accessible(page, label) {
         await page.screenshot({ path: path.join(shots, `${label}-${theme}-${width}.png`), fullPage: true });
       }
     }
-    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await loadAxe(page);
     const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
     assert.deepEqual(result.violations.map((v) => `${label} ${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
   }

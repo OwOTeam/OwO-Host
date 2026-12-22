@@ -1,11 +1,10 @@
 // Peers page with its API stood in by the page's routes: a code, a discovered panel, pairing, a
 // peer's status, a message and unpairing. Needs a panel from devpanel.mjs.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { base, devPassword, signedIn } from "./session.mjs";
 
-const require = createRequire(import.meta.url);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const page = await (await signedIn(browser)).newPage();
@@ -112,7 +111,7 @@ try {
       await page.setViewportSize({ width, height: 900 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflows at ${width} (${theme})`);
     }
-    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await loadAxe(page);
     const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
     assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
   }
@@ -153,7 +152,7 @@ try {
     const accept = page.getByRole("dialog", { name: "接受 ubuntu 的新证书？" });
     const shown = (await accept.locator("dd").allTextContents()).map((s) => s.replaceAll(" ", ""));
     assert.deepEqual(shown, [fp, renewed], "both fingerprints in full");
-    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await loadAxe(page);
     const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
     assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
     await page.setViewportSize({ width: 390, height: 900 });

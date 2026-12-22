@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { base, signedIn } from "./session.mjs";
-const require = createRequire(import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -199,7 +198,7 @@ try {
       }));
       assert.deepEqual(bar, { height: 44, scrolls: false, overflow: "visible", rows: 1 }, "tab bar " + width);
     }
-    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await loadAxe(page);
     const audit = await page.evaluate(() =>
       window.axe.run(document, {
         runOnly: {

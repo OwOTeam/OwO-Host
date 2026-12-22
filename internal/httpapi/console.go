@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"owohost/internal/auth"
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
 	"owohost/internal/vnc"
@@ -29,13 +28,12 @@ type Consoles interface {
 // Console relays VMware's VNC console of a machine to the browser. The panel signs in to VNC
 // itself, so the password never leaves the host.
 type Console struct {
-	Gate     *auth.Gate
 	Machines *inventory.Monitor
 	Consoles Consoles
 	// Resize asks the guest for a resolution. Codes: noTools, unsupported, screenFailed.
 	Resize func(ctx context.Context, vmxPath string, width, height int) (code string)
 	Record *journal.Journal
-	// Check is how often a relay makes sure its session is still signed in.
+	// Check is how often a relay makes sure its user may still use it.
 	Check time.Duration
 }
 
@@ -60,7 +58,7 @@ var consoleStatus = map[string]int{
 
 func RegisterConsole(mux *http.ServeMux, c *Console) {
 	if c.Check == 0 {
-		c.Check = 15 * time.Second
+		c.Check = recheck
 	}
 	mux.HandleFunc("GET /api/v1/vms/{id}/console", func(w http.ResponseWriter, r *http.Request) {
 		m, ok := c.machine(r.PathValue("id"))
@@ -124,7 +122,7 @@ func RegisterConsole(mux *http.ServeMux, c *Console) {
 		}
 		note("console", "", "ok")
 		started := time.Now()
-		reason := c.relay(r.Context(), conn, upstream, sessionToken(r))
+		reason := c.relay(r.Context(), conn, upstream, func() bool { return stillAllowed(r) })
 		note("consoleClose", time.Since(started).Round(time.Second).String(), reason)
 	})
 }
@@ -173,9 +171,9 @@ func (c *Console) open(ctx context.Context, m inventory.Machine) (net.Conn, stri
 	return conn, ""
 }
 
-// relay greets the browser and copies both ways until one side ends or the session does. It
-// says why it ended: closed (the browser), consoleEnded (VMware), signedOut.
-func (c *Console) relay(ctx context.Context, conn *websocket.Conn, upstream net.Conn, token string) string {
+// relay greets the browser and copies both ways until one side ends or the user may no longer use
+// it. It says why it ended: closed (the browser), consoleEnded (VMware), signedOut.
+func (c *Console) relay(ctx context.Context, conn *websocket.Conn, upstream net.Conn, may func() bool) string {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	conn.SetReadLimit(1 << 20) // pasted text goes in one message
@@ -218,7 +216,7 @@ func (c *Console) relay(ctx context.Context, conn *websocket.Conn, upstream net.
 		case <-done:
 			return reason
 		case <-tick.C:
-			if !c.Gate.Valid(token) {
+			if !may() {
 				end("signedOut")
 			}
 		}

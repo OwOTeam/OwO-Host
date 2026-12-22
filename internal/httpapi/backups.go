@@ -26,12 +26,7 @@ func RegisterBackups(mux *http.ServeMux, a *Admin) {
 			return
 		}
 		if err := a.Gate.Confirm(r.Context(), sessionToken(r), clientAddress(r), body.Password); err != nil {
-			status, code := loginFailure(err)
-			if code == "wrongPassword" {
-				status = http.StatusForbidden // the session itself is fine
-			}
-			a.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: "confirm", Result: code})
-			reply(w, status, map[string]string{"error": code})
+			passwordRefused(w, r, a.Record, "confirm", err)
 			return
 		}
 		// A delete runs to the end even if the browser goes away, so the journal says what happened.

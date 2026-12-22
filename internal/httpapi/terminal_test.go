@@ -30,7 +30,7 @@ func TestTerminalNeedsThePasswordAgainAndStaysWithItsOwner(t *testing.T) {
 	gate := testGate()
 	record := journal.Open("")
 	data := t.TempDir()
-	table := terminal.NewTable(gate.Valid, ClosedFunc(record))
+	table := terminal.NewTable(TerminalOwner(gate), ClosedFunc(record))
 	mux := http.NewServeMux()
 	RegisterSettings(mux, true)
 	RegisterTerminal(mux, &Terminal{
@@ -153,7 +153,7 @@ func TestConnectionsCanUseTheHostsKeys(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	RegisterTerminal(mux, &Terminal{
-		Gate: gate, Table: terminal.NewTable(gate.Valid, ClosedFunc(record)), Record: record,
+		Gate: gate, Table: terminal.NewTable(TerminalOwner(gate), ClosedFunc(record)), Record: record,
 		Connections: connections.Open(data), Keys: sshkeys.OpenStore(data),
 		KnownHosts: filepath.Join(data, "known_hosts"), Authorized: filepath.Join(sshDir, "authorized_keys"),
 	})

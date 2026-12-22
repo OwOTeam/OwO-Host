@@ -16,7 +16,7 @@ const (
 	MaxPerOwner = 4
 	IdleAfter   = 30 * time.Minute
 	attachLimit = 30 * time.Second // a terminal nobody connects to closes
-	sweepEvery  = 10 * time.Second
+	sweepEvery  = 5 * time.Second
 )
 
 var (
@@ -48,7 +48,7 @@ type entry struct {
 	once     sync.Once
 }
 
-// Table holds the open terminals. alive reports whether a login session still exists; closed is
+// Table holds the open terminals. alive reports whether a login session may keep its terminals; closed is
 // told once about every terminal that ends, with how long it ran and why.
 type Table struct {
 	alive  func(owner string) bool
@@ -163,7 +163,7 @@ func (t *Table) take(match func(*entry) bool) []*entry {
 	return out
 }
 
-// Sweep closes terminals whose login ended, that sat idle too long, or that nobody connected to.
+// Sweep closes terminals whose login ended or lost its rights, that sat idle too long, or that nobody connected to.
 func (t *Table) Sweep() {
 	now := t.now()
 	reasons := map[*entry]string{}

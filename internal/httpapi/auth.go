@@ -11,8 +11,10 @@ import (
 	"owohost/internal/auth"
 	"owohost/internal/entry"
 	"owohost/internal/journal"
+	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -27,26 +29,57 @@ func cookieValue(c *http.Cookie) string {
 	return c.Value
 }
 
-// Secure wraps every request: it checks the Host header, refuses cross-origin writes and requires
-// a session for the API. The signed-in account travels in the request's context.
+// contentPolicy lets the page load only what the panel serves. The terminal and the console write
+// their own style elements, and QR codes and console cursors are data: images. No page may frame it.
+const contentPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// bodyWait is how long a browser that is not signed in, or another panel, may take to send a
+// request's body. Signed-in uploads may take as long as they need.
+var bodyWait = 30 * time.Second
+
+// recheck is how often a console or event stream makes sure it may stay open.
+var recheck = 5 * time.Second
+
+// Secure is SecureHosts for a fixed list of host names.
 func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *entry.Gate, hosts []string, record *journal.Journal) http.Handler {
+	return SecureHosts(mux, gate, policy, door, func(name string) bool { return slices.Contains(hosts, name) }, record)
+}
+
+// SecureHosts wraps every request: it checks the Host header, refuses cross-origin writes and
+// requires a session for the API. The signed-in account travels in the request's context.
+func SecureHosts(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *entry.Gate, known func(host string) bool, record *journal.Journal) http.Handler {
 	registerSession(mux, gate, policy, record)
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentPolicy)
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		token, client := sessionToken(r), clientAddress(r)
+		account, authenticated := gate.Session(token, client)
+		if !authenticated && r.ContentLength != 0 {
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyWait))
+		}
 		name, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
 			name = strings.Trim(r.Host, "[]")
 		}
-		if !slices.Contains(hosts, strings.ToLower(name)) {
-			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
+		if !known(strings.ToLower(name)) {
+			// With an entry only someone who knows it learns why; to a scan nothing is here.
+			if door.Path() == "" || door.IsEntry(r.URL.Path) {
+				http.Error(w, "unknown host: add it with owohostctl config host add "+name, http.StatusMisdirectedRequest)
+			} else {
+				http.NotFound(w, r)
+			}
 			return
 		}
 		// Other panels prove themselves per request (a token, or a one-time pairing code), never
 		// with a browser's cookies, so they skip the entry and the session.
 		if strings.HasPrefix(r.URL.Path, peerPrefix) {
 			// Only the peer routes themselves: anything else under the prefix, even the page's
-			// catch-all, answers like an empty server.
-			if h, pattern := mux.Handler(r); strings.Contains(pattern, " "+peerPrefix) {
+			// catch-all or a path the mux would redirect, answers like an empty server.
+			if h, pattern := mux.Handler(r); strings.Contains(pattern, " "+peerPrefix) && path.Clean(r.URL.Path) == r.URL.Path {
 				h.ServeHTTP(w, r)
 			} else {
 				http.NotFound(w, r)
@@ -64,13 +97,18 @@ func Secure(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door *ent
 			http.NotFound(w, r)
 			return
 		}
-		if account, ok := gate.Session(sessionToken(r)); ok {
+		if authenticated {
 			p := policy.Get()
 			if strings.HasPrefix(r.URL.Path, "/api/") && !allowed(account, p, r) {
 				reply(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
 				return
 			}
-			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, signedIn{account, p.Levels(account)}))
+			request := r
+			still := func() bool {
+				now, ok := gate.Session(token, client)
+				return ok && allowed(now, policy.Get(), request)
+			}
+			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, signedIn{account, p.Levels(account), still}))
 		} else if strings.HasPrefix(r.URL.Path, "/api/") && !open(r) {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
 			return
@@ -90,6 +128,7 @@ type accountKey struct{}
 type signedIn struct {
 	account auth.Account
 	levels  map[access.Section]access.Level
+	still   func() bool // whether the account could make the same request now
 }
 
 // accountOf is the signed-in account of a request that passed Secure.
@@ -102,6 +141,13 @@ func accountOf(r *http.Request) (auth.Account, bool) {
 func may(r *http.Request, section access.Section, level access.Level) bool {
 	s, _ := r.Context().Value(accountKey{}).(signedIn)
 	return s.levels[section] >= level
+}
+
+// stillAllowed says whether the session that made the request goes on and may still make it. What
+// stays open for long asks again every recheck.
+func stillAllowed(r *http.Request) bool {
+	s, ok := r.Context().Value(accountKey{}).(signedIn)
+	return !ok || s.still() // without an account the route is open to everyone
 }
 
 // userName is who made the request, for the operations journal.
@@ -164,9 +210,22 @@ func loginFailure(err error) (int, string) {
 	return http.StatusInternalServerError, "invalid"
 }
 
+// passwordRefused answers a wrong password given again by someone signed in, and records it like a
+// failed login: it guesses the same password.
+func passwordRefused(w http.ResponseWriter, r *http.Request, record *journal.Journal, action string, err error) {
+	status, code := loginFailure(err)
+	if code == "wrongPassword" {
+		status = http.StatusForbidden // the session itself is fine
+	}
+	if !errors.Is(err, auth.ErrStillLocked) {
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: action, Result: code})
+	}
+	reply(w, status, map[string]string{"error": code})
+}
+
 func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
-		account, ok := gate.Session(sessionToken(r))
+		account, ok := gate.Session(sessionToken(r), clientAddress(r))
 		answer := map[string]any{"schemaVersion": 1, "authenticated": ok}
 		if ok {
 			answer["user"] = account
@@ -189,6 +248,11 @@ func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, 
 			return
 		}
 		status, code := loginFailure(err)
+		// One entry per lockout: a flood of refused logins must not push the others out.
+		if errors.Is(err, auth.ErrStillLocked) {
+			reply(w, status, map[string]string{"error": code})
+			return
+		}
 		// The name someone tried is kept, like sshd does, so a guessing run is visible.
 		record.Add(journal.Entry{Client: clientAddress(r), User: shorten(body.User, 32), Kind: "login", Result: code})
 		if status >= 500 {
@@ -215,13 +279,7 @@ func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, 
 			reply(w, http.StatusOK, map[string]any{"result": "ok", "seconds": int(auth.ElevatedTTL.Seconds())})
 			return
 		}
-		status, code := loginFailure(err)
-		if code == "wrongPassword" {
-			status = http.StatusForbidden // the session itself is fine
-		}
-		// Failed attempts are recorded like failed logins; they guess the same password.
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: "elevate", Result: code})
-		reply(w, status, map[string]string{"error": code})
+		passwordRefused(w, r, record, "elevate", err)
 	})
 }
 

@@ -106,7 +106,7 @@ func TestConsoleRelaysVNCForSignedInBrowsersOnly(t *testing.T) {
 		return ""
 	}
 	mux := http.NewServeMux()
-	RegisterConsole(mux, &Console{Gate: gate, Machines: monitor, Consoles: consoles, Resize: resize, Record: record, Check: 20 * time.Millisecond})
+	RegisterConsole(mux, &Console{Machines: monitor, Consoles: consoles, Resize: resize, Record: record, Check: 20 * time.Millisecond})
 	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)

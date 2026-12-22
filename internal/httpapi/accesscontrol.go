@@ -65,7 +65,7 @@ func RegisterAccess(mux *http.ServeMux, gate *auth.Gate, store *access.Store, di
 			reply(w, status, map[string]string{"error": result, "detail": err.Error()})
 			return
 		}
-		// Whoever lost their place in a group is signed out now, not at the next minute's check.
+		// Whoever lost their place in a group is signed out now, not at the next check.
 		gate.Refresh(context.WithoutCancel(r.Context()))
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "policy": saved})
 	})

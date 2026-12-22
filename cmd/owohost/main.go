@@ -277,7 +277,7 @@ func run() error {
 		machines := manage.New(client, operations, m, library, *vmDir)
 		machines.UsePlaces(folders)
 		httpapi.RegisterManage(mux, m, machines, library, record)
-		httpapi.RegisterConsole(mux, &httpapi.Console{Gate: gate, Machines: m, Consoles: machines, Resize: client.SetScreen, Record: record})
+		httpapi.RegisterConsole(mux, &httpapi.Console{Machines: m, Consoles: machines, Resize: client.SetScreen, Record: record})
 		httpapi.RegisterPlaces(mux, gate, folders, record)
 		httpapi.RegisterNetworks(mux, client, record)
 	}
@@ -339,7 +339,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("terminal: %w", err)
 		}
-		terminals = terminal.NewTable(gate.Valid, httpapi.ClosedFunc(record))
+		terminals = terminal.NewTable(httpapi.TerminalOwner(gate), httpapi.ClosedFunc(record))
 		httpapi.RegisterTerminal(mux, &httpapi.Terminal{
 			Gate: gate, Table: terminals, Record: record,
 			Connections: connections.Open(*dataDir), Keys: sshkeys.OpenStore(*dataDir),

@@ -21,6 +21,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
 
 - Playwright scripts run with plain `node`; each file states what it needs. Some need a panel + `cycle` mock on a port, others start their own `bin/owohost` and `bin/mock-vmrest` (build them first: `go build -o bin/owohost ./cmd/owohost && go build -o bin/mock-vmrest ./cmd/mock-vmrest`). The table is in README "开发与验证".
 - Point at a different panel with `OWOHOST_TEST_URL=http://127.0.0.1:<port>`.
+- The panel's Content-Security-Policy refuses script elements a test adds. Load axe with `loadAxe(page)` from `web/tests/axe.mjs`, not `page.addScriptTag`.
 - Which test covers which page:
 
   | Page | Test |

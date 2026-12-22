@@ -25,6 +25,8 @@ func registerSnapshot[T any](mux *http.ServeMux, path string, view func() (T, <-
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("X-Accel-Buffering", "no")
 		rc := http.NewResponseController(w)
+		tick := time.NewTicker(recheck)
+		defer tick.Stop()
 		for {
 			snapshot, changed := view()
 			data, err := json.Marshal(snapshot)
@@ -36,10 +38,17 @@ func registerSnapshot[T any](mux *http.ServeMux, path string, view func() (T, <-
 				return
 			}
 			rc.SetWriteDeadline(time.Time{})
-			select {
-			case <-r.Context().Done():
-				return
-			case <-changed:
+			for waiting := true; waiting; {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-tick.C:
+					if !stillAllowed(r) {
+						return
+					}
+				case <-changed:
+					waiting = false
+				}
 			}
 		}
 	})

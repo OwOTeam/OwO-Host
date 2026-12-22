@@ -6,14 +6,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { fillLogin, signInHelper } from "./signin.mjs";
 
-const require = createRequire(import.meta.url);
 const bin = (name) =>
   fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
   (process.platform === "win32" ? ".exe" : "");
@@ -102,7 +101,7 @@ try {
         );
         assert.deepEqual(wide, [], `${label} overflow ${theme} ${width}`);
       }
-      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      await loadAxe(page);
       const result = await page.evaluate(() =>
         window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }),
       );

@@ -6,6 +6,9 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"maps"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -14,7 +17,7 @@ import (
 const (
 	SessionTTL   = 12 * time.Hour
 	ElevatedTTL  = 5 * time.Minute
-	RecheckEvery = time.Minute // how soon a removed or locked account loses its sessions
+	RecheckEvery = 15 * time.Second // how soon a removed or locked account loses its sessions
 	maxFailures  = 5
 	lockout      = time.Minute
 	maxPassword  = 512 // longer than any system accepts; refused before it reaches the system
@@ -23,6 +26,7 @@ const (
 var (
 	ErrWrongPassword = errors.New("wrong user name or password")
 	ErrLocked        = errors.New("too many failed logins")
+	ErrStillLocked   = fmt.Errorf("%w; already told", ErrLocked) // every refusal of a lockout after the first
 	ErrNoSession     = errors.New("not signed in")
 	ErrNotAllowed    = errors.New("this account may not use the panel")
 	ErrUnavailable   = errors.New("the system cannot check passwords now")
@@ -47,13 +51,21 @@ type Verifier interface {
 	Lookup(ctx context.Context, name string) (Account, error)
 }
 
+// failure is one wrong password.
+type failure struct {
+	name string // the account it was for
+	at   time.Time
+}
+
+// attempts are the recent failures of one client address.
 type attempts struct {
-	count int
-	until time.Time
+	failures []failure
+	told     bool // its lockout was reported once
 }
 
 type session struct {
 	account  Account
+	client   string // the address that signed in, see origin
 	expiry   time.Time
 	elevated time.Time // until when sensitive actions need no password again
 }
@@ -67,21 +79,31 @@ type Gate struct {
 	guess    sync.Mutex // one password check at a time, so guesses cannot run in parallel
 	mu       sync.Mutex
 	sessions map[string]session
-	failed   map[string]attempts // client address
+	failed   map[string]attempts // by origin
 }
 
 func NewGate(v Verifier, allow func(Account) bool) *Gate {
 	return &Gate{verify: v, allow: allow, now: time.Now, sessions: map[string]session{}, failed: map[string]attempts{}}
 }
 
+// origin is the client address sessions and failures belong to. This machine counts as one address,
+// whether the browser reaches it over IPv4 or IPv6.
+func origin(client string) string {
+	ip, err := netip.ParseAddr(client)
+	switch {
+	case err != nil:
+		return client
+	case ip.Unmap().IsLoopback():
+		return "loopback"
+	}
+	return ip.Unmap().String()
+}
+
 // check verifies a password for client and counts failures; the caller holds g.guess.
 func (g *Gate) check(ctx context.Context, client, name, password string) (Account, error) {
-	g.mu.Lock()
-	failure := g.failed[client]
-	locked := failure.count >= maxFailures && g.now().Before(failure.until)
-	g.mu.Unlock()
-	if locked {
-		return Account{}, ErrLocked
+	client = origin(client)
+	if err := g.locked(client); err != nil {
+		return Account{}, err
 	}
 	var a Account
 	err := ErrWrongPassword
@@ -90,18 +112,46 @@ func (g *Gate) check(ctx context.Context, client, name, password string) (Accoun
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if errors.Is(err, ErrWrongPassword) {
-		if failure.count >= maxFailures {
-			failure = attempts{} // the lockout ran out: count afresh
-		}
-		g.failed[client] = attempts{failure.count + 1, g.now().Add(lockout)}
+	switch {
+	case errors.Is(err, ErrWrongPassword):
+		g.failed[client] = attempts{failures: append(g.failed[client].failures, failure{name, g.now()})}
+		return Account{}, err
+	case err != nil:
 		return Account{}, err
 	}
-	if err != nil {
-		return Account{}, err
-	}
-	delete(g.failed, client)
+	// Only this account's own failures: a guesser must not clear the others by signing in as themselves.
+	g.forget(client, func(f failure) bool { return f.name == name })
 	return a, nil
+}
+
+// locked refuses a client with maxFailures within the lockout time, until that time has passed
+// since the last one.
+func (g *Gate) locked(client string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	old := func(f failure) bool { return g.now().Sub(f.at) >= lockout }
+	maps.DeleteFunc(g.failed, func(_ string, a attempts) bool { return old(a.failures[len(a.failures)-1]) })
+	a := g.failed[client]
+	if len(a.failures) < maxFailures {
+		g.forget(client, old)
+		return nil
+	}
+	if a.told {
+		return ErrStillLocked
+	}
+	a.told = true
+	g.failed[client] = a
+	return ErrLocked
+}
+
+// forget drops a client's failures that match; the caller holds g.mu.
+func (g *Gate) forget(client string, match func(failure) bool) {
+	left := slices.DeleteFunc(g.failed[client].failures, match)
+	if len(left) == 0 {
+		delete(g.failed, client)
+		return
+	}
+	g.failed[client] = attempts{failures: left}
 }
 
 // current returns the live session for token; the caller holds g.mu.
@@ -130,27 +180,35 @@ func (g *Gate) Login(ctx context.Context, client, name, password string) (string
 		}
 	}
 	token := rand.Text()
-	g.sessions[token] = session{account: a, expiry: now.Add(SessionTTL)}
+	g.sessions[token] = session{account: a, client: origin(client), expiry: now.Add(SessionTTL)}
 	return token, a, nil
 }
 
-// Session returns the signed-in account for token.
-func (g *Gate) Session(token string) (Account, bool) {
+// Session returns the signed-in account for a request from client. A session belongs to the address
+// that signed in: browsers send cookies to every port of a host, so another service there can see
+// the token. From anywhere else it counts as signed out, and the session itself goes on.
+func (g *Gate) Session(token, client string) (Account, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	s, ok := g.current(token)
+	if !ok || s.client != origin(client) {
+		return Account{}, false
+	}
+	return s.account, true
+}
+
+// Owner is the account of a session that is still signed in, for what it opened earlier.
+func (g *Gate) Owner(token string) (Account, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	s, ok := g.current(token)
 	return s.account, ok
 }
 
-func (g *Gate) Valid(token string) bool {
-	_, ok := g.Session(token)
-	return ok
-}
-
 // Confirm checks the signed-in user's password for one action and grants nothing beyond it: for
 // actions that must ask every time. Wrong guesses count towards the same lockout as logins.
 func (g *Gate) Confirm(ctx context.Context, token, client, password string) error {
-	a, ok := g.Session(token)
+	a, ok := g.Session(token, client)
 	if !ok {
 		return ErrNoSession
 	}
