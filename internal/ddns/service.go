@@ -49,6 +49,7 @@ type Service struct {
 	opts    Options
 	now     func() time.Time
 	running sync.Mutex    // one check, or one change at the provider, at a time
+	writing sync.Mutex    // held while a check writes a record, and to stop it from writing one
 	wake    chan struct{} // the interval changed, or there is something new to check
 
 	mu        sync.Mutex
@@ -191,6 +192,9 @@ func (s *Service) Check(ctx context.Context) bool {
 		if ctx.Err() == context.Canceled {
 			return false // the panel stops; that is not the record's failure
 		}
+		if errors.Is(err, errStopped) {
+			continue
+		}
 		allOK = allOK && err == nil
 		s.finish(b, ips[b.Type], before, changed, err)
 	}
@@ -219,6 +223,9 @@ func (s *Service) address(ctx context.Context, kind string) (netip.Addr, error) 
 
 // sync makes the provider's record say ip. It reads the record first, so a change made elsewhere
 // is noticed and an unchanged address costs no write. before is the record it found.
+//
+// A check can take minutes, so right before a write it looks whether the binding still stands: once
+// Enable, Remove or ForgetToken has returned, nothing of the kind is written any more.
 func (s *Service) sync(ctx context.Context, token string, b Binding, ip netip.Addr) (before Record, changed bool, err error) {
 	found, err := s.opts.Provider.Find(ctx, token, b.ZoneID, b.Type, b.Name)
 	switch {
@@ -228,13 +235,30 @@ func (s *Service) sync(ctx context.Context, token string, b Binding, ip netip.Ad
 		return before, false, fail(CodeMultiple)
 	case len(found) == 0:
 		before.Proxied = b.Proxied
-		return before, true, s.opts.Provider.Create(ctx, token, b.ZoneID, Record{Type: b.Type, Name: b.Name, Content: ip.String(), Proxied: b.Proxied})
+		return before, true, s.write(token, b, func() error {
+			return s.opts.Provider.Create(ctx, token, b.ZoneID, Record{Type: b.Type, Name: b.Name, Content: ip.String(), Proxied: b.Proxied})
+		})
 	case sameIP(found[0].Content, ip):
 		return found[0], false, nil
 	}
 	r := found[0]
 	r.Content = ip.String()
-	return found[0], true, s.opts.Provider.Update(ctx, token, b.ZoneID, r, nil)
+	return found[0], true, s.write(token, b, func() error { return s.opts.Provider.Update(ctx, token, b.ZoneID, r, nil) })
+}
+
+// errStopped means the binding was turned off or removed, or the token taken away, during a check.
+var errStopped = errors.New("stopped meanwhile")
+
+func (s *Service) write(token string, b Binding, change func() error) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	s.mu.Lock()
+	stands := s.token == token && slices.ContainsFunc(s.bindings, func(x Binding) bool { return x.ID == b.ID && x.Enabled })
+	s.mu.Unlock()
+	if !stands {
+		return errStopped
+	}
+	return change()
 }
 
 func sameIP(text string, ip netip.Addr) bool {
@@ -299,6 +323,8 @@ func (s *Service) SetToken(ctx context.Context, raw string) error {
 
 // ForgetToken removes the token; the bindings stay and wait for another.
 func (s *Service) ForgetToken() error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.save("", s.interval, s.bindings)
@@ -452,6 +478,8 @@ func (s *Service) roomFor(b Binding) error {
 
 // Enable starts or stops updating a record; the record itself stays as it is.
 func (s *Service) Enable(id string, on bool) (Binding, error) {
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list := slices.Clone(s.bindings)
@@ -471,6 +499,8 @@ func (s *Service) Enable(id string, on bool) (Binding, error) {
 
 // Remove stops updating a record and forgets it. The record stays at the provider.
 func (s *Service) Remove(id string) (Binding, error) {
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := slices.IndexFunc(s.bindings, func(b Binding) bool { return b.ID == id })

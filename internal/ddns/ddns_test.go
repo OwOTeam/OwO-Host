@@ -20,6 +20,7 @@ type fakeDNS struct {
 	records []Record
 	writes  int
 	err     error
+	finding func() // runs while a check waits for the provider
 }
 
 func (f *fakeDNS) Zones(_ context.Context, t string) ([]Zone, error) {
@@ -32,6 +33,9 @@ func (f *fakeDNS) List(_ context.Context, _, _ string) ([]Record, error) {
 	return f.records, f.err
 }
 func (f *fakeDNS) Find(_ context.Context, _, _, kind, name string) ([]Record, error) {
+	if f.finding != nil {
+		f.finding()
+	}
 	var out []Record
 	for _, r := range f.records {
 		if r.Type == kind && r.Name == name {
@@ -123,6 +127,40 @@ func TestRecordFollowsTheAddress(t *testing.T) {
 	}
 	if !again.Check(t.Context()) || len(f.dns.records) != 1 {
 		t.Fatal("the record should be back")
+	}
+}
+
+// Whoever turns a record off wants to point it elsewhere: a check that is under way must not put this
+// host's address back.
+func TestACheckUnderWayStopsWithItsRecord(t *testing.T) {
+	for name, stop := range map[string]func(*fixture, string) error{
+		"off":     func(f *fixture, id string) error { _, err := f.Enable(id, false); return err },
+		"removed": func(f *fixture, id string) error { _, err := f.Remove(id); return err },
+		"token":   func(f *fixture, _ string) error { return f.ForgetToken() },
+		"still on": func(f *fixture, id string) error {
+			_, err := f.Enable(id, true)
+			return err
+		},
+	} {
+		f := start(t, t.TempDir(), &fakeDNS{})
+		f.SetToken(t.Context(), token)
+		b, err := f.Add(t.Context(), NewBinding{ZoneID: "z1", Name: "home", Type: "A"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.dns.records[0].Content = "198.51.100.1"
+		f.dns.finding = func() {
+			if err := stop(f, b.ID); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		want := 1
+		if name == "still on" {
+			want = 2
+		}
+		if ok := f.Check(t.Context()); !ok || f.dns.writes != want || len(f.changes) != want-1 {
+			t.Errorf("%s: %v, %d writes, %+v", name, ok, f.dns.writes, f.changes)
+		}
 	}
 }
 
