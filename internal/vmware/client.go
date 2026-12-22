@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"owohost/internal/inventory"
 )
@@ -219,6 +220,9 @@ func displayName(vmxPath string) string {
 		return ""
 	}
 	name, _ := vmx.Parse(string(raw)).Get("displayName")
+	if strings.ContainsRune(name, utf8.RuneError) {
+		return "" // an encoding that cannot be read here; nobody could type such a name to confirm
+	}
 	return strings.TrimSpace(name)
 }
 

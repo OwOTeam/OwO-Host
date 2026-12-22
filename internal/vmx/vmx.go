@@ -9,19 +9,33 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
-// File keeps every line, so comments and keys it does not know survive an edit.
-type File struct{ lines []string }
+// File keeps every line as the bytes it was read from, so comments and keys it does not know survive
+// an edit in any encoding. Values are text: Get decodes them and Set encodes them.
+type File struct {
+	lines []string
+	page  int // code page of the file, or pageUnknown
+}
 
 var ErrValue = errors.New("vmx values cannot hold quotes or line breaks")
 
 func Parse(text string) *File {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	return &File{lines: strings.Split(strings.TrimSuffix(text, "\n"), "\n")}
+	f := &File{lines: strings.Split(strings.TrimSuffix(text, "\n"), "\n"), page: pageUTF8}
+	if name, named := f.Get(".encoding"); named {
+		f.page = pageOf(name)
+	} else if !utf8.ValidString(text) {
+		f.page = pageSystem
+	}
+	return f
 }
 
-// String uses \n; VMware reads both line endings.
+// Editable reports whether the panel knows the file's encoding. Changing any other could garble it.
+func (f *File) Editable() bool { return f.page != pageUnknown }
+
+// String is the file's content in its own encoding. It uses \n; VMware reads both line endings.
 func (f *File) String() string { return strings.Join(f.lines, "\n") + "\n" }
 
 func split(line string) (key, value string, ok bool) {
@@ -50,7 +64,7 @@ func (f *File) index(key string) int {
 func (f *File) Get(key string) (string, bool) {
 	if i := f.index(key); i >= 0 {
 		_, v, _ := split(f.lines[i])
-		return v, true
+		return decode(v, f.page), true
 	}
 	return "", false
 }
@@ -59,7 +73,11 @@ func (f *File) Set(key, value string) error {
 	if strings.ContainsAny(value, "\"\r\n") {
 		return ErrValue
 	}
-	line := key + ` = "` + value + `"`
+	raw, ok := encode(value, f.page)
+	if !ok {
+		return ErrEncoding
+	}
+	line := key + ` = "` + raw + `"`
 	if i := f.index(key); i >= 0 {
 		f.lines[i] = line
 	} else {
