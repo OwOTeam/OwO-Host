@@ -71,6 +71,48 @@ func TestUSBStorageListsOnlyDrivesOnUSBPorts(t *testing.T) {
 	}
 }
 
+// btrfs has a device number of its own in the mount table; LUKS, LVM and RAID show only as holders;
+// swap is not mounted at all.
+func TestUSBDrivesInUseAreNotEjected(t *testing.T) {
+	put := func(path, text string) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(text), 0o644)
+	}
+	for name, setUp := range map[string]func(p Paths){
+		"btrfs on a system folder": func(p Paths) {
+			put(p.Mountinfo, hostMountinfo+"91 22 0:47 /@ /srv/more rw shared:9 - btrfs /dev/sdb2 rw\n")
+		},
+		"btrfs over two drives": func(p Paths) { put(filepath.Join(p.Sys, "fs/btrfs/1234/devices/sdb2"), "") },
+		"LUKS or LVM":           func(p Paths) { put(filepath.Join(p.Sys, "block/sdb/sdb2/holders/dm-0"), "") },
+		"swap": func(p Paths) {
+			put(filepath.Join(p.Proc, "swaps"), "Filename\tType\n/dev/sdb2     partition\t1\t0\t-2\n")
+		},
+	} {
+		a, f, p := usbHost(t, hostMountinfo)
+		setUp(p)
+		if code, answer := call(t, a, "POST", "/v1/usb/eject", `{"disk":"sdb"}`); code != 403 || answer["error"] != "systemDisk" {
+			t.Errorf("%s: %d %v", name, code, answer)
+		}
+		if deleted, _ := os.ReadFile(filepath.Join(p.Sys, "block", "sdb", "device", "delete")); len(deleted) > 0 || len(f.calls) > 0 {
+			t.Errorf("%s: detached %q, ran %v", name, deleted, f.calls)
+		}
+	}
+	// A btrfs stick in the media folder is shown as mounted and unmounted before it goes.
+	a, f, p := usbHost(t, hostMountinfo+"91 22 0:47 / /media/owohost/Data rw - btrfs /dev/sdb2 rw\n")
+	put(filepath.Join(p.Sys, "fs/btrfs/1234/devices/sdb2"), "")
+	if code, answer := call(t, a, "POST", "/v1/usb/eject", `{"disk":"sdb"}`); code != 200 || !f.ran("systemd-umount --no-ask-password /media/owohost/Data") {
+		t.Fatalf("%d %v, ran %v", code, answer, f.calls)
+	}
+}
+
+func TestUSBLabelIsCutBetweenCharacters(t *testing.T) {
+	a, _, _ := usbHost(t, hostMountinfo)
+	name := filepath.Base(a.mountPoint(usbPart{Name: "sdb2", Label: strings.Repeat("备", 22)}))
+	if name != strings.Repeat("备", 21) {
+		t.Fatalf("%q", name)
+	}
+}
+
 func TestUSBMountGoesThroughSystemdIntoTheMediaFolder(t *testing.T) {
 	a, f, p := usbHost(t, hostMountinfo)
 	code, answer := call(t, a, "POST", "/v1/usb/mount", `{"partition":"sdb2","readOnly":true}`)

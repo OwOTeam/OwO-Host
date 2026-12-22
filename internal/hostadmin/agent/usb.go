@@ -18,7 +18,7 @@ import (
 
 // USB storage: the drives plugged into a USB port, their partitions and where they are mounted.
 // Only drives that hang off a USB port are touched, and only their mounts under the removable media
-// folders; a USB drive that holds a system folder is listed but refused.
+// folders; a USB drive that holds a system folder, or that something else has open, is listed but refused.
 
 // usbDisk is one drive on a USB port.
 type usbDisk struct {
@@ -27,7 +27,7 @@ type usbDisk struct {
 	Vendor     string    `json:"vendor,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Size       int64     `json:"size"`
-	System     bool      `json:"system"` // mounted somewhere other than the media folders
+	System     bool      `json:"system"` // mounted somewhere other than the media folders, or held
 	Partitions []usbPart `json:"partitions"`
 }
 
@@ -40,6 +40,12 @@ type usbPart struct {
 	Mounts    []string `json:"mounts"`
 	Mountable bool     `json:"mountable"`
 	dev       string   // major:minor
+	held      bool     // in use in a way unmounting does not end: LUKS, LVM, RAID, swap
+}
+
+// mount is one line of the host's mount table.
+type mount struct {
+	dev, source, path string
 }
 
 // mountableTypes are the file systems the panel offers to mount. Encrypted or LVM members are not.
@@ -95,16 +101,14 @@ func (a *Agent) scanUSB() ([]usbDisk, error) {
 		}
 		if len(d.Partitions) == 0 {
 			// A stick formatted without a partition table: the drive itself holds the file system.
-			if whole := a.partition(dir, name, mounts); whole.FSType != "" || len(whole.Mounts) > 0 {
+			if whole := a.partition(dir, name, mounts); whole.FSType != "" || len(whole.Mounts) > 0 || whole.held {
 				d.Partitions = append(d.Partitions, whole)
 			}
 		}
 		slices.SortFunc(d.Partitions, func(x, y usbPart) int { return strings.Compare(x.Name, y.Name) })
 		for _, p := range d.Partitions {
-			for _, m := range p.Mounts {
-				if !underMedia(m) {
-					d.System = true
-				}
+			if p.held || slices.ContainsFunc(p.Mounts, func(m string) bool { return !underMedia(m) }) {
+				d.System = true
 			}
 		}
 		disks = append(disks, d)
@@ -124,16 +128,32 @@ func portOf(link string) string {
 	return port
 }
 
-func (a *Agent) partition(dir, name string, mounts map[string][]string) usbPart {
+func (a *Agent) partition(dir, name string, mounts []mount) usbPart {
 	dev := readTrim(dir, "dev")
-	p := usbPart{Name: name, Size: sectors(dir), Mounts: mounts[dev], dev: dev}
-	if p.Mounts == nil {
-		p.Mounts = []string{}
+	p := usbPart{Name: name, Size: sectors(dir), Mounts: []string{}, dev: dev, held: a.held(dir, name)}
+	for _, m := range mounts {
+		// btrfs shows a device number of its own, but names the device it was mounted from.
+		if m.dev == dev || m.source == "/dev/"+name {
+			p.Mounts = append(p.Mounts, m.path)
+		}
+	}
+	// A btrfs over several devices names only one of them.
+	if members, _ := filepath.Glob(filepath.Join(a.Paths.Sys, "fs/btrfs/*/devices", name)); len(p.Mounts) == 0 && len(members) > 0 {
+		p.held = true
 	}
 	props := a.udevProps(dev)
 	p.FSType, p.Label = props["ID_FS_TYPE"], props["ID_FS_LABEL"]
 	p.Mountable = slices.Contains(mountableTypes, p.FSType)
 	return p
+}
+
+// held says whether another block device (LUKS, LVM, RAID) or swap uses the partition.
+func (a *Agent) held(dir, name string) bool {
+	if holders, _ := os.ReadDir(filepath.Join(dir, "holders")); len(holders) > 0 {
+		return true
+	}
+	swaps, _ := os.ReadFile(filepath.Join(a.Paths.Proc, "swaps"))
+	return slices.ContainsFunc(strings.Split(string(swaps), "\n"), func(line string) bool { return strings.HasPrefix(line, "/dev/"+name+" ") })
 }
 
 // udevProps reads what udev found out about a block device: its file system type and label.
@@ -151,20 +171,25 @@ func (a *Agent) udevProps(dev string) map[string]string {
 	return out
 }
 
-// hostMounts maps major:minor to mount points, from the host's own table (PID 1), because this
-// helper runs in a mount namespace of its own.
-func (a *Agent) hostMounts() (map[string][]string, error) {
+// hostMounts reads the host's own mount table (PID 1), because this helper runs in a mount
+// namespace of its own.
+func (a *Agent) hostMounts() ([]mount, error) {
 	data, err := os.ReadFile(a.Paths.Mountinfo)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]string{}
+	var out []mount
 	for _, line := range strings.Split(string(data), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 5 {
 			continue
 		}
-		out[f[2]] = append(out[f[2]], unescapeMount(f[4]))
+		m := mount{dev: f[2], path: unescapeMount(f[4])}
+		// After the separator: file system type, source, options.
+		if i := slices.Index(f, "-"); i > 0 && len(f) > i+2 {
+			m.source = unescapeMount(f[i+2])
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }
@@ -267,7 +292,7 @@ func (a *Agent) mountPoint(p usbPart) string {
 	}, p.Label)
 	base = strings.Trim(base, "._")
 	if len(base) > 64 {
-		base = base[:64]
+		base = strings.ToValidUTF8(base[:64], "") // the cut may split a character
 	}
 	if base == "" {
 		base = p.Name
