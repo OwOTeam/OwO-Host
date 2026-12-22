@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"io/fs"
 	"net/http"
 	"os"
@@ -101,13 +102,16 @@ func dirUsage(dir string, keep func(name string, modified time.Time) bool) (int6
 // cleanup removes one kind and answers with what is left of it.
 func (a *Agent) cleanup(r *http.Request) (any, error) {
 	id := r.PathValue("id")
+	apt := func(args ...string) error {
+		return a.packageJob(r, func(ctx context.Context) error { return a.apt(ctx, "cleanupFailed", args...) })
+	}
 	var out string
 	var err error
 	switch id {
 	case "aptCache":
-		out, err = a.Run.Run(r.Context(), "", "apt-get", "clean")
+		err = apt("clean")
 	case "autoremove":
-		out, err = a.Run.Run(r.Context(), "", "apt-get", "--yes", "--purge", "autoremove")
+		err = apt("autoremove", "--yes", "--purge")
 	case "journal":
 		out, err = a.Run.Run(r.Context(), "", "journalctl", "--vacuum-time="+strconv.Itoa(int(journalKeep.Hours()/24))+"d")
 	case "crash":
@@ -121,6 +125,9 @@ func (a *Agent) cleanup(r *http.Request) (any, error) {
 		}
 	default:
 		return nil, hostadmin.Fail(http.StatusNotFound, "notFound")
+	}
+	if hostadmin.AsError(err) != nil {
+		return nil, err
 	}
 	if err != nil {
 		return nil, &hostadmin.Error{Status: http.StatusBadGateway, Code: "cleanupFailed", Detail: lastLine(out)}

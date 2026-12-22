@@ -16,6 +16,10 @@ ExecStart=/usr/local/bin/owohost admin-agent -user @USER@ -access @ACCESS@ -pane
 Restart=on-failure
 RestartSec=5
 PrivateTmp=yes
+# Only the helper is asked to stop: it lets a running change finish (up to 80 seconds) instead of
+# losing the program it is waiting for. apt runs in a unit of its own and is not ended at all.
+KillMode=mixed
+TimeoutStopSec=90
 
 [Install]
 WantedBy=multi-user.target

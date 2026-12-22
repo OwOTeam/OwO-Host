@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -16,13 +17,14 @@ func (a *Agent) cockpitState(*http.Request) (any, error) {
 // installCockpit installs Cockpit's web console and starts its socket. Already installed, it only
 // makes sure the socket is on.
 func (a *Agent) installCockpit(r *http.Request) (any, error) {
-	if !a.Run.Has("cockpit-bridge") {
-		if err := a.aptInstall(r.Context(), cockpitPackages...); err != nil {
-			return nil, err
+	err := a.packageJob(r, func(ctx context.Context) error {
+		if !a.Run.Has("cockpit-bridge") {
+			if err := a.aptInstall(ctx, cockpitPackages...); err != nil {
+				return err
+			}
 		}
-	}
-	if _, err := a.run(r.Context(), time.Minute, "", "installFailed", "systemctl", "enable", "--now", "cockpit.socket"); err != nil {
-		return nil, err
-	}
-	return map[string]string{"result": "ok"}, nil
+		_, err := a.run(ctx, time.Minute, "", "installFailed", "systemctl", "enable", "--now", "cockpit.socket")
+		return err
+	})
+	return map[string]string{"result": "ok"}, err
 }

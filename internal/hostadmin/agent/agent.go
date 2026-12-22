@@ -100,12 +100,43 @@ type Runner interface {
 // Exec runs real programs. Output is forced to English so it can be matched.
 type Exec struct{}
 
+// maxOutput stops a program from filling the memory. It is well above the largest answer the
+// helper asks for: 20,000 journal entries as JSON, some 25 MB.
+const maxOutput = 64 << 20
+
+var errOutput = errors.New("the program wrote more output than the helper accepts")
+
+// Run ends the program with everything it started when ctx ends: runuser's child would otherwise
+// live on and keep the output open.
 func (Exec) Run(ctx context.Context, input string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive")
 	cmd.Stdin = strings.NewReader(input)
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+	var out capped
+	cmd.Stdout, cmd.Stderr = &out, &out
+	killGroup(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it succeeded; something it left running still holds the output
+	}
+	if err == nil && out.over {
+		err = errOutput
+	}
+	return out.String(), err
+}
+
+// capped keeps the first maxOutput bytes and drops the rest, so the program can still finish.
+type capped struct {
+	strings.Builder
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	keep := p[:min(len(p), maxOutput-c.Len())]
+	c.over = c.over || len(keep) < len(p)
+	c.Builder.Write(keep)
+	return len(p), nil
 }
 
 func (Exec) Has(name string) bool {
@@ -131,10 +162,15 @@ type Agent struct {
 	dnsWait  time.Duration      // how long a restarted DNS service may take to answer
 	mu       sync.Mutex         // one change at a time
 	guessed  map[string]guesses // wrong passwords for sudo accounts, by account; under mu
+
+	packages    sync.Mutex      // one package job at a time, beside the other changes
+	packageWait time.Duration   // how long a request waits for its package job
+	stopping    context.Context // ends when the helper is asked to stop
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
-	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second, guessed: map[string]guesses{}}
+	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second,
+		guessed: map[string]guesses{}, packageWait: 15 * time.Minute, stopping: context.Background()}
 	if runtime.GOOS == "windows" {
 		a.windows = true
 		a.firewall = windowsFirewall{}
@@ -153,7 +189,8 @@ func (a *Agent) features() []string {
 	return []string{"auth", "wireguard", "dns", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit", "backups"}
 }
 
-// Handler routes the operations. Every change holds the lock for its whole run.
+// Handler routes the operations. Every change holds the lock for its whole run, except those that
+// may run apt: they can take very long, so they are routed as reads and packageJob keeps them apart.
 func (a *Agent) Handler() http.Handler {
 	mux := http.NewServeMux()
 	read := func(pattern string, f func(*http.Request) (any, error)) { mux.HandleFunc(pattern, a.serve(f, false)) }
@@ -192,16 +229,16 @@ func (a *Agent) Handler() http.Handler {
 
 	read("GET /v1/vmio", a.vmio)
 	read("GET /v1/cleanup", a.cleanupList)
-	write("POST /v1/cleanup/{id}", a.cleanup)
+	read("POST /v1/cleanup/{id}", a.cleanup)
 	read("GET /v1/buzzer", a.speaker)
 	read("GET /v1/logs/{kind}", a.logs)
 	read("GET /v1/cockpit", a.cockpitState)
-	write("POST /v1/cockpit/install", a.installCockpit)
+	read("POST /v1/cockpit/install", a.installCockpit)
 	read("GET /v1/backups", a.backups)
 	write("DELETE /v1/backups/{kind}/{name}", a.deleteBackup)
 	write("POST /v1/buzzer", a.beep)
 	read("GET /v1/components", a.componentList)
-	write("POST /v1/components/{id}/install", a.installComponent)
+	read("POST /v1/components/{id}/install", a.installComponent)
 	read("GET /v1/wireguard", a.wireGuard)
 	write("POST /v1/wireguard/interfaces", a.createInterface)
 	write("DELETE /v1/wireguard/interfaces/{name}", a.deleteInterface)
@@ -291,10 +328,14 @@ func decode(r *http.Request, v any) error {
 	return nil
 }
 
-// run runs a program; a failure becomes code with the last lines of its output as the detail.
+// run runs a program; a failure becomes code with the last lines of its output as the detail. A
+// timeout of 0 sets no limit.
 func (a *Agent) run(ctx context.Context, timeout time.Duration, input, code string, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	out, err := a.Run.Run(ctx, input, name, args...)
 	if err != nil {
 		detail := tail(out)

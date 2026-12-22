@@ -52,17 +52,27 @@ func (l *peerListener) Accept() (net.Conn, error) {
 	}
 }
 
-// Serve answers on ln until ctx ends.
+// stopWait is how long a running change may take to finish when the helper is stopped. It stays
+// below the unit's TimeoutStopSec.
+const stopWait = 80 * time.Second
+
+// Serve answers on ln until ctx ends, then waits for the changes that are still running.
 func (a *Agent) Serve(ctx context.Context, ln net.Listener) error {
+	a.stopping = ctx
 	srv := http.Server{Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		shutdown, cancel := context.WithTimeout(context.Background(), stopWait)
 		defer cancel()
-		srv.Shutdown(shutdown)
+		if err := srv.Shutdown(shutdown); err != nil {
+			slog.Warn("stopping while a request is still running", "error", err)
+		}
 	}()
 	err := srv.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {
+		<-stopped // Serve returns as soon as Shutdown starts
 		return nil
 	}
 	return err

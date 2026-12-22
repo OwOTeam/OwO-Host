@@ -56,7 +56,7 @@ func TestCleanupMeasuresOnlyWhatMayGo(t *testing.T) {
 
 func TestCleanupRunsFixedCommands(t *testing.T) {
 	a, f := cleanupAgent(t)
-	for id, line := range map[string]string{"aptCache": "apt-get clean", "autoremove": "apt-get --yes --purge autoremove", "journal": "journalctl --vacuum-time=14d"} {
+	for id, line := range map[string]string{"aptCache": "apt-get clean", "autoremove": "apt-get autoremove --yes --purge", "journal": "journalctl --vacuum-time=14d"} {
 		req := httptest.NewRequest("POST", "/v1/cleanup/"+id, nil)
 		req.SetPathValue("id", id)
 		if _, err := a.cleanup(req); err != nil || !f.ran(line) {

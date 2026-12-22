@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"time"
 
 	"owohost/internal/hostadmin"
 )
@@ -53,7 +52,7 @@ func (a *Agent) installComponent(r *http.Request) (any, error) {
 	if a.installed(components[i]) {
 		return map[string]string{"result": "installed"}, nil
 	}
-	if err := a.aptInstall(r.Context(), components[i].Packages...); err != nil {
+	if err := a.packageJob(r, func(ctx context.Context) error { return a.aptInstall(ctx, components[i].Packages...) }); err != nil {
 		return nil, err
 	}
 	return map[string]string{"result": "ok"}, nil
@@ -65,10 +64,8 @@ func (a *Agent) aptInstall(ctx context.Context, packages ...string) error {
 	if !a.Run.Has("apt-get") {
 		return hostadmin.Fail(http.StatusNotImplemented, "noApt")
 	}
-	if _, err := a.run(ctx, 5*time.Minute, "", "installFailed", "apt-get", "update"); err != nil {
+	if err := a.apt(ctx, "installFailed", "update"); err != nil {
 		return err
 	}
-	args := append([]string{"install", "-y", "--no-install-recommends"}, packages...)
-	_, err := a.run(ctx, 10*time.Minute, "", "installFailed", "apt-get", args...)
-	return err
+	return a.apt(ctx, "installFailed", append([]string{"install", "-y", "--no-install-recommends"}, packages...)...)
 }
