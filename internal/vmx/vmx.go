@@ -401,14 +401,19 @@ const hardwareVersion = "19"
 
 func New(s Spec) (*File, error) {
 	f := Parse(".encoding = \"UTF-8\"\n")
-	device := "lsilogic"
-	if strings.HasPrefix(s.Guest, "windows") {
+	bus, device := "scsi", "lsilogic"
+	switch {
+	case strings.HasPrefix(s.Guest, "windows11"):
+		bus = "nvme" // what Workstation itself gives Windows 11
+	case strings.HasPrefix(s.Guest, "windows"):
 		device = "lsisas1068"
 	}
 	for _, kv := range [][2]string{
 		{"config.version", "8"}, {"virtualHW.version", hardwareVersion},
 		{"displayName", s.Name}, {"guestOS", s.Guest},
 		{"firmware", s.Firmware}, {"vmci0.present", "TRUE"}, {"pciBridge0.present", "TRUE"},
+		// Workstation sets this timer too. Without it Windows 11 often hangs at its logo on hosts that run Hyper-V.
+		{"hpet0.present", "TRUE"},
 	} {
 		if err := f.Set(kv[0], kv[1]); err != nil {
 			return nil, err
@@ -422,10 +427,15 @@ func New(s Spec) (*File, error) {
 			}
 		}
 	}
-	if err := errors.Join(f.SetCPU(s.CPU), f.SetMemory(s.MemoryMiB), f.controller("scsi0", device)); err != nil {
+	if err := errors.Join(f.SetCPU(s.CPU), f.SetMemory(s.MemoryMiB)); err != nil {
 		return nil, err
 	}
-	if _, err := f.AddDisk(s.DiskFile); err != nil {
+	if bus == "scsi" {
+		if err := f.controller("scsi0", device); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := f.AddDiskOn(s.DiskFile, bus); err != nil {
 		return nil, err
 	}
 	if _, err := f.AddCD(s.Image); err != nil {

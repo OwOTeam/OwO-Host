@@ -369,3 +369,13 @@ Design: [DESIGN.md](DESIGN.md#internal-dns-fr-079).
 2026-12-22: implemented with unit, helper, API and browser tests; the helper also passed in an isolated network with real dnsmasq and nftables. Open: the acceptance on a test machine described above. Released with v0.14.0; govulncheck and npm audit found no vulnerabilities. A reverse proxy for internal services is a separate requirement, to be designed once this is in use.
 
 2026-12-22, M69: implemented; unit, helper, API and browser tests passed. Open: trying it on a real host. Released with v0.15.0.
+
+## Unattended Windows 11
+
+Design: [DESIGN.md](DESIGN.md#unattended-windows-11-fr-080).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M70 Unattended Windows 11 | FR-080 | Effects shown and accepted first; editions read from the ISO; answer disc, Secure Boot, console, power-on and "press any key". Unit, API and browser tests; on a test VM: install Pro and Home from a Microsoft ISO to the desktop, on a host without a desktop too, then boot the CD again and confirm that nothing is erased |
+
+2026-12-22: implemented on the Windows development machine; what was checked is in [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#unattended-windows-11-2026-12-22-development-machine). Pro and Home installed to the desktop there, and booting the CD again erased nothing. The whole path through the panel and vmrest then passed on a Linux host. M70 is done.

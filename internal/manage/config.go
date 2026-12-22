@@ -120,7 +120,7 @@ func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Chang
 			return code
 		}
 	}
-	if code := s.consoleAddress(f, m); code != "" {
+	if code := s.consoleAddress(f, m.ID); code != "" {
 		return code
 	}
 	if len(grow) > 0 {

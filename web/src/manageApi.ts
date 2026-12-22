@@ -54,6 +54,8 @@ export const manageMessages: Record<string, string> = {
   invalidName: t.mgInvalidName,
   confirmRequired: t.mgConfirmRequired,
   imageMissing: t.mgImageMissing,
+  limitsNotAccepted: t.w11MustAccept,
+  notWindows11: t.w11NotMedia,
   protected: t.mgProtected,
   notFound: t.mgNotFound,
   exists: t.mgExists,

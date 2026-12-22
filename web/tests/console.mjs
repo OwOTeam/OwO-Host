@@ -129,6 +129,8 @@ try {
   await page.getByRole("link", { name: "Atlas Linux" }).click();
   await page.getByRole("link", { name: "控制台" }).click();
   await page.waitForURL("**/vms/vm-01/console");
+  // A reload or a bookmark asks the server for this address.
+  assert.equal((await page.request.get(base + "/vms/vm-01/console")).status(), 200);
   await page.getByRole("heading", { name: "Atlas Linux" }).waitFor();
   await page.getByRole("navigation", { name: "当前位置" }).getByText("控制台").waitFor();
   await page.getByText("连不上控制台").waitFor();

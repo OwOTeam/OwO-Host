@@ -201,3 +201,31 @@ v0.13.0 (FR-078, M67) on `ubuntu.owoserver.com` (Ubuntu 26.04.1, the development
 | Update in the panel | Updated to v0.13.0 from the panel: the signature was accepted, the panel started normally afterwards, and the installed program matches the release. |
 | Levels and new-user guide | Accepted by the user. |
 | Not recorded | The outcome of each step listed for M67 in [PLAN.md](PLAN.md#levels-and-new-user-guide), and whether T200 was checked too. |
+
+## Unattended Windows 11 (2026-12-22, Development Machine)
+
+Working copy for FR-080 (M70) on Windows 11 with Hyper-V on, Workstation 17.6.3, ISO `Windows11_Client_x64_en-us_26300_9457.iso` (26H2, 11 editions). Throwaway VMs, created by the panel's code and started with `vmrun`; vmrest was not running.
+
+| Item | Result |
+|---|---|
+| Reading the ISO | Passed: all 11 editions, language and build. |
+| Pro and Home | Passed: from power-on to the desktop without a touch in about 10 minutes, signed in as the chosen user; `winver` shows the chosen edition. |
+| "Press any key" | Passed with Secure Boot on. On this host the key presses still arrive when Setup's window opens, so the panel presses a letter, not Enter. |
+| Product key | Without a key in the answer file Home stopped at the key page. **Fixed**: an empty key with the page turned off; both editions install. |
+| Booting the CD again | Passed 7 times: Setup shut the VM down within 30 seconds, and Windows started normally afterwards. |
+| Hang at the Windows logo | **Found and fixed**: 14 of 40 starts from the CD hung without `hpet0.present`, none of 40 with it. |
+| Not tested | Other languages and older Windows 11 ISOs. |
+
+### Linux Host
+
+`ubuntu.owoserver.com` (Ubuntu 26.04.1, Xeon E5-2630L v4, Workstation 26.0.0, vmrest 1.3.1), the same day and ISO. A temporary panel with its own vmrest account, VM list and folder, used in a real browser over SSH; everything was removed afterwards. The host has a desktop, but the temporary account had never opened Workstation, as on a host without one.
+
+| Item | Result |
+|---|---|
+| Wizard to desktop | Passed: Pro created in the wizard, powered on through vmrest, installed without a touch (between 21 and 34 minutes on this slow processor), and used through the web console. |
+| First VM of an account that never opened Workstation | **Found and fixed**: vmrest refused to register it without `inventory.vmls`; the panel now makes an empty one. |
+| Console page after a reload | **Found and fixed**: the server answered 404 for the address. |
+| Booting the CD again | Passed: the VM shut down by itself, and Windows started normally afterwards. |
+| Force off, delete | Passed: deleting is refused while running; afterwards folder and answer disc are gone. |
+| Automated tests | All Go tests, `manage.mjs`, `console.mjs` and `i18n.mjs` passed there. |
+| Effect on the installed panel | The Go tests ended its vmrest once, and vmrest and the panel were back within 13 seconds: a test called the real restart. **Fixed**: it uses a stand-in. |

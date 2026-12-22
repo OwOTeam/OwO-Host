@@ -127,12 +127,49 @@ try {
   assert.equal(await page.getByText(/文件位置/).count(), 0);
   assert.equal(await page.getByLabel("名称").getAttribute("aria-describedby"), null);
   await accessible("wizard 1");
-  // Windows 11 needs a TPM the panel cannot add, and the page says so before anything is made.
+  // Windows 11 without a TPM: the page lists what is affected, and the user has to accept it.
   await page.getByLabel("客户机系统").selectOption("windows11-64");
-  await page.getByText("Windows 11 的安装程序要求 TPM 2.0").waitFor();
+  await page.getByRole("heading", { name: "没有 TPM 的 Windows 11" }).waitFor();
+  for (const what of ["每月安全更新", "每年的大版本升级", "BitLocker", "Windows Hello PIN"]) await page.getByText(what, { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("固件").locator("option").count(), 1, "Windows 11 needs UEFI");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("alert").filter({ hasText: "勾选确认" }).waitFor();
+  await accessible("wizard windows 11");
+  await page.getByRole("checkbox", { name: /我了解这些影响/ }).check();
+  await page.getByRole("button", { name: "下一步" }).click();
+  assert.equal(await page.getByLabel("磁盘容量（GiB）").inputValue(), "64");
+  await page.getByLabel("内存（MiB）").fill("2048");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("alert").filter({ hasText: "4096" }).waitFor();
+  await page.getByLabel("内存（MiB）").fill("4096");
+  await page.getByRole("button", { name: "下一步" }).click();
+  // An image without Windows 11 leaves only the installation by hand.
+  await page.getByRole("radio", { name: /debian\.iso/ }).check();
+  await page.getByText("不是 64 位 Windows 11 安装镜像").waitFor();
+  assert.equal(await page.getByRole("radio", { name: /自动安装/ }).count(), 0);
+  await page.route("**/api/v1/images/debian.iso/windows", (route) =>
+    route.fulfill({ json: { schemaVersion: 1, language: "zh-CN", build: 26100, editions: [{ index: 1, name: "Windows 11 Home", id: "Core" }, { index: 6, name: "Windows 11 Pro", id: "Professional" }] } }),
+  );
+  await page.getByRole("radio", { name: /不挂载镜像/ }).check();
+  await page.getByRole("radio", { name: /debian\.iso/ }).check();
+  await page.getByRole("radio", { name: /自动安装/ }).check();
+  assert.equal(await page.getByLabel("Windows 版本").inputValue(), "6");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByRole("alert").filter({ hasText: "用户名不能为空" }).waitFor();
+  await page.getByLabel("用户名").fill("tom");
+  await accessible("wizard windows 11 install");
+  await page.getByRole("button", { name: "下一步" }).click();
+  await page.getByText("自动安装 Windows 11 Pro，用户 tom").waitFor();
+  await page.getByText("接受微软的 Windows 许可条款").waitFor();
+  await accessible("wizard windows 11 review");
+  await page.getByRole("button", { name: "创建并开始安装" }).click();
+  await page.waitForURL("**/vms/vm-02/console");
+  assert.deepEqual([created.guest, created.firmware, created.acknowledged, created.windows], ["windows11-64", "efi", true, { edition: 6, user: "tom" }]);
+  await page.goto(base + "/vms/new");
+  await page.getByLabel("名称").fill("Build Box");
   // Each system brings its usual firmware; a choice made afterwards is kept.
   await page.getByLabel("客户机系统").selectOption("debian12-64");
-  assert.equal(await page.getByText("Windows 11 的安装程序要求 TPM 2.0").count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "没有 TPM 的 Windows 11" }).count(), 0);
   assert.equal(await page.getByLabel("固件").inputValue(), "efi");
   await page.getByLabel("固件").selectOption("bios");
   await page.getByRole("button", { name: "下一步" }).click();

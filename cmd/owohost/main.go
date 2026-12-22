@@ -230,6 +230,7 @@ func run() error {
 		}
 		if *source == "vmware" {
 			c.VMRun = *vmrun
+			c.Inventory = vmware.DefaultInventory()
 			c.VDiskManager = *vdisk
 		}
 		reader = c
@@ -347,7 +348,7 @@ func run() error {
 		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: chosen, Port: listenPort, TLS: ownCert,
 		Entry: door, Helper: helper,
 		Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
-		ProgramEnv: shell.Env(),
+		ProgramEnv: shell.Env(), RestartVMRest: vmrestaccount.Restart,
 	}
 	if *source == "vmware" {
 		system.VMRest = client
@@ -431,7 +432,7 @@ func run() error {
 	go found.Run(ctx)
 	httpapi.RegisterPeers(mux, gate, peers, found, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/dns", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/vms/{id}/console", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/dns", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))

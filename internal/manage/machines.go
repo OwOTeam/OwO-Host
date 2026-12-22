@@ -206,7 +206,8 @@ func (s *Service) Maintain(ctx context.Context, id, action, confirm string) stri
 	return ""
 }
 
-// freshAddresses lets VMware generate new MAC addresses for a copy and turns its console off.
+// freshAddresses lets VMware generate new MAC addresses for a copy, turns its console off and
+// detaches the answer disc of an unattended installation.
 // vmrun keeps fixed addresses, and two machines with the same MAC address on one network, or the
 // same console port, break each other.
 func freshAddresses(vmxPath string) string {
@@ -214,7 +215,7 @@ func freshAddresses(vmxPath string) string {
 	if err != nil {
 		return "unavailable"
 	}
-	changed := false
+	changed := removeAnswerDisc(f)
 	if on, _, _ := f.Console(); on {
 		if f.SetOption("console", "off") != nil {
 			return "saveFailed"

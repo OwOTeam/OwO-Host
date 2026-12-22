@@ -6,7 +6,6 @@ import (
 	"net"
 	"strconv"
 
-	"owohost/internal/inventory"
 	"owohost/internal/vmx"
 )
 
@@ -32,13 +31,13 @@ func (s *Service) Console(id string) (port int, password, code string) {
 }
 
 // consoleAddress gives a machine whose console is on a port that no other machine uses, and a
-// password. A port and password it already has stay as they are.
-func (s *Service) consoleAddress(f *vmx.File, self inventory.Machine) string {
+// password; self is its id, "" for a new one. A port and password it already has stay as they are.
+func (s *Service) consoleAddress(f *vmx.File, self string) string {
 	on, port, password := f.Console()
 	if !on {
 		return ""
 	}
-	used := s.consolePorts(self.ID)
+	used := s.consolePorts(self)
 	if port < firstConsolePort || port > lastConsolePort || used[port] {
 		port = 0
 		for p := firstConsolePort; p <= lastConsolePort && port == 0; p++ {

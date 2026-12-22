@@ -35,12 +35,13 @@ type System struct {
 	TLS      bool   // the administrator gave a certificate, so even the loopback serves HTTPS
 	Restart  func() // restarts the panel after a change; called once the reply has been sent
 
-	VMRest     *vmware.Client // nil unless the source is vmware
-	Account    vmrestaccount.Store
-	EnvUser    string
-	EnvPass    string
-	Program    string   // vmrest executable
-	ProgramEnv []string // its environment, without the panel's secrets
+	VMRest        *vmware.Client // nil unless the source is vmware
+	Account       vmrestaccount.Store
+	EnvUser       string
+	EnvPass       string
+	Program       string      // vmrest executable
+	ProgramEnv    []string    // its environment, without the panel's secrets
+	RestartVMRest func() bool // makes vmrest read a new account; false when it did not restart
 }
 
 // ScheduleRevert takes a choice on trial back when its time runs out, then restarts. Until then
@@ -267,7 +268,7 @@ func (s *System) registerVMRest(mux *http.ServeMux) {
 				reply(w, http.StatusBadGateway, map[string]string{"error": "createFailed"})
 				return
 			}
-			restarted = vmrestaccount.Restart()
+			restarted = s.RestartVMRest()
 		}
 		if err := s.Account.Save(body.Username, body.Password, s.EnvUser, s.EnvPass); err != nil {
 			slog.Error("save vmrest account", "error", err)

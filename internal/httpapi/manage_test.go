@@ -107,6 +107,7 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 		{"POST", "/api/v1/vms/2/config"}, {"GET", "/api/v1/vms/2/snapshots"}, {"POST", "/api/v1/vms/2/snapshots"},
 		{"POST", "/api/v1/vms/2/snapshots/revert"}, {"POST", "/api/v1/vms/2/snapshots/delete"},
 		{"GET", "/api/v1/images"}, {"PUT", "/api/v1/images/a.iso"}, {"DELETE", "/api/v1/images/a.iso"},
+		{"GET", "/api/v1/images/a.iso/windows"},
 	} {
 		expect(401, "loginRequired", route[0], route[1], "{}")
 	}
@@ -115,8 +116,19 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	// Writes from another site are refused before they reach a handler.
 	cross := []string{"Sec-Fetch-Site", "cross-site"}
 	expect(403, "", "DELETE", "/api/v1/vms/2", `{"confirm":"lab"}`, cross...)
+	expect(403, "", "POST", "/api/v1/vms", `{"name":"w","guest":"windows11-64","windows":{"edition":1,"user":"tom"}}`, cross...)
 	expect(403, "", "POST", "/api/v1/vms/2/snapshots", `{"name":"x"}`, cross...)
 	expect(403, "", "PUT", "/api/v1/images/a.iso", "data", cross...)
+
+	// Windows 11 is only made once the user accepts what it lacks without a TPM.
+	windows := `{"name":"w","guest":"windows11-64","firmware":"efi","network":"nat","cpu":2,"memoryMiB":4096,"diskGiB":64`
+	expect(400, "limitsNotAccepted", "POST", "/api/v1/vms", windows+`}`)
+	expect(409, "noVMDir", "POST", "/api/v1/vms", windows+`,"acknowledged":true}`)
+	if err := store.Save("other.iso", strings.NewReader("iso"), 100); err != nil {
+		t.Fatal(err)
+	}
+	expect(422, "notWindows11", "GET", "/api/v1/images/other.iso/windows", "")
+	expect(404, "notFound", "GET", "/api/v1/images/missing.iso/windows", "")
 
 	// Deleting needs the name, and a protected machine cannot be deleted at all.
 	expect(400, "confirmRequired", "DELETE", "/api/v1/vms/2", `{}`)

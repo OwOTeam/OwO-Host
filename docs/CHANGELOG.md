@@ -2,6 +2,22 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- Install Windows 11 from the panel, no desktop needed: choose an ISO, an edition and a user name, and the panel creates the VM, skips the TPM check and installs the system. The wizard first lists what is affected without a TPM, such as feature updates and BitLocker, and goes on only after you accept it.
+
+### Changed
+
+- New Windows 11 VMs use an NVMe disk and UEFI only.
+
+### Fixed
+
+- Reloading a VM's console page, or opening it from a bookmark, no longer answers "404 page not found".
+- On a Linux host where Workstation's window was never opened, new VMs could not be created: its list of VMs did not exist yet. The panel now makes an empty one.
+- Windows 11 often hung at its logo in VMs made by the panel on a host that runs Hyper-V (14 of 40 starts in a test, none of 40 after the fix): new VMs lacked the HPET timer that Workstation gives its own. For an existing VM, power it off and add `hpet0.present = "TRUE"` to its `.vmx`.
+
 ## v0.15.0 — 2026-12-22
 
 ### Added

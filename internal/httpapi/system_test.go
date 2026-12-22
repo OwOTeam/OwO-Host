@@ -79,11 +79,14 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		opened <- r.Method + " " + r.URL.Path + " " + string(body)
 		w.Write([]byte(`{"ports":[]}`))
 	}))
+	vmrestRestarts := 0
 	system := &System{
 		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", BasePort: 47999, Address: "127.0.0.1", Port: 47999,
 		Entry: entry.Off(), Helper: hostadmin.NewClient(socket),
 		Restart: func() { restarts <- struct{}{} },
 		VMRest:  client, Account: vmrestaccount.Open(data), Program: self, ProgramEnv: append(os.Environ(), "FAKE_VMREST_OUT="+out),
+		// Never the real one: it would end the vmrest of a panel installed on this host.
+		RestartVMRest: func() bool { vmrestRestarts++; return true },
 	}
 	mux := http.NewServeMux()
 	RegisterSettings(mux, false)
@@ -130,6 +133,9 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	os.WriteFile(path, []byte("existing"), 0o600)
 	expect(409, "exists", "POST", "/api/v1/settings/vmrest", create)
 	expect(200, `"status":""`, "POST", "/api/v1/settings/vmrest", `{"action":"create","overwrite":true,"username":"panel","password":"Probe-pw1x"}`)
+	if vmrestRestarts != 2 {
+		t.Fatal("each new account needs vmrest to restart:", vmrestRestarts)
+	}
 	if status, body := call("GET", "/api/v1/settings/vmrest", ""); status != 200 || strings.Contains(body, "Probe-pw1x") {
 		t.Fatal("the password must never be sent back", body)
 	}

@@ -288,7 +288,7 @@ VM directory is set via `-vm-dir` (`owohostctl config set vm-dir <path>`); creat
 | Concurrency | Shares the per-VM single-active-operation lock with power actions; concurrent requests return 409. |
 | History | Creation, deletion, config edit, snapshots and image upload/delete all write operation history with `detail` (snapshot/image name, change summary). |
 
-New VM wizard omits Windows 11 (requires encrypted vTPM, separate design). Firmware supports BIOS or UEFI.
+Windows 11 has its own flow, see [Unattended Windows 11](#unattended-windows-11-fr-080). Other systems can use BIOS or UEFI.
 
 ### Endpoints
 
@@ -416,6 +416,8 @@ Renaming updates only `displayName` in `.vmx` (matching Workstation's Rename), l
 
 ### Clone and Register
 
+vmrest refuses to register machines while `~/.vmware/inventory.vmls` is missing, as on a Linux host where Workstation's window was never opened. The panel then writes an empty one and tries again; it never changes an existing file.
+
 | Action | Rules |
 |---|---|
 | Clone | Powered-off VMs only; `vmrun clone` into a new folder under the VM dir (linked clone requires a snapshot); runs in background while UI polls progress; deletes new folder on failure; clears static MAC to auto-generated (since `vmrun` copies it verbatim, which would collide if both boot); registers on success. |
@@ -435,7 +437,7 @@ Details "Maintenance": upgrade hardware compatibility (off, irreversible, backs 
 
 ### Guest OS and ISO Recognition
 
-The wizard guest table lives in `internal/manage/guests.go`, verified against Workstation 17.6 binaries. Selecting a guest OS defaults its typical firmware. The image library inspects ISO 9660 volume labels (Primary Volume Descriptor at sector 16) plus filename heuristics to guess the OS; Microsoft Windows ISO labels (`CCCOMA_X64FRE…`) do not distinguish editions and detect only as Windows. Windows 11 requires TPM 2.0, which Workstation's CLI cannot add, so the wizard notes adding vTPM in the Workstation UI.
+The wizard guest table lives in `internal/manage/guests.go`, verified against Workstation 17.6 binaries. Selecting a guest OS defaults its typical firmware. The image library inspects ISO 9660 volume labels (Primary Volume Descriptor at sector 16) plus filename heuristics to guess the OS; Microsoft Windows ISO labels (`CCCOMA_X64FRE…`) do not distinguish editions and detect only as Windows. For Windows 11 see [FR-080](#unattended-windows-11-fr-080).
 
 ## Drive Monitoring and Target-Drive Creation
 
@@ -1413,6 +1415,49 @@ Once a record has a group, the table is split by group, in order of name, with "
 2026-12-22, dnsmasq 2.92 in an isolated network namespace on a Linux development machine with stand-in interfaces: every line in the table above, exact name before the name above it, empty answers for the missing address family, UDP and TCP, no answer on another adapter's address, starting before the interface exists, answering again after it was deleted and created anew, and refusing to start when port 53 is taken on all addresses. The same day the helper itself ran there with real dnsmasq, `ss` and nftables under default deny, asked from the other end of the link: names, names below, a replaced public name and upstream names over UDP and TCP, port 53 closed on the LAN side, `dnsPortTaken`, 300 records, and the previous records back after a failed change. Not yet tried: the systemd service with the change of user, Debian's older dnsmasq, and real WireGuard clients.
 
 Not included: reverse proxy and certificates for internal services, serving the LAN, different answers per user, ad blocking, other record types (CNAME, MX, TXT, SRV), DNSSEC checks, encrypted upstream, Windows hosts.
+
+## Unattended Windows 11 (FR-080)
+
+Windows 11 Setup requires TPM 2.0. Workstation adds a virtual TPM only in its window and only to an encrypted VM, which a host without a desktop cannot do. The panel therefore installs Windows 11 without a TPM, after the user has seen what that costs.
+
+| No. | Requirement | Modules | Verification |
+|---|---|---|---|
+| FR-080 | Create a Windows 11 VM and install it unattended without a TPM; the wizard lists what is affected first and goes on only after the user accepts it | winsetup, manage, vmx, vnc, NewVM, Windows11 | Go tests (image written by Windows, fuzzing), browser test, throwaway VM; a full installation on a test VM |
+
+### Flow
+
+1. **Basics**: choosing Windows 11 shows the effects (updates, feature upgrades, BitLocker, Windows Hello, policies and anti-cheat) and a box to tick. Firmware is UEFI only.
+2. **Hardware**: at least 2 vCPUs, 4096 MiB and 64 GiB, as Setup requires.
+3. **Image**: the panel reads the editions in the chosen ISO. The user picks automatic or by hand; automatic asks for an edition and a user name.
+4. **Review**: shows the choice and says that starting accepts Microsoft's licence terms. The button reads "Create and install".
+5. The panel creates the VM, powers it on, passes "Press any key to boot from CD" and opens the console page.
+
+By hand only creates the VM. It is the way to go for users who add a TPM in Workstation before installing.
+
+### Rules
+
+| Topic | Design |
+|---|---|
+| Reading the image | `sources/install.wim` or `install.esd` is found in the ISO's UDF file system; only the WIM's XML description is read. Needs x64, client, build 22000 or later. Images are uploads, so every length is checked and the reader is fuzzed. |
+| Answer file | `autounattend.xml` on a small ISO, `owohost-setup.iso`, in the VM's folder, attached as a second drive; Setup finds it by itself. Language comes from the image. |
+| Checks skipped | Only the TPM (`LabConfig\BypassTPMCheck`). Secure Boot is on, as it needs no TPM. |
+| No accidental wipe | The disc stays attached. Its first command shuts Setup down when a disk already holds Windows, so booting the CD again erases nothing. Should the shutdown fail, it waits for ever instead of going on. |
+| Account | One local administrator without a password, so the disc holds no secret. Windows refuses remote sign-in for it until a password is set. |
+| Edition | Chosen by its index in the image. An empty product key keeps Setup from asking for one; the user activates Windows afterwards. |
+| "Press any key" | After power-on the panel signs in to the VM's console (VNC on 127.0.0.1) and presses the letter x once a second, 25 times. Not Enter: on a fast host that could reach the Cancel button of Setup. |
+| Timer | Every new VM gets `hpet0.present`, as in Workstation. Without it Windows 11 often hangs while starting on hosts that run Hyper-V. |
+| Disk | New Windows 11 VMs get an NVMe disk, as in Workstation; Windows has the driver. |
+| Clone, delete | A clone is detached from the answer disc; deleting the VM deletes it. |
+
+The server checks the same rules: `limitsNotAccepted` without the user's acceptance, `notWindows11` for another image, `invalidSpec` otherwise.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/images/{name}/windows` | `editions` (`index`, `name`, `id`), `language`, `build`; 422 `notWindows11`. Needs "manage" on virtual machines |
+| `POST /api/v1/vms` | Also `acknowledged` (required for Windows 11) and `windows` (`edition`, `user`) for an unattended installation; the answer has `startError` when the VM was created but not powered on |
+
+Not done: storing a password for encrypted VMs. `vmrun -vp` would show it in the process list, vmrest cannot pass one, and the TPM would still have to be added in the window.
+
 
 ## Deployment and Management Tool: owohostctl
 

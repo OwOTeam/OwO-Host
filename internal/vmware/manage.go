@@ -54,6 +54,9 @@ func (c *Client) Register(ctx context.Context, name, vmxPath string) (string, st
 	body, _ := json.Marshal(map[string]string{"name": name, "path": vmxPath})
 	var registered struct{ ID string }
 	code, cause := c.fetch(ctx, c.writer, "POST", "/api/vms/registration", bytes.NewReader(body), &registered)
+	if code == "upstreamError" && c.startInventory() {
+		code, cause = c.fetch(ctx, c.writer, "POST", "/api/vms/registration", bytes.NewReader(body), &registered)
+	}
 	if code != "" {
 		slog.Warn("vmrest register failed", "cause", cause)
 		return "", code

@@ -50,6 +50,7 @@ type Guard interface {
 	Protected(name string) bool
 	ProtectedMachine(m inventory.Machine) bool
 	Hold(id string) (release func(), ok bool)
+	Do(ctx context.Context, m inventory.Machine, action, confirm string) (code string)
 }
 
 type Service struct {
@@ -132,6 +133,8 @@ type NewMachine struct {
 	Name, Guest, Firmware, Network, Image string
 	Location                              string // the disk to create it on, "" for the default
 	CPU, MemoryMiB, DiskGiB               int
+	Acknowledged                          bool          // the user accepts what Windows 11 lacks without a TPM
+	Windows                               *WindowsSetup // nil: the user installs the system
 }
 
 func (n NewMachine) valid() bool {
@@ -147,6 +150,9 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 	if !n.valid() {
 		return "", "invalidSpec"
 	}
+	if code := n.windowsOK(); code != "" {
+		return "", code
+	}
 	image := ""
 	if n.Image != "" {
 		path, err := s.images.Path(n.Image)
@@ -154,6 +160,12 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 			return "", "imageMissing"
 		}
 		image = path
+	}
+	var answer []byte
+	if n.Windows != nil {
+		if answer, code = s.answerFor(n.Image, *n.Windows); code != "" {
+			return "", code
+		}
 	}
 	folder, code := s.places.Dir(n.Location)
 	if code != "" {
@@ -185,6 +197,11 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 		CPU: n.CPU, MemoryMiB: n.MemoryMiB, DiskFile: disk, Image: image})
 	if err != nil {
 		return "", "invalidSpec"
+	}
+	if answer != nil {
+		if code := s.prepareWindows(f, dir, answer); code != "" {
+			return "", code
+		}
 	}
 	file := filepath.Join(dir, n.Name+".vmx")
 	if err := os.WriteFile(file, []byte(f.String()), vmxMode); err != nil {
@@ -231,10 +248,11 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 }
 
 // tidyAfterDelete removes what vmrest leaves behind: the panel's own backup of the .vmx (also under
-// its name from before the rename to OwO! Host) and the companion .vmxf. The folder goes only if that empties it, so nothing else in it is ever touched.
+// its name from before the rename to OwO! Host) and the companion .vmxf and answer disc. The folder goes only if that empties it, so nothing else in it is ever touched.
 func tidyAfterDelete(vmxPath string) {
 	base := strings.TrimSuffix(vmxPath, filepath.Ext(vmxPath))
-	for _, leftover := range []string{vmxPath + ".owohost.bak", vmxPath + ".owohost.tmp", vmxPath + ".owovm.bak", vmxPath + ".owovm.tmp", base + ".vmxf"} {
+	for _, leftover := range []string{vmxPath + ".owohost.bak", vmxPath + ".owohost.tmp", vmxPath + ".owovm.bak", vmxPath + ".owovm.tmp", base + ".vmxf",
+		filepath.Join(filepath.Dir(vmxPath), answerDisc)} {
 		os.Remove(leftover)
 	}
 	os.Remove(filepath.Dir(vmxPath))

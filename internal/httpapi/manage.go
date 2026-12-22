@@ -22,28 +22,30 @@ import (
 const MaxImageBytes = 20 << 30
 
 var manageStatus = map[string]int{
-	"":                http.StatusOK,
-	"invalidSpec":     http.StatusBadRequest,
-	"invalidName":     http.StatusBadRequest,
-	"confirmRequired": http.StatusBadRequest,
-	"imageMissing":    http.StatusBadRequest,
-	"protected":       http.StatusForbidden,
-	"notFound":        http.StatusNotFound,
-	"exists":          http.StatusConflict,
-	"busy":            http.StatusConflict,
-	"stateConflict":   http.StatusConflict,
-	"inUse":           http.StatusConflict,
-	"hasSnapshots":    http.StatusConflict,
-	"noSlot":          http.StatusConflict,
-	"noConsolePort":   http.StatusConflict,
-	"noVMDir":         http.StatusConflict,
-	"noSuchDisk":      http.StatusBadRequest,
-	"readOnlyDisk":    http.StatusConflict,
-	"outsideVMDir":    http.StatusBadRequest,
-	"tooLarge":        http.StatusRequestEntityTooLarge,
-	"unsupported":     http.StatusNotImplemented,
-	"saveFailed":      http.StatusInternalServerError,
-	"unavailable":     http.StatusInternalServerError,
+	"":                  http.StatusOK,
+	"invalidSpec":       http.StatusBadRequest,
+	"invalidName":       http.StatusBadRequest,
+	"confirmRequired":   http.StatusBadRequest,
+	"imageMissing":      http.StatusBadRequest,
+	"limitsNotAccepted": http.StatusBadRequest,
+	"notWindows11":      http.StatusUnprocessableEntity,
+	"protected":         http.StatusForbidden,
+	"notFound":          http.StatusNotFound,
+	"exists":            http.StatusConflict,
+	"busy":              http.StatusConflict,
+	"stateConflict":     http.StatusConflict,
+	"inUse":             http.StatusConflict,
+	"hasSnapshots":      http.StatusConflict,
+	"noSlot":            http.StatusConflict,
+	"noConsolePort":     http.StatusConflict,
+	"noVMDir":           http.StatusConflict,
+	"noSuchDisk":        http.StatusBadRequest,
+	"readOnlyDisk":      http.StatusConflict,
+	"outsideVMDir":      http.StatusBadRequest,
+	"tooLarge":          http.StatusRequestEntityTooLarge,
+	"unsupported":       http.StatusNotImplemented,
+	"saveFailed":        http.StatusInternalServerError,
+	"unavailable":       http.StatusInternalServerError,
 }
 
 type changeBody struct {
@@ -113,12 +115,21 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			Name, Guest, Firmware, Network, Image string
 			Location                              string
 			CPU, MemoryMiB, DiskGiB               int
+			Acknowledged                          bool
+			Windows                               *manage.WindowsSetup
 		}
 		if !decode(w, r, &body) {
 			return
 		}
 		id, code := svc.Create(work(r), manage.NewMachine(body))
-		finish(w, r, "vm", inventory.Machine{ID: id, Name: body.Name}, "create", "", code, map[string]string{"result": "ok", "id": id})
+		answer := map[string]string{"result": "ok", "id": id}
+		m := inventory.Machine{ID: id, Name: body.Name}
+		if code == "" && body.Windows != nil {
+			// The machine exists either way; startError says why the installation has not begun.
+			answer["startError"] = svc.StartInstall(work(r), id)
+			note(r, "power", m, "on", "", answer["startError"])
+		}
+		finish(w, r, "vm", m, "create", "", code, answer)
 	})
 
 	mux.HandleFunc("DELETE /api/v1/vms/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +324,15 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			}
 		}
 		finish(w, r, "image", inventory.Machine{Name: name}, "upload", "", code, map[string]string{"result": "ok"})
+	})
+
+	mux.HandleFunc("GET /api/v1/images/{name}/windows", func(w http.ResponseWriter, r *http.Request) {
+		media, code := svc.WindowsMedia(r.PathValue("name"))
+		if code != "" {
+			fail(w, code)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "editions": media.Editions, "language": media.Language, "build": media.Build})
 	})
 
 	mux.HandleFunc("DELETE /api/v1/images/{name}", func(w http.ResponseWriter, r *http.Request) {

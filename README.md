@@ -33,7 +33,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | System health | `/health` | Drive health and temperature, SMART attributes and self-test log of each drive, recent serious system errors, number of unclean shutdowns |
 | System logs | `/logs` | Linux only: SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes, boot history |
 | Processes and services | `/processes` | Top processes; state of system services, those on the allowed list can be started and stopped |
-| Virtual machines | `/vms` | Inventory, power state, search, filters, sorting, notes; one common power button per row; "New VM" opens the wizard at `/vms/new` |
+| Virtual machines | `/vms` | Inventory, power state, search, filters, sorting, notes; one common power button per row; "New VM" opens the wizard at `/vms/new`, which can also install Windows 11 without a TPM |
 | VM details | `/vms/<id>` | Properties, power actions, CPU usage, network, hardware, snapshots, note, this VM's operation history, delete; "Edit settings" opens `/vms/<id>/edit` |
 | Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, full screen |
 | Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once |

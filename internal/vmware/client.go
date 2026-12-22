@@ -35,6 +35,7 @@ type Client struct {
 	http, writer   *http.Client // writer waits longer for power changes
 	failures       sync.Map     // route -> last logged cause
 	VMRun          string       // vmrun executable: restarts and snapshots
+	Inventory      string       // Workstation's list of machines, made when missing; "" leaves it alone
 	VDiskManager   string       // vmware-vdiskmanager executable: creates and grows disks
 }
 

@@ -5,6 +5,7 @@ import { PlaceSelect, usePlaces } from "./places";
 import { call, manageError, useImages, useManage, type Capabilities, type Guest } from "./manageApi";
 import { go } from "./nav";
 import { Notice, PageHeader } from "./ui";
+import { Windows11Install, Windows11Limits, windows11Min, type WindowsSetup } from "./Windows11";
 import { notify } from "./toast";
 import "./manage.css";
 
@@ -30,26 +31,37 @@ interface Plan {
   location: string;
   network: string;
   image: string;
+  /** Windows 11 only: the user accepts what is missing without a TPM. */
+  acknowledged?: boolean;
+  /** Windows 11 only: install it unattended. */
+  windows?: WindowsSetup;
 }
 const steps = [t.wizBasics, t.wizHardware, t.wizInstall, t.wizReview];
 const badName = /[\\/:*?"<>|\u0000-\u001f]/;
 
+/** The names Windows refuses; the server checks again, reserved names included. */
+const validUser = (name: string) =>
+  !!name && name === name.trim() && name.length <= 20 && !name.endsWith(".") && !/["/\\[\]:;|=,+*?<>@%\u0000-\u001f]/.test(name);
+
 /** Returns what is wrong with a step, keyed by field. */
-function check(step: number, plan: Plan, caps: Capabilities) {
+function check(step: number, plan: Plan, caps: Capabilities, windows11: boolean) {
   const errors: Record<string, string> = {};
+  const min = windows11 ? windows11Min : { cpu: 1, memoryMiB: caps.minMemoryMiB, diskGiB: 1 };
   if (step === 0) {
     if (!plan.name || plan.name !== plan.name.trim() || plan.name.length > 60 || badName.test(plan.name) || plan.name.endsWith("."))
       errors.name = t.wizNameInvalid;
     if (!plan.guest) errors.guest = t.wizRequired;
+    if (windows11 && !plan.acknowledged) errors.accept = t.w11MustAccept;
   }
   if (step === 1) {
-    if (!Number.isInteger(plan.cpu) || plan.cpu < 1 || plan.cpu > caps.maxCpu)
-      errors.cpu = fmt(t.wizRange, { min: 1, max: caps.maxCpu });
-    if (!Number.isInteger(plan.memoryMiB) || plan.memoryMiB < caps.minMemoryMiB || plan.memoryMiB > caps.maxMemoryMiB || plan.memoryMiB % 4)
-      errors.memory = fmt(t.wizMemoryRange, { min: caps.minMemoryMiB, max: caps.maxMemoryMiB });
-    if (!Number.isInteger(plan.diskGiB) || plan.diskGiB < 1 || plan.diskGiB > caps.maxDiskGiB)
-      errors.disk = fmt(t.wizRange, { min: 1, max: caps.maxDiskGiB });
+    if (!Number.isInteger(plan.cpu) || plan.cpu < min.cpu || plan.cpu > caps.maxCpu)
+      errors.cpu = fmt(t.wizRange, { min: min.cpu, max: caps.maxCpu });
+    if (!Number.isInteger(plan.memoryMiB) || plan.memoryMiB < min.memoryMiB || plan.memoryMiB > caps.maxMemoryMiB || plan.memoryMiB % 4)
+      errors.memory = fmt(t.wizMemoryRange, { min: min.memoryMiB, max: caps.maxMemoryMiB });
+    if (!Number.isInteger(plan.diskGiB) || plan.diskGiB < min.diskGiB || plan.diskGiB > caps.maxDiskGiB)
+      errors.disk = fmt(t.wizRange, { min: min.diskGiB, max: caps.maxDiskGiB });
   }
+  if (step === 2 && plan.windows && !validUser(plan.windows.user)) errors.user = t.w11UserInvalid;
   return errors;
 }
 
@@ -69,6 +81,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [edition, setEdition] = useState("");
   const { images } = useImages();
   const { places } = usePlaces();
   const place = places?.find((p) => (plan.location ? p.volume === plan.location : p.default));
@@ -83,7 +96,18 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const guestOf = (id: string): Guest | undefined => caps.guestTable.find((g) => g.id === id);
   const guest = guestOf(plan.guest);
   // Each system starts with the firmware it installs best with; it can still be changed.
-  const chooseGuest = (id: string) => setPlan((p) => ({ ...p, guest: id, firmware: guestOf(id)?.firmware ?? p.firmware }));
+  const chooseGuest = (id: string) => {
+    const next = guestOf(id);
+    setPlan((p) => ({
+      ...p,
+      guest: id,
+      firmware: next?.firmware ?? p.firmware,
+      diskGiB: next?.tpm ? Math.max(p.diskGiB || 0, windows11Min.diskGiB) : p.diskGiB,
+      acknowledged: undefined,
+      windows: undefined,
+    }));
+  };
+  const chooseImage = (name: string) => setPlan((p) => ({ ...p, image: name, windows: undefined }));
   const num = (key: "cpu" | "memoryMiB" | "diskGiB") => ({
     type: "number" as const,
     inputMode: "numeric" as const,
@@ -93,7 +117,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
 
   function next(event: FormEvent) {
     event.preventDefault();
-    const found = check(step, plan, caps);
+    const found = check(step, plan, caps, !!guest?.tpm);
     setErrors(found);
     if (Object.keys(found).length) return;
     if (step < steps.length - 1) return setStep(step + 1);
@@ -102,10 +126,12 @@ function Wizard({ caps }: { caps: Capabilities }) {
   async function create() {
     setBusy(true);
     setFailure("");
-    const result = await call<{ id: string }>("POST", "/api/v1/vms", plan);
+    const result = await call<{ id: string; startError?: string }>("POST", "/api/v1/vms", plan);
     if (result.ok) {
       notify(fmt(t.createdVM, { name: plan.name }));
-      go("/vms/" + encodeURIComponent(result.data.id));
+      const page = "/vms/" + encodeURIComponent(result.data.id);
+      if (result.data.startError) notify(fmt(t.w11NotStarted, { reason: manageError(result.data.startError) }), true);
+      go(plan.windows && !result.data.startError ? page + "/console" : page);
       return;
     }
     setBusy(false);
@@ -167,12 +193,12 @@ function Wizard({ caps }: { caps: Capabilities }) {
                 ))}
               </select>,
             )}
-            {guest?.tpm && <Notice>{t.wizTpmNote}</Notice>}
+            {guest?.tpm && <Windows11Limits accepted={!!plan.acknowledged} error={errors.accept} onChange={(v) => set("acknowledged", v)} />}
             {field(
               "firmware",
               t.wizFirmware,
               <select id="firmware" value={plan.firmware} onChange={(e) => set("firmware", e.target.value)}>
-                <option value="bios">{t.fwBios}</option>
+                {!guest?.tpm && <option value="bios">{t.fwBios}</option>}
                 <option value="efi">{t.fwEfi}</option>
               </select>,
             )}
@@ -207,12 +233,12 @@ function Wizard({ caps }: { caps: Capabilities }) {
           <fieldset className="choices">
             <legend>{t.wizImage}</legend>
             <label className="choice">
-              <input type="radio" name="image" checked={plan.image === ""} onChange={() => set("image", "")} />
+              <input type="radio" name="image" checked={plan.image === ""} onChange={() => chooseImage("")} />
               <span>{t.wizNoImage}</span>
             </label>
             {images?.map((image) => (
               <label className="choice" key={image.name}>
-                <input type="radio" name="image" checked={plan.image === image.name} onChange={() => set("image", image.name)} />
+                <input type="radio" name="image" checked={plan.image === image.name} onChange={() => chooseImage(image.name)} />
                 <span>
                   {image.name} <small>{bytes(image.sizeBytes)}</small>
                 </span>
@@ -238,6 +264,17 @@ function Wizard({ caps }: { caps: Capabilities }) {
             )}
           </fieldset>
         )}
+        {step === 2 && guest?.tpm && plan.image && (
+          <Windows11Install
+            image={plan.image}
+            value={plan.windows ?? null}
+            errors={errors}
+            onChange={(windows, name) => {
+              set("windows", windows ?? undefined);
+              setEdition(name);
+            }}
+          />
+        )}
         {step === 3 && (
           <dl className="review">
             {[
@@ -250,6 +287,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
               [t.placeDisk, place ? place.volume + " · " + place.dir : "—"],
               [t.wizNetwork, networkLabels[plan.network]],
               [t.wizImage, chosenImage ? chosenImage.name : t.wizNoImage],
+              ...(guest?.tpm ? [[t.w11How, plan.windows ? fmt(t.w11ReviewAuto, { edition, user: plan.windows.user }) : t.w11ByHand]] : []),
             ].map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -258,6 +296,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
             ))}
           </dl>
         )}
+        {step === 3 && plan.windows && <p className="hint">{t.w11Licence}</p>}
         {failure && (
           <p className="notice" role="alert">
             {failure}
@@ -271,7 +310,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
             {t.wizBack}
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {step === steps.length - 1 ? (busy ? t.wizCreating : t.wizCreate) : t.wizNext}
+            {step === steps.length - 1 ? (busy ? t.wizCreating : plan.windows ? t.w11Create : t.wizCreate) : t.wizNext}
           </button>
         </div>
       </div>
