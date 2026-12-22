@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"owohost/internal/auth"
 	"owohost/internal/inventory"
@@ -24,6 +25,9 @@ type Schedules struct {
 	Wake       func(mac string) error
 }
 
+// How long a task waits for the first look at the machines after the panel started.
+var firstReading, firstReadingStep = time.Minute, time.Second
+
 // Run carries out one task for the store, and journals it as the scheduler's.
 func (s *Schedules) Run(ctx context.Context, t schedule.Task) string {
 	code := ""
@@ -37,14 +41,25 @@ func (s *Schedules) Run(ctx context.Context, t schedule.Task) string {
 		}
 	case "vm":
 		entry.VMID, entry.VM = t.VMID, t.VMName
-		m, ok := s.machine(t.VMID)
-		switch {
-		case s.Operations == nil:
+		if s.Operations == nil {
 			code = "unsupported"
-		case !ok:
-			code = "notFound"
-		default:
+			break
+		}
+		m, ok := s.machine(t.VMID)
+		for waited := time.Duration(0); !ok && s.unread() && waited < firstReading && ctx.Err() == nil; waited += firstReadingStep {
+			select {
+			case <-ctx.Done():
+			case <-time.After(firstReadingStep):
+			}
+			m, ok = s.machine(t.VMID)
+		}
+		switch {
+		case ok:
 			code = s.Operations.Do(ctx, m, t.Action, t.VMName)
+		case s.unread():
+			code = "offline"
+		default:
+			code = "notFound"
 		}
 	}
 	entry.Result = code
@@ -54,6 +69,10 @@ func (s *Schedules) Run(ctx context.Context, t schedule.Task) string {
 	s.Record.Add(entry)
 	return code
 }
+
+// unread is true until the machines have been read once: a task that is due as the host starts comes
+// before vmrest answers.
+func (s *Schedules) unread() bool { return s.Machines.Snapshot().Updated.IsZero() }
 
 func (s *Schedules) machine(id string) (inventory.Machine, bool) {
 	list := s.Machines.Snapshot().Machines

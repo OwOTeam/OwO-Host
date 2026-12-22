@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"owohost/internal/entry"
 	"owohost/internal/inventory"
@@ -86,5 +87,32 @@ func TestSchedulesAreGuarded(t *testing.T) {
 	expect(404, "notFound", "DELETE", "/api/v1/schedules/"+task.ID, "")
 	if len(woken) != 1 || woken[0] != "aa:bb:cc:dd:ee:ff" {
 		t.Fatalf("woken %v", woken)
+	}
+}
+
+// A task due while the host starts waits for the first look at the machines.
+func TestATaskWaitsForTheFirstReading(t *testing.T) {
+	limit, step := firstReading, firstReadingStep
+	defer func() { firstReading, firstReadingStep = limit, step }()
+	firstReading, firstReadingStep = 5*time.Second, time.Millisecond
+	machine := &stub{}
+	monitor := inventory.New("mock", machine)
+	s := &Schedules{Machines: monitor, Operations: power.New(machine, nil), Record: journal.Open("")}
+	task := schedule.Task{Kind: "vm", VMID: "1", VMName: "prod", Action: "shutdown"}
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		monitor.Refresh(context.Background())
+	}()
+	if code := s.Run(context.Background(), task); code != "" || len(machine.applied) != 1 {
+		t.Fatal(code, machine.applied)
+	}
+	task.VMID = "gone"
+	firstReading = time.Hour
+	if code := s.Run(context.Background(), task); code != "notFound" {
+		t.Fatal("once they were read there is nothing to wait for:", code)
+	}
+	s.Machines, firstReading = inventory.New("mock", machine), 10*time.Millisecond
+	if code := s.Run(context.Background(), task); code != "offline" {
+		t.Fatal(code)
 	}
 }
