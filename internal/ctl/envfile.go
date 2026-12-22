@@ -2,6 +2,7 @@ package ctl
 
 import (
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -24,7 +25,8 @@ func ParseEnv(text string) *EnvFile {
 }
 
 func (e *EnvFile) index(key string) int {
-	for i, l := range e.lines {
+	// The last line counts when a key is there twice, as it does for systemd.
+	for i, l := range slices.Backward(e.lines) {
 		if k, _, ok := strings.Cut(l, "="); ok && strings.TrimSpace(k) == key && !strings.HasPrefix(strings.TrimSpace(l), "#") {
 			return i
 		}
@@ -35,13 +37,18 @@ func (e *EnvFile) index(key string) int {
 func (e *EnvFile) Get(key string) string {
 	if i := e.index(key); i >= 0 {
 		_, v, _ := strings.Cut(e.lines[i], "=")
-		return unquoteEnv(v)
+		if read, ok := parseEnvValue(v); ok {
+			return read
+		}
+		// Versions before this one wrote a password such as 'Abc-123 without quotes. systemd misreads
+		// it; the next Set writes it properly.
+		return strings.TrimSpace(v)
 	}
 	return ""
 }
 
 func (e *EnvFile) Set(key, value string) {
-	line := key + "=" + value
+	line := key + "=" + quoteEnv(value)
 	if i := e.index(key); i >= 0 {
 		e.lines[i] = line
 		return
@@ -51,11 +58,44 @@ func (e *EnvFile) Set(key, value string) {
 
 func (e *EnvFile) String() string { return strings.Join(e.lines, "\n") + "\n" }
 
-// unquoteEnv drops one pair of surrounding quotes, as systemd does for an EnvironmentFile.
-func unquoteEnv(v string) string {
-	v = strings.TrimSpace(v)
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-		return v[1 : len(v)-1]
+// quoteEnv writes value so that systemd reads back the same text, in double quotes only when needed.
+func quoteEnv(value string) string {
+	if read, ok := parseEnvValue(value); ok && read == value {
+		return value
 	}
-	return v
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+}
+
+// parseEnvValue reads the value of one line as systemd does for an EnvironmentFile: quotes count
+// only where a value begins, and a backslash takes the next character as it is. It reports false for
+// an open quote or a backslash at the end, which would make systemd read on into the next line.
+func parseEnvValue(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	var out strings.Builder
+	var quote byte
+	plain := false // inside unquoted text, where quotes are ordinary characters
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case c == '\\' && quote != '\'':
+			if i++; i == len(raw) {
+				return "", false
+			}
+			if quote == 0 {
+				plain = true
+			} else if !strings.ContainsRune("\"\\`$", rune(raw[i])) {
+				out.WriteByte('\\')
+			}
+			out.WriteByte(raw[i])
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == 0 && !plain && (c == '"' || c == '\''):
+			quote = c
+		case quote == 0 && !plain && (c == ' ' || c == '\t'):
+		default:
+			plain = plain || quote == 0
+			out.WriteByte(c)
+		}
+	}
+	return out.String(), quote == 0
 }

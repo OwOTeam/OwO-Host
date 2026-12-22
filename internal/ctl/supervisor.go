@@ -82,7 +82,7 @@ func (s *Supervisor) keep(ctx context.Context, spec ChildSpec) {
 			case code := <-exited:
 				s.logf("%s exited with status %d", spec.Name, code)
 				if code == RestartCode {
-					pause = 0
+					pause = s.Min // the program may be new: earlier failures say nothing about it
 					continue
 				}
 			}
