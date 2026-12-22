@@ -480,7 +480,7 @@ The listen address is `auto` by default: the LAN IPv4 address of the default rou
 
 - HTTPS is turned on automatically when listening on a non-local address.
 - Without a certificate a self-signed one is generated, and the browser warns once. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
-- To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host.
+- To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host. The self-signed certificate is then made again with the new name and the same key: browsers warn once more, paired nodes stay connected.
 - Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS.
 
 ### Power actions
@@ -535,6 +535,7 @@ The panel checks every 5 seconds and notifies **only when a state changes** (onc
 | Performance threshold exceeded | A reading of the host or a VM stayed at its threshold; off by default, see below | As set |
 | Drive failing, damaged or too hot | SMART predicts a failure, counts errors, or the temperature is over its limit | Critical when a failure is predicted, otherwise warning |
 | Node unreachable | A paired panel has not answered for about 90 seconds | Warning |
+| Node certificate changed | A paired panel shows a certificate with another key; accept it or unpair on the "Nodes" page | Warning |
 | Internal DNS does not answer | Turned on, and no answer for 2 minutes; a warning when only the upstream servers fail | Critical |
 | Repeated sign-in failures | 5 or more wrong passwords within 10 minutes | Warning |
 | New version | Once per version | Info |

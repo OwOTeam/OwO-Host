@@ -2,14 +2,31 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { t } from "./i18n";
 import type { Report } from "./toast";
 
-const errors: Record<string, string> = {
+const passwordErrors: Record<string, string> = {
   wrongPassword: t.wrongPassword,
   locked: t.locked,
   loginRequired: t.sessionExpired,
 };
 
-/** Asks for the administrator password again; onDone(true) once the server accepts it. */
-function ElevateDialog({ onDone }: { onDone: (ok: boolean) => void }) {
+/** Asks for the password and sends it with request; onDone(true) once the server accepts, while a
+ * refusal keeps the dialog open and says why. */
+export function PasswordDialog({
+  title,
+  children,
+  label,
+  danger = false,
+  errors = {},
+  request,
+  onDone,
+}: {
+  title: string;
+  children: ReactNode;
+  label: string;
+  danger?: boolean;
+  errors?: Record<string, string>;
+  request: (password: string) => Promise<Response>;
+  onDone: (ok: boolean) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [password, setPassword] = useState("");
@@ -26,10 +43,11 @@ function ElevateDialog({ onDone }: { onDone: (ok: boolean) => void }) {
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/v1/elevate", { method: "POST", body: JSON.stringify({ password }) });
+      const response = await request(password);
       if (response.ok) return onDone(true);
       const body = await response.json().catch(() => ({}));
-      setMessage(errors[body.error] ?? t.apiError);
+      setMessage(errors[body.error] ?? passwordErrors[body.error] ?? t.apiError);
+      setPassword("");
     } catch {
       setMessage(t.apiError);
     } finally {
@@ -40,8 +58,8 @@ function ElevateDialog({ onDone }: { onDone: (ok: boolean) => void }) {
   return (
     <dialog ref={ref} className="confirm" aria-labelledby={id} onCancel={() => onDone(false)}>
       <form onSubmit={submit}>
-        <h3 id={id}>{t.elevateTitle}</h3>
-        <p>{t.elevateBody}</p>
+        <h3 id={id}>{title}</h3>
+        {children}
         <label>
           {t.password}
           <input type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -53,8 +71,8 @@ function ElevateDialog({ onDone }: { onDone: (ok: boolean) => void }) {
           <button type="button" onClick={() => onDone(false)}>
             {t.cancel}
           </button>
-          <button className="primary" disabled={busy || !password}>
-            {t.elevateConfirm}
+          <button className={danger ? "primary danger" : "primary"} disabled={busy || !password}>
+            {label}
           </button>
         </div>
       </form>
@@ -80,12 +98,17 @@ export function useElevation(): { send: (request: () => Promise<Response>) => Pr
     [ask],
   );
   const dialog = pending && (
-    <ElevateDialog
+    <PasswordDialog
+      title={t.elevateTitle}
+      label={t.elevateConfirm}
+      request={(password) => fetch("/api/v1/elevate", json("POST", { password }))}
       onDone={(ok) => {
         pending(ok);
         setPending(null);
       }}
-    />
+    >
+      <p>{t.elevateBody}</p>
+    </PasswordDialog>
   );
   return { send, dialog };
 }

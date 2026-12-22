@@ -22,6 +22,7 @@ try {
     codeActive: false,
   };
   const sent = [];
+  const accepted = [];
   let elevated = false;
   await page.route(/\/api\/v1\/(peers|elevate)/, (route) => {
     const req = route.request();
@@ -40,6 +41,13 @@ try {
     if (url.pathname.endsWith("/messages")) {
       sent.push(JSON.parse(req.postData()).text);
       return ok({ id: "m2" });
+    }
+    if (url.pathname === "/api/v1/peers/p1/certificate") {
+      const body = JSON.parse(req.postData());
+      if (body.password !== devPassword) return ok({ error: "wrongPassword" }, 403);
+      accepted.push(body.fingerprint);
+      Object.assign(state.peers[0], { fingerprint: body.fingerprint, newFingerprint: undefined, online: true });
+      return ok({ result: "ok" });
     }
     if (!elevated) return ok({ error: "elevationRequired" }, 403);
     if (url.pathname === "/api/v1/peers/code") {
@@ -109,11 +117,12 @@ try {
     assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  // Offline peer: all four actions are disabled and every resource gauge reads N/A without a bar.
+  // Offline peer: it can still be unpaired; the other actions are disabled and every resource gauge
+  // reads N/A without a bar.
   state.peers[0].online = false;
   await page.reload();
   await card.getByText("失联").waitFor();
-  for (const label of ["打开面板", "打开 Cockpit", "留言", "取消配对"]) {
+  for (const label of ["打开面板", "打开 Cockpit", "留言"]) {
     assert.equal(await card.getByRole("button", { name: label }).isDisabled(), true, `${label} should be disabled offline`);
   }
   assert.equal(await card.getByRole("link", { name: "打开面板" }).count(), 0);
@@ -121,13 +130,56 @@ try {
   assert.deepEqual(await card.locator(".pr-gauge strong").allTextContents(), ["N/A", "N/A", "N/A", "N/A"]);
   assert.equal(await card.locator(".pr-gauge [role='progressbar']").count(), 0);
 
-  state.peers[0].online = true;
+  await card.getByRole("button", { name: "取消配对" }).click();
+  await page.getByRole("dialog").getByText("只会删掉本面板上的记录").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+
+  // A new certificate is not trusted until the administrator compares the fingerprints, enters the
+  // password and accepts it.
+  const renewed = "0123456789abcdef".repeat(4);
+  state.peers[0].newFingerprint = renewed;
   await page.reload();
+  await card.getByText("证书已变更").waitFor();
+  assert.equal(await card.getByText("失联").count(), 0);
+  assert.equal(await card.getByRole("button", { name: "取消配对" }).count(), 1);
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [390, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `certificate notice overflows at ${width} (${theme})`);
+      if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/card-${theme}-${width}.png` });
+    }
+    await card.getByRole("button", { name: "接受新证书" }).click();
+    const accept = page.getByRole("dialog", { name: "接受 ubuntu 的新证书？" });
+    const shown = (await accept.locator("dd").allTextContents()).map((s) => s.replaceAll(" ", ""));
+    assert.deepEqual(shown, [fp, renewed], "both fingerprints in full");
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
+    assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
+    await page.setViewportSize({ width: 390, height: 900 });
+    const box = await accept.boundingBox();
+    assert(box.x >= 0 && box.x + box.width <= 390, "the dialog fits a phone");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dialog-${theme}.png` });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.keyboard.press("Escape");
+    await accept.waitFor({ state: "detached" });
+  }
+  assert.deepEqual(accepted, [], "nothing is accepted without the password");
+  await card.getByRole("button", { name: "接受新证书" }).click();
+  const accept = page.getByRole("dialog");
+  await accept.getByRole("textbox", { name: "密码", exact: true }).fill("guess");
+  await accept.getByRole("button", { name: "接受新证书" }).click();
+  await accept.getByRole("alert").filter({ hasText: /\S/ }).waitFor();
+  await accept.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
+  await accept.getByRole("button", { name: "接受新证书" }).click();
+  await page.getByText("已接受 ubuntu 的新证书。").waitFor();
+  await card.getByText("在线").waitFor();
+  assert.deepEqual(accepted, [renewed]);
   await card.getByRole("button", { name: "取消配对" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "取消配对" }).click();
   await page.getByText("已和 ubuntu 取消配对。").waitFor();
   await page.getByText("还没有配对的节点。").waitFor();
-  console.log("Peers: message, code, discovered address, wrong and right code, status card, message, widths, axe and unpair passed");
+  console.log("Peers: message, code, discovered address, wrong and right code, status card, message, widths, axe, new certificate and unpair passed");
 } finally {
   await browser.close();
 }

@@ -402,7 +402,7 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 
 Both live in Settings, require "System" management permission, and require elevation before editing.
 
-Listen address: one to four loopback or private LAN addresses at once (RFC 1918, IPv6 ULA, FR-076); public addresses and wildcard listeners are refused everywhere, the command line included. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate when missing the new IP.
+Listen address: one to four loopback or private LAN addresses at once (RFC 1918, IPv6 ULA, FR-076); public addresses and wildcard listeners are refused everywhere, the command line included. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate, with the same key, when missing the new IP.
 
 vmrest account: "Create new account" or "Use existing account." Creation runs `vmrest -C` inside a PTY and answers prompts; because `vmrest -C` always overwrites the caller's `vmrest.cfg` (`~/.vmrestCfg` on Linux) without asking, the UI confirms first when one exists. Credentials are saved in `vmrest.json` in the data dir (DPAPI-encrypted on Windows, 0600 on Linux) and invalidated if CLI flags or env vars change. Taking effect requires restarting vmrest: on Linux, kills only the process in `owohost-vmrest.service` so systemd restarts it; on Windows, kills vmrest only when managed by `owohostctl`; otherwise asks the operator to restart manually.
 
@@ -1135,15 +1135,16 @@ Decisions: strictly read-only (no remote mutations; click "Open panel" to sign i
 |---|---|
 | Prerequisite | Panel listens on a LAN address with HTTPS enabled (self-signed cert); interconnect is disabled when listening loopback-only. |
 | Pairing code | Host A admin (with elevation) generates an 8-char pairing code valid 10 minutes, single-use, invalidated after 5 wrong guesses; Host B admin enters A's URL and code. Every pairing attempt logs to operation history. |
-| Certificates | B pins A's cert SHA-256 fingerprint on connect, and A pins B's self-reported fingerprint from the request; subsequent calls reject any cert change. Page shows both fingerprints for manual verification. |
+| Certificates | B pins A's cert SHA-256 fingerprint on connect, and A pins B's self-reported fingerprint from the request. The first successful call also records the hash of the peer's public key (`publicKey`), and from then on the key is what is compared. The self-signed cert is regenerated with the same `key.pem` when a listen address or `-host` name is added, so the pairing survives. Pairings from before this rule record the key on their first successful call; the pairing protocol is unchanged. This panel's card shows its full fingerprint for manual verification. |
+| New certificate | A cert with another key is not trusted: no token is sent, the node shows "Certificate changed" at once instead of "Unreachable", and the warning alert `peer:<id>:cert` is raised. The card offers "Accept new certificate" or "Unpair". Accepting shows the old and new fingerprints in full, asks for the password every time (the 5-minute elevation does not apply), takes only the fingerprint that was shown, and polls the node right away. Each side accepts for itself. |
 | Tokens | Each side issues a 32-byte random token to the other and stores only a hash of the peer's token; requests send `Authorization: Bearer`. |
 | Routes | Peer calls hit `/peer/v1/…` only: bypasses browser entry and session cookies, restricted strictly to those routes; other `/peer/` paths or missing/invalid tokens return 404, revealing nothing like any un-entered path. |
 | Discovery | For 10 minutes after generating a code, broadcasts name, URL and cert fingerprint every 5 s to `255.255.255.255:8781` (UDP); silent otherwise. All panels listen on 8781 and show unpaired peers heard in the last minute without auto-trusting. Under default-deny firewall, helper always opens UDP 8781. |
 | Status | Read-only summary above plus local Cockpit URL if available; never includes tokens, accounts, logs or config. Wide node cards split into 2 columns (resources left, VMs and alerts right) with actions in the header. |
 | Unreachable | 3 consecutive failed polls (~90 s) mark the node unreachable and raise a warning alert `peer:<id>`, cleared on recovery or unpair. |
-| Unpair | Unpairing from either side removes the peer on both sides. |
+| Unpair | Unpairing from either side removes the peer on both sides. It also works while the peer is unreachable or its certificate is not trusted; then only this side's record goes, and the dialog says to unpair on the other panel too. Pairing again replaces the earlier record with the same address or certificate. |
 | Messages | Up to 1000 chars, keeping latest 200 per side; unread badge shows on page and marks read on open. |
-| Storage | `peers.json` (data dir, `0600`): peer name, URL, fingerprint, outbound token, inbound token hash, messages. |
+| Storage | `peers.json` (data dir, `0600`): peer name, URL, fingerprint, public key hash, outbound token, inbound token hash, messages. |
 
 | Peer-to-peer endpoint | Purpose |
 |---|---|
@@ -1158,6 +1159,7 @@ Decisions: strictly read-only (no remote mutations; click "Open panel" to sign i
 | `POST /api/v1/peers/code` | Generate pairing code (Manage + elevation) |
 | `POST /api/v1/peers` | `{"url","code"}`, pair with peer (same) |
 | `DELETE /api/v1/peers/{id}` | Unpair (same) |
+| `POST /api/v1/peers/{id}/certificate` | `{"fingerprint","password"}`, trust the new certificate, `newFingerprint` in the list (Manage, password every time); 409 `certChanged` when that is not the certificate waiting |
 | `POST /api/v1/peers/{id}/messages`, `POST /api/v1/peers/read` | Send message, mark read (Manage) |
 
 Out of scope: mutating remote VMs, cross-subnet auto-discovery (manual URL works across subnets or VPN), embedding full remote pages inside the local UI.

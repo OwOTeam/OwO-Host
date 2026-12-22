@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"math/big"
 	"net"
@@ -32,14 +33,19 @@ func forgetOldPassword(dir string) {
 	}
 }
 
-// selfSigned creates a certificate once and reuses it afterwards.
+// selfSigned creates a certificate once and reuses it afterwards. A new one, for another address or
+// name, keeps the key: paired panels recognise this one by it.
 func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error) {
 	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	// Reused while it names every host; a new listen address needs a new certificate.
 	if covers(certFile, keyFile, hosts) {
 		return certFile, keyFile, nil
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", err
+	}
+	// The key goes first: an existing certificate means both files are complete.
+	key, err := panelKey(keyFile)
 	if err != nil {
 		return "", "", err
 	}
@@ -62,21 +68,34 @@ func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error
 	if err != nil {
 		return "", "", err
 	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return "", "", err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", "", err
-	}
-	// The key goes first: an existing certificate means both files are complete.
-	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		return "", "", err
-	}
 	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}), 0o644); err != nil {
 		return "", "", err
 	}
 	return certFile, keyFile, nil
+}
+
+// panelKey reads the panel's TLS key; without a usable one it makes and saves a new one.
+func panelKey(file string) (*ecdsa.PrivateKey, error) {
+	data, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if block, _ := pem.Decode(data); block != nil {
+		if parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+			if key, ok := parsed.(*ecdsa.PrivateKey); ok {
+				return key, nil
+			}
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	return key, os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }
 
 // covers reports whether the certificate is there, with its key, and names every host.

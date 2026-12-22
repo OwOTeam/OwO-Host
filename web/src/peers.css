@@ -116,6 +116,29 @@ code.pr-code-inline {
 .pr-peer .pr-actions {
   margin-left: auto;
 }
+.pr-peer .pr-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin: var(--s4) var(--s6) 0;
+}
+.pr-changed > p {
+  flex: 1 1 20rem;
+}
+.pr-changed .buttons {
+  margin: 0;
+}
+.pr-compare {
+  margin: 0 0 var(--s3);
+}
+.pr-compare dt {
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.pr-compare dd {
+  margin: 0 0 var(--s2);
+}
 .pr-peer .pr-body {
   display: grid;
   gap: var(--s4) var(--s8);

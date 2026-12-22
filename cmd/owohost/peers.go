@@ -69,10 +69,10 @@ func peerAlerts(store **peer.Store) func() []alert.Peer {
 		if *store == nil {
 			return nil
 		}
-		ids, names, online := (*store).States()
+		ids, names, online, changed := (*store).States()
 		out := make([]alert.Peer, len(ids))
 		for i := range ids {
-			out[i] = alert.Peer{ID: ids[i], Name: names[i], Online: online[i]}
+			out[i] = alert.Peer{ID: ids[i], Name: names[i], Online: online[i], Changed: changed[i]}
 		}
 		return out
 	}

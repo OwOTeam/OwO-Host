@@ -1,6 +1,7 @@
 // Package peer pairs OwO! Host panels on a network so each can show the others' status. Pairing
 // needs a one-time code shown on the other panel; afterwards each side pins the other's TLS
-// certificate and calls it with a token of its own. What a peer may read is a fixed, read-only
+// key and calls it with a token of its own. A panel may renew its certificate with the same key;
+// one with another key is refused until an administrator accepts it. What a peer may read is a fixed, read-only
 // summary; it can also leave a text message for the administrators.
 package peer
 
@@ -18,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -64,7 +66,8 @@ type Peer struct {
 	ID          string     `json:"id"`
 	Name        string     `json:"name"`
 	URL         string     `json:"url"`
-	Fingerprint string     `json:"fingerprint"` // SHA-256 of its TLS certificate
+	Fingerprint string     `json:"fingerprint"`         // SHA-256 of its TLS certificate
+	PublicKey   string     `json:"publicKey,omitempty"` // SHA-256 of that certificate's key, known after the first call
 	TokenIn     string     `json:"tokenIn"`
 	TokenOut    string     `json:"tokenOut"`
 	PairedAt    time.Time  `json:"pairedAt"`
@@ -72,6 +75,7 @@ type Peer struct {
 	Online      bool       `json:"online"`
 	Status      *Status    `json:"status,omitempty"`
 	failures    int
+	offered     string // fingerprint of a certificate with another key, waiting to be accepted
 }
 
 // View is a peer without its secrets, for the page.
@@ -84,6 +88,8 @@ type View struct {
 	LastSeen    *time.Time `json:"lastSeen,omitempty"`
 	Online      bool       `json:"online"`
 	Status      *Status    `json:"status,omitempty"`
+	// NewFingerprint is set while the peer shows a certificate that is not trusted yet.
+	NewFingerprint string `json:"newFingerprint,omitempty"`
 }
 
 type Message struct {
@@ -113,6 +119,7 @@ var (
 	ErrUnreached = errors.New("the other panel did not answer")
 	ErrRefused   = errors.New("the other panel refused")
 	ErrPaired    = errors.New("already paired")
+	ErrChanged   = errors.New("the other panel shows another certificate")
 )
 
 // Options are what the store needs from the panel.
@@ -201,7 +208,7 @@ func (s *Store) List() ([]View, []Message) {
 	defer s.mu.Unlock()
 	views := make([]View, 0, len(s.list))
 	for _, p := range s.list {
-		views = append(views, View{p.ID, p.Name, p.URL, p.Fingerprint, p.PairedAt, p.LastSeen, p.Online, p.Status})
+		views = append(views, View{p.ID, p.Name, p.URL, p.Fingerprint, p.PairedAt, p.LastSeen, p.Online, p.Status, p.offered})
 	}
 	msgs := slices.Clone(s.msgs)
 	slices.Reverse(msgs)
@@ -270,33 +277,59 @@ func (s *Store) Accept(now time.Time, req PairRequest) (PairReply, Peer, error) 
 	token := random(32)
 	p := &Peer{ID: random(6), Name: req.Name, URL: strings.TrimRight(req.URL, "/"), Fingerprint: req.Fingerprint,
 		TokenIn: hash(token), TokenOut: req.Token, PairedAt: now}
-	s.list = slices.DeleteFunc(s.list, func(o *Peer) bool { return o.Fingerprint == p.Fingerprint })
-	s.list = append(s.list, p)
+	s.replace(p)
 	return PairReply{Name: s.opt.Name(), Token: token}, *p, s.save()
 }
 
-// client calls one panel and accepts only the certificate with the given fingerprint. While
-// pairing, fingerprint is "" and the certificate seen is reported through seen.
-func client(fingerprint string, seen *string) *http.Client {
+// replace adds a peer in place of an earlier pairing with the same panel.
+func (s *Store) replace(p *Peer) {
+	s.list = slices.DeleteFunc(s.list, func(o *Peer) bool {
+		return o.Fingerprint == p.Fingerprint || strings.EqualFold(o.URL, p.URL)
+	})
+	s.list = append(s.list, p)
+}
+
+// identity is what a panel's TLS certificate shows, as SHA-256 in hex.
+type identity struct{ certificate, key string }
+
+// accepts compares keys, so that a certificate renewed with the same key still passes. A pairing
+// whose key is not known yet compares the certificate; an empty identity, while pairing, takes any.
+func (want identity) accepts(got identity) bool {
+	if want.key != "" {
+		return got.key == want.key
+	}
+	return want.certificate == "" || got.certificate == want.certificate
+}
+
+func fingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:])
+}
+
+// client calls one panel once, accepts only the certificate want does, and reports the one it saw.
+func client(want identity, seen *identity) *http.Client {
 	return &http.Client{
 		Timeout: 10 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: true, // replaced by the pin below: these certificates are self-signed
-			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-				if len(raw) == 0 {
-					return errors.New("no certificate")
-				}
-				sum := sha256.Sum256(raw[0])
-				got := hex.EncodeToString(sum[:])
-				if seen != nil {
-					*seen = got
-				}
-				if fingerprint != "" && got != fingerprint {
-					return fmt.Errorf("certificate changed: %s", got)
-				}
-				return nil
+		Transport: &http.Transport{
+			DisableKeepAlives: true, // every call has its own client: a kept connection would never be used again
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: true, // replaced by the pin below: these certificates are self-signed
+				VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+					if len(raw) == 0 {
+						return errors.New("no certificate")
+					}
+					cert, err := x509.ParseCertificate(raw[0])
+					if err != nil {
+						return err
+					}
+					*seen = identity{fingerprint(cert.Raw), fingerprint(cert.RawSubjectPublicKeyInfo)}
+					if !want.accepts(*seen) {
+						return ErrChanged
+					}
+					return nil
+				},
 			},
-		}},
+		},
 	}
 }
 
@@ -308,14 +341,14 @@ func (s *Store) PairWith(ctx context.Context, now time.Time, address, code strin
 	}
 	token := random(32)
 	body, _ := json.Marshal(PairRequest{Code: code, Name: s.opt.Name(), URL: s.opt.URL, Fingerprint: s.opt.Fingerprint, Token: token})
-	var seen string
+	var seen identity
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u.String()+"/peer/v1/pair", bytes.NewReader(body))
-	res, err := client("", &seen).Do(req)
+	res, err := client(identity{}, &seen).Do(req)
 	if err != nil {
 		return Peer{}, fmt.Errorf("%w: %v", ErrUnreached, err)
 	}
 	defer res.Body.Close()
-	if seen == s.opt.Fingerprint {
+	if seen.certificate == s.opt.Fingerprint {
 		return Peer{}, ErrSelf
 	}
 	if res.StatusCode != http.StatusOK {
@@ -329,11 +362,10 @@ func (s *Store) PairWith(ctx context.Context, now time.Time, address, code strin
 	if json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&reply) != nil || reply.Token == "" || reply.Name == "" {
 		return Peer{}, ErrRefused
 	}
-	p := &Peer{ID: random(6), Name: reply.Name, URL: u.String(), Fingerprint: seen, TokenIn: hash(token), TokenOut: reply.Token, PairedAt: now, Online: true}
+	p := &Peer{ID: random(6), Name: reply.Name, URL: u.String(), Fingerprint: seen.certificate, PublicKey: seen.key, TokenIn: hash(token), TokenOut: reply.Token, PairedAt: now, Online: true}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.list = slices.DeleteFunc(s.list, func(o *Peer) bool { return o.Fingerprint == p.Fingerprint })
-	s.list = append(s.list, p)
+	s.replace(p)
 	return *p, s.save()
 }
 
@@ -361,8 +393,8 @@ func (s *Store) find(id string) (*Peer, bool) {
 	return s.list[i], true
 }
 
-// call sends one request to a peer with its pinned certificate and our token for it.
-func call(ctx context.Context, p Peer, method, path string, body any, out any) error {
+// call sends one request to a peer with our token for it, and says which certificate it showed.
+func call(ctx context.Context, p Peer, method, path string, body any, out any) (seen identity, err error) {
 	var r io.Reader
 	if body != nil {
 		data, _ := json.Marshal(body)
@@ -370,18 +402,21 @@ func call(ctx context.Context, p Peer, method, path string, body any, out any) e
 	}
 	req, _ := http.NewRequestWithContext(ctx, method, p.URL+path, r)
 	req.Header.Set("Authorization", "Bearer "+p.TokenOut)
-	res, err := client(p.Fingerprint, nil).Do(req)
+	res, err := client(identity{p.Fingerprint, p.PublicKey}, &seen).Do(req)
+	if errors.Is(err, ErrChanged) {
+		return seen, ErrChanged
+	}
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUnreached, err)
+		return seen, fmt.Errorf("%w: %v", ErrUnreached, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: HTTP %d", ErrRefused, res.StatusCode)
+		return seen, fmt.Errorf("%w: HTTP %d", ErrRefused, res.StatusCode)
 	}
 	if out != nil {
-		return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
+		return seen, json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 	}
-	return nil
+	return seen, nil
 }
 
 // Remove forgets a peer and tells it, so it forgets this panel too. The other side may be
@@ -443,7 +478,7 @@ func (s *Store) Send(ctx context.Context, now time.Time, id, from, text string) 
 	if !ok {
 		return Message{}, ErrNotFound
 	}
-	if err := call(ctx, target, http.MethodPost, "/peer/v1/messages", IncomingMessage{From: from, Text: text}, nil); err != nil {
+	if _, err := call(ctx, target, http.MethodPost, "/peer/v1/messages", IncomingMessage{From: from, Text: text}, nil); err != nil {
 		return Message{}, err
 	}
 	m := Message{ID: random(6), PeerID: id, PeerName: target.Name, From: from, Text: text, At: now, Read: true}
@@ -488,7 +523,7 @@ func (s *Store) Unread() int {
 // MyStatus is what this panel tells a peer.
 func (s *Store) MyStatus() Status { return s.opt.Status() }
 
-// Poll asks every peer for its status once. A peer is offline after three failures in a row.
+// Poll asks every peer for its status once.
 func (s *Store) Poll(ctx context.Context, now time.Time) {
 	s.mu.Lock()
 	targets := make([]Peer, 0, len(s.list))
@@ -497,22 +532,62 @@ func (s *Store) Poll(ctx context.Context, now time.Time) {
 	}
 	s.mu.Unlock()
 	for _, t := range targets {
-		var st Status
-		err := call(ctx, t, http.MethodGet, "/peer/v1/status", nil, &st)
-		s.mu.Lock()
-		if p, ok := s.find(t.ID); ok {
-			if err == nil {
-				seen := now
-				p.Status, p.LastSeen, p.Online, p.failures = &st, &seen, true, 0
-				if st.Name != "" {
-					p.Name = st.Name
-				}
-			} else if p.failures++; p.failures >= offlineAfter {
-				p.Online = false
+		s.poll(ctx, now, t)
+	}
+}
+
+// poll asks one peer. It is offline after three failures in a row, or at once when it shows a
+// certificate with another key.
+func (s *Store) poll(ctx context.Context, now time.Time, t Peer) {
+	var st Status
+	seen, err := call(ctx, t, http.MethodGet, "/peer/v1/status", nil, &st)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.find(t.ID)
+	if !ok || p.Fingerprint != t.Fingerprint {
+		return // unpaired, or its new certificate was accepted meanwhile
+	}
+	switch {
+	case err == nil:
+		p.Status, p.LastSeen, p.Online, p.failures, p.offered = &st, &now, true, 0, ""
+		if st.Name != "" {
+			p.Name = st.Name
+		}
+		if p.Fingerprint != seen.certificate || p.PublicKey != seen.key {
+			p.Fingerprint, p.PublicKey = seen.certificate, seen.key
+			if err := s.save(); err != nil {
+				slog.Error("peer save", "error", err)
 			}
 		}
-		s.mu.Unlock()
+	case errors.Is(err, ErrChanged):
+		p.Online, p.failures, p.offered = false, offlineAfter, seen.certificate
+	default:
+		if p.failures++; p.failures >= offlineAfter {
+			p.Online = false
+		}
 	}
+}
+
+// AcceptCertificate trusts the new certificate a peer shows, if it is still the one with the given
+// fingerprint, and asks the peer for its status right away.
+func (s *Store) AcceptCertificate(ctx context.Context, now time.Time, id, fingerprint string) (Peer, error) {
+	s.mu.Lock()
+	p, ok := s.find(id)
+	if !ok {
+		s.mu.Unlock()
+		return Peer{}, ErrNotFound
+	}
+	if p.offered == "" || p.offered != fingerprint {
+		defer s.mu.Unlock()
+		return *p, ErrChanged
+	}
+	p.Fingerprint, p.PublicKey, p.offered = fingerprint, "", ""
+	accepted, err := *p, s.save()
+	s.mu.Unlock()
+	if err == nil {
+		s.poll(ctx, now, accepted)
+	}
+	return accepted, err
 }
 
 // Run polls every 30 seconds.
@@ -528,12 +603,13 @@ func (s *Store) Run(ctx context.Context) {
 }
 
 // States are the peers for the alert engine. A peer never seen since pairing counts as online
-// until it has failed three times.
-func (s *Store) States() (ids, names []string, online []bool) {
+// until it has failed three times; changed marks one whose new certificate waits to be accepted.
+func (s *Store) States() (ids, names []string, online, changed []bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.list {
 		ids, names, online = append(ids, p.ID), append(names, p.Name), append(online, p.Online || p.failures < offlineAfter)
+		changed = append(changed, p.offered != "")
 	}
 	return
 }

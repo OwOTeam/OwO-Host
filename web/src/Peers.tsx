@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Bar, levelOf } from "./charts";
 import { Confirm } from "./Confirm";
-import { change, json, useElevation } from "./Elevate";
+import { change, json, PasswordDialog, useElevation } from "./Elevate";
 import { bytes, percent } from "./format";
 import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
@@ -30,6 +30,8 @@ interface Peer {
   lastSeen?: string;
   online: boolean;
   status?: Status;
+  /** The peer shows this certificate, which is not trusted yet. */
+  newFingerprint?: string;
 }
 interface Message {
   id: string;
@@ -58,11 +60,13 @@ const errors = {
   samePanel: t.prErrSame,
   unreachable: t.prErrUnreachable,
   refused: t.prErrRefused,
+  certChanged: t.prErrChanged,
   notFound: t.prErrGone,
   peersOff: t.prOff,
   saveFailed: t.prErrSave,
 };
-const short = (fp: string) => fp.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+const grouped = (fp: string) => fp.replace(/(.{4})/g, "$1 ").trim();
+const short = (fp: string) => grouped(fp.slice(0, 16));
 const time = (s?: string) => (s ? new Date(s).toLocaleString(locale) : "—");
 
 function Gauge({ label, value, unavailable }: { label: string; value: number | null; unavailable?: boolean }) {
@@ -75,7 +79,7 @@ function Gauge({ label, value, unavailable }: { label: string; value: number | n
   );
 }
 
-function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => void; onRemove: () => void }) {
+function PeerCard({ peer, onMessage, onRemove, onAccept }: { peer: Peer; onMessage: () => void; onRemove: () => void; onAccept: () => void }) {
   const id = useId();
   const s = peer.status;
   const offline = !peer.online;
@@ -86,7 +90,7 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
         <h3 id={id}>{peer.name}</h3>
         <span className={"pill " + (peer.online ? "on" : "warn")}>
           <Dot />
-          {peer.online ? t.prOnline : t.prOffline}
+          {peer.online ? t.prOnline : peer.newFingerprint ? t.prChanged : t.prOffline}
         </span>
         <div className="buttons pr-actions">
           {peer.online ? (
@@ -111,11 +115,26 @@ function PeerCard({ peer, onMessage, onRemove }: { peer: Peer; onMessage: () => 
           <button type="button" disabled={offline} onClick={onMessage}>
             {t.prMessage}
           </button>
-          <button type="button" disabled={offline} onClick={onRemove}>
-            {t.prUnpair}
-          </button>
+          {!peer.newFingerprint && (
+            <button type="button" onClick={onRemove}>
+              {t.prUnpair}
+            </button>
+          )}
         </div>
       </div>
+      {peer.newFingerprint && (
+        <div className="notice pr-changed">
+          <p>{t.prChangedBody}</p>
+          <div className="buttons">
+            <button type="button" onClick={onAccept}>
+              {t.prAccept}
+            </button>
+            <button type="button" onClick={onRemove}>
+              {t.prUnpair}
+            </button>
+          </div>
+        </div>
+      )}
       {s ? (
         <div className="pr-body">
           <div className="pr-col">
@@ -175,6 +194,7 @@ export function Peers() {
   const [given, setGiven] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<Peer | null>(null);
+  const [accepting, setAccepting] = useState<Peer | null>(null);
   const [writing, setWriting] = useState<Peer | null>(null);
   const [text, setText] = useState("");
 
@@ -245,7 +265,7 @@ export function Peers() {
                 <div>
                   <dt>{t.prSelfFingerprint}</dt>
                   <dd>
-                    <code className="pr-code-inline">{short(data.self.fingerprint)}</code>
+                    <code className="pr-code-inline">{grouped(data.self.fingerprint)}</code>
                   </dd>
                 </div>
               </dl>
@@ -312,7 +332,7 @@ export function Peers() {
             ) : (
               <div className="pr-grid">
                 {data.peers.map((p) => (
-                  <PeerCard key={p.id} peer={p} onMessage={() => setWriting(p)} onRemove={() => setRemoving(p)} />
+                  <PeerCard key={p.id} peer={p} onMessage={() => setWriting(p)} onRemove={() => setRemoving(p)} onAccept={() => setAccepting(p)} />
                 ))}
               </div>
             )}
@@ -369,8 +389,33 @@ export function Peers() {
           }}
           onNo={() => setRemoving(null)}
         >
-          <p>{t.prUnpairBody}</p>
+          <p>{removing.online ? t.prUnpairBody : t.prUnpairOffline}</p>
         </Confirm>
+      )}
+      {accepting && (
+        <PasswordDialog
+          title={fmt(t.prAcceptTitle, { name: accepting.name })}
+          label={t.prAccept}
+          errors={errors}
+          request={(password) => fetch(`/api/v1/peers/${accepting.id}/certificate`, json("POST", { fingerprint: accepting.newFingerprint, password }))}
+          onDone={(ok) => {
+            if (ok) notify(fmt(t.prAccepted, { name: accepting.name }));
+            setAccepting(null);
+            void reload();
+          }}
+        >
+          <p>{t.prAcceptBody}</p>
+          <dl className="pr-compare">
+            <dt>{t.prOldFingerprint}</dt>
+            <dd>
+              <code className="pr-code-inline">{grouped(accepting.fingerprint)}</code>
+            </dd>
+            <dt>{t.prNewFingerprint}</dt>
+            <dd>
+              <code className="pr-code-inline">{grouped(accepting.newFingerprint ?? "")}</code>
+            </dd>
+          </dl>
+        </PasswordDialog>
       )}
       {dialog}
     </main>

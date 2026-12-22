@@ -274,6 +274,20 @@ func TestPeerOfflineAndBack(t *testing.T) {
 	}
 }
 
+func TestPeerWithANewCertificate(t *testing.T) {
+	e := NewEngine()
+	in := Inputs{Now: time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC), InventoryKnown: true, InventoryStatus: "connected", Peers: []Peer{{ID: "a", Name: "ubuntu"}}}
+	e.Evaluate(in) // unreachable first, as while it restarts
+	in.Peers[0].Changed = true
+	if ev := e.Evaluate(in); len(ev) != 2 || ev[0].Key != "peer:a" || ev[0].Kind != "resolved" || ev[1].Key != "peer:a:cert" || ev[1].Kind != "firing" || ev[1].Title != "节点 ubuntu 的证书已变更" {
+		t.Fatalf("%+v", ev)
+	}
+	in.Peers[0].Changed, in.Peers[0].Online = false, true
+	if ev := e.Evaluate(in); len(ev) != 1 || ev[0].Key != "peer:a:cert" || ev[0].Kind != "resolved" {
+		t.Fatalf("%+v", ev)
+	}
+}
+
 func TestDNSOutageIsReportedWhenItLasts(t *testing.T) {
 	e := NewEngine()
 	at := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)

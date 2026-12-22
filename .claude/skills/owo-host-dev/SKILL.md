@@ -51,7 +51,7 @@ Read `references/change-recipes.md` for the step lists. The short version:
 - One solid primary button per page; row actions are outlined. Status as dot + text; colour is for anomalies, not decoration. Thresholds amber 75 %, red 90 %.
 - Tables: one fact per column on wide screens, every cell one line with the full text on hover/focus (`Clip` in `web/src/ui.tsx`; `web/tests/oneline.mjs` enforces it; mark prose tables `table.prose`). Narrow widths switch to cards via container queries.
 - Details, configs, QR codes and diagnostics open in modals (`Modal`, `OnceResult` in `web/src/adminUi.tsx`); destructive actions confirm first (`Confirm.tsx`). Results appear as toasts (`toast.tsx`; success 5 s, failure 10 s).
-- Shared pieces: `ui.tsx` (`PageHeader`, `Notice`, `Dot`, `Clip`, `CopyButton`), `adminUi.tsx` (`AdminState`, `HelperMissing`, `Modal`, `OnceResult`), tokens in `style.css`. VM-scoped visuals use the purple accent, host ones blue.
+- Shared pieces: `ui.tsx` (`PageHeader`, `Notice`, `Dot`, `Clip`, `CopyButton`), `adminUi.tsx` (`AdminState`, `HelperMissing`, `Modal`, `OnceResult`), `Elevate.tsx` (`useElevation`; `PasswordDialog` for actions that ask for the password every time), tokens in `style.css`. VM-scoped visuals use the purple accent, host ones blue.
 - Check layouts at 390/768/1024/1280/1440 in light and dark; generic table styles have clipped buttons at 1280 before.
 - For a redesign, the user wants a clickable mockup (an artifact) before any code change, and `docs/DESIGN.md` updated when a visual rule changes.
 

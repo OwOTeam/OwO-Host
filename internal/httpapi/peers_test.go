@@ -16,8 +16,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +32,16 @@ type panel struct {
 	store  *peer.Store
 	record *journal.Journal
 	client *http.Client
+	shown  atomic.Pointer[tls.Certificate]
+	open   atomic.Int32 // connections to it
+}
+
+// show changes the certificate the panel answers with, as a restart with a new one does.
+func (p *panel) show(c tls.Certificate) { p.shown.Store(&c) }
+
+func (p *panel) fingerprint() string {
+	sum := sha256.Sum256(p.shown.Load().Certificate[0])
+	return hex.EncodeToString(sum[:])
 }
 
 func newPanel(t *testing.T, name string) *panel {
@@ -46,17 +56,27 @@ func newPanel(t *testing.T, name string) *panel {
 	}
 	var handler http.Handler
 	p.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
-	p.server.TLS = &tls.Config{Certificates: []tls.Certificate{ownCertificate(t)}}
+	p.show(ownCertificate(t, newKey(t)))
+	p.server.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		return &tls.Config{Certificates: []tls.Certificate{*p.shown.Load()}}, nil
+	}}
+	p.server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			p.open.Add(1)
+		case http.StateClosed:
+			p.open.Add(-1)
+		}
+	}
 	p.server.StartTLS()
-	sum := sha256.Sum256(p.server.TLS.Certificates[0].Certificate[0])
-	p.store, _ = peer.Open(peer.Options{Dir: t.TempDir(), Name: func() string { return name }, URL: p.server.URL, Fingerprint: hex.EncodeToString(sum[:]),
+	p.store, _ = peer.Open(peer.Options{Dir: t.TempDir(), Name: func() string { return name }, URL: p.server.URL, Fingerprint: p.fingerprint(),
 		Status: func() peer.Status {
 			return peer.Status{Name: name, Version: "test", VMs: []peer.VM{{Name: name + "-vm", Power: "poweredOn"}}, Alerts: []peer.Alert{}, GPUs: []peer.GPU{}}
 		}})
 	RegisterPeers(mux, gate, p.store, peer.NewDiscovery(p.store), p.record)
 	handler = Secure(mux, gate, noGroups(), door, []string{"127.0.0.1"}, p.record)
 	jar, _ := cookiejar.New(nil)
-	p.client = p.server.Client()
+	p.client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	p.client.Jar = jar
 	// Through the entry, signed in and with the password given again, like an administrator.
 	path := door.Path()
@@ -99,11 +119,19 @@ func stranger(t *testing.T, p *panel, method, path, body, header string) (int, s
 	return res.StatusCode, string(data)
 }
 
+func newKey(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
 // ownCertificate is a self-signed certificate for 127.0.0.1, different for every panel, like the
 // ones real panels make for themselves.
-func ownCertificate(t *testing.T) tls.Certificate {
+func ownCertificate(t *testing.T, key *ecdsa.PrivateKey) tls.Certificate {
 	t.Helper()
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "owohost"},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -159,12 +187,6 @@ func TestPanelsPairReadEachOtherAndTalk(t *testing.T) {
 	a.do(t, 200, `"unread":0`, "GET", "/api/v1/peers", "")
 	b.do(t, 400, "invalid", "POST", "/api/v1/peers/"+views[0].ID+"/messages", `{"text":"   "}`)
 
-	// A peer that changes its certificate is no longer trusted.
-	pinned := views[0]
-	if _, err := url.Parse(pinned.URL); err != nil || len(pinned.Fingerprint) != 64 {
-		t.Fatalf("%+v", pinned)
-	}
-
 	// Unpairing on one side removes it on both.
 	b.do(t, 200, "", "DELETE", "/api/v1/peers/"+views[0].ID, "")
 	if v, _ := a.store.List(); len(v) != 0 {
@@ -193,4 +215,125 @@ func TestPairingCodeGivesUpAfterFiveWrongGuesses(t *testing.T) {
 	}
 	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`)
 	b.do(t, 400, "samePanel", "POST", "/api/v1/peers", `{"url":"`+b.server.URL+`","code":"X"}`)
+}
+
+// pairPanels pairs b with a and reads both statuses once.
+func pairPanels(t *testing.T, a, b *panel) {
+	t.Helper()
+	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
+	b.do(t, 200, "", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`)
+	a.store.Poll(context.Background(), time.Now())
+	b.store.Poll(context.Background(), time.Now())
+}
+
+func onlyPeer(t *testing.T, p *panel) peer.View {
+	t.Helper()
+	views, _ := p.store.List()
+	if len(views) != 1 {
+		t.Fatalf("want one peer: %+v", views)
+	}
+	return views[0]
+}
+
+// A certificate for another address or name keeps the key, and the pairing, on both sides.
+func TestPeerWithARenewedCertificateStaysPaired(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	for _, p := range []*panel{a, b} {
+		p.show(ownCertificate(t, p.shown.Load().PrivateKey.(*ecdsa.PrivateKey)))
+	}
+	for _, side := range []struct{ here, there *panel }{{a, b}, {b, a}} {
+		if v := onlyPeer(t, side.here); v.Fingerprint == side.there.fingerprint() {
+			t.Fatal("the certificate should differ before the poll")
+		}
+		side.here.store.Poll(context.Background(), time.Now())
+		if v := onlyPeer(t, side.here); !v.Online || v.NewFingerprint != "" || v.Fingerprint != side.there.fingerprint() {
+			t.Fatalf("%+v", v)
+		}
+	}
+}
+
+func TestPeerWithAnotherKeyWaitsForTheAdministrator(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	old := onlyPeer(t, b)
+	a.show(ownCertificate(t, newKey(t)))
+	b.store.Poll(context.Background(), time.Now())
+	v := onlyPeer(t, b)
+	if v.Online || v.NewFingerprint != a.fingerprint() || v.Fingerprint != old.Fingerprint {
+		t.Fatalf("a new key must not be trusted: %+v", v)
+	}
+	if _, _, online, changed := b.store.States(); online[0] || !changed[0] {
+		t.Fatal("the alert engine should hear about it at once")
+	}
+	b.do(t, 409, "certChanged", "POST", "/api/v1/peers/"+v.ID+"/messages", `{"text":"hello"}`)
+
+	path := "/api/v1/peers/" + v.ID + "/certificate"
+	body := func(fingerprint, password string) string {
+		return `{"fingerprint":"` + fingerprint + `","password":"` + password + `"}`
+	}
+	// The password was entered a moment ago, but this asks every time.
+	b.do(t, 403, "wrongPassword", "POST", path, body(v.NewFingerprint, ""))
+	b.do(t, 403, "wrongPassword", "POST", path, body(v.NewFingerprint, "guess"))
+	if code, _ := stranger(t, b, "POST", path, body(v.NewFingerprint, testPassword), ""); code == 200 {
+		t.Fatal("a stranger accepted a certificate")
+	}
+	b.do(t, 409, "certChanged", "POST", path, body(strings.Repeat("0", 64), testPassword)) // not the one shown
+	b.do(t, 404, "notFound", "POST", "/api/v1/peers/none/certificate", body(v.NewFingerprint, testPassword))
+	if got := onlyPeer(t, b); got.Fingerprint != old.Fingerprint || got.Online {
+		t.Fatalf("changed without being accepted: %+v", got)
+	}
+	b.do(t, 200, "ok", "POST", path, body(v.NewFingerprint, testPassword))
+	if got := onlyPeer(t, b); !got.Online || got.NewFingerprint != "" || got.Fingerprint != a.fingerprint() {
+		t.Fatalf("after accepting: %+v", got)
+	}
+	b.do(t, 409, "certChanged", "POST", path, body(v.NewFingerprint, testPassword)) // nothing waits any more
+	for _, e := range b.record.Recent("", 50) {
+		if strings.Contains(e.Detail+e.Result, testPassword) {
+			t.Fatal("the journal holds the password")
+		}
+	}
+}
+
+// Without unpairing first, pairing again replaces the record of the panel at the same address.
+func TestPairingAgainReplacesTheOldRecord(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	a.show(ownCertificate(t, newKey(t)))
+	b.store.Poll(context.Background(), time.Now())
+	pairPanels(t, a, b)
+	for _, p := range []*panel{a, b} {
+		if v := onlyPeer(t, p); !v.Online || v.NewFingerprint != "" {
+			t.Fatalf("%+v", v)
+		}
+	}
+}
+
+// A peer that does not answer can still be unpaired here.
+func TestUnreachablePeerCanBeUnpaired(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	a.server.Close()
+	b.do(t, 200, "ok", "DELETE", "/api/v1/peers/"+onlyPeer(t, b).ID, "")
+	if v, _ := b.store.List(); len(v) != 0 {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// Panels poll each other for months: a status check must not leave its connection open.
+func TestPollingClosesItsConnections(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	before := a.open.Load()
+	for range 5 {
+		b.store.Poll(context.Background(), time.Now())
+	}
+	for range 100 {
+		if a.open.Load() <= before {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("%d connections before five polls, %d after", before, a.open.Load())
 }

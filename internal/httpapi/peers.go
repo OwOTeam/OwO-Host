@@ -146,6 +146,31 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 		}
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
+	// Trusting another certificate is trusting whoever answers at that address, so it asks for the
+	// password every time and takes only the fingerprint the administrator saw.
+	mux.HandleFunc("POST /api/v1/peers/{id}/certificate", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Fingerprint, Password string }
+		if !decode(w, r, 4<<10, &body) {
+			return
+		}
+		if err := gate.Confirm(r.Context(), sessionToken(r), clientAddress(r), body.Password); err != nil {
+			status, code := loginFailure(err)
+			if code == "wrongPassword" {
+				status = http.StatusForbidden // the session itself is fine
+			}
+			record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: "confirm", Result: code})
+			reply(w, status, map[string]string{"error": code})
+			return
+		}
+		p, err := store.AcceptCertificate(r.Context(), time.Now().UTC(), r.PathValue("id"), body.Fingerprint)
+		code := peerCode(err)
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", VM: p.Name, Action: "acceptCertificate", Detail: body.Fingerprint, Result: resultOf(code)})
+		if code != "" {
+			reply(w, peerStatus(code), map[string]string{"error": code})
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"result": "ok"})
+	})
 	mux.HandleFunc("POST /api/v1/peers/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Text string }
 		if !decode(w, r, 4<<10, &body) {
@@ -178,6 +203,8 @@ func peerCode(err error) string {
 		return "notFound"
 	case errors.Is(err, peer.ErrSelf):
 		return "samePanel"
+	case errors.Is(err, peer.ErrChanged):
+		return "certChanged"
 	case errors.Is(err, peer.ErrUnreached):
 		slog.Warn("peer unreachable", "error", err)
 		return "unreachable"
@@ -202,6 +229,8 @@ func peerStatus(code string) int {
 		return http.StatusBadRequest
 	case "notFound":
 		return http.StatusNotFound
+	case "certChanged":
+		return http.StatusConflict
 	case "unreachable", "refused":
 		return http.StatusBadGateway
 	}

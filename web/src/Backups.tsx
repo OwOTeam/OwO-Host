@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAdmin } from "./adminApi";
 import { AdminState } from "./adminUi";
+import { json, PasswordDialog } from "./Elevate";
 import { bytes } from "./format";
 import { fmt, t, locale } from "./i18n";
 import { notify } from "./toast";
@@ -17,8 +18,6 @@ interface Backup {
 }
 const kinds: Record<Backup["kind"], string> = { deploy: t.bkDeploy, update: t.bkUpdate, migrate: t.bkMigrate, upload: t.bkUpload };
 const errors: Record<string, string> = {
-  wrongPassword: t.wrongPassword,
-  locked: t.locked,
   kept: t.bkErrKept,
   notFound: t.bkErrGone,
   deleteFailed: t.bkErrFailed,
@@ -28,57 +27,20 @@ const errors: Record<string, string> = {
 /** Asks for the password for this one delete; the five-minute grace of other changes does not
  * apply, so it asks every time. */
 function DeleteDialog({ backup, onDone }: { backup: Backup; onDone: (deleted: boolean) => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/v1/backups/delete", { method: "POST", body: JSON.stringify({ id: backup.id, password }) });
-      const body = await response.json().catch(() => ({}));
-      if (response.ok) return onDone(true);
-      setMessage(errors[body.error] ?? t.apiError);
-      setPassword("");
-    } catch {
-      setMessage(t.apiError);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <dialog ref={ref} className="confirm" aria-labelledby={id} onCancel={() => onDone(false)}>
-      <form onSubmit={submit}>
-        <h3 id={id}>{t.bkConfirmTitle}</h3>
-        <p>
-          {kinds[backup.kind]} · <code>{backup.path}</code> · {bytes(backup.bytes)}
-        </p>
-        <p>{t.bkConfirmBody}</p>
-        <label>
-          {t.password}
-          <input type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
-        <p role="alert" className="warn">
-          {message}
-        </p>
-        <div className="buttons">
-          <button type="button" onClick={() => onDone(false)}>
-            {t.cancel}
-          </button>
-          <button className="primary danger" disabled={busy || !password}>
-            {t.bkDelete}
-          </button>
-        </div>
-      </form>
-    </dialog>
+    <PasswordDialog
+      title={t.bkConfirmTitle}
+      label={t.bkDelete}
+      danger
+      errors={errors}
+      request={(password) => fetch("/api/v1/backups/delete", json("POST", { id: backup.id, password }))}
+      onDone={onDone}
+    >
+      <p>
+        {kinds[backup.kind]} · <code>{backup.path}</code> · {bytes(backup.bytes)}
+      </p>
+      <p>{t.bkConfirmBody}</p>
+    </PasswordDialog>
   );
 }
 

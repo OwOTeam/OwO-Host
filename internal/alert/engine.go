@@ -143,6 +143,7 @@ type DNS struct {
 type Peer struct {
 	ID, Name string
 	Online   bool
+	Changed  bool // it shows a certificate nobody accepted yet
 }
 
 const (
@@ -590,12 +591,20 @@ func (e *Engine) update(in Inputs, fire fireFunc, resolve resolveFunc) {
 	}
 }
 
-// peers warns while a paired panel does not answer; an unpaired one is forgotten.
+// peers warns while a paired panel does not answer or shows a certificate that is not trusted; an
+// unpaired one is forgotten.
 func (e *Engine) peers(in Inputs, fire fireFunc, resolve resolveFunc) {
 	known := map[string]bool{}
 	for _, p := range in.Peers {
 		key := "peer:" + p.ID
-		known[key] = true
+		certificate := key + ":cert"
+		known[key], known[certificate] = true, true
+		if p.Changed {
+			resolve(key, i18n.M("It answers again, with a new certificate."))
+			fire(certificate, Warning, i18n.M("Node %s has a new certificate", p.Name), i18n.M("The panel does not trust it yet. On the Nodes page, compare the fingerprints and accept the new certificate, or unpair."))
+			continue
+		}
+		resolve(certificate, i18n.M("The certificate is trusted."))
 		if p.Online {
 			resolve(key, i18n.M("Reachable again."))
 		} else {

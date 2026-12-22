@@ -2,6 +2,22 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- Nodes: when a paired panel shows a certificate with another key, its card says "Certificate changed" and lets you accept the new certificate or unpair. Accepting shows the old and new fingerprints and asks for your password every time; until then the new certificate is not trusted. A separate alert reports it.
+
+### Changed
+
+- Nodes: an unreachable node can be unpaired, and pairing again replaces the old record of the same address.
+- Nodes: "This panel" shows the whole certificate fingerprint, so it can be compared in full.
+
+### Fixed
+
+- Adding a domain name with `config host add`, or another listen address, no longer makes paired panels show each other as unreachable. The new self-signed certificate keeps its key, and nodes recognise each other by the key. A pairing that is already broken needs the new certificate accepted once on each side.
+- Nodes left one connection open on both panels with every status check, every 30 seconds.
+
 ## v0.16.0 — 2026-12-22
 
 ### Added
