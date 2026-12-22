@@ -101,12 +101,6 @@ func (c *Client) Upgrade(ctx context.Context, vmxPath string) string {
 	return code
 }
 
-// InstallTools mounts the VMware Tools installer in a running guest.
-func (c *Client) InstallTools(ctx context.Context, vmxPath string) string {
-	_, code := c.vmrun(ctx, "installTools", vmxPath)
-	return code
-}
-
 // Defragment and Shrink tidy one virtual disk; shrinking needs a stopped machine without snapshots.
 func (c *Client) Defragment(ctx context.Context, file string) string {
 	return c.diskTool(ctx, "-d", file)

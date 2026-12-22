@@ -9,8 +9,8 @@ import "./manage.css";
 type Task = "upgrade" | "installTools" | "defragment" | "shrink";
 
 /** What each task needs and says; permanent ones ask first, with the name for a protected machine. */
-const tasks: { id: Task; label: string; hint: string; state: string; confirm?: string }[] = [
-  { id: "installTools", label: t.maintTools, hint: t.maintToolsHint, state: "poweredOn" },
+const tasks: { id: Task; label: string; hint: string; state: string; confirm?: string; done?: string }[] = [
+  { id: "installTools", label: t.maintTools, hint: t.maintToolsHint, state: "poweredOn", done: t.maintToolsDone },
   { id: "defragment", label: t.maintDefrag, hint: t.maintDefragHint, state: "poweredOff" },
   { id: "shrink", label: t.maintShrink, hint: t.maintShrinkHint, state: "poweredOff", confirm: t.maintShrinkBody },
   { id: "upgrade", label: t.maintUpgrade, hint: t.maintUpgradeHint, state: "poweredOff", confirm: t.maintUpgradeBody },
@@ -34,7 +34,7 @@ export function VMMaintain({ vm, stale }: { vm: Machine; stale: boolean }) {
     setRunning(null);
     setNote(
       result.ok
-        ? { text: fmt(t.maintDone, { action: task.label }), failed: false }
+        ? { text: task.done ?? fmt(t.maintDone, { action: task.label }), failed: false }
         : { text: task.label + " · " + manageError(result.error), failed: true },
     );
   }

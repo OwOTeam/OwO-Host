@@ -340,6 +340,11 @@ try {
   await page.locator(".toasts").getByText("升级硬件兼容性 · 完成。").waitFor();
   assert.equal(calls.at(-1), 'maintain {"action":"upgrade","confirm":""}');
   await accessible("maintenance");
+  // In a running guest the answer comes once the disc is in, so it says what is left to do.
+  await page.goto(base + "/vms/vm-01");
+  await maint.getByRole("button", { name: "安装 VMware Tools" }).click();
+  await page.locator(".toasts").getByText("安装光盘已放进光驱。请到客户机里打开它，运行 setup.exe。").waitFor();
+  assert.equal(calls.at(-1), 'maintain {"action":"installTools","confirm":""}');
 
 
   // A .vmx already in the VM folder can be registered; the server says why one elsewhere cannot.

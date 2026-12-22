@@ -433,7 +433,7 @@ Edit page "Advanced options" comes from the declarative table in `internal/vmx/o
 
 "Virtualization / Virtual networks" reads vmrest `/api/vmnet`; NAT networks also list, add and delete port forwards (host port 1–65535, guest IPv4, description ≤ 60 chars), recording every change in operation history. Creating or deleting VMnets remains in Workstation's Virtual Network Editor.
 
-Details "Maintenance": upgrade hardware compatibility (off, irreversible, backs up `.vmx`), install VMware Tools (running, mounts installer), defragment disk (off), shrink disk (off and no snapshots). Irreversible actions confirm first; protected VMs require typing the name.
+Details "Maintenance": upgrade hardware compatibility (off, irreversible, backs up `.vmx`), install VMware Tools (running; answers once the installer disc is in the drive, as `vmrun installTools` itself waits until someone has run the installer in the guest. VMware puts the previous disc back afterwards), defragment disk (off), shrink disk (off and no snapshots). Irreversible actions confirm first; protected VMs require typing the name.
 
 ### Guest OS and ISO Recognition
 

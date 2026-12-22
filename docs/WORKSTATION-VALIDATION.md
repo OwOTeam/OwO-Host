@@ -241,5 +241,5 @@ FR-081 (M71) on the Windows development machine, Workstation 17.6.3, with a thro
 | Fixed, custom, remembered | Passed. |
 | Without VMware Tools | `vmcli` refuses and `Tools Query` says `resolutionSet: false`, during Setup too. |
 | VNC's own resize request | Not usable: VMware does not offer it, and closed the connection when it was sent. |
-| "Install VMware Tools" with an installer ISO in the drive | **Failed**: `vmrun installTools` hung and Windows kept the old disc. Not fixed; empty the drive under "Edit settings" while off, then try again. |
+| "Install VMware Tools" with an installer ISO in the drive | Changed the disc in 3 s, but `vmrun installTools` did not return until the installation in the guest had ended. **Fixed**: the panel answered after 4.2 s and ended `vmrun`; the installation then finished normally and VMware put the Windows ISO back. |
 | Linux host | On `ubuntu.owoserver.com` (Workstation 26.0.0) `vmcli` reached a running VM without a system and answered as on Windows. All browser tests of the console, wizard and English pages passed there, and the Go tests except one unrelated UDP forwarding test, which failed once and then passed 45 times. A guest with VMware Tools was not tested there. |

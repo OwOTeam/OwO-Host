@@ -242,5 +242,5 @@ FR-081（M71），Windows 开发机，Workstation 17.6.3，临时的 Windows 11 
 | 固定、自定义、记住选择 | 通过 |
 | 没有 VMware Tools | `vmcli` 拒绝，`Tools Query` 显示 `resolutionSet: false`，安装系统期间也一样 |
 | VNC 自带的改尺寸请求 | 不能用：VMware 不提供，发过去就断开连接 |
-| 光驱里有安装镜像时“安装 VMware Tools” | **不通过**：`vmrun installTools` 一直不返回，Windows 里还是原来的光盘。没有修复；请关机后在“编辑配置”里清空光驱再试 |
+| 光驱里有安装镜像时“安装 VMware Tools” | 3 秒就换好了光盘，但 `vmrun installTools` 要等客户机里装完才返回。**已修复**：面板 4.2 秒返回并结束 `vmrun`，之后安装照常完成，VMware 把 Windows 镜像换了回来 |
 | Linux 宿主机 | 在 `ubuntu.owoserver.com`（Workstation 26.0.0）上，`vmcli` 能连上一台运行中、没装系统的虚拟机，反应与 Windows 上一致。控制台、新建向导和英文界面的浏览器测试都通过；Go 测试里有一个无关的 UDP 转发测试失败过一次，之后重跑 45 次都通过。没有在那里测过装有 VMware Tools 的客户机 |

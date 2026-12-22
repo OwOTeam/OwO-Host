@@ -15,6 +15,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Fixed
 
+- "Install VMware Tools" says within seconds that the disc is in the drive and what to do next. It used to run until someone had finished the installation in the guest, kept the VM busy meanwhile, and after ten minutes reported a failure although the disc was there.
 - Reloading a VM's console page, or opening it from a bookmark, no longer answers "404 page not found".
 - On a Linux host where Workstation's window was never opened, new VMs could not be created: its list of VMs did not exist yet. The panel now makes an empty one.
 - Windows 11 often hung at its logo in VMs made by the panel on a host that runs Hyper-V (14 of 40 starts in a test, none of 40 after the fix): new VMs lacked the HPET timer that Workstation gives its own. For an existing VM, power it off and add `hpet0.present = "TRUE"` to its `.vmx`.
