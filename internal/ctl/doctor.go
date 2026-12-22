@@ -18,6 +18,7 @@ type Level string
 
 const (
 	OK   Level = "ok"
+	Info Level = "info" // worth knowing, nothing to do
 	Warn Level = "warn"
 	Fail Level = "fail"
 )
@@ -86,6 +87,11 @@ func RealProbes() Probes {
 	}
 }
 
+// Machines reports whether there can be virtual machines: a VMware source without Workstation has none.
+func (p Probes) Machines(c Config) bool {
+	return c.Source != "none" && (c.Source != "vmware" || p.Workstation())
+}
+
 // Diagnose looks at one installation and says what is wrong and what to do about it.
 func Diagnose(svc Service, cfg Config, p Probes) []Check {
 	var out []Check
@@ -140,8 +146,7 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 	}
 
 	if cfg.Source == "vmware" && !p.Workstation() {
-		add("VMware", Warn, i18n.T("VMware Workstation is not installed; the panel still runs and hides its VM pages"),
-			i18n.T("Download Workstation from the Broadcom support portal, accept its licence there and install it, then run owohostctl doctor"), "")
+		add("VMware", Info, i18n.T("Workstation is not installed. It is optional: the panel runs without its VM pages. To add them, download it from the Broadcom support portal, install it, then run owohostctl install again"), "", "")
 	} else if cfg.Source == "vmware" {
 		user, password := cfg.VMRestUser, cfg.VMRestPassword
 		if cfg.DataDir != "" {
@@ -165,6 +170,9 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 				add("vmrun", Warn, i18n.T("%s does not exist; restart will fail", cfg.VMRun), i18n.T("Set it with owohostctl config set vmrun <path>"), "")
 			}
 		}
+	}
+	if !p.Machines(cfg) {
+		return out
 	}
 	if len(cfg.Protect) == 0 {
 		add(i18n.T("Protected VMs"), Warn, i18n.T("none set; any VM can be shut down directly"), i18n.T("owohostctl config protect add \"name\""), "")

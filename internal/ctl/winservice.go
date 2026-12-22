@@ -75,7 +75,8 @@ func (w *winTask) Install(o InstallOptions) error {
 			return i18n.Errorf("cannot find vmrest: %s", c.VMRestPath)
 		}
 	}
-	if running, _ := w.running(); running {
+	running, _ := w.running()
+	if running {
 		if err := w.Stop(); err != nil {
 			return err
 		}
@@ -102,7 +103,7 @@ func (w *winTask) Install(o InstallOptions) error {
 			return err
 		}
 	}
-	if o.Start {
+	if o.Start || running {
 		return w.Start()
 	}
 	return nil
@@ -135,6 +136,31 @@ func (w *winTask) SetAutostart(on bool) error {
 }
 
 func (w *winTask) Uninstall(purge bool) error {
+	// The helper runs as SYSTEM and its files belong to administrators, and the tool that could
+	// remove them later is about to be deleted: they go first, or nothing does.
+	_, missing := w.run.Output("sc.exe", "query", AdminServiceName)
+	var helper []string
+	if dir := filepath.Dir(w.adminProgram()); w.programFiles != "" && fileExists(dir) {
+		helper = append(helper, dir)
+	}
+	if dir := filepath.Dir(w.adminState()); purge && w.programData != "" && fileExists(dir) {
+		helper = append(helper, dir)
+	}
+	if missing == nil || len(helper) > 0 {
+		if w.elevated == nil || !w.elevated() {
+			return i18n.Errorf("removing the firewall service and its files needs administrator rights: run this again in a terminal opened with \"Run as administrator\"")
+		}
+		if missing == nil {
+			if err := w.SetAdmin(false); err != nil {
+				return err
+			}
+		}
+		for _, dir := range helper {
+			if err := w.removeSoon(dir); err != nil {
+				return err
+			}
+		}
+	}
 	if running, _ := w.running(); running {
 		if err := w.Stop(); err != nil {
 			return err
@@ -154,6 +180,25 @@ func (w *winTask) Uninstall(purge bool) error {
 		}
 	}
 	return nil
+}
+
+// UninstallNotes says what uninstalling leaves of the helper; see the systemd one.
+func (w *winTask) UninstallNotes(purge bool) (before, after string) {
+	if purge || w.programData == "" || !fileExists(w.adminState()) {
+		return "", ""
+	}
+	return "", i18n.T("Kept: %s, with the services the panel may start and stop. A new installation uses it again.", w.adminState())
+}
+
+// removeSoon deletes dir, waiting up to 10 seconds for a program in it that is still ending.
+func (w *winTask) removeSoon(dir string) (err error) {
+	for range 40 {
+		if err = os.RemoveAll(dir); err == nil {
+			return nil
+		}
+		w.wait(250 * time.Millisecond)
+	}
+	return err
 }
 
 func (w *winTask) running() (bool, int) {
@@ -207,6 +252,13 @@ func (w *winTask) Restart() error {
 		return err
 	}
 	return w.Start()
+}
+
+func (w *winTask) RestartRunning() error {
+	if running, _ := w.running(); !running {
+		return nil
+	}
+	return w.Restart()
 }
 
 func (w *winTask) State() (State, error) {

@@ -11,7 +11,6 @@ fail() { echo "$*" >&2; exit 1; }
 [[ $(uname -s) == Linux ]] || fail "Linux only. On Windows use owohostctl install from the release package."
 [[ $EUID -ne 0 ]] || fail "Run as a regular user; steps that need root call sudo themselves."
 command -v systemctl >/dev/null || fail "systemd is required."
-command -v vmrest >/dev/null || fail "vmrest not found; install VMware Workstation first."
 for tool in go npm git sudo; do
   command -v "$tool" >/dev/null || fail "$tool is missing; install it first."
 done

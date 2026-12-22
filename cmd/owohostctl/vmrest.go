@@ -46,7 +46,9 @@ func (a *app) vmrestSetup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	user, password, err := a.askVMRestAccount(c.VMRestUser)
+	saved := vmrestaccount.Open(a.svc.Paths().Data)
+	current, _ := saved.Effective(c.VMRestUser, c.VMRestPassword)
+	user, password, err := a.askVMRestAccount(current)
 	if err != nil {
 		return err
 	}
@@ -58,6 +60,10 @@ func (a *app) vmrestSetup(ctx context.Context) error {
 	}
 	c.VMRestUser, c.VMRestPassword = user, password
 	if err := a.svc.Save(c); err != nil {
+		return err
+	}
+	// An account given on the settings page would still win when this one is the same as before.
+	if err := saved.Forget(); err != nil {
 		return err
 	}
 	fmt.Fprintln(a.out, i18n.T("The vmrest account is set and handed to the panel."))

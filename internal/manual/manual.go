@@ -38,9 +38,9 @@ var Sections = []Section{
 	{Title: "Install and service", Program: "owohostctl", Commands: []Command{
 		{Name: "", Usage: "owohostctl", Summary: "Open the interactive menu", Details: "Run without arguments in a terminal to open a menu with the common actions; in a script it prints this help."},
 		{Name: "install", Usage: "owohostctl install [-source vmware] [-listen <IP>] [-port 8780] [-protect <name>]…", Summary: "Install and start the panel, asking for anything that is missing",
-			Details:  "Other flags: -binary program to install, -endpoint vmrest address, -host extra domain name, -vm-user and -vm-dir (Linux), -manage-vmrest (Windows: this tool starts vmrest), -no-start install only, -autostart=false no start at boot. Safe to run again.",
+			Details:  "Other flags: -binary program to install, -endpoint vmrest address, -host extra domain name, -vm-user and -vm-dir (Linux), -manage-vmrest (Windows: this tool starts vmrest), -no-start install only, -autostart=false no start at boot. VMware Workstation is optional; after adding it, run install again. Safe to run again: settings stay, autostart and passwordless updates that were turned off stay off, and a running panel is restarted.",
 			Examples: []string{"sudo owohostctl install -source vmware -listen 192.168.1.10 -protect owo-vm-production", "owohostctl install -source vmware -manage-vmrest"}},
-		{Name: "uninstall", Usage: "owohostctl uninstall [-purge] [-yes]", Summary: "Uninstall; data is kept by default", Details: "-purge also deletes the sign-in entry, permission groups, records, notes and configuration, after confirmation; add -yes in scripts. On Linux the shutdown hook is only disabled, not stopped, so running VMs are not affected.", Admin: true},
+		{Name: "uninstall", Usage: "owohostctl uninstall [-purge] [-yes]", Summary: "Uninstall; data is kept by default", Details: "-purge also deletes the sign-in entry, permission groups, records, notes and configuration, after confirmation; add -yes in scripts. On Linux it also deletes /var/lib/owohost-admin, with the key of the SSH certificate authority and the panel's WireGuard records; /etc/wireguard always stays. The shutdown hook is only disabled, not stopped, so running VMs are not affected. On Windows the firewall service is removed too: once admin on was used, run this in a terminal opened with \"Run as administrator\".", Admin: true},
 		{Name: "start", Usage: "owohostctl start", Summary: "Start the panel", Admin: true},
 		{Name: "stop", Usage: "owohostctl stop", Summary: "Stop the panel; running VMs are not affected", Admin: true},
 		{Name: "restart", Usage: "owohostctl restart", Summary: "Restart the panel to apply configuration changes", Admin: true},
@@ -48,13 +48,13 @@ var Sections = []Section{
 		{Name: "status", Usage: "owohostctl status", Summary: "Show whether it is running, the version, the address and whether sign-in is required"},
 		{Name: "logs", Usage: "owohostctl logs [-n 100] [-f]", Summary: "Show the panel log", Details: "-n number of lines, -f keep printing, Ctrl+C ends.", Examples: []string{"owohostctl logs -n 300", "owohostctl logs -f"}},
 		{Name: "url", Usage: "owohostctl url", Summary: "Print the panel address"},
-		{Name: "doctor", Usage: "owohostctl doctor", Summary: "Health check; in a terminal it offers to repair what it can", Details: "It really signs in to vmrest; without VMware Workstation it only says where to download it and skips vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports."},
+		{Name: "doctor", Usage: "owohostctl doctor", Summary: "Health check; in a terminal it offers to repair what it can", Details: "It really signs in to vmrest; without VMware Workstation, which is optional, it says how to add it and skips vmrest. It can repair: start the panel, enable start at boot, repair the sign-in service (Linux), set up the vmrest account and restart vmrest, checking again after each. In a script it only reports."},
 		{Name: "version", Usage: "owohostctl version", Summary: "Print the version of this tool"},
 		{Name: "help", Usage: "owohostctl help", Summary: "Print this help"},
 	}},
 	{Title: "Configuration", Program: "owohostctl", Commands: []Command{
 		{Name: "config", Usage: "owohostctl config", Summary: "Show the current configuration", Details: "Passwords only show whether they are set; alert channels show only the format and host name."},
-		{Name: "config", Usage: "owohostctl config set <key> <value>", Summary: "Change one setting; the keys are listed below", Details: "It then offers to restart the panel. vmrest-password without a value is asked for in the terminal, so it stays out of the shell history.",
+		{Name: "config", Usage: "owohostctl config set <key> <value>", Summary: "Change one setting; the keys are listed below", Details: "It then offers to restart the panel. listen, port and the vmrest account win over what was picked on the Settings page. vmrest-password without a value is asked for in the terminal, so it stays out of the shell history.",
 			Examples: []string{"owohostctl config set vm-dir /srv/vms", "owohostctl config set listen 192.168.1.10", "owohostctl config set listen 192.168.1.10,2001:db8::7", "owohostctl config set vmrest-password"}, Admin: true},
 		{Name: "config", Usage: "owohostctl config protect add|rm <VM name>", Summary: "Protected VMs: shutting down, restarting, suspending, reverting or deleting a snapshot needs the name typed, and the panel cannot delete them", Examples: []string{"owohostctl config protect add owo-vm-production"}, Admin: true},
 		{Name: "config", Usage: "owohostctl config host add|rm <domain>", Summary: "Extra domain names browsers may use for the panel", Admin: true},
@@ -76,7 +76,7 @@ var Sections = []Section{
 		{Name: "migrate", Usage: "owohostctl migrate [owohost program]", Summary: "Migrate an OwO! VM installation from before the rename to OwO! Host",
 			Details:  "Directories, configuration, services and scheduled tasks take the new names, services that were on stay on, and VMs keep running. install and upgrade do this first automatically. On Windows, if the old version installed a firewall service, run it in a terminal opened with \"Run as administrator\". To be removed in the next version.",
 			Examples: []string{"sudo ./owohostctl migrate"}, Admin: true},
-		{Name: "rollback", Usage: "owohostctl rollback", Summary: "Switch back to the programs before the upgrade; run again to switch forward", Admin: true},
+		{Name: "rollback", Usage: "owohostctl rollback", Summary: "Switch back to the programs before the upgrade and restart what was running; run again to switch forward", Admin: true},
 	}},
 	{Title: "The panel program owohost", Program: "owohost", Commands: []Command{
 		{Name: "", Usage: "owohost [-source none|mock|vmware] [-listen 127.0.0.1] [-port 8780] [-data <directory>]", Summary: "Start the panel",
@@ -90,10 +90,10 @@ var Sections = []Section{
 
 // Settings are the keys `owohostctl config set` accepts, in the order it lists them.
 var Settings = []Setting{
-	{"source", "Data source: none, mock or vmware", "vmware"},
+	{"source", "Data source: vmware; on Windows also mock or none", "vmware"},
 	{"endpoint", "vmrest address; a unix:/// socket works on Linux", "http://127.0.0.1:8697"},
 	{"listen", "Loopback or LAN IPs to listen on, separated by commas, or auto: the LAN IPv4 address of the default route; never a public address; anything but the loopback uses HTTPS", "auto"},
-	{"port", "Port", "8780"},
+	{"port", "Port; on Linux 1024 to 65535", "8780"},
 	{"update-check", "Whether to check for a new version every 6 hours", "true"},
 	{"language", "Language of alerts, email and the panel's messages when the reader has no preference: auto, en or zh-CN", "auto"},
 	{"vmrun", "Path of the vmrun program", "/usr/bin/vmrun"},

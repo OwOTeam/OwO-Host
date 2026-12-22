@@ -141,7 +141,7 @@ func TestSystemdInstallRunsTheEmbeddedScriptAndWritesTheConfig(t *testing.T) {
 			bash = call
 		}
 	}
-	if !strings.Contains(bash, "install.sh "+binary+" vmadmin /vm /vm2") {
+	if !strings.Contains(bash, "install.sh --no-restart "+binary+" vmadmin /vm /vm2") {
 		t.Fatalf("calls: %v", rec.calls)
 	}
 	got, err := s.Load()
@@ -162,7 +162,6 @@ func TestSystemdInstallRefusesWhatCannotWork(t *testing.T) {
 		"not root":       {1000, InstallOptions{Config: vmware, Binary: binary, VMUser: "u", VMDirs: []string{"/vm"}}},
 		"mock source":    {0, InstallOptions{Config: DefaultConfig(), Binary: binary, VMUser: "u", VMDirs: []string{"/vm"}}},
 		"no user":        {0, InstallOptions{Config: vmware, Binary: binary, VMDirs: []string{"/vm"}}},
-		"no directory":   {0, InstallOptions{Config: vmware, Binary: binary, VMUser: "u"}},
 		"missing binary": {0, InstallOptions{Config: vmware, Binary: "/no/such", VMUser: "u", VMDirs: []string{"/vm"}}},
 	}
 	for name, c := range cases {

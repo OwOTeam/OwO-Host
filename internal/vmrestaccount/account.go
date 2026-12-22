@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -179,6 +180,14 @@ func (s Store) Save(user, password, envUser, envPassword string) error {
 		return err
 	}
 	return os.Rename(temp, s.path)
+}
+
+// Forget drops the saved account, so the command line's applies.
+func (s Store) Forget() error {
+	if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // Effective is the account to use: the saved one while the command line's has not changed.

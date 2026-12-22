@@ -6,11 +6,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"owohost/internal/alert"
 	"owohost/internal/ctl"
 	"owohost/internal/manual"
 	"owohost/internal/netcfg"
+	"owohost/internal/vmrestaccount"
 )
 
 var configKeys = manual.SettingKeys()
@@ -129,10 +131,14 @@ func (a *app) config(args []string) error {
 	if err != nil {
 		return err
 	}
+	set := args[0] == "set" && len(args) >= 2
+	listening := set && (args[1] == "listen" || args[1] == "port")
+	account := set && (args[1] == "vmrest-user" || args[1] == "vmrest-password")
+	listenChoice, savedAccount := netcfg.Open(a.svc.Paths().Data), vmrestaccount.Open(a.svc.Paths().Data)
 	switch {
 	case args[0] == "alert":
 		return a.alertConfig(c, args[1:])
-	case args[0] == "set" && len(args) >= 2:
+	case set:
 		value := ""
 		switch {
 		case len(args) >= 3:
@@ -145,10 +151,20 @@ func (a *app) config(args []string) error {
 		case !slices.Contains([]string{"vmrun", "vm-dir", "images", "vmrest-user", "vmrest-password", "endpoint", "vmrest-path"}, args[1]):
 			return i18n.Errorf("%w: owohostctl config set %s <value>", errUsage, args[1])
 		}
+		// What was picked on the settings page becomes part of this configuration first, so that the
+		// command changes only what it names and the page's choice can be dropped below.
+		if listening {
+			if err := adoptListenChoice(&c, listenChoice.Load(), time.Now()); err != nil {
+				return err
+			}
+		}
+		if account {
+			c.VMRestUser, c.VMRestPassword = savedAccount.Effective(c.VMRestUser, c.VMRestPassword)
+		}
 		if err := setKey(&c, args[1], value); err != nil {
 			return err
 		}
-		if args[1] == "vmrest-user" || args[1] == "vmrest-password" {
+		if account {
 			if err := a.completeVMRestAccount(&c, args[1]); err != nil {
 				return err
 			}
@@ -177,9 +193,14 @@ func (a *app) config(args []string) error {
 	if err := a.svc.Save(c); err != nil {
 		return err
 	}
-	if len(args) >= 2 && args[0] == "set" && args[1] == "listen" {
-		// The command line wins over an address picked on the settings page.
-		if err := netcfg.Open(a.svc.Paths().Data).Forget(); err != nil {
+	// The command line wins over what was picked on the settings page.
+	if listening {
+		if err := listenChoice.Forget(); err != nil {
+			return err
+		}
+	}
+	if account {
+		if err := savedAccount.Forget(); err != nil {
 			return err
 		}
 	}
@@ -189,6 +210,29 @@ func (a *app) config(args []string) error {
 			return a.do(i18n.M("Restart"), a.svc.Restart)
 		}
 		fmt.Fprintln(a.out, i18n.T("It applies after a restart: owohostctl restart"))
+	}
+	return nil
+}
+
+// adoptListenChoice puts the address and port picked on the settings page into c while they apply.
+// One still on trial is refused: the panel would confirm it or take it back and undo the command.
+func adoptListenChoice(c *ctl.Config, choice *netcfg.Choice, now time.Time) error {
+	if choice == nil || choice.Base != c.Listen || (choice.BasePort != 0 && choice.BasePort != c.Port) {
+		return nil
+	}
+	address, port := choice.Address, choice.Port
+	if choice.Pending() {
+		if now.Before(choice.ConfirmBy) {
+			return i18n.Errorf("an address picked on the Settings page is being tried until %s; confirm it there or wait until then, and run this again", choice.ConfirmBy.Local().Format("15:04:05"))
+		}
+		address, port = choice.RevertTo, choice.RevertPort
+	}
+	if address == "" {
+		return nil
+	}
+	c.Listen = address
+	if port != 0 {
+		c.Port = port
 	}
 	return nil
 }

@@ -124,7 +124,10 @@ func (a *app) updateProgram(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintln(a.out, i18n.T("Program replaced; the old one is kept as %s.", paths.Binary+".previous"))
 	if st, _ := a.svc.State(); st.Running {
-		return a.do(i18n.M("Restart"), a.svc.Restart)
+		return a.do(i18n.M("Restart"), a.svc.RestartRunning)
+	}
+	if err := a.svc.RestartRunning(); err != nil { // the root helper runs without the panel too
+		return err
 	}
 	fmt.Fprintln(a.out, i18n.T("The panel is not running; start it with owohostctl start."))
 	return nil

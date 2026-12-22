@@ -50,7 +50,9 @@ func TestSupervisorRestartsWithGrowingPauses(t *testing.T) {
 				p.exit <- 1 // keeps failing at once
 			case 5:
 				p.exit <- RestartCode // asks to start again right away
-			case 6:
+			case 6, 7:
+				p.exit <- 1 // the new program fails at once: it must not start in a tight loop
+			case 8:
 				clock = clock.Add(2 * time.Minute) // ran a long time, then failed
 				p.exit <- 1
 			default:
@@ -62,7 +64,7 @@ func TestSupervisorRestartsWithGrowingPauses(t *testing.T) {
 	s.Run(ctx)
 	mu.Lock()
 	defer mu.Unlock()
-	want := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 10 * time.Second, 2 * time.Second}
+	want := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 10 * time.Second, 2 * time.Second, 4 * time.Second, 2 * time.Second}
 	if len(sleeps) != len(want) {
 		t.Fatalf("pauses %v, want %v", sleeps, want)
 	}
@@ -116,7 +118,7 @@ func TestRotatingWriterKeepsOneOlderFile(t *testing.T) {
 func TestTaskXMLEscapesAndIsUTF16(t *testing.T) {
 	xml := TaskXML(`PC\me & co`, `C:\Users\me\owo "vm"\owohostctl.exe`, "run-panel", `C:\Users\me\owo "vm"`)
 	for _, want := range []string{"<LogonTrigger>", "<Hidden>true</Hidden>", "InteractiveToken", "LeastPrivilege",
-		"PC\\me &amp; co", "&#34;vm&#34;", "<Arguments>run-panel</Arguments>", "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"} {
+		"PC\\me &amp; co", "&#34;vm&#34;", "<Arguments>run-panel</Arguments>", "<Priority>5</Priority>", "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"} {
 		if !strings.Contains(xml, want) {
 			t.Errorf("missing %s in\n%s", want, xml)
 		}
@@ -148,6 +150,7 @@ func (f fakeService) SetAutostart(bool) error                          { return 
 func (f fakeService) Start() error                                     { return nil }
 func (f fakeService) Stop() error                                      { return nil }
 func (f fakeService) Restart() error                                   { return nil }
+func (f fakeService) RestartRunning() error                            { return nil }
 func (f fakeService) Logs(context.Context, int, bool, io.Writer) error { return nil }
 func (f fakeService) Load() (Config, error)                            { return Config{}, nil }
 func (f fakeService) Save(Config) error                                { return nil }
@@ -230,13 +233,17 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 
-	// Without Workstation the panel still runs: a warning with where to get it, no vmrest failure.
+	// Workstation is optional: no warning, only what it takes to add it, and no vmrest or protection check.
 	probes.Workstation = func() bool { return false }
 	got = Diagnose(svc, cfg, probes)
-	if c := find(got, "VMware"); c.Level != Warn || !strings.Contains(c.Detail, "VMware Workstation") || !strings.Contains(c.Fix, "owohostctl doctor") {
+	if c := find(got, "VMware"); c.Level != Info || !strings.Contains(c.Detail, "可选") || !strings.Contains(c.Detail, "owohostctl install") {
 		t.Errorf("%+v", c)
 	}
 	if c := find(got, "vmrest"); c.Name != "" {
 		t.Errorf("vmrest is not checked without Workstation: %+v", c)
+	}
+	cfg.Protect = nil
+	if c := find(Diagnose(svc, cfg, probes), "受保护的虚拟机"); c.Name != "" {
+		t.Errorf("without Workstation there is no machine to protect: %+v", c)
 	}
 }

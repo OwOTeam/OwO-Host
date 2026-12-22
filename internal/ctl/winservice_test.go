@@ -34,12 +34,16 @@ type winRecorder struct {
 	xml      []byte
 	tasks    map[string]bool
 	runFail  bool
+	noHelper bool // there is no OwOHostAdmin service
 	stuck    bool
 	disabled bool
 }
 
 func (r *winRecorder) Output(name string, args ...string) (string, error) {
 	r.calls = append(r.calls, name+" "+strings.Join(args, " "))
+	if name == "sc.exe" && args[0] == "query" && r.noHelper {
+		return "1060", errors.New("no such service")
+	}
 	if name != "schtasks" {
 		return "", nil
 	}
@@ -265,6 +269,7 @@ func TestWindowsUpgradeAndRollbackRestartWhatWasRunning(t *testing.T) {
 
 func TestWindowsUninstallKeepsDataUnlessPurged(t *testing.T) {
 	f := newWin(t)
+	f.rec.noHelper = true
 	f.w.Install(InstallOptions{Config: vmwareConfig(), Binary: f.binary, Start: true})
 	os.WriteFile(filepath.Join(f.w.Paths().Data, "password"), []byte("hash"), 0o600)
 	if err := f.w.Uninstall(false); err != nil {

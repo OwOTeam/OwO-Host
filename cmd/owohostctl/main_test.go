@@ -69,6 +69,10 @@ func (f *fakeSvc) Stop() error {
 	return nil
 }
 func (f *fakeSvc) Restart() error { f.calls = append(f.calls, "restart"); return nil }
+func (f *fakeSvc) RestartRunning() error {
+	f.calls = append(f.calls, "restart running")
+	return nil
+}
 func (f *fakeSvc) Logs(_ context.Context, n int, follow bool, out io.Writer) error {
 	io.WriteString(out, "log lines: "+string(rune('0'+n/100))+"\n")
 	return nil
@@ -352,7 +356,7 @@ func TestAutostartCommand(t *testing.T) {
 	}
 	// Install honours -autostart=false.
 	b, g, _ := newApp(t, ctl.State{})
-	b.run(ctx, []string{"install", "-no-start", "-binary", "x", "-source", "none", "-autostart=false"})
+	b.run(ctx, []string{"install", "-no-start", "-binary", "x", "-source", "vmware", "-autostart=false"})
 	if g.installed == nil || !g.installed.NoAutostart {
 		t.Fatalf("%+v", g.installed)
 	}
@@ -435,7 +439,7 @@ func TestUpdateInstallsAfterShowingTheNotesAndRestarts(t *testing.T) {
 	if err := a.run(context.Background(), []string{"update", "-yes"}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if len(fu.installed) != 1 || fu.installed[0] != "v1.1.0" || strings.Join(f.calls, ",") != "restart" {
+	if len(fu.installed) != 1 || fu.installed[0] != "v1.1.0" || strings.Join(f.calls, ",") != "restart running" {
 		t.Fatalf("%v %v", fu.installed, f.calls)
 	}
 	for _, want := range []string{"当前版本：v1.2.3", "最新版本：v1.1.0", "修了一个问题", ".previous"} {

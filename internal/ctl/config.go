@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"owohost/internal/alert"
 	"owohost/internal/netcfg"
@@ -68,6 +69,17 @@ func (c Config) Validate() error {
 	for _, name := range append(slices.Clone(c.Protect), c.Hosts...) {
 		if name == "" || strings.ContainsAny(name, "\"\\\n\r") {
 			return fmt.Errorf("%q cannot be used as a name here", name)
+		}
+	}
+	for _, name := range c.Hosts {
+		// The panel's certificate cannot hold such a name, and a browser sends the xn-- form anyway.
+		if strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+			return i18n.Errorf("%q has letters a certificate cannot hold; give the xn-- form of the name", name)
+		}
+	}
+	for _, value := range []string{c.Endpoint, c.VMRun, c.VMDir, c.ImagesDir, c.VMRestUser, c.VMRestPassword} {
+		if strings.ContainsAny(value, "\n\r") {
+			return i18n.Errorf("a setting cannot contain a line break")
 		}
 	}
 	if l, ok := i18n.Match(c.Language); c.Language != "" && (!ok || string(l) != c.Language) {
@@ -213,15 +225,20 @@ func (c *Config) ApplyArgs(args []string) {
 	}
 }
 
-// SplitArgs splits a line into words like a shell would for the simple cases the panel needs:
-// spaces separate words, and double or single quotes keep spaces together.
+// SplitArgs splits a line into words as systemd does for $OWOHOST_ARGS: spaces separate words,
+// double or single quotes keep them together, and a backslash takes the next character as it is.
 func SplitArgs(line string) ([]string, error) {
 	var words []string
 	var cur strings.Builder
 	var quote rune
-	started := false
+	started, escaped := false, false
 	for _, r := range line {
 		switch {
+		case escaped:
+			cur.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			escaped, started = true, true
 		case quote != 0:
 			if r == quote {
 				quote = 0
@@ -238,7 +255,7 @@ func SplitArgs(line string) ([]string, error) {
 			cur.WriteRune(r)
 		}
 	}
-	if quote != 0 {
+	if quote != 0 || escaped {
 		return nil, errors.New("unclosed quote")
 	}
 	if started || cur.Len() > 0 {
@@ -247,12 +264,12 @@ func SplitArgs(line string) ([]string, error) {
 	return words, nil
 }
 
-// JoinArgs is the reverse of SplitArgs: words with spaces get double quotes.
+// JoinArgs is the reverse of SplitArgs: words with spaces, quotes or backslashes get double quotes.
 func JoinArgs(words []string) string {
 	out := make([]string, len(words))
 	for i, w := range words {
-		if w == "" || strings.ContainsAny(w, " \t'") {
-			w = `"` + w + `"`
+		if w == "" || strings.ContainsAny(w, " \t'\"\\") {
+			w = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(w) + `"`
 		}
 		out[i] = w
 	}

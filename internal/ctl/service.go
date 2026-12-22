@@ -40,6 +40,9 @@ type Service interface {
 	Start() error
 	Stop() error
 	Restart() error
+	// RestartRunning restarts what runs now, so that it uses the installed programs; what is stopped
+	// stays stopped.
+	RestartRunning() error
 	// SetAutostart turns starting at boot (Linux) or at logon (Windows) on or off.
 	SetAutostart(on bool) error
 	State() (State, error)

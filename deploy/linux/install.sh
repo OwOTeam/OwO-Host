@@ -1,25 +1,53 @@
 #!/usr/bin/env bash
-# Install or update the OwO! Host services. Safe to run again; /etc/owohost/env and the password are kept.
-#   sudo ./install.sh <owohost binary> <user that owns the VMs> <directory holding the VMs>...
+# Install or update the OwO! Host services. Safe to run again: /etc/owohost/env stays, and so do
+# autostart and passwordless updates when they were turned off.
+#   sudo ./install.sh <owohost binary> <user the panel runs as> [directory holding the VMs]...
+# owohostctl adds --no-restart: it restarts the services itself, after saving the settings.
 set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
-[[ $# -ge 3 ]] || { echo "usage: $0 <owohost binary> <vm user> <vm directory>..." >&2; exit 1; }
+restart=yes
+if [[ ${1:-} == --no-restart ]]; then
+  restart=no
+  shift
+fi
+[[ $# -ge 2 ]] || { echo "usage: $0 <owohost binary> <user the panel runs as> [vm directory]..." >&2; exit 1; }
 binary=$1 user=$2
 shift 2
 here=$(cd "$(dirname "$0")" && pwd)
+units=/etc/systemd/system
 id "$user" >/dev/null
-for dir in "$@"; do [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1; }; done
+# The directories as systemd reads them: quoted where needed, % doubled.
+mounts=
+for dir in "$@"; do
+  [[ -d $dir ]] || { echo "missing directory $dir" >&2; exit 1; }
+  word=${dir//%/%%}
+  if [[ $word == *[[:space:]\"\'\\]* ]]; then
+    word=${word//\\/\\\\}
+    word="\"${word//\"/\\\"}\""
+  fi
+  mounts+="${mounts:+ }$word"
+done
 # An installation from before the rename to OwO! Host is moved, not installed beside.
-[[ ! -f /etc/systemd/system/owovm.service ]] || { echo "found an OwO! VM installation: run sudo owohostctl migrate first" >&2; exit 1; }
+[[ ! -f $units/owovm.service ]] || { echo "found an OwO! VM installation: run sudo owohostctl migrate first" >&2; exit 1; }
 
-# Keep the running version for rollback. Copy, then rename: the old .previous may still be
-# running (the root helper keeps the program it started with), and a running program cannot be
-# overwritten in place.
-if [[ -x /usr/local/bin/owohost ]]; then
-  cp -p /usr/local/bin/owohost /usr/local/bin/owohost.previous.new
-  mv -f /usr/local/bin/owohost.previous.new /usr/local/bin/owohost.previous
+# Installed before and turned off since: that choice stays.
+turned_off() { [[ -f $units/$1 ]] && ! systemctl is-enabled --quiet "$1"; }
+autostart=yes autoapply=yes
+if turned_off owohost.service; then autostart=no; fi
+if turned_off owohost-update.path; then autoapply=no; fi
+
+# Given the installed program itself (sudo owohostctl install), there is nothing to copy, and the
+# version kept for rollback must stay.
+if [[ ! $binary -ef /usr/local/bin/owohost ]]; then
+  # Keep the running version for rollback. Copy, then rename: the old .previous may still be
+  # running (the root helper keeps the program it started with), and a running program cannot be
+  # overwritten in place.
+  if [[ -x /usr/local/bin/owohost ]]; then
+    cp -p /usr/local/bin/owohost /usr/local/bin/owohost.previous.new
+    mv -f /usr/local/bin/owohost.previous.new /usr/local/bin/owohost.previous
+  fi
+  install -m 755 "$binary" /usr/local/bin/owohost
 fi
-install -m 755 "$binary" /usr/local/bin/owohost
 # owohostctl ships beside the panel; putting it on the PATH lets `sudo owohostctl ...` work.
 ctl=$(dirname "$binary")/owohostctl
 if [[ -x $ctl && ! $ctl -ef /usr/local/bin/owohostctl ]]; then
@@ -27,7 +55,14 @@ if [[ -x $ctl && ! $ctl -ef /usr/local/bin/owohostctl ]]; then
 fi
 install -D -m 755 "$here/stop-guests.sh" /usr/local/lib/owohost/stop-guests.sh
 for unit in owohost-vmrest owohost owohost-guests; do
-  sed -e "s|@USER@|$user|g" -e "s|@VM_DIRS@|$*|g" "$here/$unit.service" >"/etc/systemd/system/$unit.service"
+  text=$(<"$here/$unit.service")
+  text=${text//@USER@/"$user"}
+  if [[ -n $mounts ]]; then
+    text=${text//@VM_DIRS@/"$mounts"}
+  else
+    text=${text/$'\n'RequiresMountsFor=@VM_DIRS@/}
+  fi
+  printf '%s\n' "$text" >"$units/$unit.service"
 done
 # Without a desktop session this file never exists, and vmrest cannot register VMs without it.
 inventory=$(getent passwd "$user" | cut -d: -f6)/.vmware/inventory.vmls
@@ -40,8 +75,8 @@ install -d -m 700 /etc/owohost
 install -d -m 700 -o "$user" /var/lib/owohost
 # Lets the panel's "download and update" finish without a password: this root-owned unit
 # installs a download that passed the signature check. Turn it off with: owohostctl autoapply off
-install -m 644 "$here/owohost-update.path" /etc/systemd/system/owohost-update.path
-install -m 644 "$here/owohost-update.service" /etc/systemd/system/owohost-update.service
+install -m 644 "$here/owohost-update.path" $units/owohost-update.path
+install -m 644 "$here/owohost-update.service" $units/owohost-update.service
 if [[ ! -f /etc/owohost/env ]]; then
   (
     umask 077
@@ -50,7 +85,7 @@ if [[ ! -f /etc/owohost/env ]]; then
 OWOHOST_VMREST_USER=
 OWOHOST_VMREST_PASSWORD=
 OWOHOST_ENDPOINT=unix:///tmp/vmware-$user/vmrest.sock
-# The address browsers use. auto: this host's LAN address once a password is set, else loopback only
+# The address browsers use. auto: this host's LAN address, or the loopback without one
 OWOHOST_LISTEN=auto
 # Example: -protect "Production VM" -host vmhost.lan
 OWOHOST_ARGS=
@@ -58,34 +93,41 @@ ENV
   )
 fi
 systemctl daemon-reload
-systemctl enable owohost-vmrest owohost-guests owohost
-systemctl enable --now owohost-update.path
+systemctl enable owohost-guests
+if [[ $autostart == yes ]]; then
+  systemctl enable owohost-vmrest owohost
+fi
+if [[ $autoapply == yes ]]; then
+  systemctl enable --now owohost-update.path
+else
+  echo "Passwordless updates stay off; turn them on with: sudo owohostctl autoapply on"
+fi
 # Starting this only arms the shutdown hook; it touches no virtual machine.
 systemctl start owohost-guests
-# The root helper keeps running the program it started with: move it to the new one if it runs.
-if systemctl is-active --quiet owohost-admin; then
-  systemctl restart owohost-admin
-fi
+[[ $restart == yes ]] || exit 0
 
 if [[ ! -x /usr/bin/vmrest ]]; then
   cat <<NOVMWARE
 VMware Workstation is not installed: the panel runs without its VM pages. To add them, download
 Workstation from Broadcom's support portal (you accept its licence there), install it, then run
-  sudo systemctl start owohost-vmrest && sudo systemctl restart owohost
+this script again with the directory that holds the VMs.
 NOVMWARE
 fi
-# The vmrest account can be set up on the settings page, so only the panel password is required.
-if [[ -f /var/lib/owohost/password ]]; then
+# A running service keeps the program it started with. The root helper moves first: a new panel may
+# ask for something an old helper does not know.
+if systemctl is-active --quiet owohost-admin; then
+  systemctl restart owohost-admin
+  echo "Restarted owohost-admin."
+fi
+if systemctl is-active --quiet owohost; then
   systemctl restart owohost-vmrest owohost
-  systemctl --no-pager --lines=0 status owohost-vmrest owohost
+  echo "Restarted owohost-vmrest and owohost."
 else
   cat <<NEXT
 Installed, not started yet. Next:
-  1. sudo -u $user /usr/local/bin/owohost passwd -data /var/lib/owohost
+  1. sudo owohostctl admin off      (starts the sign-in service, and nothing more)
   2. sudo systemctl start owohost-vmrest owohost
-  3. Sign in to the panel and set up the vmrest account on the settings page
-     (the address is in: sudo owohostctl url).
-  4. Register each VM once (the panel lists only registered VMs): POST /api/vms/registration
-     with {"name": "...", "path": "...vmx"} to the vmrest socket, as $user.
+  3. sudo owohostctl url            (the address; sign in with an account of this host)
+With VMware Workstation, set up the vmrest account on the panel's settings page.
 NEXT
 fi

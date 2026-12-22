@@ -48,22 +48,41 @@ func (s *systemd) needRoot() error {
 
 func (s *systemd) ctl(args ...string) (string, error) { return s.run.Output("systemctl", args...) }
 
+func (s *systemd) active(unit string) bool {
+	out, _ := s.ctl("is-active", unit)
+	return out == "active"
+}
+
+// check says whether the service can run with c. A port below 1024 that is already in use here was
+// made to work by the host's owner, so it does not block other changes.
+func (s *systemd) check(c Config) error {
+	if c.Source != "vmware" {
+		return i18n.Errorf("the Linux service supports only the vmware data source, which also works without VMware Workstation")
+	}
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if c.Port < 1024 {
+		if saved, err := s.Load(); err != nil || saved.Port != c.Port {
+			return i18n.Errorf("ports below 1024 need root and the panel runs without it; choose 1024 to 65535")
+		}
+	}
+	return nil
+}
+
 func (s *systemd) Install(o InstallOptions) error {
 	if err := s.needRoot(); err != nil {
 		return err
-	}
-	if o.Config.Source != "vmware" {
-		return i18n.Errorf("the Linux service supports only the vmware data source")
 	}
 	if o.Config.Endpoint == "" && o.VMUser != "" {
 		// vmrest's socket, the same default install.sh writes.
 		o.Config.Endpoint = "unix:///tmp/vmware-" + o.VMUser + "/vmrest.sock"
 	}
-	if err := o.Config.Validate(); err != nil {
+	if err := s.check(o.Config); err != nil {
 		return err
 	}
-	if o.VMUser == "" || len(o.VMDirs) == 0 {
-		return i18n.Errorf("the user who owns the VMs and the VM directory are required")
+	if o.VMUser == "" {
+		return i18n.Errorf("the user the panel runs as is required: add -vm-user <user>")
 	}
 	if _, err := os.Stat(o.Binary); err != nil {
 		return i18n.Errorf("cannot find the owohost program: %w", err)
@@ -89,7 +108,8 @@ func (s *systemd) Install(o InstallOptions) error {
 	}); err != nil {
 		return err
 	}
-	args := append([]string{filepath.Join(dir, "install.sh"), o.Binary, o.VMUser}, o.VMDirs...)
+	running := s.active(unitName)
+	args := append([]string{filepath.Join(dir, "install.sh"), "--no-restart", o.Binary, o.VMUser}, o.VMDirs...)
 	if err := s.run.Attach(os.Stdin, os.Stdout, os.Stderr, "bash", args...); err != nil {
 		return i18n.Errorf("install.sh failed: %w", err)
 	}
@@ -99,8 +119,12 @@ func (s *systemd) Install(o InstallOptions) error {
 	if err := s.writeAdmin(s.AdminEnabled(), o.VMUser); err != nil {
 		return err
 	}
-	if o.NoAutostart {
-		return s.SetAutostart(false)
+	if err := s.SetAutostart(!o.NoAutostart); err != nil {
+		return err
+	}
+	if running {
+		// Last, so the panel starts with the settings just saved and finds the new helper.
+		return s.RestartVMRest()
 	}
 	return nil
 }
@@ -170,10 +194,7 @@ func (s *systemd) EnsureLogin() error {
 }
 
 // LoginReady reports whether the helper that checks passwords is running.
-func (s *systemd) LoginReady() bool {
-	out, _ := s.ctl("is-active", adminUnit)
-	return out == "active"
-}
+func (s *systemd) LoginReady() bool { return s.active(adminUnit) }
 
 // writeAdmin writes the helper's unit from the copy built into this program, with the panel's user
 // filled in (only that user may connect), then enables and restarts it so it runs the current program.
@@ -232,6 +253,39 @@ func (s *systemd) AutoApplyEnabled() bool {
 	return out == "enabled"
 }
 
+// UninstallNotes says what uninstalling does to the helper's records: before is for the question,
+// after for the end. Both are empty when there are none.
+func (s *systemd) UninstallNotes(purge bool) (before, after string) {
+	if !fileExists(s.adminState()) {
+		return "", ""
+	}
+	if purge {
+		return i18n.T("This also deletes %s for good: the key of the SSH certificate authority and the panel's WireGuard records.", s.adminState()),
+			i18n.T("Kept: /etc/wireguard, and WireGuard, the firewall and internal DNS as they are set up now. SSH certificates already issued stay valid until they expire.")
+	}
+	return "", i18n.T("Kept: %s, with the key of the SSH certificate authority and the panel's WireGuard records. A new installation uses them again; delete the folder yourself if you no longer need them.", s.adminState())
+}
+
+// purgeAdminState deletes the helper's records. Two files stay while the services that read them at
+// boot are installed: without firewall.nft the host would come up unprotected, without dns.conf the
+// devices on WireGuard would lose their DNS.
+func (s *systemd) purgeAdminState() error {
+	entries, err := os.ReadDir(s.adminState())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, e := range entries {
+		if unit := map[string]string{"firewall.nft": "owohost-firewall", "dns.conf": "owohost-dns"}[e.Name()]; unit != "" && fileExists(s.path("/etc/systemd/system/"+unit+".service")) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.adminState(), e.Name())); err != nil {
+			return err
+		}
+	}
+	os.Remove(s.adminState()) // only succeeds when it is empty
+	return nil
+}
+
 func (s *systemd) Uninstall(purge bool) error {
 	if err := s.needRoot(); err != nil {
 		return err
@@ -256,6 +310,7 @@ func (s *systemd) Uninstall(purge bool) error {
 				return err
 			}
 		}
+		return s.purgeAdminState()
 	}
 	return nil
 }
@@ -263,6 +318,20 @@ func (s *systemd) Uninstall(purge bool) error {
 func (s *systemd) Start() error   { return s.act("start") }
 func (s *systemd) Stop() error    { return s.act("stop") }
 func (s *systemd) Restart() error { return s.act("restart") }
+
+// RestartRunning restarts the helper before the panel: a new panel may ask for something an old
+// helper does not know.
+func (s *systemd) RestartRunning() error {
+	for _, unit := range []string{adminUnit, unitName} {
+		if !s.active(unit) {
+			continue
+		}
+		if out, err := s.ctl("restart", unit); err != nil {
+			return i18n.Errorf("systemctl %s %s failed: %s", "restart", unit, out)
+		}
+	}
+	return nil
+}
 
 func (s *systemd) act(verb string) error {
 	if out, err := s.ctl(verb, unitName); err != nil {
@@ -322,10 +391,7 @@ func (s *systemd) Load() (Config, error) {
 
 // Save edits only the settings this tool owns and leaves the rest of the file as it was.
 func (s *systemd) Save(c Config) error {
-	if c.Source != "vmware" {
-		return i18n.Errorf("the Linux service supports only the vmware data source")
-	}
-	if err := c.Validate(); err != nil {
+	if err := s.check(c); err != nil {
 		return err
 	}
 	file := s.Paths().Config
@@ -361,15 +427,24 @@ func (s *systemd) Upgrade(binary string) error {
 	if err := replaceProgram(s.Paths().Binary, binary); err != nil {
 		return err
 	}
-	// The helper checks passwords for the panel, so it must run the new program too.
-	return s.EnsureLogin()
+	// The helper checks passwords for the panel, so it must run the new program too, and first.
+	if err := s.EnsureLogin(); err != nil {
+		return err
+	}
+	if s.active(unitName) {
+		return s.Restart()
+	}
+	return nil
 }
 
 func (s *systemd) Rollback() error {
 	if err := s.needRoot(); err != nil {
 		return err
 	}
-	return update.Rollback(s.Paths().Binary)
+	if err := update.Rollback(s.Paths().Binary); err != nil {
+		return err
+	}
+	return s.RestartRunning()
 }
 
 // VMRestCommand runs vmrest as the user that owns the virtual machines: vmrest keeps its account
@@ -412,7 +487,15 @@ func (s *systemd) VMDirs() []string {
 	if err != nil {
 		return nil
 	}
-	return strings.Fields(unitValue(raw, "RequiresMountsFor"))
+	// Written by install.sh: quoted where needed, % doubled.
+	dirs, err := SplitArgs(unitValue(raw, "RequiresMountsFor"))
+	if err != nil {
+		return nil
+	}
+	for i := range dirs {
+		dirs[i] = strings.ReplaceAll(dirs[i], "%%", "%")
+	}
+	return dirs
 }
 
 // VMUser is the user the panel runs as, the one that owns the virtual machines.
@@ -424,8 +507,14 @@ func (s *systemd) VMUser() string {
 	return unitValue(raw, "User")
 }
 
-// replaceProgram puts new in place of current and keeps the old one as current+".previous".
+// replaceProgram puts new in place of current and keeps the old one as current+".previous". Given the
+// installed program itself it does nothing, so the version to roll back to is not lost.
 func replaceProgram(current, next string) error {
+	if a, err := os.Stat(current); err == nil {
+		if b, err := os.Stat(next); err == nil && os.SameFile(a, b) {
+			return nil
+		}
+	}
 	data, err := os.ReadFile(next)
 	if err != nil {
 		return err

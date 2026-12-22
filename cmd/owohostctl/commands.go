@@ -168,7 +168,7 @@ func (a *app) diagnose() ([]ctl.Check, error) {
 
 func (a *app) printChecks(checks []ctl.Check) {
 	for _, c := range checks {
-		mark := map[ctl.Level]string{ctl.OK: i18n.T("[ok]  "), ctl.Warn: i18n.T("[warn]"), ctl.Fail: i18n.T("[fail]")}[c.Level]
+		mark := map[ctl.Level]string{ctl.OK: i18n.T("[ok]  "), ctl.Warn: i18n.T("[warn]"), ctl.Fail: i18n.T("[fail]"), ctl.Info: i18n.T("[info]")}[c.Level]
 		fmt.Fprint(a.out, i18n.T("%s %s: %s\n", mark, c.Name, c.Detail))
 		if c.Fix != "" && c.Level != ctl.OK {
 			fmt.Fprint(a.out, i18n.T("       fix: %s\n", c.Fix))
@@ -311,12 +311,12 @@ func (a *app) install(args []string) error {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.SetOutput(a.errOut)
 	binary := flags.String("binary", filepath.Join(exeDir(), "owohost"+exeSuffix()), i18n.T("owohost program to install"))
-	source := flags.String("source", "", i18n.T("none, mock or vmware"))
+	source := flags.String("source", "", i18n.T("vmware, or on Windows also mock or none"))
 	endpoint := flags.String("endpoint", "", i18n.T("vmrest address"))
 	listen := flags.String("listen", "", i18n.T("Loopback or LAN IPs to listen on, separated by commas, or auto (default: the LAN IPv4 address)"))
 	port := flags.Int("port", 0, i18n.T("port"))
 	manage := flags.Bool("manage-vmrest", false, i18n.T("Windows: let this tool start vmrest too"))
-	vmUser := flags.String("vm-user", os.Getenv("SUDO_USER"), i18n.T("Linux: user who owns the VMs"))
+	vmUser := flags.String("vm-user", os.Getenv("SUDO_USER"), i18n.T("Linux: user the panel runs as, the one who owns the VMs"))
 	noStart := flags.Bool("no-start", false, i18n.T("install only, do not start"))
 	autostart := flags.Bool("autostart", true, i18n.T("start at boot (Windows: at sign-in); turn off with -autostart=false"))
 	var protect, hosts, dirs listFlag
@@ -330,11 +330,18 @@ func (a *app) install(args []string) error {
 	if old, err := a.svc.Load(); err == nil {
 		c = old // reinstalling keeps what was set before
 	}
+	linux := runtime.GOOS == "linux"
 	if *source != "" {
 		c.Source = *source
+	} else if linux {
+		c.Source = "vmware" // the only one its service supports, with or without Workstation
 	} else if c.Source == "none" || c.Source == "" {
 		c.Source = a.ask(i18n.T("Data source (vmware connects to Workstation, mock simulates, none watches the host only)"), "vmware")
 	}
+	if linux && c.Source != "vmware" {
+		return i18n.Errorf("the Linux service supports only the vmware data source, which also works without VMware Workstation")
+	}
+	workstation := a.probes.Workstation()
 	if *endpoint != "" {
 		c.Endpoint = *endpoint
 	}
@@ -351,7 +358,10 @@ func (a *app) install(args []string) error {
 		c.Hosts = hosts
 	}
 	if c.Source == "vmware" && c.Endpoint == "" && runtime.GOOS == "windows" {
-		c.Endpoint = a.ask(i18n.T("vmrest address"), "http://127.0.0.1:8697")
+		c.Endpoint = "http://127.0.0.1:8697"
+		if workstation {
+			c.Endpoint = a.ask(i18n.T("vmrest address"), c.Endpoint)
+		}
 	}
 	if c.Source == "vmware" && c.VMRestUser == "" {
 		c.VMRestUser, c.VMRestPassword = ctl.Setting("VMREST_USER"), ctl.Setting("VMREST_PASSWORD")
@@ -359,13 +369,19 @@ func (a *app) install(args []string) error {
 	if *manage {
 		c.ManageVMRest = true
 	}
-	if len(c.Protect) == 0 && a.interactive {
+	if c.ManageVMRest && !workstation && (c.VMRestPath == "" || a.probes.Stat(c.VMRestPath) != nil) {
+		c.ManageVMRest = false
+		fmt.Fprintln(a.out, i18n.T("vmrest is not there yet, so -manage-vmrest is left out. Give it again after installing Workstation."))
+	}
+	if len(c.Protect) == 0 && a.interactive && a.probes.Machines(c) {
 		if name := a.ask(i18n.T("VM that needs its name typed before shutdown (may be empty; add later with config protect add)"), ""); name != "" {
 			c.Protect = []string{name}
 		}
 	}
-	opt := ctl.InstallOptions{Config: c, Binary: *binary, VMUser: *vmUser, VMDirs: dirs, Start: !*noStart, NoAutostart: !*autostart}
-	if runtime.GOOS == "linux" {
+	was, _ := a.svc.State()
+	keepOff := was.Installed && !was.Enabled && !flagSet(flags, "autostart")
+	opt := ctl.InstallOptions{Config: c, Binary: *binary, VMUser: *vmUser, VMDirs: dirs, Start: !*noStart, NoAutostart: !*autostart || keepOff}
+	if linux {
 		// Reinstalling keeps the user and directories given before, unless new ones are given.
 		if earlier, ok := a.svc.(interface {
 			VMUser() string
@@ -379,9 +395,9 @@ func (a *app) install(args []string) error {
 			}
 		}
 		if opt.VMUser == "" {
-			opt.VMUser = a.ask(i18n.T("User who owns the VMs"), "")
+			opt.VMUser = a.ask(i18n.T("User the panel runs as (the one who owns the VMs)"), "")
 		}
-		if len(opt.VMDirs) == 0 {
+		if len(opt.VMDirs) == 0 && workstation {
 			if d := a.ask(i18n.T("Directory that holds the VMs"), ""); d != "" {
 				opt.VMDirs = []string{d}
 			}
@@ -391,11 +407,20 @@ func (a *app) install(args []string) error {
 		return err
 	}
 	fmt.Fprintln(a.out, i18n.T("Installation finished."))
-	return a.afterInstall(c)
+	if was.Running {
+		fmt.Fprintln(a.out, i18n.T("The panel was running, so it and the services it uses were restarted with the installed program. Running VMs were not affected."))
+	}
+	if keepOff {
+		fmt.Fprintln(a.out, i18n.T("Start at boot stays off, as set before. Turn it on with owohostctl autostart on."))
+	}
+	if c.Source == "vmware" && !workstation {
+		fmt.Fprintln(a.out, i18n.T("VMware Workstation is not installed, so the panel hides its VM pages. To add them later, install Workstation and run owohostctl install again."))
+	}
+	return a.afterInstall(c, opt.Start)
 }
 
-func (a *app) afterInstall(c ctl.Config) error {
-	if st, _ := a.svc.State(); st.Installed && !st.Running {
+func (a *app) afterInstall(c ctl.Config, start bool) error {
+	if st, _ := a.svc.State(); start && st.Installed && !st.Running {
 		if a.interactive && a.confirm(i18n.T("Start the panel now"), true) {
 			if err := a.svc.Start(); err != nil {
 				return err
@@ -429,6 +454,15 @@ func (a *app) uninstall(args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return errUsage
 	}
+	before, after := "", ""
+	if s, ok := a.svc.(interface {
+		UninstallNotes(purge bool) (before, after string)
+	}); ok {
+		before, after = s.UninstallNotes(*purge)
+	}
+	if before != "" {
+		fmt.Fprintln(a.out, before)
+	}
 	if !*yes {
 		question := i18n.T("Uninstall the panel (data is kept)")
 		if *purge {
@@ -442,5 +476,8 @@ func (a *app) uninstall(args []string) error {
 		return err
 	}
 	fmt.Fprintln(a.out, i18n.T("Uninstalled. Running VMs were not affected."))
+	if after != "" {
+		fmt.Fprintln(a.out, after)
+	}
 	return nil
 }
