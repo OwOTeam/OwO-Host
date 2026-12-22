@@ -161,7 +161,7 @@
   "admErrSudoWrong": "The current password of this account is not correct",
   "admErrSudoLocked": "Too many wrong passwords for this account. Wait a minute and try again",
   "admErrSudoNoPassword": "This account can use sudo but has no password to confirm the change with. Change it on the host",
-  "admErrSuperOnly": "This would give the account rights in the panel (see \"Access control\"). Only a super administrator can do it",
+  "admErrSuperOnly": "This account has rights in the panel, or would get them (see \"Access control\"). Only a super administrator can do this",
   "admErrPassphrase": "The key passphrase needs 10 to 128 characters",
   "admErrGroup": "Only the regular groups in the list can be joined",
   "admErrBusy": "This user still has running processes. Have them exit first",

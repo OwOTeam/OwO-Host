@@ -156,6 +156,12 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 				return
 			}
+			if name := r.PathValue("name"); route.action == "userPassword" && name != account.Name {
+				if grants, err = a.holdsRights(r.Context(), name); err != nil {
+					reply(w, http.StatusServiceUnavailable, map[string]string{"error": "agentOff"})
+					return
+				}
+			}
 			if grants {
 				a.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "admin", Action: route.action, Detail: subject(r, body), Result: "superOnly"})
 				reply(w, http.StatusForbidden, map[string]string{"error": "superOnly"})
@@ -217,6 +223,26 @@ func givesRights(action, group string, body []byte, p access.Policy) (grants, ok
 		listed.Name, listed.Groups = user.Name, append(user.Groups, user.Name)
 	}
 	return p.MaySignIn(listed), true
+}
+
+// holdsRights says whether the account belongs to a permission group. Whoever sets its password can
+// sign in as it, so for someone else's account only a super user may.
+func (a *Admin) holdsRights(ctx context.Context, name string) (bool, error) {
+	var view struct {
+		Users []struct {
+			Name   string
+			Groups []string
+		}
+	}
+	if err := a.client.Get(ctx, "/accounts", &view); err != nil {
+		return false, err
+	}
+	for _, u := range view.Users {
+		if u.Name == name {
+			return a.policy.Get().MaySignIn(auth.Account{Name: u.Name, Groups: u.Groups}), nil
+		}
+	}
+	return false, nil // the helper answers for a name it does not know
 }
 
 // subject is what a change touched, for the journal: the names in the path, else the name or user

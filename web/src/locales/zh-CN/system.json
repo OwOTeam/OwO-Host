@@ -161,7 +161,7 @@
   "admErrSudoWrong": "这个账户的当前密码不对",
   "admErrSudoLocked": "这个账户的密码输错太多次，等一分钟再试",
   "admErrSudoNoPassword": "这个账户能使用 sudo，但没有密码，无法确认修改。请在宿主机上改",
-  "admErrSuperOnly": "这会让账户得到面板权限（见“访问控制”），只有超级管理员能操作",
+  "admErrSuperOnly": "这个账户有面板权限，或会因此得到权限（见“访问控制”），只有超级管理员能操作",
   "admErrPassphrase": "私钥密码要 10 到 128 个字符",
   "admErrGroup": "只能加入列表里的普通用户组",
   "admErrBusy": "这个用户还有进程在运行，先让它退出",

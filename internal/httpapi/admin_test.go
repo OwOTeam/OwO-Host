@@ -233,3 +233,67 @@ func TestOnlySuperUsersPutAccountsIntoPermissionGroups(t *testing.T) {
 		}
 	}
 }
+
+// Setting someone's password lets one sign in as them, so an account that holds rights in the panel
+// is a super user's to change. One's own password and accounts without rights stay open.
+func TestAdminPasswordOfAccountWithRights(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the helper's socket is a Unix one here")
+	}
+	socket := filepath.Join(t.TempDir(), "agent.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changed []string
+	helper := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Write([]byte(`{"users":[{"name":"bob","groups":["bob"]},{"name":"carol","groups":["carol","ops"]},{"name":"dave","groups":["dave"]}]}`))
+			return
+		}
+		changed = append(changed, r.URL.Path)
+		w.Write([]byte(`{}`))
+	})}
+	go helper.Serve(ln)
+	defer helper.Close()
+	policy, _ := access.Open("")
+	if _, err := policy.Save(access.Policy{Groups: []access.Group{
+		{Name: "hosts", Permissions: map[access.Section]access.Level{access.Host: access.Manage}, Users: []string{"bob"}},
+		{Name: "system", Permissions: map[access.Section]access.Level{access.System: access.Manage}, SystemGroups: []string{"ops"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	gate := auth.NewGate(testAccounts{}, func(a auth.Account) bool { return policy.Get().MaySignIn(a) })
+	mux := http.NewServeMux()
+	RegisterAdmin(mux, NewAdmin(gate, policy, journal.Open(""), hostadmin.NewClient(socket)))
+	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, journal.Open("")))
+	defer server.Close()
+	set := func(as, name string) int {
+		t.Helper()
+		jar, _ := cookiejar.New(nil)
+		c := &http.Client{Jar: jar}
+		var code int
+		for _, step := range [][3]string{
+			{"POST", "/api/v1/login", `{"user":"` + as + `","password":"` + testPassword + `"}`},
+			{"POST", "/api/v1/elevate", `{"password":"` + testPassword + `"}`},
+			{"PUT", "/api/v1/admin/accounts/users/" + name + "/password", `{"password":"another long one"}`},
+		} {
+			req, _ := http.NewRequest(step[0], server.URL+step[1], strings.NewReader(step[2]))
+			res, err := c.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			code = res.StatusCode
+		}
+		return code
+	}
+	if code := set("bob", "carol"); code != 403 || len(changed) != 0 {
+		t.Fatalf("%d %v", code, changed)
+	}
+	for _, c := range [][2]string{{"bob", "dave"}, {"bob", "bob"}, {"alice", "carol"}} {
+		if code := set(c[0], c[1]); code != 200 {
+			t.Errorf("%v: %d", c, code)
+		}
+	}
+}
