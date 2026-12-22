@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -96,8 +97,16 @@ func TestConsoleRelaysVNCForSignedInBrowsersOnly(t *testing.T) {
 		"stopped": {port, "Pa55word", ""},
 		"badpw":   {port, "wrong", ""},
 	}
+	asked := ""
+	resize := func(_ context.Context, path string, width, height int) string {
+		asked = fmt.Sprintf("%s %dx%d", path, width, height)
+		if width == 1024 {
+			return "noTools"
+		}
+		return ""
+	}
 	mux := http.NewServeMux()
-	RegisterConsole(mux, &Console{Gate: gate, Machines: monitor, Consoles: consoles, Record: record, Check: 20 * time.Millisecond})
+	RegisterConsole(mux, &Console{Gate: gate, Machines: monitor, Consoles: consoles, Resize: resize, Record: record, Check: 20 * time.Millisecond})
 	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
@@ -123,6 +132,39 @@ func TestConsoleRelaysVNCForSignedInBrowsersOnly(t *testing.T) {
 	}
 	if code, _ := status("missing"); code != 404 {
 		t.Fatal(code)
+	}
+
+	size := func(client *http.Client, id, body, site string) int {
+		req, _ := http.NewRequest("PUT", server.URL+"/api/v1/vms/"+id+"/console/size", strings.NewReader(body))
+		req.Header.Set("Sec-Fetch-Site", site)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	for _, tc := range []struct {
+		client         *http.Client
+		id, body, site string
+		want           int
+	}{
+		{http.DefaultClient, "on", `{"width":1280,"height":720}`, "same-origin", 401},
+		{admin, "on", `{"width":1280,"height":720}`, "cross-site", 403},
+		{admin, "on", `{"width":100,"height":720}`, "same-origin", 400},
+		{admin, "on", `{"width":1280,"height":99999}`, "same-origin", 400},
+		{admin, "stopped", `{"width":1280,"height":720}`, "same-origin", 409},
+		{admin, "missing", `{"width":1280,"height":720}`, "same-origin", 404},
+	} {
+		if got := size(tc.client, tc.id, tc.body, tc.site); got != tc.want || asked != "" {
+			t.Errorf("%s %s %s: %d, want %d; asked %q", tc.id, tc.body, tc.site, got, tc.want, asked)
+		}
+	}
+	if got := size(admin, "on", `{"width":1024,"height":768}`, "same-origin"); got != 409 {
+		t.Error("a guest without VMware Tools:", got)
+	}
+	if got := size(admin, "on", `{"width":1280,"height":720}`, "same-origin"); got != 200 || !strings.HasSuffix(asked, " 1280x720") {
+		t.Error(got, asked)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

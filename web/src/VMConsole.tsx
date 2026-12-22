@@ -3,6 +3,7 @@ import type RFB from "@novnc/novnc";
 import { fmt, t } from "./i18n";
 import { useInventory } from "./Inventory";
 import { setPageTitle } from "./panelTitle";
+import { GuestSize, useGuestSize } from "./consoleSize";
 import { Dot, Notice } from "./ui";
 import "./console.css";
 
@@ -105,6 +106,7 @@ export function VMConsole({ id }: { id: string }) {
   }, []);
 
   const live = phase === "connected";
+  const size = useGuestSize(id, live, stage);
   const busy = phase === "checking" || phase === "connecting";
   const notice = notices[phase];
   return (
@@ -118,6 +120,7 @@ export function VMConsole({ id }: { id: string }) {
           <Dot />
           {labels[phase]}
         </span>
+        <GuestSize choice={size.choice} disabled={!live} onChoose={size.choose} />
         <div className="buttons">
           <button type="button" disabled={!live} onClick={() => client.current?.sendCtrlAltDel()}>
             {t.consoleCtrlAltDel}
@@ -134,6 +137,7 @@ export function VMConsole({ id }: { id: string }) {
         </div>
       </div>
       {notice ? <Notice>{notice}</Notice> : <p className="console-hint">{t.consoleKeys}</p>}
+      {live && size.message && <Notice role="status">{size.message}</Notice>}
       <div className="console-stage" ref={stage}>
         <div className="console-screen" ref={screen} role="application" aria-label={t.consoleScreen} />
       </div>

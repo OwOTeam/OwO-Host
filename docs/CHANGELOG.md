@@ -6,6 +6,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Added
 
+- Console: a "Resolution" list changes the guest's own resolution, to the size of the window, a common size or your own. Following the window also works in full screen, and the choice is remembered per VM. The guest needs VMware Tools.
 - Install Windows 11 from the panel, no desktop needed: choose an ISO, an edition and a user name, and the panel creates the VM, skips the TPM check and installs the system. The wizard first lists what is affected without a TPM, such as feature updates and BitLocker, and goes on only after you accept it.
 
 ### Changed

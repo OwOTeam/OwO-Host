@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -31,18 +32,30 @@ type Console struct {
 	Gate     *auth.Gate
 	Machines *inventory.Monitor
 	Consoles Consoles
-	Record   *journal.Journal
+	// Resize asks the guest for a resolution. Codes: noTools, unsupported, screenFailed.
+	Resize func(ctx context.Context, vmxPath string, width, height int) (code string)
+	Record *journal.Journal
 	// Check is how often a relay makes sure its session is still signed in.
 	Check time.Duration
 }
 
+// The sizes a guest may be asked for.
+const (
+	minScreenWidth, maxScreenWidth   = 320, 7680
+	minScreenHeight, maxScreenHeight = 200, 4320
+)
+
 var consoleStatus = map[string]int{
-	"notFound":    http.StatusNotFound,
-	"consoleOff":  http.StatusConflict,
-	"notRunning":  http.StatusConflict,
-	"unavailable": http.StatusBadGateway,
-	"unreachable": http.StatusBadGateway,
-	"authFailed":  http.StatusBadGateway,
+	"notFound":     http.StatusNotFound,
+	"consoleOff":   http.StatusConflict,
+	"notRunning":   http.StatusConflict,
+	"unavailable":  http.StatusBadGateway,
+	"unreachable":  http.StatusBadGateway,
+	"authFailed":   http.StatusBadGateway,
+	"invalidSize":  http.StatusBadRequest,
+	"noTools":      http.StatusConflict,
+	"unsupported":  http.StatusNotImplemented,
+	"screenFailed": http.StatusBadGateway,
 }
 
 func RegisterConsole(mux *http.ServeMux, c *Console) {
@@ -61,6 +74,30 @@ func RegisterConsole(mux *http.ServeMux, c *Console) {
 			return
 		}
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "enabled": code == "", "running": m.Power == "poweredOn"})
+	})
+
+	// Following a window asks often and changes nothing that lasts, so the journal leaves it out.
+	mux.HandleFunc("PUT /api/v1/vms/{id}/console/size", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Width, Height int }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body) != nil ||
+			body.Width < minScreenWidth || body.Width > maxScreenWidth || body.Height < minScreenHeight || body.Height > maxScreenHeight {
+			c.fail(w, "invalidSize")
+			return
+		}
+		m, ok := c.machine(r.PathValue("id"))
+		if !ok {
+			c.fail(w, "notFound")
+			return
+		}
+		if m.Power != "poweredOn" {
+			c.fail(w, "notRunning")
+			return
+		}
+		if code := c.Resize(r.Context(), m.Path, body.Width, body.Height); code != "" {
+			c.fail(w, code)
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 
 	mux.HandleFunc("GET /api/v1/vms/{id}/console/ws", func(w http.ResponseWriter, r *http.Request) {

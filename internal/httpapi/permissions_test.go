@@ -40,6 +40,7 @@ func TestEveryRouteAsksForTheRightPermission(t *testing.T) {
 		"POST /api/v1/vms/7/power":                         {access.VMs, access.Operate},
 		"PUT /api/v1/vms/7/note":                           {access.VMs, access.Operate},
 		"GET /api/v1/vms/7/console":                        {access.VMs, access.Operate},
+		"PUT /api/v1/vms/7/console/size":                   {access.VMs, access.Operate},
 		"GET /api/v1/vms/7/console/ws":                     {access.VMs, access.Operate},
 		"POST /api/v1/vms/7/snapshots/revert":              {access.VMs, access.Manage},
 		"DELETE /api/v1/vms/7":                             {access.VMs, access.Manage},

@@ -927,9 +927,28 @@ The panel connects to VNC, completes password auth, tells the browser "no authen
 
 ### Page
 
-`/vms/<id>/console`: single toolbar row (Back, status, Ctrl+Alt+Del, Fit/Actual size, Full screen, Reconnect) with display filling the rest. Linked from Details "Console" button and row "More actions" only when running and permitted. Guides to Edit page when disabled.
+`/vms/<id>/console`: single toolbar row (Back, status, Resolution, Ctrl+Alt+Del, Fit/Actual size, Full screen, Reconnect) with display filling the rest. Linked from Details "Console" button and row "More actions" only when running and permitted. Guides to Edit page when disabled.
 
 When focused, keys route to the guest; browser/OS shortcuts (Ctrl+W, Alt+Tab) stay local, with a toolbar button for Ctrl+Alt+Del.
+
+### Resolution (FR-081)
+
+| FR | Deliverable and acceptance | Module | Verification |
+|---|---|---|---|
+| 081 | Choose the guest's resolution on the Console page: unchanged, follow the window, a common size or one's own | vmware, httpapi, VMConsole, consoleSize | Go tests (stand-in `vmcli`), permission and CSRF tests, browser test; a Windows 11 guest |
+
+"Fit to window" only scales the picture. "Resolution" changes the guest itself, so a followed window shows every pixel one to one.
+
+| Item | Rules |
+|---|---|
+| How | `vmcli <vmx> MKS SetGuestResolution`, which goes through VMware Tools. VMware's VNC server does not offer a change of size, and closes the connection when asked. `vmcli` is looked for beside `vmrun`. |
+| Follow the window | The size of the picture's area, rounded to even numbers, 0.4 s after the last change; full screen counts. At least 640 × 480, smaller windows scale. One request at a time, only the latest size waits. |
+| Limits | 320–7680 × 200–4320, checked by the server. |
+| Remembered | Per VM in the browser, and asked for again on the next connection. "Unchanged" sends nothing. Two browsers that follow different windows: the last change wins. |
+| Guest not ready | Without VMware Tools the page says what to install. It tries again every 15 s for five minutes, as Tools starts after the console. |
+| Permission | "Operate", like the console. Not in the operation history: following a window asks often and nothing lasting changes. |
+
+`PUT /api/v1/vms/{id}/console/size` takes `{"width","height"}`; 400 `invalidSize`, 409 `noTools` / `notRunning`, 501 `unsupported` (no `vmcli`), 502 `screenFailed`.
 
 ### Dependency Choices
 

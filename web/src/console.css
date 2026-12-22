@@ -11,8 +11,20 @@
 .console-bar h1 {
   overflow-wrap: anywhere;
 }
-.console-bar .buttons {
+.console-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
   margin-left: auto;
+}
+.console-size form {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.console-size input {
+  width: 6rem;
 }
 .console-hint {
   margin: 0;

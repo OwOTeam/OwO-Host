@@ -379,3 +379,13 @@ Design: [DESIGN.md](DESIGN.md#unattended-windows-11-fr-080).
 | M70 Unattended Windows 11 | FR-080 | Effects shown and accepted first; editions read from the ISO; answer disc, Secure Boot, console, power-on and "press any key". Unit, API and browser tests; on a test VM: install Pro and Home from a Microsoft ISO to the desktop, on a host without a desktop too, then boot the CD again and confirm that nothing is erased |
 
 2026-12-22: implemented on the Windows development machine; what was checked is in [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#unattended-windows-11-2026-12-22-development-machine). Pro and Home installed to the desktop there, and booting the CD again erased nothing. The whole path through the panel and vmrest then passed on a Linux host. M70 is done.
+
+## Console Resolution
+
+Design: [DESIGN.md](DESIGN.md#resolution-fr-081).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M71 Console resolution | FR-081 | Unchanged, follow the window, common sizes, one's own; a clear message without VMware Tools. Unit, API and browser tests; on test VMs: a Windows and a Linux desktop guest, on Windows and Linux hosts |
+
+2026-12-22: implemented. Passed with a Windows 11 guest on the Windows development machine, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#console-resolution-2026-12-22). Still to do: a Linux desktop guest, and a guest with VMware Tools on a Linux host.

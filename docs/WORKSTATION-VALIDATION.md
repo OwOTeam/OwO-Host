@@ -229,3 +229,17 @@ Working copy for FR-080 (M70) on Windows 11 with Hyper-V on, Workstation 17.6.3,
 | Force off, delete | Passed: deleting is refused while running; afterwards folder and answer disc are gone. |
 | Automated tests | All Go tests, `manage.mjs`, `console.mjs` and `i18n.mjs` passed there. |
 | Effect on the installed panel | The Go tests ended its vmrest once, and vmrest and the panel were back within 13 seconds: a test called the real restart. **Fixed**: it uses a stand-in. |
+
+## Console Resolution (2026-12-22)
+
+FR-081 (M71) on the Windows development machine, Workstation 17.6.3, with a throwaway Windows 11 guest (VMware Tools 12.5.0): the real console page, relay, VNC and `vmcli`.
+
+| Item | Result |
+|---|---|
+| `SetGuestResolution` | Passed for eight sizes from 320 × 200 to 3000 × 2000, odd numbers included; each took about 0.6 s. |
+| Follow the window | Passed: the guest had exactly the size of the picture's area, also in full screen and after leaving it. Sixteen changes in a row led to one request. |
+| Fixed, custom, remembered | Passed. |
+| Without VMware Tools | `vmcli` refuses and `Tools Query` says `resolutionSet: false`, during Setup too. |
+| VNC's own resize request | Not usable: VMware does not offer it, and closed the connection when it was sent. |
+| "Install VMware Tools" with an installer ISO in the drive | **Failed**: `vmrun installTools` hung and Windows kept the old disc. Not fixed; empty the drive under "Edit settings" while off, then try again. |
+| Linux host | On `ubuntu.owoserver.com` (Workstation 26.0.0) `vmcli` reached a running VM without a system and answered as on Windows. All browser tests of the console, wizard and English pages passed there, and the Go tests except one unrelated UDP forwarding test, which failed once and then passed 45 times. A guest with VMware Tools was not tested there. |

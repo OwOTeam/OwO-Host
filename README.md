@@ -35,7 +35,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Processes and services | `/processes` | Top processes; state of system services, those on the allowed list can be started and stopped |
 | Virtual machines | `/vms` | Inventory, power state, search, filters, sorting, notes; one common power button per row; "New VM" opens the wizard at `/vms/new`, which can also install Windows 11 without a TPM |
 | VM details | `/vms/<id>` | Properties, power actions, CPU usage, network, hardware, snapshots, note, this VM's operation history, delete; "Edit settings" opens `/vms/<id>/edit` |
-| Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, full screen |
+| Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, change the resolution, full screen |
 | Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once |
 | System images | `/images` | Install ISOs in one directory: upload, view, delete, use them when creating or editing VMs |
 | Virtual networks | `/networks` | VMware virtual networks (VMnet) and NAT port forwarding; on Linux vmrest cannot change port forwarding |
@@ -503,7 +503,7 @@ Add **protected VMs** with `owohostctl config protect add "name"`. Before shutti
 - **Notes:** up to 200 characters per VM on its details page, shown in the list. Stored only in the panel's data directory; VM files are not changed.
 - **CPU usage:** running VMs show a ring and a 5-minute trend. This is **the host's view**: the CPU time used by the `vmware-vmx` process of the VM, scaled by vCPUs to 0–100%, not the load inside the guest.
 - **Network:** expand to read adapter type, VMnet, MAC and guest IP. Without VMware Tools the IP cannot be read, but the adapters still show.
-- **Console:** first enable "Web console" under the advanced options of "Edit settings" (change while off; takes effect at the next power-on). Then "Console" appears on the details page and under a row's "More actions". It uses Workstation's built-in VNC, listening on the host only and relayed by the panel after sign-in, so the LAN cannot reach the VNC port. Needs "Operate" on virtual machines. Click the screen before typing; the browser keeps shortcuts such as Ctrl+W, and Ctrl+Alt+Del has a toolbar button. The clipboard is not shared.
+- **Console:** first enable "Web console" under the advanced options of "Edit settings" (change while off; takes effect at the next power-on). Then "Console" appears on the details page and under a row's "More actions". It uses Workstation's built-in VNC, listening on the host only and relayed by the panel after sign-in, so the LAN cannot reach the VNC port. Needs "Operate" on virtual machines. Click the screen before typing; the browser keeps shortcuts such as Ctrl+W, and Ctrl+Alt+Del has a toolbar button. "Resolution" changes the guest's own resolution: follow the window, a common size or your own; the guest needs VMware Tools (open-vm-tools-desktop on a Linux desktop). The clipboard is not shared.
 
 ### Alerts
 

@@ -230,3 +230,17 @@ FR-080（M70）的工作副本，Windows 11（开着 Hyper-V）、Workstation 17
 | 强制关机与删除 | 通过：运行中不能删除；删除后文件夹和应答光盘都不在了 |
 | 自动测试 | 全部 Go 测试、`manage.mjs`、`console.mjs` 和 `i18n.mjs` 都在这台主机上通过 |
 | 对已安装面板的影响 | 运行 Go 测试时，它的 vmrest 被终止了一次，vmrest 和面板在 13 秒内恢复：有个测试调用了真实的重启。**已修复**：改用替身 |
+
+## 控制台分辨率（2026-12-22）
+
+FR-081（M71），Windows 开发机，Workstation 17.6.3，临时的 Windows 11 客户机（VMware Tools 12.5.0）；控制台页、转发、VNC 和 `vmcli` 都是真实的。
+
+| 项目 | 结果 |
+|---|---|
+| `SetGuestResolution` | 通过：从 320 × 200 到 3000 × 2000 共八种尺寸，含奇数，每次约 0.6 秒 |
+| 跟随窗口 | 通过：客户机分辨率与画面区域完全一致，进入和退出全屏也是。连续 16 次变化只发了一次请求 |
+| 固定、自定义、记住选择 | 通过 |
+| 没有 VMware Tools | `vmcli` 拒绝，`Tools Query` 显示 `resolutionSet: false`，安装系统期间也一样 |
+| VNC 自带的改尺寸请求 | 不能用：VMware 不提供，发过去就断开连接 |
+| 光驱里有安装镜像时“安装 VMware Tools” | **不通过**：`vmrun installTools` 一直不返回，Windows 里还是原来的光盘。没有修复；请关机后在“编辑配置”里清空光驱再试 |
+| Linux 宿主机 | 在 `ubuntu.owoserver.com`（Workstation 26.0.0）上，`vmcli` 能连上一台运行中、没装系统的虚拟机，反应与 Windows 上一致。控制台、新建向导和英文界面的浏览器测试都通过；Go 测试里有一个无关的 UDP 转发测试失败过一次，之后重跑 45 次都通过。没有在那里测过装有 VMware Tools 的客户机 |

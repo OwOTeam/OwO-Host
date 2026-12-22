@@ -194,6 +194,47 @@ try {
   await fit.click();
   await accessible("console");
 
+  // The guest's resolution: left alone at first, then the window's, a fixed one, or one's own.
+  const sizes = [];
+  let answer = { status: 200, json: { result: "ok" } };
+  await page.route("**/api/v1/vms/vm-01/console/size", (route) => {
+    sizes.push(route.request().postDataJSON());
+    return route.fulfill(answer);
+  });
+  const asked = async (n) => {
+    for (let i = 0; i < 60 && sizes.length < n; i++) await page.waitForTimeout(50);
+    assert.equal(sizes.length, n, JSON.stringify(sizes));
+    return sizes[n - 1];
+  };
+  const resolution = page.getByLabel("分辨率");
+  assert.equal(await resolution.inputValue(), "keep");
+  const area = () => page.locator(".console-stage").evaluate((e) => ({ width: Math.floor(e.clientWidth / 2) * 2, height: Math.floor(e.clientHeight / 2) * 2 }));
+  await resolution.selectOption("window");
+  assert.deepEqual(await asked(1), await area());
+  for (const width of [1300, 1340, 1380]) await page.setViewportSize({ width, height: 900 });
+  assert.deepEqual(await asked(2), await area(), "dragging the window asks once, at the end");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal((await asked(3)).width, 640, "a phone gets a usable desktop, scaled down");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await asked(4);
+  await resolution.selectOption("1920x1080");
+  assert.deepEqual(await asked(5), { width: 1920, height: 1080 });
+  await resolution.selectOption("custom");
+  await accessible("console custom size");
+  await page.getByLabel(/^宽度/).fill("100");
+  await page.getByRole("button", { name: "应用" }).click();
+  await page.getByLabel(/^宽度/).fill("1111");
+  await page.getByLabel(/^高度/).fill("777");
+  answer = { status: 409, json: { error: "noTools" } };
+  await page.getByRole("button", { name: "应用" }).click();
+  assert.deepEqual(await asked(6), { width: 1111, height: 777 }, "a width out of range is not sent");
+  await page.getByText("客户机现在不能改分辨率").waitFor();
+  assert.equal(await resolution.inputValue(), "1111x777");
+  await accessible("console without tools");
+  await resolution.selectOption("keep");
+  await page.getByText("客户机现在不能改分辨率").waitFor({ state: "detached" });
+  assert.equal(sizes.length, 6);
+
   // The machine stops: the relay ends and the page says why.
   status = { ...status, running: false };
   await socket.close();
@@ -201,7 +242,7 @@ try {
   assert.equal(await pill.innerText(), "已断开");
   assert.equal(await page.locator(".console-screen canvas").count(), 0);
   await accessible("console stopped");
-  console.log("Console page: entry points, states, picture, keys, scaling and accessibility ok");
+  console.log("Console page: entry points, states, picture, keys, scaling, resolution and accessibility ok");
 } finally {
   await browser.close();
   for (const server of servers) server.kill();
