@@ -744,8 +744,20 @@ go run ./cmd/release-sign keygen -out release.key
 
 - Add the printed public key line to `trustedKeys` in `internal/update/verify.go`, commit and publish a release, so newly installed panels trust it.
 - Keep the private key `release.key` yourself, never in the repository. If it leaks, others can make every installed panel accept a malicious version: rotate and publish at once.
-- Set `OWOHOST_SIGN_KEY_FILE=release.key` when packaging and the script writes `SHA256SUMS.txt.sig`. Upload the archives, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` to the GitHub release. The panel does not install a release without a signature.
+- Tell the checkout where the key is with `git config owohost.signKeyFile /path/to/release.key`, or set `OWOHOST_SIGN_KEY_FILE`. The panel does not install a release without a signature.
 - The version comes from the newest `## vX.Y.Z — date` heading in `docs/CHANGELOG.md` and must match the GitHub tag.
+
+To publish, commit the work, list it under "Unreleased" in both changelogs, then:
+
+```sh
+python scripts/release.py status             # what would be released, and the next version
+python scripts/release.py check              # builds, Go checks, all browser tests, vulnerability checks
+python scripts/release.py prepare v1.2.3     # dates the changelogs and commits
+python scripts/release.py build              # packages, signs and checks the archives
+python scripts/release.py publish --yes v1.2.3   # pushes main and the tag, publishes, compares
+```
+
+Only the last step changes anything on GitHub; if it stops halfway, run it again. It needs a signed-in `gh` and `openssl`. In Claude Code, `/owo-host-release` takes you through all of it and asks before publishing.
 
 ## License
 

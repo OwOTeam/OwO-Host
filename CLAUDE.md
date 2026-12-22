@@ -19,6 +19,7 @@ Go 使用 gofmt、标准库 HTTP 与显式错误；React 使用 TypeScript stric
 
 - 任何开发工作：`software-engineering`，以及本仓库的 `owo-host-dev`。
 - 涉及界面时再加 `ui-ux-design` 和 `owo-frontend-ui-release`。后者源自 OwO! TravelAI，它的品牌色、分支前缀和仓库路径不适用于这里，界面规则以 docs/DESIGN.md 为准。
+- 发布版本时用 `owo-host-release`，步骤由 `scripts/release.py` 执行，推送前先让用户确认。
 - 已经看不到 skill 正文时重新加载；加载不到就告诉用户。加载 skill 不代表获准提交、推送或部署。
 
 每次改动都在同一次工作中更新文档：

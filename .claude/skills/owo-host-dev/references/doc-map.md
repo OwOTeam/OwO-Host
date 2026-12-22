@@ -15,6 +15,7 @@ Every user-visible change has to land in several places. Keep them consistent; s
 | `internal/manual/manual.go`, `internal/i18n/locales/*.json` | CLI and the CLI reference page | Every `owohostctl`/`owohost` command and `config set` key (English source in Go; translations in `internal/i18n/locales/`) | Commands or keys change (tests enforce it) |
 | `web/src/locales/{en,zh-CN}/`, `web/src/locales/index.ts` | UI | Modular UI strings per feature; `en` defines keys enforced by `types.ts` | UI text changes or new language added |
 | GitHub Wiki (`OwOTeam/OwO-Host.wiki.git`) | Users, operators, developers | 26 detailed pages, see below | Anything that changes what a wiki page says |
+| `.claude/skills/owo-host-release/SKILL.md`, `scripts/release.py` | Maintainers and agents | The release steps | The release process changes; README "For publishers" follows |
 | `docs/images/` | README and wiki | Screenshots (mock data only) | UI changes visibly |
 | `promo/README.md` | Whoever makes the promo video | Steps of the video pipeline in `promo/source` (mock-panel capture, Edge or CosyVoice narration, timeline, music, render); generated media is git-ignored | The pipeline changes. Work on the `promo-video` branch, then merge into `main` |
 

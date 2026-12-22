@@ -738,8 +738,20 @@ go run ./cmd/release-sign keygen -out release.key
 
 - 把打印出的公钥行加进 `internal/update/verify.go` 的 `trustedKeys`，提交，再发布一个版本，这样新装的面板才信任它。
 - 私钥 `release.key` 自己保管，不要进仓库。泄露后别人能让所有已安装的面板接受恶意版本，要立刻换钥并发新版本。
-- 打包时设置 `OWOHOST_SIGN_KEY_FILE=release.key`，脚本会生成 `SHA256SUMS.txt.sig`。把压缩包、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig` 一起传到 GitHub 发布页。没有签名文件的发布，面板不会安装。
+- 用 `git config owohost.signKeyFile /path/to/release.key` 告诉仓库私钥在哪里，或设置环境变量 `OWOHOST_SIGN_KEY_FILE`。没有签名文件的发布，面板不会安装。
 - 版本号取自 `docs/CHANGELOG.md` 里最新的 `## vX.Y.Z — 日期` 标题，必须和 GitHub 的标签一致。
+
+发布时先提交改动，并在中英文更新记录的“未发布”下写好内容，然后：
+
+```sh
+python scripts/release.py status             # 会发布什么，下一个版本号是多少
+python scripts/release.py check              # 构建、Go 检查、全部浏览器测试、漏洞检查
+python scripts/release.py prepare v1.2.3     # 给更新记录写上版本和日期并提交
+python scripts/release.py build              # 打包、签名并检查压缩包
+python scripts/release.py publish --yes v1.2.3   # 推送 main 和标签，发布并核对
+```
+
+只有最后一步会改动 GitHub；中途停下时重新运行即可。它需要已登录的 `gh` 和 `openssl`。在 Claude Code 里用 `/owo-host-release` 会带你走完全程，发布前先问你。
 
 ## 许可
 

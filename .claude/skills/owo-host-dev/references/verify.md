@@ -88,6 +88,8 @@ If a check fails there, run it on plain `HEAD` too to see whether the failure is
 
 ## Release packaging
 
+To release, use the `owo-host-release` skill: `scripts/release.py` runs the gate, packages, signs, tags and publishes. The parts it uses:
+
 - `python scripts/package_release.py` builds both archives into `bin/releases/<version>/`. It has no `--help`; running it always runs `npm ci` and builds. The version comes from the newest `## vX.Y.Z — 日期` heading in `docs/CHANGELOG.md` (not from 未发布), so an unreleased build carries the previous version number.
 - Without `OWOHOST_SIGN_KEY_FILE` the release is unsigned and installed panels will not install it. The signing key is not in the repo.
 - `python scripts/check_release.py <archive>` verifies an archive on its target OS.
