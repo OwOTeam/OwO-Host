@@ -378,6 +378,7 @@ owohostctl admin on
 | 面板显示 vmrest 未授权 | `owohostctl vmrest-setup` |
 | 局域网里别的电脑打不开 | 地址少了登录入口（`owohostctl url`），或 Windows 防火墙没有放行面板的端口 |
 | `admin on` 失败 | 没有在“以管理员身份运行”的终端里执行 |
+| `admin on` 提示文件夹不是管理员创建的 | 有人在 `%ProgramData%\OwOHost` 下先建了它。检查里面的内容，删除这个文件夹，再运行一次 |
 
 ---
 

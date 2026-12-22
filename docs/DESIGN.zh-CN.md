@@ -488,14 +488,15 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |操作|规则|
 |---|---|
 |安装|走组件安装（FR-075）：有 `apt-get` 时安装 `wireguard-tools iptables qrencode`（不装推荐包）；没有 apt 时提示手动安装|
-|新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30），可再加一个 IPv6 地址（FR-076）；端口 1–65535，不和其他接口重复；对外地址写进客户端配置，从识别出的地址里选或自己填（FR-076）；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
+|新建接口|名称 1–15 位字母、数字和 `_.-`（wg-quick 也接受 `+` 和 `=`，但 systemd 会转义它们，`wg-quick@` 启动不了；已有的这类接口仍可管理）；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30），可再加一个 IPv6 地址（FR-076）；端口 1–65535，不和其他接口重复；对外地址写进客户端配置，从识别出的地址里选或自己填（FR-076）；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。网段和这台主机其他网卡已连着的网段重叠时拒绝，返回 `networkTaken` 并写出是哪个网段（已经重叠的接口仍可启停、修改、删除）。建好后 `systemctl enable --now wg-quick@<接口>`|
 |添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对；服务端生成的私钥存在辅助服务的状态里（root 0600），之后可再次下载配置或显示二维码，每次都要再输自己的密码并留记录；新用户各有一把预共享密钥|
-|停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线。这份结果临时写在 `/etc/wireguard` 里、用完即删：Ubuntu 26.04 起 AppArmor 只允许 `wg` 读这个目录|
+|停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线。这份结果临时写在 `/etc/wireguard` 里、用完即删：Ubuntu 26.04 起 AppArmor 只允许 `wg` 读这个目录。wg 不接受修改时，记录和文件都换回原样（`syncFailed`）|
 |删除接口|先 `disable --now`，再删配置和状态|
 |运行状态|`wg show <接口> dump`，只返回公钥、地址、最近握手和收发字节，私钥和预共享密钥不出辅助服务|
 
 |轮换|换一对新密钥，地址不变，旧配置立即失效|
-|改设置|对外地址、DNS、客户端路由只影响之后下载的客户端配置；改端口会重启接口并同步防护规则，路由器的端口转发要自己改|
+|改设置|对外地址、DNS、客户端路由只影响之后下载的客户端配置；改端口会重启接口并同步防护规则，路由器的端口转发要自己改。改 IPv6 网段也会重启接口，因为 `wg syncconf` 不设置地址；启动不了就换回原来的设置（`restartFailed`）|
+|文件内容|各项输入先检查：密钥必须和 wg 输出的 base64 完全一致，DNS 和对外地址不能带 `%网卡`。生成文件时最后再查一次，任何一项带换行就不生成（`lineBreak`），否则多出的一行可能是以 root 运行的 `PostUp`|
 
 暂不做：只有 IPv6 的接口、在网页里恢复备份（备份文件在 `/var/lib/owohost-admin/backups`，需要时在宿主机上手工恢复）。
 
@@ -514,11 +515,11 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 接管手工配置的接口：
 
-1. 预览（只读）：解析 `/etc/wireguard/<接口>.conf`。`Address`、`ListenPort`、`PrivateKey` 之外的接口设置（`PostUp`、`PostDown`、`MTU`、`DNS` 等）原样保留。用户名取 `# client:名称` 注释。有 `SaveConfig = true`、多于一个 IPv4 或 IPv6 地址、用户的 `AllowedIPs` 不是一个 IPv4 主机加最多一个 IPv6 主机时拒绝接管并说明原因。
+1. 预览（只读）：解析 `/etc/wireguard/<接口>.conf`。`Address`、`ListenPort`、`PrivateKey` 之外的接口设置（`PostUp`、`PostDown`、`MTU`、`DNS` 等）原样保留，`#` 后面的注释不算，wg-quick 也不读。用户名取 `# client:名称` 注释。有 `SaveConfig = true`、多于一个 IPv4 或 IPv6 地址、用户的 `AllowedIPs` 不是一个 IPv4 主机加最多一个 IPv6 主机、用户的公钥不对时拒绝接管并说明原因。
 2. 旧脚本的文件：读 `/etc/wireguard/home-manager.env`（局域网网段、网关、SSH/RDP 端口、对外地址）和 `/root/wireguard-clients/`：`<名称>.conf` 里的客户端私钥、DNS 和路由导入后可以再次下载；`<名称>.disabled.peer` 导入为停用的用户。
 3. 页面预填对外地址、DNS、客户端路由，确认后接管。
 4. 写入前比较新旧配置的实际效果（接口设置和每个用户的公钥、预共享密钥、地址），不完全相同就不写。相同时只换文件并 `wg syncconf`，已连接的客户端不断线。
-5. 接管后旧脚本不再需要；面板记下自己写入的内容，文件被别处改过时停止修改并要求重新接管。`/root/wireguard-clients/` 和 `home-manager.env` 留在原处作为备份，不再读取。
+5. 接管后旧脚本不再需要；面板记下自己写入的内容，文件被别处改过时停止修改并要求重新接管。重新接管同样先预览再确认：以文件里的设置和用户为准，仍在文件里的用户保留面板记录的名称、私钥和状态；停用的用户也保留，除非地址已分给别人（预览会列出）；动手前先打包备份面板的记录和 `/etc/wireguard`。`/root/wireguard-clients/` 和 `home-manager.env` 留在原处作为备份，不再读取。
 
 ### 账户与 SSH 登录
 
@@ -593,8 +594,8 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |系统|通道|
 |---|---|
-|Linux|只管自己的表 `inet owohost`（入站链，优先级 `filter - 10`），一次 `nft -f` 整体替换，不碰 iptables、Docker、WireGuard 的规则。确认后的规则存为 `/var/lib/owohost-admin/firewall.nft`，由 `owohost-firewall.service` 开机加载。检测到 ufw 或 firewalld 在运行时提示：它们的拒绝规则面板的放行改不了|
-|Windows|Windows 防火墙里组名为 `OwO! Host` 的入站规则，每次删掉整组再按顺序重建（PowerShell `New-NetFirewallRule`）；“默认拒绝”对应三个配置文件的 `DefaultInboundAction`。规则由 Windows 自己保存|
+|Linux|只管自己的表 `inet owohost`（入站链，优先级 `filter - 10`），一次 `nft -f` 整体替换，不碰 iptables、Docker、WireGuard 的规则。确认后的规则存为 `/var/lib/owohost-admin/firewall.nft`，由 `owohost-firewall.service` 开机加载，排在发行版的 `nftables.service` 之后，因为它的默认配置会清空全部规则。确认过规则、表却不见了时，`status.missing` 为真，页面给出重新加载的命令。检测到 ufw 或 firewalld 在运行时提示：它们的拒绝规则面板的放行改不了|
+|Windows|Windows 防火墙里组名为 `OwO! Host` 的入站规则，每次删掉整组再按顺序重建（PowerShell `New-NetFirewallRule`）；“默认拒绝”对应三个配置文件的 `DefaultInboundAction`。规则由 Windows 自己保存。脚本以一行 ASCII 交给 PowerShell（UTF-8 脚本的 Base64），控制台代码页改不了备注，出错就停。防火墙被关闭的配置文件列在 `status.off`，页面会写出来|
 
 规则语义两边一致：**拒绝优先于放行**（Windows 本来如此，nftables 里先写拒绝再写放行）；都不匹配时按默认策略。只管入站，虚拟机的桥接和 NAT 流量不经过这条链。
 
@@ -602,15 +603,15 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |措施|做法|
 |---|---|
-|试用期|修改立即生效，但 90 秒内要在面板上点“保留”；能点到说明面板还能访问。超时、辅助服务重启或主动点“恢复”，都换回上一次确认的规则。试用期间不接受新的修改|
-|保留入口|默认拒绝时总是放行：已建立的连接、本机回环、ICMP（IPv6 邻居发现需要）、面板端口；Linux 另放行 sshd 的端口、面板管理的 WireGuard 端口和 DHCP、DHCPv6 客户端；Windows 另放行远程桌面 3389。页面列出这些保留规则，不能删除|
+|试用期|修改立即生效，但 90 秒内要在面板上点“保留”；能点到说明面板还能访问。超时、辅助服务重启或主动点“恢复”，都换回上一次确认的规则。试用期间不接受新的修改。防火墙有自己的锁，安装软件包等耗时操作不会推迟恢复；恢复失败时保留试用记录，每 15 秒再试一次。从磁盘读回的规则和请求一样要检查，试用记录损坏时换回已确认的规则|
+|保留入口|默认拒绝时总是放行：已建立的连接、本机回环、ICMP（IPv6 邻居发现需要）、面板端口；Linux 另放行 sshd 的端口（`port` 和 `listenaddress` 里的端口）、面板管理的 WireGuard 端口和 DHCP、DHCPv6 客户端；Windows 另放行远程桌面 3389。页面列出这些保留规则，不能删除|
 |拒绝规则|拒绝规则会盖过保留入口，所以拒绝面板端口或 SSH 端口且来源为任意时，页面先确认|
 
 ### Windows 管理员服务
 
 面板在 Windows 上按用户安装、不需要管理员，改防火墙需要。`owohostctl admin on`（以管理员运行）把程序复制到 `%ProgramFiles%\OwOHost\owohost-admin.exe`（普通用户不能改写，避免借它提权），注册自动启动的系统服务 `OwOHostAdmin`，运行 `owohost-admin.exe admin-agent`。它在 Windows 上只提供防火墙。
 
-通道仍是 Unix 套接字（Windows 10 1803 起支持），放在 `%ProgramData%\OwOHost\admin\` 下；目录的访问控制只给 SYSTEM、Administrators 和安装时的面板用户。Windows 没有对端凭据，靠这份访问控制。面板升级不会更新服务程序，需要再运行一次 `owohostctl admin on`。
+通道仍是 Unix 套接字（Windows 10 1803 起支持），放在 `%ProgramData%\OwOHost\admin\` 下；目录的访问控制只给 SYSTEM、Administrators 和安装时的面板用户。Windows 没有对端凭据，靠这份访问控制。任何用户都能在 `%ProgramData%` 里建文件夹，所以辅助服务和 `owohostctl` 创建 `OwOHost`、`admin`、`admin-state` 时就带上访问控制；已有的只在它是真正的文件夹、所有者是 SYSTEM 或 Administrators 时才使用，否则停下并说明要检查和删除哪个文件夹。面板升级不会更新服务程序，需要再运行一次 `owohostctl admin on`。
 
 ### 接口
 
@@ -885,7 +886,7 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 
 “设置”页的监听卡片除了地址还能改端口（1024–65535：面板以普通用户运行，又开了 `NoNewPrivileges`，打不开更低的端口）。沿用地址的试用期：先在新地址和端口上试着绑定，绑不上就回 `unavailable`；`listen.json` 记下新的地址和端口、当时的 `-listen` 与 `-port`，以及要换回的那一组；面板重启到新地址，会话都没有了；90 秒内要从新地址登录并点“保留”（这一步证明新地址能访问到），否则换回原来的并重启。命令行的 `-listen` 或 `-port` 一变，页面上的选择作废。旧版 `listen.json` 没有端口，照样有效。
 
-面板管理防火墙时（Linux nftables 或 Windows 防火墙，`admin on`），特权服务原来只放行单元里写的 `-panel-port`。现在面板通过 `PUT /v1/firewall/panel-ports` 告诉它要放行哪些端口：开始试用时是新旧两个，保留后是新的那个，面板每次启动时再同步一次。特权服务记在 `panel-ports.json`，已有规则时立即重新加载。
+面板管理防火墙时（Linux nftables 或 Windows 防火墙，`admin on`），特权服务原来只放行单元里写的 `-panel-port`。现在面板通过 `PUT /v1/firewall/panel-ports` 告诉它要放行哪些端口：开始试用时是新旧两个，保留后是新的那个，面板每次启动时在后台再同步一次，辅助服务忙时不耽误启动。特权服务记在 `panel-ports.json`，已有规则时立即重新加载。
 
 跳转到新地址的链接带上登录入口：Cookie 只认主机名，换了 IP 的浏览器要从入口进来。
 
@@ -1286,8 +1287,8 @@ WireGuard IPv6（双栈，IPv4 仍必填）：
 |---|---|
 |接口|可选 `address6`：/48 到 /120 网段里的主机地址，不能是链路本地或组播，例如 `fd42:8::1/64`。服务端文件写 `Address = <v4>, <v6>`；默认客户端路由加上 IPv6 网段（网关还加局域网 IPv6 网段）|
 |用户|每个用户再分一个最小的空闲 IPv6 地址；手动指定的 `address6` 必须在网段内且未被占用。服务端写 `AllowedIPs = <v4>/32, <v6>/128`，客户端写 `Address = <v4>/32, <v6>/128`|
-|修改|设置里可以添加、更换或清空 IPv6 网段：换新网段时用户重新编号（需要重新下载配置），网关里面板写的转发行随之改写，手写的行保留|
-|网关|可选 `lanCidr6`。有 IPv6 网段时 `PostUp`/`PostDown` 增加 `ip6tables` 转发和伪装；`99-wireguard.conf` 在 `net.ipv6.conf.all.forwarding=1` 之前写 `net.ipv6.conf.<局域网网卡>.accept_ra=2`，否则开启 IPv6 转发的主机会忽略路由通告，丢掉自己的 IPv6 地址和路由|
+|修改|设置里可以添加、更换或清空 IPv6 网段，运行中的接口会重启：换新网段时用户重新编号（需要重新下载配置），网关里面板写的转发行随之改写，手写的行保留|
+|网关|可选 `lanCidr6`。有 IPv6 网段时 `PostUp`/`PostDown` 增加 `ip6tables` 转发和伪装；`99-wireguard.conf` 在 `net.ipv6.conf.all.forwarding=1` 之前写 `net/ipv6/conf/<局域网网卡>/accept_ra=2`（用斜杠，因为 `enp3s0.100` 这样的 VLAN 网卡名里有点），否则开启 IPv6 转发的主机会忽略路由通告，丢掉自己的 IPv6 地址和路由|
 |防护|只要装了 `ip6tables`，防护脚本就用它重复一遍规则，只有 IPv4 的接口也一样（以前宿主机有公网 IPv6 时 SSH/远程桌面在 IPv6 上没有防护）。IPv6 允许的来源：`fe80::/10`、`fc00::/7`、隧道的 IPv6 网段和局域网 IPv6 网段|
 |接管|有一个 IPv4 和最多一个 IPv6 地址的文件、用户有一个 /32 和最多一个 /128 的，按原样接管|
 |诊断|接口有 IPv6 网段时多检查 IPv6 转发|
@@ -1302,7 +1303,8 @@ WireGuard IPv6（双栈，IPv4 仍必填）：
 |---|---|
 |记录|`/var/lib/owohost-admin/wireguard-clients/<名称>.json`（`0600`，root）保存隧道，含私钥；据此写 `/etc/wireguard/<名称>.conf`（`0600`），旧文件留在备份里。和服务端接口一样以 `wg-quick@<名称>` 运行。私钥不出特权服务；列表给出本机公钥，交给服务器管理员。|
 |接受的字段|`[Interface]`：`PrivateKey`、`Address`（1 到 4 个，单个地址视为一台主机）、`DNS`（地址或搜索域，最多 8 个）、`MTU`（576 到 9000）、`ListenPort`。恰好一个 `[Peer]`：`PublicKey`、`PresharedKey`、`Endpoint`（`主机:端口`、`[v6]:端口`）、`AllowedIPs`（1 到 64 个，取网段）、`PersistentKeepalive`。其他字段一律拒绝，包括 `PostUp`、`PreUp`、`PostDown`、`PreDown`、`SaveConfig`、`Table` 和 `FwMark`，返回 `configKey` 和字段名：这些行会以 root 运行。文件总是按解析出的设置重写，不原样复制。|
-|名称|按 wg-quick 的接口名规则（1 到 15 个 `[A-Za-z0-9_=+.-]`），`/etc/wireguard` 里不能已有同名文件。选文件时用文件名填入。|
+|名称|和服务端接口一样（1 到 15 个 `[A-Za-z0-9_.-]`），`/etc/wireguard` 里不能已有同名文件。选文件时用文件名填入。|
+|路由|地址或 `AllowedIPs` 等于这台主机其他网卡已连着的网段，或落在其中时拒绝，返回 `networkTaken`：否则局域网会断。更宽的路由（包括 `0.0.0.0/0` 和它的两半）可以用，因为局域网自己的路由更具体。隧道原来就有的路由和接管的文件不查|
 |手动填写|没填私钥时由特权服务生成，并在窗口里给出一次公钥。修改时私钥和预共享密钥留空即保持不变；换了服务器公钥会清除预共享密钥。已连接的隧道保存后重新连接。|
 |连接|`systemctl start`。全局隧道（`AllowedIPs` 含 `0.0.0.0/0` 或 `::/0`）先确认：外网流量都走隧道（局域网访问面板不受影响，wg-quick 保留主路由表的局域网路由），外网连进来的连接（本机的 WireGuard 服务端、端口转发）回程也进隧道，动态域名会报告隧道出口地址。随后最多等 20 秒握手（`wg show <名称> latest-handshakes`），没有配置保活时临时发保活包；等不到就停掉隧道并返回 `noHandshake`；停不掉时返回 `noHandshakeStillUp`，并给出要在主机上运行的命令。分流隧道直接连接，不确认也不等待。全局隧道设为开机自启前也要确认。|
 |手工配置|没有 `ListenPort`、只有一个 `[Peer]` 且带 `Endpoint` 的文件列在客户端一侧，不当作服务端接口。可以连接、断开和设置开机自启；接管时按导入的规则解析，所以带脚本行的文件不能接管，列表会说明原因。|

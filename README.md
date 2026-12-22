@@ -378,6 +378,7 @@ Versions from before the rename cannot find the new releases in the web page and
 | The panel says vmrest is unauthorized | `owohostctl vmrest-setup` |
 | Other computers on the LAN cannot open it | The address lacks the sign-in entry (`owohostctl url`), or Windows Firewall does not allow the panel's port |
 | `admin on` fails | It was not run in a terminal opened with "Run as administrator" |
+| `admin on` says a folder was not created by an administrator | Someone else made it under `%ProgramData%\OwOHost`. Check what is inside, delete the folder and run the command again |
 
 ---
 
