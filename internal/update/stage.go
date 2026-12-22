@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type pending struct {
@@ -141,10 +142,60 @@ func (u *Updater) download(ctx context.Context, address, dest, want string) erro
 	return nil
 }
 
-// Apply checks a staged download again, then swaps it in for exe and keeps the old program
-// as exe+".previous". It trusts nothing in the staging directory: the signature, the hash and
+// program is one of the programs an update replaces.
+type program struct {
+	name string // as it is called in the archive and in its version output
+	path string
+}
+
+// programs lists the panel and, when it is installed beside it, owohostctl: updated apart, the
+// command line tool would stay at the version that was once installed.
+func programs(exe string) []program {
+	list := []program{{"owohost", exe}}
+	ctl := filepath.Join(filepath.Dir(exe), "owohostctl")
+	if strings.EqualFold(filepath.Ext(exe), ".exe") {
+		ctl += ".exe"
+	}
+	if _, err := os.Stat(ctl); err == nil {
+		list = append(list, program{"owohostctl", ctl})
+	}
+	return list
+}
+
+// swapIn puts path+".new" in place of path and keeps the old program as path+".previous".
+func swapIn(path string) error {
+	previous := path + ".previous"
+	if err := os.Rename(path, previous); err != nil {
+		// On Windows owohostctl supervises the panel, so an earlier update may have left it running
+		// from .previous. A running program cannot be overwritten there, but it can be renamed.
+		if err := setAside(previous); err != nil {
+			return err
+		}
+		if err := os.Rename(path, previous); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		os.Rename(previous, path) // put the old program back
+		return err
+	}
+	return nil
+}
+
+// setAside frees the name of a program that is still running, and removes those set aside earlier
+// that no longer are.
+func setAside(path string) error {
+	old, _ := filepath.Glob(path + ".old-*")
+	for _, f := range old {
+		os.Remove(f)
+	}
+	return os.Rename(path, fmt.Sprintf("%s.old-%d", path, time.Now().UnixNano()))
+}
+
+// Apply checks a staged download again, then swaps in the new exe, and owohostctl when it is
+// beside it, and keeps the old programs with ".previous" added to their names. It trusts nothing in the staging directory: the signature, the hash and
 // the file name are all verified here, so a tampered staging directory is refused.
-func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify func(path, tag string) error) (string, error) {
+func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify func(path, program, tag string) error) (string, error) {
 	p, err := readPending(stageDir)
 	if err != nil {
 		return "", ErrNothingStaged
@@ -184,28 +235,34 @@ func Apply(stageDir, exe string, keys []ed25519.PublicKey, goos string, verify f
 	if sum := sha256.Sum256(archive); hex.EncodeToString(sum[:]) != want {
 		return "", ErrHashMismatch
 	}
-	inner := fmt.Sprintf("owo-host-%s-%s-x64/owohost", p.Tag, goos)
-	if goos == "windows" {
-		inner += ".exe"
+	folder := fmt.Sprintf("owo-host-%s-%s-x64/", p.Tag, goos)
+	list := programs(exe)
+	defer func() {
+		for _, x := range list {
+			os.Remove(x.path + ".new") // gone already when it was swapped in
+		}
+	}()
+	// Every program must be in the archive and report the right version before any is replaced.
+	for _, x := range list {
+		inner := folder + x.name
+		if goos == "windows" {
+			inner += ".exe"
+		}
+		if err := extractOne(archive, p.Archive, inner, x.path+".new"); err != nil {
+			return "", err
+		}
+		if err := verify(x.path+".new", x.name, p.Tag); err != nil {
+			return "", err
+		}
 	}
-	next := exe + ".new"
-	if err := extractOne(archive, p.Archive, inner, next); err != nil {
-		os.Remove(next)
-		return "", err
-	}
-	if err := verify(next, p.Tag); err != nil {
-		os.Remove(next)
-		return "", err
-	}
-	previous := exe + ".previous"
-	if err := os.Rename(exe, previous); err != nil {
-		os.Remove(next)
-		return "", err
-	}
-	if err := os.Rename(next, exe); err != nil {
-		os.Rename(previous, exe) // put the old program back
-		os.Remove(next)
-		return "", err
+	for i, x := range list {
+		if err := swapIn(x.path); err != nil {
+			for _, done := range list[:i] {
+				os.Rename(done.path, done.path+".new")
+				os.Rename(done.path+".previous", done.path)
+			}
+			return "", err
+		}
 	}
 	ClearStaged(stageDir)
 	return p.Tag, nil
@@ -327,17 +384,35 @@ func extractOne(archive []byte, archiveName, inner, dest string) error {
 }
 
 // Rollback swaps the program with its saved previous version. Run it again to go forward.
+// owohostctl goes along only when its previous version belongs to the panel's: it may have been
+// installed separately, and then its .previous is from another release.
 func Rollback(exe string) error {
-	previous := exe + ".previous"
-	if _, err := os.Stat(previous); err != nil {
+	if _, err := os.Stat(exe + ".previous"); err != nil {
 		return ErrNoPrevious
 	}
-	swap := exe + ".swap"
-	if err := os.Rename(exe, swap); err != nil {
+	list := programs(exe)
+	tag := versionOf(exe+".previous", "owohost")
+	if len(list) > 1 && (tag == "" || versionOf(list[1].path+".previous", list[1].name) != tag) {
+		list = list[:1]
+	}
+	for i, x := range list {
+		if err := swapPrevious(x.path); err != nil {
+			for _, done := range list[:i] {
+				swapPrevious(done.path)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func swapPrevious(path string) error {
+	previous, swap := path+".previous", path+".swap"
+	if err := os.Rename(path, swap); err != nil {
 		return err
 	}
-	if err := os.Rename(previous, exe); err != nil {
-		os.Rename(swap, exe)
+	if err := os.Rename(previous, path); err != nil {
+		os.Rename(swap, path)
 		return err
 	}
 	return os.Rename(swap, previous)
@@ -356,4 +431,4 @@ func StagedDir(dataDir string) string { return filepath.Join(dataDir, "update", 
 func DefaultKeys() []ed25519.PublicKey { return decodeKeys(trustedKeys) }
 
 // RunVersion is the default check that a new program reports the expected version.
-func RunVersion(path, tag string) error { return runVersion(path, tag) }
+func RunVersion(path, program, tag string) error { return runVersion(path, program, tag) }

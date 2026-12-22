@@ -27,7 +27,7 @@
   "updInstall": "下载并更新",
   "updInstalling": "正在下载并核对签名，请不要关闭页面",
   "updConfirmTitle": "更新到 {tag}",
-  "updConfirmBody": "面板会下载发布包，核对签名和哈希，再替换程序并重启。运行中的虚拟机不受影响，重启约需几秒，之后需要重新登录。旧版本保留为 owohost.previous，可用 owohost rollback 换回。",
+  "updConfirmBody": "面板会下载发布包，核对签名和哈希，再替换面板和 owohostctl 并重启。运行中的虚拟机不受影响，重启约需几秒，之后需要重新登录。旧程序的名字后加 .previous 保留，可用 owohost rollback 换回。",
   "updStaged": "已下载并验证，但面板无权改写程序文件。请在宿主机上运行下面的命令，再重启面板：",
   "updStagedRestart": "安装后重启：sudo systemctl restart owohost",
   "updBlockedNoKey": "这个版本没有内置发布签名公钥，只能提示新版本，不能在线更新。",

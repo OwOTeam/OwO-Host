@@ -243,7 +243,7 @@ func (s *systemd) Uninstall(purge bool) error {
 	s.ctl("disable", "--now", "owohost-update.path")
 	s.ctl("disable", "--now", adminUnit)
 	for _, p := range []string{"/etc/systemd/system/owohost-update.path", "/etc/systemd/system/owohost-admin.service", "/etc/systemd/system/owohost-update.service", "/etc/systemd/system/owohost.service", "/etc/systemd/system/owohost-vmrest.service",
-		"/etc/systemd/system/owohost-guests.service", "/usr/local/bin/owohost", "/usr/local/bin/owohost.previous", "/usr/local/bin/owohostctl", "/usr/local/lib/owohost",
+		"/etc/systemd/system/owohost-guests.service", "/usr/local/bin/owohost", "/usr/local/bin/owohost.previous", "/usr/local/bin/owohostctl", "/usr/local/bin/owohostctl.previous", "/usr/local/lib/owohost",
 		"/usr/local/bin/owovm", "/usr/local/bin/owovmctl"} {
 		if err := os.RemoveAll(s.path(p)); err != nil {
 			return err

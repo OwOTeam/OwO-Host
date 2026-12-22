@@ -66,7 +66,7 @@ var Sections = []Section{
 		{Name: "vmrest-setup", Usage: "owohostctl vmrest-setup", Summary: "Set the vmrest account and password and hand them to the panel", Details: "Written into vmrest as the user who owns the VMs and saved in the panel configuration, then vmrest and the panel restart. The password needs 8 to 12 characters with uppercase, lowercase, digits and symbols.", Admin: true},
 	}},
 	{Title: "Update and rollback", Program: "owohostctl", Commands: []Command{
-		{Name: "update", Usage: "owohostctl update [-yes]", Summary: "Check GitHub, download, verify the signature and update the panel", Details: "On Linux, sudo is needed when root owns the program; the password is typed in the terminal only.", Examples: []string{"sudo owohostctl update"}, Admin: true},
+		{Name: "update", Usage: "owohostctl update [-yes]", Summary: "Check GitHub, download, verify the signature and update the panel and owohostctl", Details: "On Linux, sudo is needed when root owns the program; the password is typed in the terminal only.", Examples: []string{"sudo owohostctl update"}, Admin: true},
 		{Name: "autoapply", Usage: "owohostctl autoapply on|off|status", Summary: "Let \"Download and update\" in the panel finish without a password", Platforms: []string{"linux"}, Admin: true},
 		{Name: "admin", Usage: "owohostctl admin on|off|status", Summary: "Turn on host access management in the panel: WireGuard, users and groups, SSH, firewall and USB storage on Linux, firewall on Windows",
 			Details: "The privileged service accepts only the panel user and performs only the actions of those pages. On Linux it always runs to check sign-in passwords; off only turns off host access management and does not affect sign-in. On Windows, run it in a terminal opened with \"Run as administrator\", and again after upgrading the panel. Turning it off does not undo changes already made.", Admin: true},
@@ -76,14 +76,14 @@ var Sections = []Section{
 		{Name: "migrate", Usage: "owohostctl migrate [owohost program]", Summary: "Migrate an OwO! VM installation from before the rename to OwO! Host",
 			Details:  "Directories, configuration, services and scheduled tasks take the new names, services that were on stay on, and VMs keep running. install and upgrade do this first automatically. On Windows, if the old version installed a firewall service, run it in a terminal opened with \"Run as administrator\". To be removed in the next version.",
 			Examples: []string{"sudo ./owohostctl migrate"}, Admin: true},
-		{Name: "rollback", Usage: "owohostctl rollback", Summary: "Switch back to the program before the upgrade; run again to switch forward", Admin: true},
+		{Name: "rollback", Usage: "owohostctl rollback", Summary: "Switch back to the programs before the upgrade; run again to switch forward", Admin: true},
 	}},
 	{Title: "The panel program owohost", Program: "owohost", Commands: []Command{
 		{Name: "", Usage: "owohost [-source none|mock|vmware] [-listen 127.0.0.1] [-port 8780] [-data <directory>]", Summary: "Start the panel",
 			Details: "Common flags: -endpoint vmrest address, -protect protected VM (repeatable), -host extra domain name, -tls-cert and -tls-key certificate, -vm-dir directory for new VMs, -images image directory, -update-check=false turns update checks off, -terminal turns the web terminal on, -admin-socket socket of the privileged service. Sign in with an account on this host. Usually started by the service owohostctl installs."},
 		{Name: "version", Usage: "owohost version", Summary: "Print the panel version"},
 		{Name: "apply-update", Usage: "owohost apply-update [-data <directory>] [-auto]", Summary: "Install an update the panel has downloaded and verified", Details: "When the panel cannot overwrite the program file, the \"Software update\" page shows this command.", Examples: []string{"sudo owohost apply-update -data /var/lib/owohost"}, Admin: true},
-		{Name: "rollback", Usage: "owohost rollback", Summary: "Swap the program with owohost.previous", Admin: true},
+		{Name: "rollback", Usage: "owohost rollback", Summary: "Switch back to the programs before the last update (.previous)", Admin: true},
 		{Name: "admin-agent", Usage: "owohost admin-agent -user <panel user> [-access auth|full] [-panel-port 8780] [-socket <socket>] [-state <directory>]", Summary: "Privileged service: checks sign-in passwords and, with host access management on, performs the actions of those pages; started by owohost-admin.service (Linux) or the OwOHostAdmin service (Windows)", Details: "auth only checks passwords, full adds host access management. Set by the owohostctl installation and owohostctl admin on|off; you do not run it yourself.", Admin: true},
 	}},
 }

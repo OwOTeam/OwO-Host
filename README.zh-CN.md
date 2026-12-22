@@ -192,10 +192,10 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 
 ### 更新与回退（Linux）
 
-- **在网页里**：“软件更新”页点“下载并更新”。面板下载并验证，root 辅助服务（`owohost-update.path`）再次验证签名和版本后替换程序并重启面板，全程不用输 root 密码。关掉这个辅助服务用 `sudo owohostctl autoapply off`，此后页面只下载并验证，再给出 `sudo owohost apply-update -data /var/lib/owohost`，在终端里运行后 `sudo owohostctl restart`。
+- **在网页里**：“软件更新”页点“下载并更新”。面板下载并验证，root 辅助服务（`owohost-update.path`）再次验证签名和版本后替换面板和 `owohostctl`，再重启面板，全程不用输 root 密码。关掉这个辅助服务用 `sudo owohostctl autoapply off`，此后页面只下载并验证，再给出 `sudo owohost apply-update -data /var/lib/owohost`，在终端里运行后 `sudo owohostctl restart`。
 - **在终端里**：`sudo owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
 - **从源码部署的**：拉取新代码后再运行一次 `scripts/deploy-linux.sh`。
-- **回退**：`sudo owohostctl rollback` 换回更新前的程序（`/usr/local/bin/owohost.previous`），再 `sudo owohostctl restart`；再运行一次又换回来。
+- **回退**：`sudo owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本（`/usr/local/bin` 里的 `.previous`），再 `sudo owohostctl restart`；再运行一次又换回来。
 
 更新的验证过程见[软件更新](#软件更新)。
 
@@ -341,9 +341,9 @@ owohostctl admin on
 
 ### 更新与回退（Windows）
 
-- **在网页里**：“软件更新”页点“下载并更新”，面板下载、验证、替换并重启自己，页面自动刷新。
+- **在网页里**：“软件更新”页点“下载并更新”，面板下载并验证，替换自己和 `owohostctl`，然后重启，页面自动刷新。
 - **在终端里**：`owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
-- **回退**：`owohostctl rollback` 换回更新前的程序，再 `owohostctl restart`；再运行一次又换回来。
+- **回退**：`owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本，再 `owohostctl restart`；再运行一次又换回来。
 
 更新的验证过程见[软件更新](#软件更新)。
 

@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · 简体中文
 
+## 未发布
+
+### 变更
+
+- 更新面板时（在网页里或用 `owohostctl update`），会一并更新 `owohostctl`，同样先核对签名和版本。两个程序要么都更新，要么都不动，回退时也一起换回。以前 `owohostctl` 一直停在当初安装的版本。执行更新的是已经装着的旧程序，所以从这个版本之后的下一次更新开始生效；想提前换新，把发布包里的 `owohostctl` 覆盖到已安装的位置。
+
+### 修复
+
+- Linux 上 `owohostctl uninstall` 会一并删除 `owohostctl.previous`。
+
 ## v0.13.0 — 2026-12-22
 
 ### 新增

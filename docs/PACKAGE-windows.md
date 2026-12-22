@@ -24,7 +24,7 @@ The installer asks for the vmrest address and a VM to protect; press Enter for t
 | `owohostctl logs -f` | Watch the log |
 | `owohostctl config` | Show and change configuration |
 | `owohostctl entry` | Show the sign-in address; `reset` picks a new random entry |
-| `owohostctl update` | Update the panel |
+| `owohostctl update` | Update the panel and `owohostctl` |
 | `owohostctl rollback` | Switch back to the previous program |
 
 To create or register VMs in the panel, also run `owohostctl config set vm-dir D:\VMs` (use your directory). The panel listens on the LAN address only (Settings can pick up to four LAN addresses, IPv4 or IPv6; never a public one), over HTTPS with a self-signed certificate, so the browser warns the first time; without the sign-in entry every path returns 404; if another computer cannot open it, check Windows Firewall. Pairing with other panels on the LAN ("Nodes") uses the panel port; discovery uses UDP 8781, allow it in Windows Firewall if needed. With an NVIDIA GPU the overview shows video memory. The firewall page needs `owohostctl admin on` run once in a terminal opened with "Run as administrator".

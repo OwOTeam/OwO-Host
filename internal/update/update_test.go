@@ -61,6 +61,7 @@ type fixture struct {
 	goos    string
 	tag     string
 	content []byte
+	ctl     []byte // owohostctl in the archive, if any
 	archive []byte
 	assets  map[string][]byte
 	latest  func(w http.ResponseWriter, r *http.Request)
@@ -101,26 +102,39 @@ func (f *fixture) build(program []byte) {
 	if f.goos == "windows" {
 		inner += ".exe"
 	}
-	f.archive = pack(f.t, f.goos, inner, program)
+	files := []file{{inner, program}}
+	if f.ctl != nil {
+		files = append(files, file{strings.Replace(inner, "/owohost", "/owohostctl", 1), f.ctl})
+	}
+	f.archive = pack(f.t, f.goos, files...)
 	sum := sha256.Sum256(f.archive)
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + f.archiveName() + "\n")
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(f.priv, sums))
 	f.assets = map[string][]byte{f.archiveName(): f.archive, sumsName: sums, sigName: []byte(sig)}
 }
 
-func pack(t *testing.T, goos, inner string, program []byte) []byte {
+type file struct {
+	name string
+	data []byte
+}
+
+func pack(t *testing.T, goos string, files ...file) []byte {
 	var buf bytes.Buffer
 	if goos == "windows" {
 		zw := zip.NewWriter(&buf)
-		w, _ := zw.Create(inner)
-		w.Write(program)
+		for _, f := range files {
+			w, _ := zw.Create(f.name)
+			w.Write(f.data)
+		}
 		zw.Close()
 		return buf.Bytes()
 	}
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: inner, Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg})
-	tw.Write(program)
+	for _, f := range files {
+		tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.data)), Typeflag: tar.TypeReg})
+		tw.Write(f.data)
+	}
 	tw.Close()
 	gz.Close()
 	return buf.Bytes()
@@ -163,9 +177,13 @@ func (f *fixture) updater(mutate ...func(*Options)) *Updater {
 		Keys:     []ed25519.PublicKey{f.pub},
 		GOOS:     f.goos,
 		GOARCH:   "amd64",
-		Verify: func(path, tag string) error {
+		Verify: func(path, program, tag string) error {
+			want := f.content
+			if program == "owohostctl" {
+				want = []byte("new ctl " + tag)
+			}
 			got, err := os.ReadFile(path)
-			if err != nil || !bytes.Equal(got, f.content) {
+			if err != nil || !bytes.Equal(got, want) {
 				return ErrVerifyFailed
 			}
 			return nil
@@ -282,7 +300,7 @@ func TestInstallRefusesAnythingUnverified(t *testing.T) {
 		want error
 	}{
 		{"archive changed after signing", func(f *fixture) {
-			f.assets[f.archiveName()] = pack(f.t, f.goos, "owo-host-v1.1.0-linux-x64/owohost", []byte("evil"))
+			f.assets[f.archiveName()] = pack(f.t, f.goos, file{"owo-host-v1.1.0-linux-x64/owohost", []byte("evil")})
 		}, ErrHashMismatch},
 		{"signed by another key", func(f *fixture) {
 			_, other, _ := ed25519.GenerateKey(rand.Reader)
@@ -300,7 +318,7 @@ func TestInstallRefusesAnythingUnverified(t *testing.T) {
 		}, ErrBadChecksums},
 		{"program is not the expected build", func(f *fixture) { f.content = []byte("something else") }, ErrVerifyFailed},
 		{"wrong file inside the archive", func(f *fixture) {
-			f.archive = pack(f.t, f.goos, "../../etc/owohost", []byte("x"))
+			f.archive = pack(f.t, f.goos, file{"../../etc/owohost", []byte("x")})
 			sum := sha256.Sum256(f.archive)
 			sums := []byte(hex.EncodeToString(sum[:]) + "  " + f.archiveName() + "\n")
 			f.assets[f.archiveName()] = f.archive
@@ -466,6 +484,138 @@ func TestReadOnlyProgramLeavesAVerifiedDownloadToApply(t *testing.T) {
 	}
 	if _, err := Apply(stage, f.exe, []ed25519.PublicKey{f.pub}, "linux", u.o.Verify); !errors.Is(err, ErrNothingStaged) {
 		t.Fatalf("applying twice: %v", err)
+	}
+}
+
+// withCtl installs an old owohostctl beside the panel and packs ctl into the release.
+func (f *fixture) withCtl(ctl []byte) string {
+	f.t.Helper()
+	path := filepath.Join(filepath.Dir(f.exe), "owohostctl")
+	if err := os.WriteFile(path, []byte("old ctl"), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	f.ctl = ctl
+	f.build(f.content)
+	return path
+}
+
+func content(t *testing.T, path string) string {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(got)
+}
+
+func TestInstallReplacesOwohostctlToo(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		f := newFixture(t, goos)
+		ctl := f.withCtl([]byte("new ctl v1.1.0"))
+		u := f.updater()
+		u.Check(context.Background())
+		if replaced, err := u.Install(context.Background(), "v1.1.0"); err != nil || !replaced {
+			t.Fatalf("%s: replaced %v err %v", goos, replaced, err)
+		}
+		if got := content(t, f.exe) + ", " + content(t, ctl); got != "new program v1.1.0, new ctl v1.1.0" {
+			t.Fatalf("%s: %s", goos, got)
+		}
+		if got := content(t, f.exe+".previous") + ", " + content(t, ctl+".previous"); got != "old program, old ctl" {
+			t.Fatalf("%s: previous %s", goos, got)
+		}
+	}
+}
+
+func TestUpdateNeverInstallsOwohostctlWhereItIsNotUsed(t *testing.T) {
+	f := newFixture(t, "linux")
+	os.Remove(f.withCtl([]byte("new ctl v1.1.0")))
+	u := f.updater()
+	u.Check(context.Background())
+	if replaced, err := u.Install(context.Background(), "v1.1.0"); err != nil || !replaced {
+		t.Fatalf("replaced %v err %v", replaced, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(f.exe), "owohostctl*")); len(left) > 0 {
+		t.Fatalf("%v", left)
+	}
+}
+
+func TestAProblemWithOwohostctlLeavesBothProgramsAsTheyWere(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		ctl    []byte
+		mutate func(*Options)
+		want   error
+	}{
+		{"not in the archive", nil, func(*Options) {}, ErrBadArchive},
+		{"another version", []byte("new ctl v1.0.9"), func(*Options) {}, ErrVerifyFailed},
+		{"cannot be moved into place", []byte("new ctl v1.1.0"), func(o *Options) {
+			o.Verify = func(path, program, _ string) error {
+				if program == "owohostctl" {
+					os.Remove(path) // the panel is swapped by the time this shows
+				}
+				return nil
+			}
+		}, os.ErrNotExist},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, "linux")
+			ctl := f.withCtl(c.ctl)
+			u := f.updater(c.mutate)
+			u.Check(context.Background())
+			if _, err := u.Install(context.Background(), "v1.1.0"); !errors.Is(err, c.want) {
+				t.Fatalf("got %v, want %v", err, c.want)
+			}
+			f.unchanged()
+			if got := content(t, ctl); got != "old ctl" {
+				t.Fatalf("owohostctl is %q", got)
+			}
+			if left, _ := filepath.Glob(filepath.Join(filepath.Dir(f.exe), "*.*")); len(left) > 0 {
+				t.Fatalf("left behind: %v", left)
+			}
+		})
+	}
+}
+
+// Windows cannot overwrite a running program; a directory that is not empty refuses it here too.
+func TestSwapSetsAPreviousProgramStillInUseAside(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owohostctl.exe")
+	os.WriteFile(path, []byte("old"), 0o755)
+	os.WriteFile(path+".new", []byte("new"), 0o755)
+	os.WriteFile(path+".previous.old-1", []byte("no longer running"), 0o755)
+	os.MkdirAll(filepath.Join(path+".previous", "in-use"), 0o755)
+	if err := swapIn(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := content(t, path) + ", " + content(t, path+".previous"); got != "new, old" {
+		t.Fatal(got)
+	}
+	if aside, _ := filepath.Glob(path + ".previous.old-*"); len(aside) != 1 || strings.HasSuffix(aside[0], ".old-1") {
+		t.Fatalf("%v", aside)
+	}
+}
+
+func TestRollbackTakesOwohostctlAlongOnlyFromTheSameRelease(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses shell scripts as programs")
+	}
+	exe := filepath.Join(t.TempDir(), "owohost")
+	ctl := exe + "ctl"
+	script := func(path, version string) {
+		os.WriteFile(path, []byte("#!/bin/sh\necho "+version+"\n"), 0o755)
+	}
+	now := func() string { return versionOf(exe, "owohost") + " " + versionOf(ctl, "owohostctl") }
+	script(exe, "owohost v1.1.0")
+	script(exe+".previous", "owohost v1.0.0")
+	script(ctl, "owohostctl v1.1.0")
+	script(ctl+".previous", "owohostctl v1.0.0")
+	for _, want := range []string{"v1.0.0 v1.0.0", "v1.1.0 v1.1.0"} {
+		if err := Rollback(exe); err != nil || now() != want {
+			t.Fatalf("%s, want %s: %v", now(), want, err)
+		}
+	}
+	script(ctl+".previous", "owohostctl v0.9.0") // installed separately
+	if err := Rollback(exe); err != nil || now() != "v1.0.0 v1.1.0" {
+		t.Fatalf("%s: %v", now(), err)
 	}
 }
 

@@ -125,8 +125,8 @@ type Options struct {
 	GOOS     string
 	GOARCH   string
 	Interval time.Duration
-	// Verify runs the new program's `version` command. Tests replace it.
-	Verify func(path, tag string) error
+	// Verify runs a new program's `version` command. Tests replace it.
+	Verify func(path, program, tag string) error
 	// CanReplace says whether this process may overwrite Exe. Tests replace it.
 	CanReplace func(exe string) bool
 	// AutoApply says whether a system service picks up a staged update on its own.
@@ -403,15 +403,27 @@ func (u *Updater) asset(name string) (Asset, bool) {
 	return u.latest.Assets[i], true
 }
 
-// runVersion starts the new program once to confirm it is the expected build.
-func runVersion(path, tag string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "version").Output()
-	if err != nil || strings.TrimSpace(string(out)) != "owohost "+tag {
+// runVersion starts a new program once to confirm it is the expected build.
+func runVersion(path, program, tag string) error {
+	if versionOf(path, program) != tag {
 		return ErrVerifyFailed
 	}
 	return nil
+}
+
+// versionOf asks a program for its version, or returns "" when it is not that program or does not run.
+func versionOf(path, program string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "version").Output()
+	if err != nil {
+		return ""
+	}
+	tag, ok := strings.CutPrefix(strings.TrimSpace(string(out)), program+" ")
+	if !ok {
+		return ""
+	}
+	return tag
 }
 
 // writableNextTo reports whether a file can be created beside exe, which replacing it needs.

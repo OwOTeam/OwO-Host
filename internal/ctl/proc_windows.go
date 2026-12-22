@@ -78,7 +78,8 @@ func supervisorAlive(pid int) bool {
 	if windows.QueryFullProcessImageName(h, 0, &name[0], &size) != nil {
 		return false
 	}
-	return strings.EqualFold(filepath.Base(windows.UTF16ToString(name[:size])), "owohostctl.exe")
+	// An update renames the running supervisor to owohostctl.exe.previous.
+	return strings.HasPrefix(strings.ToLower(filepath.Base(windows.UTF16ToString(name[:size]))), "owohostctl.exe")
 }
 
 func killProcess(pid int) error {

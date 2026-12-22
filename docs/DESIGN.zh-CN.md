@@ -195,7 +195,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |021|虚拟机列表可搜索、按状态筛选、排序；每台虚拟机可写不超过 200 字的备注|notes、httpapi、Inventory|接口测试、浏览器测试|
 |022|虚拟机详情页 `/vms/{id}`：属性、电源操作、CPU、网络、备注、本机的操作记录|web|浏览器测试、五种宽度、axe|
 |023|更新检测：从 GitHub 发布页读取最新稳定版，与当前版本比较，显示更新说明|update、httpapi、web|接口测试、模拟发布页|
-|024|一键更新：下载发布包，核对签名和哈希，替换程序并重启；失败时保留旧版可回退|update、cmd/owohost|单元测试、测试机实测|
+|024|一键更新：下载发布包，核对签名和哈希，替换面板和 owohostctl 并重启；保留旧版可回退|update、cmd/owohost|单元测试、测试机实测|
 
 ### 操作记录
 
@@ -226,12 +226,12 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |版本|构建时用 `-ldflags "-X owohost/internal/update.Version=vX.Y.Z"` 写入；开发版（`dev`）不比较版本，不提示也不安装。按语义化版本比较，`v0.1.0-rc.1` 低于 `v0.1.0`|
 |信任根|发布流程用 ed25519 对 `SHA256SUMS.txt` 签名，签名文件为 `SHA256SUMS.txt.sig`（base64）。公钥列表在 `internal/update/verify.go` 的 `trustedKeys`，可放多把以便换钥。列表为空时只检测不安装|
 |下载|地址必须是 `github.com` 或它的发布资源域名（含重定向每一跳），且为 HTTPS。先验签名，再从校验清单取哈希，下载时边写盘边算哈希，不符即删除。归档最大 100 MiB|
-|安装|只从归档里取 `owo-host-<版本>-<系统>-x64/owohost(.exe)` 这一个文件，不按归档里的路径写盘；先运行新程序的 `owohost version`，输出必须是 `owohost <版本>`，再换入。旧程序保留为 `owohost.previous`|
+|安装|只从归档的 `owo-host-<版本>-<系统>-x64/` 里取 `owohost(.exe)`，面板旁边装有 `owohostctl(.exe)` 时也取它，不按归档里的路径写盘。先对每个新程序运行 `version`，名字和版本都对才开始替换；中途失败就把已换的换回来，所以两个程序要么都更新，要么都不动。旧程序名字后加 `.previous` 保留。Windows 上守护程序就是运行中的 `owohostctl.exe`，只能改名不能覆盖：还在运行的 `.previous` 先挪成 `.previous.old-*`，以后更新时再删|
 |权限|只有设置了密码才注册安装接口；点击需登录并确认；更新说明按 Markdown 渲染成页面元素（自带解析器，不引入第三方库，不用 `innerHTML`；只跟随 http、https、mailto 链接，原始 HTML 当作文字显示，图片不加载，只显示成链接，嵌套和输入长度都有上限）；只接受页面刚检测到的那个版本号|
 |替换|程序文件所在目录可写时，面板直接换入，然后释放端口并重新启动自己（Linux 原地替换进程，Windows 启动新进程）；不可写时只下载并验证，页面给出命令|
 |系统服务|systemd 服务的程序文件属于 root，面板用户无权改写，所以最后一步由一个 root 辅助服务完成，不需要任何密码（见下）。没有安装辅助服务时，面板只下载并验证，页面给出 `sudo owohost apply-update -data /var/lib/owohost`|
-|回退|`owohost rollback` 把程序和 `.previous` 互换，再运行一次就换回来|
-|范围|只换 `owohost`。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
+|回退|`owohost rollback` 把面板和 `.previous` 互换，再运行一次就换回来。`owohostctl` 的 `.previous` 和面板的版本相同时才一起换，因为它可能是单独安装的|
+|范围|只换 `owohost` 和 `owohostctl`。执行替换的是已安装的旧程序，所以更新流程本身的改动要到下一次更新才生效。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
 |影响|面板重启不影响运行中的虚拟机（NFR-06）。更新结果写入操作记录，对象为版本号|
 
 发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOHOST_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
@@ -243,7 +243,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 1. 你在页面点“下载并更新”，面板（以虚拟机用户运行）下载并验证，放进 `/var/lib/owohost/update/pending/`，最后写入 `release.json`，页面显示“已交给系统服务安装”。
 2. `owohost-update.path` 发现 `release.json` 出现，启动 root 的 `owohost-update.service`，它运行**已安装的、root 拥有的** `owohost apply-update -auto`。
 3. 辅助程序**不信任暂存目录里的任何东西**：重新验证 ed25519 签名和压缩包哈希；压缩包名必须是 `owo-host-<版本>-<系统>-x64.<扩展名>`，版本只取自这个已签名的名字，不取 `release.json`；版本必须比已安装的高（带有效签名的旧版本不能用来回退）；暂存目录不能经由符号链接到达，读取的文件必须是普通文件（读取时再核对 inode）；只删除自己的几个文件，不删目录树。
-4. 成功则替换程序、旧版留作 `.previous`，服务单元的 `ExecStartPost` 重启面板；失败则不重启，并清掉暂存文件，避免反复重试同一个坏包。
+4. 成功则替换两个程序、旧版留作 `.previous`，服务单元的 `ExecStartPost` 重启面板；失败则不重启，并清掉暂存文件，避免反复重试同一个坏包。
 5. 结果写在 `/run/owohost-update/result.json`（只有 root 能写，面板用户只读），页面据此显示成功或失败原因；页面等待最长 2 分钟，超时给出排查提示。
 
 单元自身也受限：`NoNewPrivileges`、`PrivateTmp`、`ProtectHome`、`ProtectSystem=full`，只开放写 `/usr/local/bin` 和 `/var/lib/owohost`。残余风险：能写 `/var/lib/owohost` 的人可以触发一次安装，但只有带你的签名、版本更高的发布才会被装上，所以最坏情况是你自己发布的新版本被提前装上。要完全手动就 `owohostctl autoapply off`。

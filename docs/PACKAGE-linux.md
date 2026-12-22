@@ -24,7 +24,7 @@ Sign in with an account on this host, the same username and password as for SSH:
 | `sudo owohostctl logs -f` | Watch the log |
 | `sudo owohostctl config` | Show and change configuration |
 | `sudo owohostctl entry` | Show the sign-in address; `reset` picks a new random entry |
-| `sudo owohostctl update` | Update the panel |
+| `sudo owohostctl update` | Update the panel and `owohostctl` |
 | `sudo owohostctl rollback` | Switch back to the previous program |
 
 To create or register VMs in the panel, also run `sudo owohostctl config set vm-dir <VM directory>`. The panel listens on the LAN address only (Settings can pick up to four LAN addresses, IPv4 or IPv6; never a public one), over HTTPS with a self-signed certificate, so the browser warns the first time. Without the sign-in entry every path returns 404.

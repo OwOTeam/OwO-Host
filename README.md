@@ -192,10 +192,10 @@ The service accepts only the panel user and performs only the actions of those p
 
 ### Update and rollback (Linux)
 
-- **In the web page:** choose "Download and update" on the "Software update" page. The panel downloads and verifies, the root helper (`owohost-update.path`) verifies the signature and version again, replaces the program and restarts the panel; no root password needed. `sudo owohostctl autoapply off` turns the helper off; the page then only downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`; run it in a terminal, then `sudo owohostctl restart`.
+- **In the web page:** choose "Download and update" on the "Software update" page. The panel downloads and verifies, the root helper (`owohost-update.path`) verifies the signature and version again, replaces the panel and `owohostctl`, and restarts the panel; no root password needed. `sudo owohostctl autoapply off` turns the helper off; the page then only downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`; run it in a terminal, then `sudo owohostctl restart`.
 - **In a terminal:** `sudo owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
 - **Deployed from source:** pull the new code and run `scripts/deploy-linux.sh` again.
-- **Rollback:** `sudo owohostctl rollback` switches back to the previous program (`/usr/local/bin/owohost.previous`), then `sudo owohostctl restart`; run it again to switch forward.
+- **Rollback:** `sudo owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update (`.previous` in `/usr/local/bin`), then `sudo owohostctl restart`; run it again to switch forward.
 
 How updates are verified is under [Software update](#software-update).
 
@@ -341,9 +341,9 @@ This installs the `OwOHostAdmin` service. Run it again after upgrading the panel
 
 ### Update and rollback (Windows)
 
-- **In the web page:** choose "Download and update" on the "Software update" page; the panel downloads, verifies, replaces and restarts itself, and the page reloads.
+- **In the web page:** choose "Download and update" on the "Software update" page; the panel downloads and verifies, replaces itself and `owohostctl`, and restarts; the page reloads.
 - **In a terminal:** `owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
-- **Rollback:** `owohostctl rollback` switches back to the previous program, then `owohostctl restart`; run it again to switch forward.
+- **Rollback:** `owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update, then `owohostctl restart`; run it again to switch forward.
 
 How updates are verified is under [Software update](#software-update).
 

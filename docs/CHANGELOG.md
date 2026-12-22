@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Changed
+
+- Updating the panel, in the web page or with `owohostctl update`, now replaces `owohostctl` too, after the same signature and version checks. Either both programs are updated or neither is, and a rollback takes both back. Until now `owohostctl` stayed at the version that was first installed. The program already installed does the updating, so this takes effect from the update after this version; to catch up sooner, copy `owohostctl` from the release package over the installed one.
+
+### Fixed
+
+- `owohostctl uninstall` on Linux also removes `owohostctl.previous`.
+
 ## v0.13.0 — 2026-12-22
 
 ### Added

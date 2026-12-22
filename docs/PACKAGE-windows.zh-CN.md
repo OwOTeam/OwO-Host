@@ -24,7 +24,7 @@
 | `owohostctl logs -f` | 看日志 |
 | `owohostctl config` | 查看和修改配置 |
 | `owohostctl entry` | 显示登录地址；`reset` 换一个随机入口 |
-| `owohostctl update` | 更新面板 |
+| `owohostctl update` | 更新面板和 `owohostctl` |
 | `owohostctl rollback` | 换回更新前的程序 |
 
 要在面板里新建或登记虚拟机，再运行 `owohostctl config set vm-dir D:\VMs`（换成你的目录）。面板只监听局域网地址（设置页可选最多 4 个局域网地址，IPv4、IPv6 都行，从不监听公网地址），并使用 HTTPS，证书是自签的，浏览器第一次会警告；不带登录入口打开任何路径都是 404；别的电脑打不开时检查 Windows 防火墙。和局域网里的其他面板配对（“节点”页）走面板端口；自动发现用 UDP 8781，需要的话在 Windows 防火墙里放行。有 NVIDIA 显卡时概览会显示显存。防火墙页面需要在“以管理员身份运行”的终端里执行一次 `owohostctl admin on`。

@@ -194,7 +194,7 @@ Status: FR-020–024 implemented. Signed update and rollback verified on Windows
 | 021 | VM list searchable, filterable by state, sortable; 200-char note per VM | notes, httpapi, Inventory | API tests, browser tests |
 | 022 | VM details page `/vms/{id}`: properties, power, CPU, network, note, per-VM history | web | Browser tests, 5 widths, axe |
 | 023 | Update check: reads latest stable release from GitHub, compares versions, shows release notes | update, httpapi, web | API tests, mock releases page |
-| 024 | One-click update: downloads archive, verifies signature and hash, swaps binary and restarts; keeps old binary for rollback | update, cmd/owohost | Unit tests, test machine validation |
+| 024 | One-click update: downloads archive, verifies signature and hash, swaps the panel and owohostctl and restarts; keeps the old programs for rollback | update, cmd/owohost | Unit tests, test machine validation |
 
 ### Operation History
 
@@ -225,12 +225,12 @@ Threat: a panel that can power off production VMs turns an update hijack into re
 | Version | Injected via `-ldflags "-X owohost/internal/update.Version=vX.Y.Z"`; `dev` builds skip comparison and install. SemVer comparison (`v0.1.0-rc.1 < v0.1.0`). |
 | Trust root | Release signs `SHA256SUMS.txt` with ed25519 into `SHA256SUMS.txt.sig` (base64). Public keys live in `trustedKeys` in `internal/update/verify.go` for key rotation. Empty key list detects only, never installs. |
 | Download | URLs must stay on `github.com` or its release asset domains across all redirects over HTTPS. Verify signature first, read expected hash from checksum file, hash while streaming to disk, delete on mismatch. Max archive 100 MiB. |
-| Install | Extract only `owo-host-<version>-<os>-x64/owohost(.exe)` without trusting archive paths; run `owohost version` on the new binary and require `owohost <version>` before swapping. Old binary kept as `owohost.previous`. |
+| Install | Extract only `owohost(.exe)` and, when it is installed beside the panel, `owohostctl(.exe)` from `owo-host-<version>-<os>-x64/`, without trusting archive paths. Run `version` on each new program and require its name and `<version>` before replacing any. If a swap fails, those already done are undone, so both are updated or neither is. Old programs kept with `.previous` added. On Windows the supervisor is a running `owohostctl.exe`, which can be renamed but not overwritten: a `.previous` still running is set aside as `.previous.old-*` and deleted by a later update. |
 | Auth & UI | Install route requires auth and confirmation; release notes render as safe DOM elements via built-in Markdown parser (no third-party library, no `innerHTML`; allows `http`, `https`, `mailto` links only, raw HTML escaped as text, images rendered as links, bounded nesting and length); accepts only the version just detected. |
 | Replace | If the binary's directory is writable, panel swaps directly, releases its port and restarts itself (exec in place on Linux, spawn new process on Windows); otherwise downloads and verifies only, showing the CLI command. |
 | System service | systemd binaries belong to root and cannot be overwritten by the panel user, so a root helper unit finishes the swap without any password (see below). Without the helper installed, the panel downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`. |
-| Rollback | `owohost rollback` swaps the binary with `.previous`; running it again swaps back. |
-| Scope | Replaces `owohost` only. Changes to unit files under `deploy/` require manual reinstall per release notes; the panel never alters system config during update. |
+| Rollback | `owohost rollback` swaps the panel with `.previous`; running it again swaps back. `owohostctl` goes along only when its `.previous` reports the same version as the panel's, as it may have been installed separately. |
+| Scope | Replaces `owohost` and `owohostctl` only. The program already installed does the replacing, so a change to this process takes effect one update later. Changes to unit files under `deploy/` require manual reinstall per release notes; the panel never alters system config during update. |
 | Impact | Panel restarts leave running VMs unaffected (NFR-06). Update outcome is recorded in operation history with target version. |
 
 Maintainer workflow: generate keys with `go run ./cmd/release-sign keygen -out <keyfile>`, add the printed public key to `trustedKeys` and keep the private key offline; set `OWOHOST_SIGN_KEY_FILE` when running `scripts/package_release.py` to produce `SHA256SUMS.txt.sig` for GitHub Releases. Unsigned releases show "No signature file" and are refused. If a private key leaks, anyone holding it could serve malicious builds to installed panels — rotate keys and publish a new release immediately.
@@ -242,7 +242,7 @@ Entering the root password in the browser was rejected: it passes through browse
 1. User clicks "Download and update"; the panel (running as the VM user) downloads and verifies into `/var/lib/owohost/update/pending/`, writes `release.json`, and reports "Handed off to system service for install."
 2. `owohost-update.path` watches `release.json` and triggers root-owned `owohost-update.service`, running the **already installed, root-owned** `owohost apply-update -auto`.
 3. The helper **trusts nothing in staging**: re-verifies ed25519 signature and archive hash; requires archive name `owo-host-<version>-<os>-x64.<ext>` and reads the version from that signed filename rather than `release.json`; requires version strictly newer than installed (signed old releases cannot downgrade); refuses symlinks along the staging path, requires regular files (re-checking inode on read), and deletes only its own files.
-4. On success, swaps binary, keeps `.previous` and restarts the panel via `ExecStartPost`; on failure, skips restart and removes staged files to avoid retry loops on a bad archive.
+4. On success, swaps both programs, keeps `.previous` and restarts the panel via `ExecStartPost`; on failure, skips restart and removes staged files to avoid retry loops on a bad archive.
 5. Writes outcome to `/run/owohost-update/result.json` (root-writable, panel-readable), which the UI polls for up to 2 minutes before showing troubleshooting steps.
 
 The unit itself is sandboxed (`NoNewPrivileges`, `PrivateTmp`, `ProtectHome`, `ProtectSystem=full`), writable only on `/usr/local/bin` and `/var/lib/owohost`. Residual risk: anyone able to write `/var/lib/owohost` can trigger an install, but only a newer release signed by your key will ever install — worst case is deploying your own newer release early. Run `owohostctl autoapply off` for fully manual control.
