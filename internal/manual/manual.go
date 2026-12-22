@@ -92,7 +92,7 @@ var Sections = []Section{
 var Settings = []Setting{
 	{"source", "Data source: vmware; on Windows also mock or none", "vmware"},
 	{"endpoint", "vmrest address; a unix:/// socket works on Linux", "http://127.0.0.1:8697"},
-	{"listen", "Loopback or LAN IPs to listen on, separated by commas, or auto: the LAN IPv4 address of the default route; never a public address; anything but the loopback uses HTTPS", "auto"},
+	{"listen", "Loopback or LAN IPs to listen on, separated by commas, or auto: this host's LAN IPv4 address, followed when it changes; never a public address; anything but the loopback uses HTTPS", "auto"},
 	{"port", "Port; on Linux 1024 to 65535", "8780"},
 	{"update-check", "Whether to check for a new version every 6 hours", "true"},
 	{"language", "Language of alerts, email and the panel's messages when the reader has no preference: auto, en or zh-CN", "auto"},

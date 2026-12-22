@@ -447,7 +447,7 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 | Host access | Accounts, SSH certificates, WireGuard, internal DNS, firewall, forwarding, dynamic DNS | — | Change them |
 | System | Settings, software update | — | Change settings, alert channels and panel title, install updates |
 
-The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
+The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 15 seconds, and changing a permission group signs out at once; terminals, consoles and live pages that are open end within seconds. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
 
 On "Host accounts" and "SSH certificates", changes to an account that can use sudo also need that account's own current password. If it has none, change it on the host, for example with `sudo passwd <name>`. Only super administrators can add accounts to a system group that a permission group lists.
 
@@ -483,12 +483,13 @@ The panel appears only in a browser that has opened the sign-in entry: open `htt
 
 ### LAN access
 
-The listen address is `auto` by default: the LAN IPv4 address of the default route. On the "Settings" page you can tick up to four addresses to listen on at once, from this machine and the LAN (IPv4, or LAN IPv6 such as `fd00::`; IPv6 is off unless you tick it), and pick another port (1024 to 65535). Public addresses are never offered and `-listen` refuses them: the panel is never reachable from the internet. The panel restarts on the new addresses and everyone signs in again; within 90 seconds sign in at the new address and choose "Keep" to prove it is reachable, otherwise it switches back. If the panel manages the firewall, both ports stay open during the trial. `owohostctl config set listen <IP>[,<IP>…]` and `config set port <port>` pin them.
+The listen address is `auto` by default: this host's LAN IPv4 address, network cards before VMware's and other virtual networks. When the address changes, for example by DHCP, the panel follows within about a minute; open it at the new address. On the "Settings" page you can tick up to four addresses to listen on at once, from this machine and the LAN (IPv4, or LAN IPv6 such as `fd00::`; IPv6 is off unless you tick it), and pick another port (1024 to 65535). Public addresses are never offered and `-listen` refuses them: the panel is never reachable from the internet. The panel restarts on the new addresses and everyone signs in again; within 90 seconds sign in at the new address and choose "Keep" to prove it is reachable, otherwise it switches back. If the panel manages the firewall, both ports stay open during the trial. `owohostctl config set listen <IP>[,<IP>…]` and `config set port <port>` pin them. If a chosen address is missing, for example because the network is not up yet at boot, the panel keeps trying and meanwhile answers where it can; "Settings" shows what it waits for.
 
 - HTTPS is turned on automatically when listening on a non-local address.
-- Without a certificate a self-signed one is generated, and the browser warns once. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
+- Without a certificate a self-signed one is generated, and the browser warns once. It is renewed by itself 30 days before it expires. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
 - To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host. The self-signed certificate is then made again with the new name and the same key: browsers warn once more, paired nodes stay connected.
-- Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS.
+- Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS. Browsers send cookies to every port of the host, also to a VM's web page published there with port forwarding, so a session works only from the address that signed in. When your computer's address changes (another network, a VPN), sign in again.
+- The panel cannot be shown inside another web page, and its pages run only its own scripts.
 
 ### Power actions
 
@@ -698,7 +699,7 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 | Windows 11 hangs at its logo while starting | VMs made by the panel before v0.16.0 lack a timer setting. Power the VM off and add `hpet0.present = "TRUE"` to its `.vmx` |
 | Windows 11 can only be installed by hand | The image is not a 64-bit Windows 11 installer, for example an Arm one; download the x64 ISO from Microsoft |
 | Power buttons are grey, "The inventory is out of date" | The panel cannot read vmrest for the moment; they come back by themselves |
-| Another computer cannot open it | Check the listen address, firewall and port; for a domain name run `config host add` first |
+| Another computer cannot open it | The host's address may have changed: run `owohostctl url` on it. Check the listen address, firewall and port; for a domain name run `config host add` first |
 | Cannot edit notes or power VMs, or pages are missing | Your permission group lacks that area; ask a super administrator to change it under "Access control" |
 | The panel address shows 404 | The address lacks the sign-in entry; run `owohostctl url` on the host |
 | "This account may not sign in to the panel" | The account is not a super administrator and in no permission group |

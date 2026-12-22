@@ -498,7 +498,7 @@
   "auth only checks passwords, full adds host access management. Set by the owohostctl installation and owohostctl admin on|off; you do not run it yourself.": "auth 只核对密码，full 再加上主机访问管理。由 owohostctl 安装和 owohostctl admin on|off 设置，不需要手动运行。",
   "Data source: vmware; on Windows also mock or none": "数据来源：vmware；Windows 上还可以用 mock 或 none",
   "vmrest address; a unix:/// socket works on Linux": "vmrest 地址，Linux 上可用 unix:/// 套接字",
-  "Loopback or LAN IPs to listen on, separated by commas, or auto: the LAN IPv4 address of the default route; never a public address; anything but the loopback uses HTTPS": "监听的本机或局域网 IP（多个用逗号分隔），或 auto：默认路由所在的局域网 IPv4 地址；不能是公网地址；本机以外的地址都用 HTTPS",
+  "Loopback or LAN IPs to listen on, separated by commas, or auto: this host's LAN IPv4 address, followed when it changes; never a public address; anything but the loopback uses HTTPS": "监听的本机或局域网 IP（多个用逗号分隔），或 auto：这台主机的局域网 IPv4 地址，变了会跟着换；不能是公网地址；本机以外的地址都用 HTTPS",
   "Port; on Linux 1024 to 65535": "端口；Linux 上为 1024 到 65535",
   "Whether to check for a new version every 6 hours": "是否每 6 小时检测新版本",
   "Path of the vmrun program": "vmrun 程序路径",
