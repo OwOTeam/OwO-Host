@@ -173,15 +173,19 @@ try {
   await page.getByRole("heading", { name: "告警记录" }).or(page.locator("#history-title")).first().waitFor();
   assert.equal(await thresholds.count(), 0);
   await page.unroute("**/api/v1/session", monitorOnly);
-  // One that may see the settings but not the alerts is told so, not that there is no channel.
+  // The channels come with the alerts: an account that may not see those gets the settings without them.
+  const list = page.locator("section.card", { has: page.locator("#channels-title") });
   const systemOnly = (route) => session(route, { monitor: "none", vms: "none", access: "none", system: "view" });
   await page.route("**/api/v1/session", systemOnly);
-  await page.route("**/api/v1/alerts", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
   await page.goto(base + "/settings");
-  const list = page.locator("section.card", { has: page.locator("#channels-title") });
+  await page.locator("#terminal-title").waitFor();
+  assert.equal(await list.count(), 0);
+  await page.unroute("**/api/v1/session", systemOnly);
+  // When they cannot be read, the page says so, not that there is no channel.
+  await page.route("**/api/v1/alerts", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
+  await page.reload();
   await list.getByText("无法读取告警状态").waitFor();
   assert.equal(await list.getByText("还没有配置通知渠道").count(), 0);
-  await page.unroute("**/api/v1/session", systemOnly);
   await page.unroute("**/api/v1/alerts");
   await page.goto(base + "/alerts");
 
