@@ -380,7 +380,7 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |---|---|---|
 |M70 Windows 11 自动安装|FR-080|先列出影响并由用户确认；从 ISO 读出版本；应答光盘、安全启动、控制台、开机与“按任意键”。单元与接口测试、浏览器测试；测试虚拟机上：用微软的 ISO 把专业版和家庭版各装到桌面，其中一次在没有桌面的宿主机上，再从光盘启动一次，确认系统没有被清空|
 
-2026-12-22：已在 Windows 开发机上实现，核对过的内容见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#windows-11-自动安装2026-12-22开发机)。专业版和家庭版都已在这里装到桌面，再次从光盘启动也没有清空系统。随后在一台 Linux 宿主机上，经面板和 vmrest 走完了全部流程。M70 完成。
+2026-12-22：已在 Windows 开发机上实现，核对过的内容见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#windows-11-自动安装2026-12-22开发机)。专业版和家庭版都已在这里装到桌面，再次从光盘启动也没有清空系统。随后在一台 Linux 宿主机上，经面板和 vmrest 走完了全部流程。M70 完成。随 v0.16.0 发布。
 
 ## 控制台分辨率
 
@@ -390,4 +390,4 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |---|---|---|
 |M71 控制台分辨率|FR-081|不改变、跟随窗口、常用尺寸、自定义；没有 VMware Tools 时说明清楚。单元与接口测试、浏览器测试；测试虚拟机上：Windows 和 Linux 桌面客户机，Windows 和 Linux 宿主机|
 
-2026-12-22：已实现。在 Windows 开发机上用 Windows 11 客户机验收通过，见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#控制台分辨率2026-12-22)。还没做：Linux 桌面客户机，以及 Linux 宿主机上装有 VMware Tools 的客户机。
+2026-12-22：已实现。在 Windows 开发机上用 Windows 11 客户机验收通过，见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#控制台分辨率2026-12-22)。还没做：Linux 桌面客户机，以及 Linux 宿主机上装有 VMware Tools 的客户机。随 v0.16.0 发布。

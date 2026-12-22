@@ -959,7 +959,7 @@ When focused, keys route to the guest; browser/OS shortcuts (Ctrl+W, Alt+Tab) st
 
 ### Limitations
 
-No clipboard sync; keyboard layout assumes VMware's default `us`. Not verified on Windows hosts.
+No clipboard sync; keyboard layout assumes VMware's default `us`.
 
 ## RGB Lighting (Experimental, FR-064)
 
