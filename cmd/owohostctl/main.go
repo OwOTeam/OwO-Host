@@ -154,7 +154,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 		}
 		return nil
 	case "rollback":
-		return a.do(i18n.M("Roll back"), a.svc.Rollback)
+		return a.rollback()
 	case "doctor":
 		return a.doctor(ctx)
 	case "url":

@@ -1519,7 +1519,8 @@ Security constraints:
 - Listen LAN address, source and port are validated before writing; invalid values are rejected.
 - `uninstall` keeps data by default; `-purge` removes secrets, logs and notes after confirmation (`-yes` in scripts).
 - On Linux `-purge` also deletes `/var/lib/owohost-admin` (SSH certificate authority key, WireGuard records) and says so before asking; without it the output says the folder stays. `firewall.nft` and `dns.conf` in it stay while `owohost-firewall` and `owohost-dns` are installed, because those services read them at boot. `/etc/wireguard` is never deleted.
-- On Windows `uninstall` also removes the `OwOHostAdmin` service and its program, and with `-purge` its records. That needs administrator rights; without them it refuses before removing anything.
+- On Windows `uninstall` also removes the `OwOHostAdmin` service and its program, and with `-purge` its records. That needs administrator rights; without them it refuses before removing anything. The firewall rules stay, as on Linux. The running `owohostctl.exe` cannot be deleted, so it is moved to the temporary folder first.
+- `install` starts a new panel; in a terminal it asks first. A panel that was stopped before a scripted reinstall stays stopped.
 
 Out of scope: Windows system service (needs admin and service account cannot see user-session VMs), pre-login Windows autostart, self-updating `owohostctl` from GitHub.
 

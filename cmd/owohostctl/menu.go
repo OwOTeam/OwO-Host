@@ -43,7 +43,7 @@ func (a *app) menu(ctx context.Context) error {
 			}
 			return a.do(i18n.M("Upgrade"), func() error { return a.svc.Upgrade(path) })
 		}},
-		{"11", i18n.T("Roll back to the program before the upgrade"), func(context.Context) error { return a.do(i18n.M("Roll back"), a.svc.Rollback) }},
+		{"11", i18n.T("Roll back to the program before the upgrade"), func(context.Context) error { return a.rollback() }},
 		{"12", i18n.T("Install or reinstall"), func(context.Context) error { return a.install(nil) }},
 		{"13", i18n.T("Uninstall"), func(context.Context) error { return a.uninstall(nil) }},
 	}

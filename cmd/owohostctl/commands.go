@@ -416,12 +416,14 @@ func (a *app) install(args []string) error {
 	if c.Source == "vmware" && !workstation {
 		fmt.Fprintln(a.out, i18n.T("VMware Workstation is not installed, so the panel hides its VM pages. To add them later, install Workstation and run owohostctl install again."))
 	}
-	return a.afterInstall(c, opt.Start)
+	return a.afterInstall(c, opt.Start, !was.Installed)
 }
 
-func (a *app) afterInstall(c ctl.Config, start bool) error {
+// afterInstall starts the panel and shows its address. In a terminal it asks first. A script cannot
+// answer: it gets a new installation started and a panel that was stopped before left alone.
+func (a *app) afterInstall(c ctl.Config, start, isNew bool) error {
 	if st, _ := a.svc.State(); start && st.Installed && !st.Running {
-		if a.interactive && a.confirm(i18n.T("Start the panel now"), true) {
+		if a.interactive && a.confirm(i18n.T("Start the panel now"), true) || !a.interactive && isNew {
 			if err := a.svc.Start(); err != nil {
 				return err
 			}

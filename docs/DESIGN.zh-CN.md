@@ -1521,7 +1521,8 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 - 监听局域网地址、数据来源和端口在写入前先校验；非法值不会写进配置。
 - `uninstall` 默认保留数据；`-purge` 才删密码、记录和备注，并要求确认（脚本里要加 `-yes`）。
 - Linux 上 `-purge` 还删除 `/var/lib/owohost-admin`（SSH 证书颁发机构的密钥、WireGuard 记录），询问前先说明；不带时说明这个目录保留。装着 `owohost-firewall`、`owohost-dns` 时保留其中的 `firewall.nft`、`dns.conf`，因为这两个服务开机要读。`/etc/wireguard` 从不删除。
-- Windows 上 `uninstall` 一并删除 `OwOHostAdmin` 服务和它的程序，带 `-purge` 时连记录一起删。这需要管理员权限；没有时在删除任何东西之前就拒绝。
+- Windows 上 `uninstall` 一并删除 `OwOHostAdmin` 服务和它的程序，带 `-purge` 时连记录一起删。这需要管理员权限；没有时在删除任何东西之前就拒绝。防火墙规则和 Linux 一样保留。正在运行的 `owohostctl.exe` 删不掉，所以先移到临时目录。
+- `install` 会启动新装的面板；在终端里先询问。在脚本里重新安装时，原本停着的面板仍然停着。
 
 未做：Windows 系统服务（需要管理员，且服务账户看不到用户会话里的虚拟机）、开机未登录时自启（登录触发器要求有人登录）、从 GitHub 下载并升级 `owohostctl` 自己。
 

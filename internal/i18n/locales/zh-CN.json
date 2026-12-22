@@ -524,5 +524,7 @@
   "Kept: /etc/wireguard, and WireGuard, the firewall and internal DNS as they are set up now. SSH certificates already issued stay valid until they expire.": "已保留：/etc/wireguard，以及现在的 WireGuard、防火墙和内网 DNS。已签发的 SSH 证书到期前仍然有效。",
   "Kept: %s, with the key of the SSH certificate authority and the panel's WireGuard records. A new installation uses them again; delete the folder yourself if you no longer need them.": "已保留：%s，里面有 SSH 证书颁发机构的密钥和面板的 WireGuard 记录。重新安装后会继续使用；不再需要时请自己删除这个目录。",
   "removing the firewall service and its files needs administrator rights: run this again in a terminal opened with \"Run as administrator\"": "删除防火墙服务和它的文件需要管理员权限：请在“以管理员身份运行”的终端里再运行一次",
-  "Kept: %s, with the services the panel may start and stop. A new installation uses it again.": "已保留：%s，里面是面板可以启停的服务名单。重新安装后会继续使用。"
+  "Kept: %s, with the services the panel may start and stop. A new installation uses it again.": "已保留：%s，里面是面板可以启停的服务名单。重新安装后会继续使用。",
+  "Windows cannot delete a program while it runs, so this one was moved to %s. You can delete it now.": "Windows 不能删除正在运行的程序，所以它被移到了 %s，现在可以删掉。",
+  "there is no earlier version to go back to": "没有可以回退的旧版本"
 }

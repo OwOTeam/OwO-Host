@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -89,7 +90,7 @@ func (w *winTask) Install(o InstallOptions) error {
 	if err := replaceProgram(w.Paths().Binary, o.Binary); err != nil {
 		return err
 	}
-	if err := copyFile(w.self, w.ctlExe()); err != nil {
+	if err := replaceProgram(w.ctlExe(), w.self); err != nil {
 		return err
 	}
 	if err := w.Save(c); err != nil {
@@ -171,29 +172,51 @@ func (w *winTask) Uninstall(purge bool) error {
 			return i18n.Errorf("deleting the scheduled task failed: %s", out)
 		}
 	}
+	if w.runsInstalled() {
+		if err := os.Rename(w.self, w.asidePath()); err != nil {
+			return err
+		}
+	}
 	if purge {
-		return os.RemoveAll(w.root)
+		return w.removeSoon(w.root)
 	}
 	for _, p := range []string{w.p("bin"), w.p("run")} {
-		if err := os.RemoveAll(p); err != nil {
+		if err := w.removeSoon(p); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// UninstallNotes says what uninstalling leaves of the helper; see the systemd one.
-func (w *winTask) UninstallNotes(purge bool) (before, after string) {
-	if purge || w.programData == "" || !fileExists(w.adminState()) {
-		return "", ""
-	}
-	return "", i18n.T("Kept: %s, with the services the panel may start and stop. A new installation uses it again.", w.adminState())
+// runsInstalled says whether this is the installed owohostctl. Windows does not delete a program
+// that is running, but lets it be moved, so uninstalling moves it out of the way first.
+func (w *winTask) runsInstalled() bool { return strings.EqualFold(filepath.Clean(w.self), w.ctlExe()) }
+
+func (w *winTask) asidePath() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("owohostctl-%d.exe", os.Getpid()))
 }
 
-// removeSoon deletes dir, waiting up to 10 seconds for a program in it that is still ending.
-func (w *winTask) removeSoon(dir string) (err error) {
+// UninstallNotes says what uninstalling leaves; see the systemd one.
+func (w *winTask) UninstallNotes(purge bool) (before, after string) {
+	var notes []string
+	if !purge && w.programData != "" && fileExists(w.adminState()) {
+		notes = append(notes, i18n.T("Kept: %s, with the services the panel may start and stop. A new installation uses it again.", w.adminState()))
+	}
+	if w.runsInstalled() {
+		notes = append(notes, i18n.T("Windows cannot delete a program while it runs, so this one was moved to %s. You can delete it now.", w.asidePath()))
+	}
+	return "", strings.Join(notes, "\n")
+}
+
+// removeSoon deletes dir, waiting for a program in it that is still ending.
+func (w *winTask) removeSoon(dir string) error {
+	return w.soon(func() error { return os.RemoveAll(dir) })
+}
+
+// soon tries for up to 10 seconds: Windows holds a program's file for a moment after it was stopped.
+func (w *winTask) soon(change func() error) (err error) {
 	for range 40 {
-		if err = os.RemoveAll(dir); err == nil {
+		if err = change(); err == nil {
 			return nil
 		}
 		w.wait(250 * time.Millisecond)
@@ -352,27 +375,26 @@ func (w *winTask) Upgrade(binary string) error {
 	if err := w.Stop(); err != nil {
 		return err
 	}
-	if err := replaceProgram(w.Paths().Binary, binary); err != nil {
-		return err
-	}
-	if was {
-		return w.Start()
-	}
-	return nil
+	return w.startAgain(was, replaceProgram(w.Paths().Binary, binary))
 }
 
 func (w *winTask) Rollback() error {
+	if !fileExists(w.Paths().Binary + ".previous") {
+		return update.ErrNoPrevious
+	}
 	was, _ := w.running()
 	if err := w.Stop(); err != nil {
 		return err
 	}
-	if err := update.Rollback(w.Paths().Binary); err != nil {
-		return err
-	}
+	return w.startAgain(was, update.Rollback(w.Paths().Binary))
+}
+
+// startAgain starts a panel that was running before its program was changed, also when that failed.
+func (w *winTask) startAgain(was bool, err error) error {
 	if was {
-		return w.Start()
+		err = errors.Join(err, w.Start())
 	}
-	return nil
+	return err
 }
 
 // VMRestCommand runs vmrest as this Windows user, who owns the virtual machines.

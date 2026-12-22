@@ -332,7 +332,7 @@ owohostctl autostart on|off    start after sign-in; off only disables the schedu
 owohostctl uninstall [-purge]  uninstall; data is kept unless -purge
 ```
 
-Uninstalling also removes the firewall service. If you ever ran `owohostctl admin on`, run it in a terminal opened with "Run as administrator".
+Uninstalling also removes the firewall service. If you ever ran `owohostctl admin on`, run it in a terminal opened with "Run as administrator". Firewall rules set in the panel stay in effect: change them in Windows Defender Firewall, where their names start with "OwO! Host". The `owohostctl.exe` you uninstall with is moved to your temporary folder, because Windows does not delete a running program; the output says where.
 
 All commands and flags are on the panel's "CLI reference" page or in `owohostctl help`. Stopping, restarting or uninstalling the panel **does not affect running VMs**. Configuration changes apply after a restart, and `config set` offers to restart.
 

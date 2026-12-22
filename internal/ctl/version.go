@@ -10,7 +10,8 @@ import (
 
 // binaryVersion runs `owohost version` and returns its first line.
 func binaryVersion(binary string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Windows scans a program before its first run, which can take many seconds.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, binary, "version").Output()
 	if err != nil {

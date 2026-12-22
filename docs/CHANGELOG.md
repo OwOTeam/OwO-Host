@@ -103,6 +103,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - A vmrest account set with `owohostctl` replaces the one saved on the Settings page.
 - VM directories with spaces, quotes or `%` in their name work with the Linux services.
 - Reinstalling goes on when the VM directory given earlier is gone or not mounted, and says so. `owohostctl rollback` after an installation brings back `owohostctl` too.
+- On Windows, the first installation or update no longer fails with "not a runnable owohost program" while Windows still scans the new program. It waits up to a minute instead of 5 seconds.
+- On Windows, `owohostctl uninstall` works from the installed program. It stopped with "Access is denied" because Windows does not delete a running program; now that one file is moved to the temporary folder and named.
+- On Windows, `owohostctl rollback` without an earlier version leaves the panel running, and both systems say so in words. A failed upgrade or rollback starts the panel again.
+- `owohostctl install` in a script, where nobody can answer, starts a new installation. It said it was finished and left the panel stopped. `-no-start` still leaves it stopped.
 - Reinstalling the program already installed no longer overwrites the version kept for rollback.
 - Host names a certificate cannot hold are refused with a hint instead of stopping the panel at start-up.
 - Windows: the panel no longer restarts in a tight loop when an updated program fails at once, keeps logging when the log file cannot be rotated, runs at normal priority, and shows system messages in readable text.

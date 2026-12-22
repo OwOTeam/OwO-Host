@@ -332,7 +332,7 @@ owohostctl autostart on|off    登录后自启；off 只是禁用计划任务，
 owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
 ```
 
-卸载会一并删除防火墙服务。运行过 `owohostctl admin on` 的，要在“以管理员身份运行”的终端里卸载。
+卸载会一并删除防火墙服务。运行过 `owohostctl admin on` 的，要在“以管理员身份运行”的终端里卸载。在面板里设的防火墙规则继续生效，要改就到“Windows Defender 防火墙”里找名称以“OwO! Host”开头的规则。Windows 不能删除正在运行的程序，所以卸载用的 `owohostctl.exe` 会移到你的临时目录，位置见输出。
 
 完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
 

@@ -50,7 +50,7 @@ func (w *winTask) SetAdmin(on bool) error {
 	if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
 		return err
 	}
-	if err := copyFile(w.Paths().Binary, program); err != nil {
+	if err := w.soon(func() error { return copyFile(w.Paths().Binary, program) }); err != nil {
 		return i18n.Errorf("copying the program failed: %w", err)
 	}
 	binPath := fmt.Sprintf(`"%s" admin-agent -user "%s" -panel-port %d`, program, w.user, port)

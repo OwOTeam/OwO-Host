@@ -20,16 +20,17 @@ import (
 )
 
 type fakeSvc struct {
-	cfg       ctl.Config
-	state     ctl.State
-	paths     ctl.Paths
-	installed *ctl.InstallOptions
-	calls     []string
-	saved     int
-	failSave  error
-	name      string
-	vmUser    string   // what an earlier Linux installation was given
-	vmDirs    []string // likewise
+	cfg          ctl.Config
+	state        ctl.State
+	paths        ctl.Paths
+	installed    *ctl.InstallOptions
+	calls        []string
+	saved        int
+	failSave     error
+	failRollback error
+	name         string
+	vmUser       string   // what an earlier Linux installation was given
+	vmDirs       []string // likewise
 }
 
 func (f *fakeSvc) Name() string {
@@ -92,7 +93,7 @@ func (f *fakeSvc) Save(c ctl.Config) error {
 	return nil
 }
 func (f *fakeSvc) Upgrade(b string) error                  { f.calls = append(f.calls, "upgrade "+b); return nil }
-func (f *fakeSvc) Rollback() error                         { f.calls = append(f.calls, "rollback"); return nil }
+func (f *fakeSvc) Rollback() error                         { f.calls = append(f.calls, "rollback"); return f.failRollback }
 func (f *fakeSvc) Migrate(string, io.Writer) (bool, error) { return false, nil }
 
 func (f *fakeSvc) VMUser() string   { return f.vmUser }
@@ -276,6 +277,10 @@ func TestUpgradeRollbackLogsAndUsage(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	a.run(ctx, []string{"rollback"})
+	f.failRollback = update.ErrNoPrevious
+	if err := a.run(ctx, []string{"rollback"}); err == nil || err.Error() != "没有可以回退的旧版本" {
+		t.Fatalf("it says why in words: %v", err)
+	}
 	a.run(ctx, []string{"logs", "-n", "300"})
 	if !strings.Contains(out.String(), "log lines: 3") {
 		t.Errorf("%s", out)

@@ -1,12 +1,15 @@
 package ctl
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"owohost/internal/update"
 )
 
 // What systemd reads from a line is what parseEnvValue reads; values are written so that both get
@@ -222,5 +225,37 @@ func TestWindowsReinstallRestartsARunningPanel(t *testing.T) {
 	}
 	if st, _ := f.w.State(); !st.Running {
 		t.Fatal("it was running, so it runs again")
+	}
+}
+
+// The documented way to uninstall is the installed program, which Windows does not delete while it runs.
+func TestWindowsUninstallMovesTheRunningProgramAside(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("TMP", os.Getenv("TMPDIR"))
+	f := newWin(t)
+	if err := f.w.Install(InstallOptions{Config: vmwareConfig(), Binary: f.binary}); err != nil {
+		t.Fatal(err)
+	}
+	if _, after := f.w.UninstallNotes(true); after != "" {
+		t.Fatalf("run from the package it leaves nothing: %q", after)
+	}
+	f.w.self, f.rec.noHelper = f.w.ctlExe(), true
+	_, after := f.w.UninstallNotes(true)
+	if err := f.w.Uninstall(true); err != nil {
+		t.Fatal(err)
+	}
+	if !fileExists(f.w.asidePath()) || !strings.Contains(after, f.w.asidePath()) || fileExists(f.w.root) {
+		t.Fatalf("moved aside, named and nothing else left: %q", after)
+	}
+}
+
+func TestWindowsRollbackWithoutAnEarlierVersionKeepsThePanelRunning(t *testing.T) {
+	f := newWin(t)
+	f.w.Install(InstallOptions{Config: vmwareConfig(), Binary: f.binary, Start: true})
+	if err := f.w.Rollback(); !errors.Is(err, update.ErrNoPrevious) {
+		t.Fatal(err)
+	}
+	if st, _ := f.w.State(); !st.Running {
+		t.Fatal("nothing changed, so it must still run")
 	}
 }

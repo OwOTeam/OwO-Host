@@ -38,6 +38,7 @@ var failureText = map[string]i18n.Message{
 	"notNewer":       i18n.M("this is not newer than the current version; refused"),
 	"stale":          i18n.M("the latest version has changed; run again"),
 	"blocked":        i18n.M("cannot update right now"),
+	"noPrevious":     i18n.M("there is no earlier version to go back to"),
 }
 
 var blockedText = map[string]i18n.Message{
@@ -57,6 +58,10 @@ func explain(err error) error {
 		}
 	}
 	return err
+}
+
+func (a *app) rollback() error {
+	return a.do(i18n.M("Roll back"), func() error { return explain(a.svc.Rollback()) })
 }
 
 // updateProgram checks GitHub, shows what is new and installs it after a confirmation. Run it

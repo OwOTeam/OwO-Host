@@ -413,7 +413,8 @@ func runVersion(path, program, tag string) error {
 
 // versionOf asks a program for its version, or returns "" when it is not that program or does not run.
 func versionOf(path, program string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// Windows scans a program before its first run, which can take many seconds.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "version").Output()
 	if err != nil {

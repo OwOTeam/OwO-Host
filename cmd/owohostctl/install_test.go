@@ -183,3 +183,25 @@ func TestVMRestAccountFromTheCommandLineWinsOverTheSettingsPage(t *testing.T) {
 		t.Fatal("the page's account must be gone")
 	}
 }
+
+// Nobody can answer in a script: a new installation starts, one that was stopped stays stopped.
+func TestInstallInAScriptStartsANewPanel(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state ctl.State
+		args  []string
+		start bool
+	}{
+		{"new", ctl.State{}, nil, true},
+		{"new with -no-start", ctl.State{}, []string{"-no-start"}, false},
+		{"stopped before", ctl.State{Installed: true}, nil, false},
+	} {
+		a, f, out := newApp(t, tc.state)
+		if err := a.run(context.Background(), append([]string{"install", "-binary", "x", "-vm-user", "me", "-vm-dir", "/vm"}, tc.args...)); err != nil {
+			t.Fatalf("%s: %v\n%s", tc.name, err, out)
+		}
+		if started := slices.Contains(f.calls, "start"); started != tc.start {
+			t.Errorf("%s: started %v\n%s", tc.name, started, out)
+		}
+	}
+}
