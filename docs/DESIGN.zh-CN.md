@@ -870,7 +870,7 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 
 终端、SSH 连接与密钥、访问控制页只给超级管理员。
 
-**执行。** `httpapi/permissions.go` 用一张“路由模式 → 板块与级别”的表，按 `http.ServeMux` 的规则找到最具体的模式；表里没有的接口只给超级管理员，以后新增的接口漏登记也不会被误开放。中间件在会话检查之后、交给处理函数之前判断，不够时回 403 `forbidden`。`permissions_test.go` 逐条核对每个接口要的权限。页面上，会话接口返回各板块的级别，导航只显示能“查看”的页面；直接打开没有权限的地址时显示说明。需要管理权限的按钮（新建和登记虚拟机、修改、快照、克隆、删除、镜像、计划任务）只给有权限的账户显示。修改被拒绝时分清没有权限、登录已失效和连不上面板（`failure.ts`）。虚拟机清单的 `canOperate`、`canNote`，主机访问各页的 `features` 也按账户计算。
+**执行。** `httpapi/permissions.go` 用一张“路由模式 → 板块与级别”的表，按 `http.ServeMux` 的规则找到最具体的模式；表里没有的接口只给超级管理员，以后新增的接口漏登记也不会被误开放。中间件在会话检查之后、交给处理函数之前判断，不够时回 403 `forbidden`。`permissions_test.go` 逐条核对每个接口要的权限。页面上，会话接口返回各板块的级别，导航只显示能“查看”的页面；直接打开没有权限的地址时显示说明。需要管理权限的按钮（新建和登记虚拟机、修改、快照、克隆、删除、镜像、计划任务）只给有权限的账户显示。修改被拒绝时分清没有权限、登录已失效和连不上面板（`failure.ts`）；vmrest 拒绝时是 `vmrestForbidden`，不是 `forbidden`。告警渠道随告警一起读取，所以“设置”里只给能查看监控的账户显示。虚拟机清单的 `canOperate`、`canNote`，主机访问各页的 `features` 也按账户计算。
 
 **变更。** 保存权限组要再次输入密码，写入操作记录（只记组数），并立即重新检查所有会话：被移出的人马上退出。名称 1–40 个字符、不重复，最多 50 个组、每组 200 个成员；成员名不能含控制字符和 `:/\,`。账户列表来自特权服务的 `/v1/auth/directory`（Linux）；读不到时（如 Windows）只能手动输入名称。
 
@@ -1251,7 +1251,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |项|规则|
 |---|---|
 |页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；卡片先说明缺什么，再用字段列表（与 WireGuard 页的接口信息同一样式）写出“用于”和“软件包”；VMware 写成编号步骤，命令用共用的命令样式并附复制按钮；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。缺 VMware 时概览隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
-|VMware 提醒|VMware 是可选的，“组件”里的“未安装”用中性样式。概览的提示有“忽略”按钮，按账户保存（FR-078）；忽略后“组件”里写明，并可恢复提醒。检测到 Workstation 已装好时清除所有账户的忽略，以后再卸载会重新提醒|
+|VMware 提醒|VMware 是可选的，“组件”里的“未安装”用中性样式。概览的提示有“忽略”按钮，按账户保存（FR-078）；忽略后“组件”里写明，并可恢复提醒。安装步骤的最后是 `owohostctl install`（虚拟机目录、保护）和 `owohostctl doctor`（vmrest 账号）。检测到 Workstation 已装好时清除所有账户的忽略，以后再卸载会重新提醒|
 |安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。同一时间只有一个软件包任务，再来的返回 409 `packagesBusy`。每条 `apt-get` 都用 `systemd-run` 放进自己的 systemd 单元（`owohost-apt-<命令>`）运行，不限时间，重启或更新辅助服务都不会打断 dpkg；等满 15 分钟或辅助服务要停止时，请求返回 `packagesBusy`，任务继续做完。没有 `systemd-run` 时直接运行。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
 |Linux 服务|owohost-vmrest 带 `ConditionFileIsExecutable=/usr/bin/vmrest`，owohost 只 `Wants=` 它；`stop-guests.sh` 找不到 vmrun 时直接退出。服务文件只在 `owohostctl install` 时写入，已装好的机器重新安装一次才换上|
 |安装|Workstation 是可选的。没有它时 `owohostctl install` 不问虚拟机目录和要保护的虚拟机，`owohost-guests` 里不写 `RequiresMountsFor`；装上后再运行一次 `install` 会补问|

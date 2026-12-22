@@ -391,3 +391,17 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 |M71 控制台分辨率|FR-081|不改变、跟随窗口、常用尺寸、自定义；没有 VMware Tools 时说明清楚。单元与接口测试、浏览器测试；测试虚拟机上：Windows 和 Linux 桌面客户机，Windows 和 Linux 宿主机|
 
 2026-12-22：已实现。在 Windows 开发机上用 Windows 11 客户机验收通过，见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#控制台分辨率2026-12-22)。还没做：Linux 桌面客户机，以及 Linux 宿主机上装有 VMware Tools 的客户机。随 v0.16.0 发布。
+
+## 加固与宿主机优先
+
+面板首先管理宿主机，VMware Workstation 是可选的。这一批来自对整个项目的两轮排查。规则写在 [DESIGN.zh-CN.md](DESIGN.zh-CN.md) 对应的章节，修复清单见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+
+|批次|功能|内容与完成标准|
+|---|---|---|
+|M72 加固|—|会话、权限、特权服务、防火墙、WireGuard、更新、链接克隆与耗时的磁盘操作、计划任务与告警、`.vmx` 编码、VMware 可选。单元、竞态、特权服务、接口和浏览器测试；再做下面的真机检查|
+
+2026-12-22：已实现，在 Linux 开发机上通过单元、竞态、特权服务、接口和浏览器测试。尚未发布。还要在真实系统上检查，只用测试机和测试虚拟机：
+
+- Linux：用 systemd 安装和重新安装，包括没有 Workstation 的主机；安装软件包时更新面板；开着 `nftables` 服务时重启后的防火墙规则；VLAN 网卡上的 WireGuard 和修改 IPv6 网段；btrfs 和 LUKS 的 USB 盘；DHCP 换地址；没有 Workstation 时的网络唤醒任务。
+- Windows：防火墙服务的文件夹权限、中文备注的规则、中文系统上的提示信息、`admin on` 之后卸载、中文编码的 `.vmx`。
+- VMware：有链接克隆时拒绝删除虚拟机或快照、压缩和扩容大磁盘、恢复运行中的虚拟机时不误报告警。

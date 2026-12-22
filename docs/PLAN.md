@@ -389,3 +389,17 @@ Design: [DESIGN.md](DESIGN.md#resolution-fr-081).
 | M71 Console resolution | FR-081 | Unchanged, follow the window, common sizes, one's own; a clear message without VMware Tools. Unit, API and browser tests; on test VMs: a Windows and a Linux desktop guest, on Windows and Linux hosts |
 
 2026-12-22: implemented. Passed with a Windows 11 guest on the Windows development machine, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#console-resolution-2026-12-22). Still to do: a Linux desktop guest, and a guest with VMware Tools on a Linux host. Released with v0.16.0.
+
+## Hardening and Host First
+
+The panel manages the host first; VMware Workstation is optional. Two audits of the whole project came before this batch. The rules are in the chapters of [DESIGN.md](DESIGN.md) they concern, the list of fixes is in [CHANGELOG.md](CHANGELOG.md).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M72 Hardening | — | Sessions, permissions, the privileged service, firewall, WireGuard, updates, linked clones and long disk work, schedules and alerts, `.vmx` encodings, optional VMware. Unit, race, helper, API and browser tests; then the checks on real hosts below |
+
+2026-12-22: implemented; unit, race, helper, API and browser tests passed on a Linux development machine. Not released. Still to do on real systems, on test machines and test VMs only:
+
+- Linux: install and reinstall with systemd, on a host without Workstation too; an update during a package installation; firewall rules after a reboot with the `nftables` service on; WireGuard on a VLAN adapter and with a changed IPv6 network; USB drives with btrfs and LUKS; a changed DHCP address; a Wake-on-LAN task without Workstation.
+- Windows: folder permissions of the firewall service, rules with Chinese comments, messages on a Chinese system, uninstalling after `admin on`, `.vmx` files in a Chinese encoding.
+- VMware: refusal to delete a VM or snapshot with linked clones, compacting and growing a large disk, reverting a running VM without a false alert.

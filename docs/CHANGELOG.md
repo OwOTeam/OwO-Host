@@ -7,16 +7,127 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 ### Added
 
 - Nodes: when a paired panel shows a certificate with another key, its card says "Certificate changed" and lets you accept the new certificate or unpair. Accepting shows the old and new fingerprints and asks for your password every time; until then the new certificate is not trusted. A separate alert reports it.
+- **Settings** name a chosen listen address that cannot be opened yet; the panel keeps trying and moves there by itself.
+- A WireGuard interface whose file was changed outside the panel can be taken over again on the WireGuard page. Users who are still in the file keep their private keys, so their configurations can still be downloaded.
+- The firewall page says when another program removed the panel's rules and how to load them again, and on Windows when the firewall is turned off for a network.
+- Compacting, defragmenting and growing disks now run in the background without a time limit. The VM page shows that they are running, and you can leave it.
+- A VM folder on a network share or mapped drive is now offered as a place for new VMs, instead of being ignored.
+- When VMware Workstation is not installed, the reminder on the overview can be ignored. The choice belongs to your account and follows it to other browsers; Settings → Components turns the reminder back on, and installing Workstation clears it.
+- Operation history shows which account did something, and "Scheduled task" or "Paired panel" when it was not a person.
+- `owohostctl install` and `scripts/deploy-linux.sh` work without VMware Workstation and then ask nothing about VMs. After adding Workstation, run `sudo owohostctl install` again to set up the rest.
 
 ### Changed
 
 - Nodes: an unreachable node can be unpaired, and pairing again replaces the old record of the same address.
 - Nodes: "This panel" shows the whole certificate fingerprint, so it can be compared in full.
+- `-listen auto` follows the LAN address when it changes, about a minute after the change and without a restart, and prefers a network card to VMware's, Docker's and VPN networks.
+- A listen address that is missing at start, for example because the network is not up yet, is tried again until it works instead of being given up.
+- A session works only from the address that signed in. After your computer's address changes, sign in again.
+- A removed or locked account is signed out within 15 seconds instead of a minute.
+- The self-signed certificate is renewed 30 days before it expires, with the same key, and new ones no longer name the product. Existing certificates stay until then.
+- `lighting`, `cleanup`, `schedules`, `backups` and the other newer page names can no longer be chosen as the sign-in entry; an entry chosen earlier keeps working.
+- Host accounts and SSH certificates: changing the password, keys or SSH sign-in of an account that can use sudo, deleting it or issuing a certificate for it needs that account's current password. Five wrong ones lock this for a minute. Accounts without a password are changed on the host.
+- Installing or cleaning up packages no longer holds up other changes. Only one package job runs at a time, and one that takes longer than 15 minutes goes on in the background.
+- WireGuard: a new interface or client tunnel for a network this host is already connected to is refused, because it would cut the host off. Full tunnels and existing interfaces work as before.
+- WireGuard: new interface names can no longer contain `+` or `=`, because systemd could not start them.
+- WireGuard: changing the IPv6 network restarts a running interface; before, the new addresses only worked after the next restart.
+- Firewall comments have up to 60 characters, about 42 in Chinese, without curly single quotes. Longer ones saved earlier are shortened.
+- Snapshot names can no longer contain `/` or `\`. An existing snapshot with such a name has to be renamed in Workstation before the panel can revert, delete or clone from it.
+- Adding a port forward on a virtual network asks before it replaces one that uses the same port.
+- Alerts are sent from a queue, so a channel that does not answer delays neither the checks nor the lights and the buzzer. The history shows "Sending…" until the channels have been tried.
+- An alert about a VM, disk or drive that is gone now ends with a message instead of disappearing silently.
+- VMware Workstation is presented as optional throughout: the panel is for the host first, and manages VMs when Workstation is there.
+- Scheduled tasks stay available without VMware Workstation to wake devices with Wake-on-LAN. Existing VM tasks can then be paused or deleted.
+- Accounts with "Operate" on virtual machines can create, rename and delete categories and move VMs between them, as the permission table always said.
+- Buttons for creating, editing, cloning and deleting VMs, snapshots, images and scheduled tasks are shown only to accounts that may use them.
+- `owohostctl doctor` lists a missing VMware Workstation as optional, for information only; it no longer counts as a warning.
+- Reinstalling restarts the panel and its helper services when they were running, says so, and keeps autostart and passwordless updates off if you had turned them off.
+- `owohostctl rollback` restarts what was running by itself. On Linux, `update`, `upgrade` and `rollback` restart `owohost-admin` before the panel.
+- `sudo owohostctl uninstall -purge` also deletes `/var/lib/owohost-admin` (the SSH certificate authority key and the panel's WireGuard records) after saying so. Without `-purge` it stays and the output says so. `/etc/wireguard` is never deleted.
+- On Windows, `owohostctl uninstall` also removes the firewall service. After `admin on` this needs a terminal opened with "Run as administrator".
+- On Linux, `owohostctl` refuses a new port below 1024 and data sources other than `vmware`, which the service could not start with.
 
 ### Fixed
 
 - Adding a domain name with `config host add`, or another listen address, no longer makes paired panels show each other as unreachable. The new self-signed certificate keeps its key, and nodes recognise each other by the key. A pairing that is already broken needs the new certificate accepted once on each side.
 - Nodes left one connection open on both panels with every status check, every 30 seconds.
+- Stopping the panel while a request was still open was reported as a failure.
+- The Nodes page went blank when a paired panel sent an incomplete status.
+- Pairing accepts the address copied from the browser or from `owohostctl url`.
+- After a restart, the operation history missed what came after a very long entry, and everything from before the file was rotated.
+- An SSH connection from the panel no longer waits forever for a host that accepts the login but never opens a shell.
+- WireGuard's router address stayed empty for ten minutes when the first page was closed early or the internet was down.
+- System logs leave no entries out when a message is very long or a field appears twice.
+- An unexpected answer from another panel, device or program no longer stops the panel.
+- Updating the panel or restarting its helper no longer interrupts a package installation, and lets a running change finish first.
+- Accounts with a dot or capital letters in their name, such as `john.doe`, can sign in and be managed.
+- An account whose password has been expired for longer than the system allows can no longer sign in to the panel, as with SSH.
+- USB drives used by btrfs, encryption, LVM, RAID or swap are recognised as in use and are not ejected.
+- Long USB drive names in Chinese and other languages are no longer cut inside a character.
+- Two people changing the authorized keys at the same time no longer overwrite each other.
+- A program that hangs is ended completely after its time limit and no longer blocks later changes.
+- Unconfirmed firewall rules are taken back after 90 seconds even while a package is being installed, and tried again if that fails at first. The page no longer stays on "0 seconds".
+- A mistyped WireGuard key is refused at once. If WireGuard does not accept a change, it is undone instead of blocking every later one.
+- WireGuard backups of `wg-lan` are no longer deleted by changes to `wg`.
+- Taking over a WireGuard file works with comments behind a value, and a wrong key in it is named.
+- A WireGuard IPv6 gateway works on a VLAN adapter such as `enp3s0.100`.
+- With deny by default, SSH ports set through `ListenAddress` stay open.
+- The firewall rules survive a reboot on systems whose own `nftables` service is on.
+- The panel starts without waiting for a busy helper.
+- Windows: firewall comments in Chinese no longer break the rules, error messages are readable, and allowed services are found whatever the capitals.
+- Deleting a VM or a snapshot that linked clones still use is refused, and the clones are named. It used to break them.
+- Full clones and disk work on large disks were cut off after 10 minutes, which could damage a disk.
+- A host without VMware Workstation no longer reports "Cannot read the VM inventory".
+- One failed reading of the power state, a slow shutdown or a revert from the panel no longer raises "stopped unexpectedly".
+- Scheduled tasks no longer miss their minute because another task is slow, run twice when the clocks go back, or get lost when they go forward. A task due right after the panel starts waits for the VM list.
+- VM settings files in Chinese and other Windows encodings are read and changed correctly. Files in an unknown encoding are left alone.
+- Two clones started at the same time with the same name could delete the finished one.
+- Turning off or removing a dynamic DNS record also stops a check that is under way, so it no longer writes this host's address once more.
+- Damaged settings of scheduled tasks, buzzer or lighting no longer keep the panel from starting; the file is kept as `.damaged`.
+- Unfinished image uploads are removed when the panel starts.
+- VMs in a folder with `[ ]` in its name show their CPU, memory and disk use on Windows.
+- On Windows, an image a VM still uses can no longer be deleted when upper and lower case differ in its path.
+- The result of an old snapshot operation no longer pops up again when the VM's power state changes.
+- A refused change now says whether the account lacks the right, the sign-in has ended or the panel cannot be reached, instead of always blaming the connection.
+- Operation history shows readable text for every action and result instead of internal codes.
+- A page that fails no longer blanks the whole panel: it shows a short message with "Reload", and the navigation keeps working.
+- The alert thresholds card lists the VMs to choose from again, and is hidden from accounts without access to settings.
+- The alert channels card says when it could not be loaded instead of claiming there is no channel, and is hidden from accounts that may not see alerts.
+- Changing a Wake-on-LAN task into a VM task no longer fails for want of an action.
+- A task whose VM no longer exists can be paused.
+- System logs: switching tabs clears the filter fields together with the filter.
+- Terminal: "Reconnect" works when four terminals are already open.
+- Release notes with unusual Markdown can no longer freeze the page.
+- Passwords and other values with quotes, backslashes or spaces at the ends are saved so that the service reads exactly the same text.
+- `config set port` and `config set listen` take effect when another address or port was picked on the Settings page. During a trial they refuse and say until when.
+- A vmrest account set with `owohostctl` replaces the one saved on the Settings page.
+- VM directories with spaces, quotes or `%` in their name work with the Linux services.
+- Reinstalling the program already installed no longer overwrites the version kept for rollback.
+- Host names a certificate cannot hold are refused with a hint instead of stopping the panel at start-up.
+- Windows: the panel no longer restarts in a tight loop when an updated program fails at once, keeps logging when the log file cannot be rotated, runs at normal priority, and shows system messages in readable text.
+- Nodes: a message you cancelled is no longer filled in when you write to another node, and Escape closes the window.
+
+### Security
+
+- A VM's web page published on the host's address could use the panel's session cookie from elsewhere; the cookie is now useless there.
+- Open terminals, consoles and live pages end within seconds when their user signs out or loses the permission.
+- Failed logins can no longer be reset by signing in to another account in between, and a flood of refused logins no longer pushes other entries out of the operation history.
+- The panel cannot be framed by other pages, and its pages run only its own scripts.
+- Calls to paired panels no longer follow redirects, so a paired panel cannot choose what this host contacts.
+- Pairing no longer writes the other panel's sign-in entry into the operation history.
+- A made-up SSH user name can no longer show a false source address on the System logs page or hide an attempt.
+- A program on OpenRGB's port can no longer use up the panel's memory.
+- Requests without a session have 30 seconds to send their body, and idle connections close after 2 minutes.
+- An unknown host name and odd paths under `/peer/` answer 404 like an empty server.
+- Someone who may manage host access could take over an account that can use sudo, and so the host. The helper now checks that account's password itself.
+- Only super administrators can add accounts to a system group that a permission group lists, or create an account that would get its rights.
+- An ordinary group named `wheel` no longer makes its members super administrators. Groups and users named `sudo` or `wheel` can no longer be created or managed in the panel.
+- Deploy uploads are listed and deleted as the panel's user, so a link in its home folder cannot make root delete something else.
+- An `authorized_keys` file that is huge or not a regular file can no longer use up the helper's memory or block it.
+- Only super administrators can set the password of someone else's account that is in a permission group.
+- A line break in a WireGuard DNS or endpoint address could add a command that runs as root. Such values are refused, and no file with one is written.
+- Windows: the firewall service refuses a folder in `%ProgramData%\OwOHost` that somebody other than an administrator created, and checks saved rules before using them.
+- Windows: a curly single quote in a firewall comment could run commands as SYSTEM. It is refused.
 
 ## v0.16.0 — 2026-12-22
 
