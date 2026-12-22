@@ -504,6 +504,24 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 - **CPU 占用：** 运行中的虚拟机显示环形图和 5 分钟趋势。这是**宿主机视角**：面板读取运行这台虚拟机的 `vmware-vmx` 进程用掉的 CPU 时间，按 vCPU 数折算成 0–100%，不是客户机内部的负载。
 - **网络：** 展开后按需读取网卡类型、VMnet、MAC 和客户机 IP。客户机没有 VMware Tools 时读不到 IP，但网卡仍能看到。
 - **控制台：** 先在“编辑配置”的高级选项里开启“网页控制台”（关机时改，下次开机生效），之后详情页和列表行的“更多操作”里有“控制台”。用的是 Workstation 自带的 VNC，只监听宿主机本机，由面板登录后转发，局域网里连不到 VNC 端口；需要“虚拟机”板块的“操作”权限。点一下画面再打字，浏览器自己的组合键（如 Ctrl+W）发不过去，Ctrl+Alt+Del 用工具栏按钮。“分辨率”改变客户机本身的分辨率：跟随窗口、常用尺寸或自定义；客户机要装 VMware Tools（Linux 桌面装 open-vm-tools-desktop）。剪贴板不同步。
+- **安装 VMware Tools：** 虚拟机运行时，在详情页点“维护 → 安装 VMware Tools”，几秒内安装光盘就会放进光驱。再到客户机里打开光驱，运行 `setup.exe`；装完后原来的光盘会自动换回。这只适用于 Windows 客户机；Linux 客户机请在系统里安装 open-vm-tools，有桌面的再装 open-vm-tools-desktop。
+
+### 安装 Windows 11
+
+“新建虚拟机”向导可以自动装好 Windows 11，宿主机没有桌面也行。装出来的系统**没有 TPM**，因为虚拟 TPM 只能在 Workstation 自己的界面里添加。微软不支持这样的系统：每月更新通常能收到但不保证，每年的大版本升级可能被拦下，BitLocker 不能自动解锁，要求 TPM 的公司策略和部分游戏反作弊可能用不了。向导会列出这些影响，你确认后才继续。
+
+1. 从微软下载 64 位 Windows 11 的 ISO，在“系统镜像”里上传。
+2. 在向导里选 Windows 11，看完影响并勾选确认。至少需要 2 个 vCPU、4096 MiB 内存和 64 GiB 硬盘。
+3. 选这个 ISO，再选“自动安装”，然后选版本、填用户名。系统语言与 ISO 相同。
+4. 点“创建并开始安装”。开始安装即表示你接受微软的 Windows 许可条款。面板会开机并打开控制台，10 到 35 分钟后进入桌面，快慢取决于宿主机。
+
+装好之后：
+
+- **在 Windows 里设一个密码。** 新账户是没有密码的本地管理员，设好之前不能用它远程登录。
+- 用自己的许可证激活 Windows，再安装 VMware Tools（见上文）；控制台的“分辨率”要用到它。
+- 两张安装光盘会留在光驱里。再次从光盘启动不会清空系统：安装程序发现硬盘里已有 Windows 就会关机。要从镜像库删除这个 ISO，先关机，在“编辑配置”里清空光驱。
+
+需要 TPM 时，请选“手动安装”，先到 Workstation 里添加 TPM 再装系统。加了 TPM 的虚拟机是加密的，面板可能无法开机或修改它。
 
 ### 告警
 
@@ -656,6 +674,9 @@ owohost rollback                           换回更新前的程序
 | 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
 | 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
 | 关机、重启失败 | 需要 VMware Tools；详情见 `owohostctl logs` |
+| 控制台提示客户机现在不能改分辨率 | 在客户机里安装 VMware Tools（Linux 桌面装 open-vm-tools-desktop）并重启。刚开机时稍等一会儿，页面会自动再试 |
+| Windows 11 启动时卡在徽标 | v0.16.0 之前用面板新建的虚拟机少一项时钟设置。关机后在它的 `.vmx` 里加上 `hpet0.present = "TRUE"` |
+| Windows 11 只能手动安装 | 这个镜像不是 64 位 Windows 11 安装镜像，例如是 Arm 版；请从微软下载 x64 的 ISO |
 | 电源按钮灰了，写着“清单已过期” | 面板暂时读不到 vmrest，恢复后自动可用 |
 | 另一台电脑打不开 | 检查监听地址、防火墙和端口；用域名访问时要先 `config host add` |
 | 备注不能编辑、不能开关机，或看不到某些页面 | 账户的权限组没有这一板块的权限，请超级管理员在“访问控制”里调整 |
@@ -694,7 +715,7 @@ npm --prefix web run build
 |---|---|
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
 | `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
-| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` |
+| `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
 | `web/tests/backups.mjs` | `devpanel.mjs` 启动的面板；特权服务和删除由页面内的替身代替，不会删除任何文件 |
@@ -704,7 +725,7 @@ npm --prefix web run build
 | `web/tests/peers.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会连接其他面板 |
 | `web/tests/gpu.mjs` | `devpanel.mjs` 启动的面板；宿主机数据由页面内的替身代替 |
 | `web/tests/logs.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不读本机日志 |
-| `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
+| `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
 | `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs`、`dns.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |
 | `web/tests/guide.mjs` | 自己启动面板和模拟器，用没看过引导的新账户；导览期间如果有改动主机的请求就会失败 |
@@ -716,6 +737,8 @@ go build -o bin/owohost ./cmd/owohost
 go build -o bin/mock-vmrest ./cmd/mock-vmrest
 node web/tests/ops.mjs
 ```
+
+有些测试（`alerts.mjs`、`cli.mjs`）要求面板用中文输出，而面板跟随系统语言：系统不是中文时，例如经 SSH 运行，加上 `LANG=zh_CN.UTF-8`。
 
 其他检查：
 

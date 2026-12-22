@@ -61,7 +61,9 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
 - Many tests cover several widths (390/768/1024/1280/1440), light and dark, and axe accessibility. When changing layout, also check the widths yourself — generic table styles have clipped action buttons at 1280 before.
 - The Playwright-bundled browser version is often not downloaded. Set `CHROMIUM_PATH` to an installed one (look in `~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell`, or `/usr/bin/google-chrome`) instead of downloading.
 - `web/tests/browser.mjs` (the `test:ui` script) used to fail at the "power state changes" wait; it passes since 2026-12-17 (see PLAN.md). If it fails again, compare against `HEAD` before blaming your diff.
-- `markdown.mjs` may not run on Node versions without TypeScript stripping; that is environmental.
+- `markdown.mjs` may not run on Node versions without TypeScript stripping; that is environmental. It also has time limits a slow processor can miss (2.7 s against 1.5 s on a 1.8 GHz Xeon).
+- Over SSH the system language is usually not Chinese, and `alerts.mjs`, `cli.mjs`, `health.mjs`, `needs.mjs` and `terminal.mjs` fail. Set `LANG=zh_CN.UTF-8 LANGUAGE=zh_CN:en`.
+- Go tests of v0.15.0 and earlier end the vmrest of a panel installed on the same host, and systemd restarts both services. Do not run old versions' tests on such a host to compare; use a machine without the panel.
 
 ## Ports and shared machines
 

@@ -504,6 +504,24 @@ Add **protected VMs** with `owohostctl config protect add "name"`. Before shutti
 - **CPU usage:** running VMs show a ring and a 5-minute trend. This is **the host's view**: the CPU time used by the `vmware-vmx` process of the VM, scaled by vCPUs to 0–100%, not the load inside the guest.
 - **Network:** expand to read adapter type, VMnet, MAC and guest IP. Without VMware Tools the IP cannot be read, but the adapters still show.
 - **Console:** first enable "Web console" under the advanced options of "Edit settings" (change while off; takes effect at the next power-on). Then "Console" appears on the details page and under a row's "More actions". It uses Workstation's built-in VNC, listening on the host only and relayed by the panel after sign-in, so the LAN cannot reach the VNC port. Needs "Operate" on virtual machines. Click the screen before typing; the browser keeps shortcuts such as Ctrl+W, and Ctrl+Alt+Del has a toolbar button. "Resolution" changes the guest's own resolution: follow the window, a common size or your own; the guest needs VMware Tools (open-vm-tools-desktop on a Linux desktop). The clipboard is not shared.
+- **Installing VMware Tools:** on the details page of a running VM, "Maintenance → Install VMware Tools" puts the installer disc into its CD drive within seconds. Then open that drive in the guest and run `setup.exe`; the previous disc comes back afterwards. This is for Windows guests; in a Linux guest install open-vm-tools, on a desktop also open-vm-tools-desktop.
+
+### Installing Windows 11
+
+The "New VM" wizard can install Windows 11 by itself, also on a host without a desktop. It does so **without a TPM**, because only Workstation's own window can add a virtual one. Microsoft does not support such a system: monthly updates usually arrive but are not guaranteed, yearly feature updates may be blocked, BitLocker cannot unlock by itself, and company policies or game anti-cheat that require a TPM may not work. The wizard lists this and goes on only after you accept it.
+
+1. Download a 64-bit Windows 11 ISO from Microsoft and upload it under "System images".
+2. In the wizard choose Windows 11, read the effects and tick the box. It needs at least 2 vCPUs, 4096 MiB of memory and a 64 GiB disk.
+3. Choose the ISO and "Automatic", then an edition and a user name. The language is that of the ISO.
+4. Click "Create and install". By starting you accept Microsoft's Windows licence terms. The panel powers the VM on and opens its console; the desktop appears after 10 to 35 minutes, depending on the host.
+
+Afterwards:
+
+- **Set a password in Windows.** The new account is a local administrator without one; until then it cannot sign in remotely.
+- Activate Windows with your own licence, and install VMware Tools (see above), which "Resolution" in the console needs.
+- Both installer discs stay in the drives. Starting from them again does not erase the system: Setup shuts the VM down when it finds Windows on the disk. To delete the ISO from the library, power the VM off and empty its drive under "Edit settings" first.
+
+If you need a TPM, choose "By hand", add it in Workstation, then install. Such a VM is encrypted, and the panel may be unable to power it on or change it.
 
 ### Alerts
 
@@ -656,6 +674,9 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |
 | Guest IP shows "The guest reported no IP" | VMware Tools is not running in the guest |
 | Shutdown or restart fails | VMware Tools is needed; see `owohostctl logs` |
+| The console says the guest cannot change its resolution | Install VMware Tools in the guest (open-vm-tools-desktop on a Linux desktop) and restart it. Right after a start, wait a moment: the page tries again by itself |
+| Windows 11 hangs at its logo while starting | VMs made by the panel before v0.16.0 lack a timer setting. Power the VM off and add `hpet0.present = "TRUE"` to its `.vmx` |
+| Windows 11 can only be installed by hand | The image is not a 64-bit Windows 11 installer, for example an Arm one; download the x64 ISO from Microsoft |
 | Power buttons are grey, "The inventory is out of date" | The panel cannot read vmrest for the moment; they come back by themselves |
 | Another computer cannot open it | Check the listen address, firewall and port; for a domain name run `config host add` first |
 | Cannot edit notes or power VMs, or pages are missing | Your permission group lacks that area; ask a super administrator to change it under "Access control" |
@@ -716,6 +737,8 @@ go build -o bin/owohost ./cmd/owohost
 go build -o bin/mock-vmrest ./cmd/mock-vmrest
 node web/tests/ops.mjs
 ```
+
+Some tests (`alerts.mjs`, `cli.mjs`) expect the panel to speak Chinese, which it takes from the system: run them with `LANG=zh_CN.UTF-8`, for example over SSH.
 
 Other checks:
 
