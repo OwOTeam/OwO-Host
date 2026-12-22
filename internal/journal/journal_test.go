@@ -1,9 +1,11 @@
 package journal
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,8 +62,33 @@ func TestLargeFileRotatesOnce(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "operations.1.jsonl")); err != nil {
 		t.Fatalf("no rotated file: %v", err)
 	}
-	if again := Open(dir).Recent("", 5); len(again) != 1 || again[0].Result != "ok" {
-		t.Fatalf("the live file must start over with the new entry: %+v", again)
+	if live, _ := os.ReadFile(j.path); strings.Count(string(live), "\n") != 1 {
+		t.Fatalf("the live file must start over with the new entry: %s", live)
+	}
+	// A restart right after a rotation still shows what came before it.
+	again := Open(dir)
+	if got := again.Recent("", 5); len(got) != 2 || got[0].Result != "ok" || got[1].Result != "wrongPassword" || again.size >= maxFile {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// Names come from requests: a huge one must neither fill the page nor hide what follows it after a restart.
+func TestLongFieldsAreCutAndLongLinesRead(t *testing.T) {
+	dir := t.TempDir()
+	j := Open(dir)
+	j.Add(Entry{Kind: "vm", VM: strings.Repeat("<", 200_000), Action: "clone", Result: "invalid"})
+	j.Add(Entry{Kind: "vm", VM: "prod", Action: "clone", Result: "ok"})
+	if info, _ := os.Stat(j.path); info.Size() > 64<<10 {
+		t.Fatalf("the file holds %d bytes", info.Size())
+	}
+	// A line from before fields were cut.
+	line, _ := json.Marshal(Entry{Kind: "vm", VM: strings.Repeat("<", 200_000), Action: "older", Result: "invalid"})
+	file, _ := os.OpenFile(j.path, os.O_APPEND|os.O_WRONLY, 0o600)
+	file.Write(append(line, '\n'))
+	file.Close()
+	Open(dir).Add(Entry{Kind: "vm", VM: "prod", Action: "newest", Result: "ok"})
+	if got := Open(dir).Recent("", 10); len(got) != 4 || got[0].Action != "newest" {
+		t.Fatalf("%d entries after a restart", len(got))
 	}
 }
 

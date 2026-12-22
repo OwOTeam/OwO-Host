@@ -86,13 +86,13 @@ func Dial(ctx context.Context, t Target, knownHosts string, cols, rows int) (*Se
 		}
 		return nil, err
 	}
-	raw.SetDeadline(time.Time{})
 	client := ssh.NewClient(conn, chans, reqs)
 	s, err := start(client, cols, rows)
 	if err != nil {
 		client.Close()
 		return nil, err
 	}
+	raw.SetDeadline(time.Time{}) // the shell may stay open; opening it may not take forever
 	return s, nil
 }
 

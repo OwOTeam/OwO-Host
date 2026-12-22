@@ -26,6 +26,10 @@ const (
 	pktUpdateLEDs      = 1050
 	pktUpdateMode      = 1101
 
+	// Whatever listens on the port may answer: more devices or longer replies are not OpenRGB.
+	maxDevices = 256
+	maxReply   = 1 << 20
+
 	// ModeColorsPerLED: the colours are the LEDs' own; ModeColorsModeSpecific: the mode carries them.
 	ModeColorsPerLED       = 1
 	ModeColorsModeSpecific = 2
@@ -107,9 +111,12 @@ func (c *Client) Devices() ([]Device, error) {
 	if len(reply) < 4 {
 		return nil, ErrBadReply
 	}
-	count := int(binary.LittleEndian.Uint32(reply))
-	devices := make([]Device, 0, count)
-	for i := range count {
+	count := binary.LittleEndian.Uint32(reply)
+	if count > maxDevices {
+		return nil, ErrBadReply
+	}
+	var devices []Device
+	for i := range int(count) {
 		data, err := c.request(pktControllerData, uint32(i), u32(protocolVersion))
 		if err != nil {
 			return nil, err
@@ -171,7 +178,7 @@ func (c *Client) request(id, device uint32, body []byte) ([]byte, error) {
 			return nil, ErrBadReply
 		}
 		size := binary.LittleEndian.Uint32(header[12:])
-		if size > 16<<20 {
+		if size > maxReply {
 			return nil, ErrBadReply
 		}
 		data := make([]byte, size)

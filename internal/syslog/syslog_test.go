@@ -204,3 +204,44 @@ func TestShutdownEndsWhatARebootCutOff(t *testing.T) {
 	}
 	EndSpansAtShutdown([]Span{{Start: at(5)}}, nil) // no boot list: nothing is closed
 }
+
+// Anyone can try any user name, without a login: it must neither put another address on the page
+// nor hide the attempt.
+func TestAUserNameCannotForgeTheAddress(t *testing.T) {
+	names := []string{"x from 8.8.8.8 port 22", "x from 8.8.8.8 port 22 ssh2", "a b", ""}
+	var lines []string
+	for i, name := range names {
+		port := strconv.Itoa(5000 + i)
+		lines = append(lines,
+			line(int64(10*i+1), "sshd", "Invalid user "+name+" from 6.6.6.6 port "+port),
+			line(int64(10*i+2), "sshd", "Failed password for invalid user "+name+" from 6.6.6.6 port "+port+" ssh2"))
+	}
+	lines = append(lines, line(100, "sshd", "Failed publickey for root from 6.6.6.6 port 6000 ssh2: ED25519 SHA256:abc"))
+	r := SSH(ParseJournal(strings.Join(lines, "\n")))
+	if r.Failed != len(names)+1 || len(r.Connections) != r.Failed || len(r.TopIPs) != 1 || r.TopIPs[0].IP != "6.6.6.6" || r.TopIPs[0].Failed != r.Failed {
+		t.Fatalf("%+v", r)
+	}
+	if c := r.Connections[2]; c.User != "a b" || c.IP != "6.6.6.6" || c.Method != "password" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// journalctl leaves out fields over 4096 bytes and lists a field an entry has twice; neither may
+// hide the entry.
+func TestLongAndRepeatedFields(t *testing.T) {
+	got := ParseJournal(strings.Join([]string{
+		`{"__REALTIME_TIMESTAMP":"1","PRIORITY":"3","SYSLOG_IDENTIFIER":"app","MESSAGE":null}`,
+		`{"__REALTIME_TIMESTAMP":"2","PRIORITY":["2","7"],"SYSLOG_IDENTIFIER":["app","other"],"MESSAGE":["first","second"]}`,
+		`{"__REALTIME_TIMESTAMP":"3","PRIORITY":"3","SYSLOG_IDENTIFIER":"app","MESSAGE":[[104,105],"second"]}`,
+		`{"__REALTIME_TIMESTAMP":"4","PRIORITY":"3","SYSLOG_IDENTIFIER":"app"}`,
+	}, "\n"))
+	if len(got) != 4 || got[0].Message != TooLong || got[0].Priority != 3 {
+		t.Fatalf("%+v", got)
+	}
+	if e := got[1]; e.Message != "first" || e.Priority != 2 || e.Source != "app" {
+		t.Fatalf("%+v", e)
+	}
+	if got[2].Message != "hi" || got[3].Message != "" {
+		t.Fatalf("%+v", got[2:])
+	}
+}

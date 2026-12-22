@@ -37,8 +37,8 @@ var (
 
 // Reserved are first path segments the panel uses itself; an entry cannot be one of them.
 var Reserved = []string{"api", "assets", "vms", "images", "networks", "devices", "operations", "alerts", "settings", "cli",
-	"terminal", "connections", "update", "accounts", "ssh-certs", "wireguard", "firewall", "forwards", "ddns", "health",
-	"processes", "access", "index.html", "favicon.svg", "logo.svg"}
+	"terminal", "connections", "update", "accounts", "ssh-certs", "wireguard", "dns", "firewall", "forwards", "ddns", "health",
+	"processes", "access", "lighting", "cleanup", "schedules", "logs", "peers", "peer", "backups", "index.html", "favicon.svg", "logo.svg"}
 
 // Check says whether path can be an entry.
 func Check(path string) error {
@@ -78,10 +78,9 @@ func Read(dir string) (File, error) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return File{}, fmt.Errorf("%s is damaged: %w", FileName, err)
 	}
-	if f.Path != "" {
-		if err := Check(f.Path); err != nil {
-			return File{}, fmt.Errorf("%s: %w", FileName, err)
-		}
+	// A page may have taken the name since the entry was chosen; it still works as before.
+	if f.Path != "" && !valid.MatchString(f.Path) {
+		return File{}, fmt.Errorf("%s: %w", FileName, ErrInvalid)
 	}
 	return f, nil
 }

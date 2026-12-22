@@ -23,8 +23,11 @@ func TestEndpointChoices(t *testing.T) {
 	router := netip.MustParseAddr("203.0.113.7")
 	e := &Endpoints{
 		Addresses: func() []netcfg.Address { return addresses },
-		Router4: func(context.Context) (netip.Addr, error) {
+		Router4: func(ctx context.Context) (netip.Addr, error) {
 			asked++
+			if ctx.Err() != nil {
+				return netip.Addr{}, ctx.Err()
+			}
 			if !router.IsValid() {
 				return router, errors.New("offline")
 			}
@@ -32,7 +35,10 @@ func TestEndpointChoices(t *testing.T) {
 		},
 		Route4: func() string { return "192.168.0.15" },
 	}
-	choices, preselect := e.List(context.Background())
+	// The page that asked first was closed at once; the answer is right all the same.
+	closed, leave := context.WithCancel(context.Background())
+	leave()
+	choices, preselect := e.List(closed)
 	got := []string{}
 	for _, c := range choices {
 		got = append(got, c.Address)
@@ -57,5 +63,14 @@ func TestEndpointChoices(t *testing.T) {
 	choices, preselect = e.List(context.Background())
 	if preselect != "192.168.0.15" || choices[0].Address != "2001:db8::15" {
 		t.Fatalf("%s %v", preselect, choices)
+	}
+	// Offline a moment ago: asked again soon, not after ten minutes.
+	router = netip.MustParseAddr("203.0.113.7")
+	if _, preselect = e.List(context.Background()); preselect != "192.168.0.15" {
+		t.Fatal("a failure is asked again at once")
+	}
+	e.checked = e.checked.Add(-routerRetry)
+	if _, preselect = e.List(context.Background()); preselect != "203.0.113.7" {
+		t.Fatal("a failure is kept too long:", preselect)
 	}
 }

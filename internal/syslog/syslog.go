@@ -34,17 +34,17 @@ func ParseJournal(out string) []Entry {
 	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for sc.Scan() {
 		var raw struct {
-			Time     string          `json:"__REALTIME_TIMESTAMP"`
-			Priority string          `json:"PRIORITY"`
-			Ident    string          `json:"SYSLOG_IDENTIFIER"`
-			Unit     string          `json:"_SYSTEMD_UNIT"`
-			Message  json.RawMessage `json:"MESSAGE"`
+			Time     field `json:"__REALTIME_TIMESTAMP"`
+			Priority field `json:"PRIORITY"`
+			Ident    field `json:"SYSLOG_IDENTIFIER"`
+			Unit     field `json:"_SYSTEMD_UNIT"`
+			Message  field `json:"MESSAGE"`
 		}
 		if json.Unmarshal(sc.Bytes(), &raw) != nil {
 			continue
 		}
-		us, _ := strconv.ParseInt(raw.Time, 10, 64)
-		p, err := strconv.Atoi(raw.Priority)
+		us, _ := strconv.ParseInt(string(raw.Time), 10, 64)
+		p, err := strconv.Atoi(string(raw.Priority))
 		if err != nil {
 			p = 6
 		}
@@ -52,25 +52,41 @@ func ParseJournal(out string) []Entry {
 		if source == "" {
 			source = raw.Unit
 		}
-		list = append(list, Entry{At: time.UnixMicro(us).UTC(), Priority: p, Source: source, Message: message(raw.Message)})
+		list = append(list, Entry{At: time.UnixMicro(us).UTC(), Priority: p, Source: string(source), Message: string(raw.Message)})
 	}
 	return list
 }
 
-// message is a string, or bytes as a number array when it is not valid UTF-8.
-func message(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var b []byte
-	var ints []int
-	if json.Unmarshal(raw, &ints) == nil {
-		for _, i := range ints {
-			b = append(b, byte(i))
+// TooLong stands for a field journalctl leaves out because it is over 4096 bytes.
+const TooLong = "(too long to show here; read it with journalctl)"
+
+// field is a journal field. journalctl writes a string, null when it is too long, a number array of
+// its bytes when it is not valid UTF-8, or an array of those when the entry has the field several
+// times; the first one counts then.
+type field string
+
+func (f *field) UnmarshalJSON(raw []byte) error {
+	var text *string
+	if json.Unmarshal(raw, &text) == nil {
+		if *f = TooLong; text != nil {
+			*f = field(*text)
 		}
+		return nil
 	}
-	return strings.ToValidUTF8(string(b), "?")
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil || len(items) == 0 {
+		return nil // nothing readable: the rest of the entry still counts
+	}
+	b := make([]byte, 0, len(items))
+	for _, item := range items {
+		n, err := strconv.ParseUint(string(item), 10, 8)
+		if err != nil {
+			return f.UnmarshalJSON(items[0])
+		}
+		b = append(b, byte(n))
+	}
+	*f = field(strings.ToValidUTF8(string(b), "?"))
+	return nil
 }
 
 // Connection is one SSH sign-in, from the accepted login to the disconnect, or a failed attempt
@@ -103,11 +119,13 @@ type IPAttempt struct {
 	Last     time.Time `json:"last"`
 }
 
+// The user name is whatever the client sent, spaces included, such as "x from 8.8.8.8 port 22". So
+// the lines are read to their end, where sshd itself writes the address.
 var (
-	sshAccepted     = regexp.MustCompile(`^Accepted (\S+) for (\S+) from (\S+) port (\d+)`)
-	sshFailed       = regexp.MustCompile(`^Failed (\S+) for (?:invalid user )?(\S+) from (\S+) port \d+`)
-	sshInvalid      = regexp.MustCompile(`^Invalid user (\S*) from (\S+) port \d+`)
-	sshDisconnected = regexp.MustCompile(`^Disconnected from user (\S+) (\S+) port (\d+)`)
+	sshAccepted     = regexp.MustCompile(`^Accepted (\S+) for (.*) from (\S+) port (\d+)(?: ssh2(?:: .*)?)?$`)
+	sshFailed       = regexp.MustCompile(`^Failed (\S+) for (?:invalid user )?(.*) from (\S+) port \d+(?: ssh2(?:: .*)?)?$`)
+	sshInvalid      = regexp.MustCompile(`^Invalid user (.*) from (\S+) port \d+$`)
+	sshDisconnected = regexp.MustCompile(`^Disconnected from user (.*) (\S+) port (\d+)$`)
 )
 
 // SSH pairs sshd's logins with their disconnects (same address and port) and keeps the failed

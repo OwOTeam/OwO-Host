@@ -200,3 +200,42 @@ func TestKeysAndWrongPasswords(t *testing.T) {
 	}
 	s.Close()
 }
+
+// A host may accept the login and then never open the shell, for example with a stuck disk.
+func TestAShellThatNeverOpensTimesOut(t *testing.T) {
+	hostKey := key(t)
+	config := &ssh.ServerConfig{NoClientAuth: true}
+	config.AddHostKey(hostKey)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		raw, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		if _, chans, _, err := ssh.NewServerConn(raw, config); err == nil {
+			for range chans { // no answer
+			}
+		}
+	}()
+	to := target(t, ln.Addr().String())
+	to.Trust = ssh.FingerprintSHA256(hostKey.PublicKey())
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Dial(ctx, to, filepath.Join(t.TempDir(), "known_hosts"), 80, 24)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("no shell, but no error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting long after the limit")
+	}
+}

@@ -1,6 +1,10 @@
 package openrgb
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net"
 	"reflect"
 	"testing"
 )
@@ -23,5 +27,41 @@ func TestDeviceRoundTrip(t *testing.T) {
 		if _, err := parseDevice(data[:n]); err != ErrBadReply {
 			t.Errorf("truncated at %d: %v", n, err)
 		}
+	}
+}
+
+// Any program can listen on OpenRGB's port. One that claims four billion devices, or an endless
+// reply, must be refused before memory is set aside for it.
+func TestAStrangerOnThePortIsRefused(t *testing.T) {
+	for what, answer := range map[string]func(c *Client){
+		"count": func(c *Client) { c.send(pktControllerCount, 0, u32(0xFFFFFFFF)) },
+		"size": func(c *Client) {
+			header := append([]byte("ORGB"), make([]byte, 8)...)
+			c.conn.Write(append(header, u32(0xFFFFFFFF)...))
+		},
+	} {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c := &Client{conn}
+			c.send(pktProtocolVersion, 0, u32(protocolVersion))
+			answer(c)
+			io.Copy(io.Discard, conn)
+		}()
+		c, err := Dial(context.Background(), l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Devices(); !errors.Is(err, ErrBadReply) {
+			t.Errorf("%s: %v", what, err)
+		}
+		c.Close()
+		l.Close()
 	}
 }

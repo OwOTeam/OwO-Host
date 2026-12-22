@@ -2,6 +2,7 @@ package rgb
 
 import (
 	"context"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -135,5 +136,36 @@ func TestAlertColourAndBack(t *testing.T) {
 	again, _ := Open(m.address, filepath.Dir(m.file))
 	if !again.Alert().Enabled || len(again.saved) != 1 {
 		t.Fatalf("reopen: %+v %v", again.Alert(), again.saved)
+	}
+}
+
+// A mode may claim any number of colours; the message to set it holds at most 65535.
+func TestAnAbsurdColourCountIsCapped(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	received := make(chan int64, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		conn.Write([]byte("ORGB\x00\x00\x00\x00\x28\x00\x00\x00\x04\x00\x00\x00\x03\x00\x00\x00")) // the protocol answer
+		n, _ := io.Copy(io.Discard, conn)
+		received <- n
+	}()
+	c, err := openrgb.Dial(context.Background(), l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := openrgb.Device{Modes: []openrgb.Mode{{Name: "Static", ColorMode: openrgb.ModeColorsModeSpecific, ColorsMin: 1 << 22}}}
+	if code := applyColor(c, d, openrgb.Color{R: 1}); code != "" {
+		t.Fatal(code)
+	}
+	c.Close()
+	if n := <-received; n < 4*65535 || n > 4*65535+1000 {
+		t.Fatalf("sent %d bytes", n)
 	}
 }

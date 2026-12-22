@@ -33,16 +33,25 @@ type Endpoints struct {
 	checked time.Time
 }
 
-// routerTTL is how long the router's address is trusted before it is asked for again.
-const routerTTL = 10 * time.Minute
+// routerTTL is how long the router's address is trusted before it is asked for again, and routerRetry
+// how long after a try that found none.
+const (
+	routerTTL   = 10 * time.Minute
+	routerRetry = 30 * time.Second
+)
 
 func (e *Endpoints) routerAddress(ctx context.Context) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if time.Since(e.checked) < routerTTL {
+	keep := routerTTL
+	if e.router == "" {
+		keep = routerRetry
+	}
+	if time.Since(e.checked) < keep {
 		return e.router
 	}
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	// The answer is kept for others, so a page closed meanwhile must not spoil it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 6*time.Second)
 	defer cancel()
 	e.router, e.checked = "", time.Now()
 	if ip, err := e.Router4(ctx); err == nil {

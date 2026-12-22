@@ -37,7 +37,7 @@ func TestTheCookieWorksOnlyForTheCurrentEntry(t *testing.T) {
 	if g.Passed(old) || !g.IsEntry("/my-secret-door") {
 		t.Fatal("the old cookie still works after a change")
 	}
-	for path, want := range map[string]error{"short": ErrInvalid, "has space x": ErrInvalid, "../etc/passwd": ErrInvalid, "Assets": ErrTaken, "settings": ErrTaken} {
+	for path, want := range map[string]error{"short": ErrInvalid, "has space x": ErrInvalid, "../etc/passwd": ErrInvalid, "Assets": ErrTaken, "settings": ErrTaken, "cleanup": ErrTaken, "schedules": ErrTaken, "backups": ErrTaken, "lighting": ErrTaken} {
 		if err := g.Change(path); !errors.Is(err, want) {
 			t.Errorf("%q: %v", path, err)
 		}
@@ -53,7 +53,12 @@ func TestAnEmptyEntryTurnsTheGateOff(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, FileName), []byte(`{"path":"api"}`), 0o600)
 	if _, err := Open(dir); err == nil {
-		t.Fatal("a stored entry that clashes with the panel passed")
+		t.Fatal("a stored entry that is not one passed")
+	}
+	// Chosen before the page of that name existed: the panel must still start.
+	os.WriteFile(filepath.Join(dir, FileName), []byte(`{"path":"schedules","key":"k"}`), 0o600)
+	if g, err := Open(dir); err != nil || !g.IsEntry("/schedules") {
+		t.Fatal("an entry chosen earlier no longer works:", err)
 	}
 }
 

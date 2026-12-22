@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -291,7 +292,7 @@ func applyColor(c *openrgb.Client, d openrgb.Device, col openrgb.Color) string {
 	var err error
 	if i := modeIndex(d, "Static"); i >= 0 && d.Modes[i].ColorMode == openrgb.ModeColorsModeSpecific {
 		m := d.Modes[i]
-		m.Colors = slices.Repeat([]openrgb.Color{col}, max(len(m.Colors), int(m.ColorsMin), 1))
+		m.Colors = slices.Repeat([]openrgb.Color{col}, max(len(m.Colors), int(min(m.ColorsMin, math.MaxUint16)), 1)) // OpenRGB counts them in 16 bits
 		err = c.SetMode(d.Index, i, m)
 	} else if i := modeIndex(d, "Direct"); i >= 0 && d.Modes[i].ColorMode == openrgb.ModeColorsPerLED {
 		if err = c.SetMode(d.Index, i, d.Modes[i]); err == nil {

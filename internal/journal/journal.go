@@ -2,7 +2,7 @@
 package journal
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -12,8 +12,11 @@ import (
 )
 
 const (
-	keep    = 500
-	maxFile = 1 << 20
+	keep     = 500
+	maxFile  = 1 << 20
+	maxField = 1000 // characters of one field; names and addresses come from requests
+	fileName = "operations.jsonl"
+	oldName  = "operations.1.jsonl" // the file before the last rotation
 )
 
 // Entry never holds passwords, sessions or vmrest credentials.
@@ -42,24 +45,27 @@ func Open(dir string) *Journal {
 	if dir == "" {
 		return j
 	}
-	j.path = filepath.Join(dir, "operations.jsonl")
-	file, err := os.Open(j.path)
+	j.path = filepath.Join(dir, fileName)
+	j.load(filepath.Join(dir, oldName))
+	j.size = j.load(j.path)
+	j.trim()
+	return j
+}
+
+// load adds the entries of one file and returns its size. A missing file has none, and a line that
+// cannot be read is skipped.
+func (j *Journal) load(path string) int64 {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return j
+		return 0
 	}
-	defer file.Close()
-	scan := bufio.NewScanner(file)
-	for scan.Scan() {
+	for line := range bytes.Lines(data) {
 		var e Entry
-		if json.Unmarshal(scan.Bytes(), &e) == nil {
+		if json.Unmarshal(line, &e) == nil {
 			j.entries = append(j.entries, e)
 		}
 	}
-	if info, err := file.Stat(); err == nil {
-		j.size = info.Size()
-	}
-	j.trim()
-	return j
+	return int64(len(data))
 }
 
 func (j *Journal) trim() {
@@ -77,6 +83,11 @@ func (j *Journal) Add(e Entry) {
 		e.At = time.Now()
 	}
 	e.At = e.At.UTC()
+	for _, field := range []*string{&e.Client, &e.User, &e.VMID, &e.VM, &e.Action, &e.Detail} {
+		if runes := []rune(*field); len(runes) > maxField {
+			*field = string(runes[:maxField]) + "…"
+		}
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.entries = append(j.entries, e)
@@ -91,7 +102,7 @@ func (j *Journal) Add(e Entry) {
 
 func (j *Journal) write(e Entry) error {
 	if j.size >= maxFile {
-		if err := os.Rename(j.path, filepath.Join(filepath.Dir(j.path), "operations.1.jsonl")); err != nil {
+		if err := os.Rename(j.path, filepath.Join(filepath.Dir(j.path), oldName)); err != nil {
 			return err
 		}
 		j.size = 0
