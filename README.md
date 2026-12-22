@@ -434,7 +434,7 @@ Other simulator scenarios: `steady` (nothing changes), `empty`, `auth` (authenti
 
 Sign in with an account on the host, using the same username and password as for SSH or the desktop; the panel stores no passwords. These can sign in:
 
-- root with a password set; members of sudo or wheel; on Windows, members of Administrators. They are super administrators and can use everything.
+- root with a password set; members of sudo or wheel; on Windows, members of Administrators. They are super administrators and can use everything. An ordinary group you named wheel yourself does not count.
 - Users, or all members of a system group, that a super administrator added to a permission group on the "Access control" page.
 
 A permission group grants one of "None, View, Operate, Manage" in each of four areas:
@@ -447,6 +447,8 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 | System | Settings, software update | — | Change settings, alert channels and panel title, install updates |
 
 The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
+
+On "Host accounts" and "SSH certificates", changes to an account that can use sudo also need that account's own current password. If it has none, change it on the host, for example with `sudo passwd <name>`. Only super administrators can add accounts to a system group that a permission group lists.
 
 ### Levels and the new-user guide
 

@@ -473,11 +473,13 @@ The panel runs as the VM user with `NoNewPrivileges` and cannot edit `/etc`. Ins
 |---|---|
 | Channel | Listens only on Unix socket `/run/owohost-admin/agent.sock`, owned by panel user, mode `0600`; verifies every connection via `SO_PEERCRED` as panel user or root, dropping anything else. |
 | Allowlist | Exposes only the operations below, invoking OS tools with fixed arguments and no shell, never arbitrary commands or paths; inputs are validated inside the helper (the true trust boundary). |
-| Account scope | Manages regular users and groups with UID/GID 1000–59999 only; root, system accounts and system groups like `sudo` cannot be edited. The panel's own user can only change password and public keys, never be deleted or have SSH disabled. |
+| Account scope | Manages regular users and groups with UID/GID 1000–59999 only; root, system accounts and system groups like `sudo` cannot be edited, and nothing named `sudo` or `wheel` can be created or managed. The panel's own user can only change password and public keys, never be deleted or have SSH disabled. |
+| Accounts that can use sudo | Members of `sudo` or `wheel` (primary or supplementary group). Setting the password, keys or SSH mode, issuing a certificate and deleting need that account's current password in `current`; the helper checks it itself with `unix_chkpwd`, as whoever can sign in as this account is root. Refusals: `sudoPassword` (missing), `sudoWrongPassword`, `sudoNoPassword` (the account has none, so change it on the host), `sudoLocked` (429: 5 wrong ones for an account lock it for 1 minute). Reading public keys stays open. |
 | Panel side | Routes require sign-in and matching permissions (FR-060), and writes require elevation (5-minute window); every write logs to operation history without passwords or private keys. |
-| Serialization | Helper executes at most one write operation at a time. |
+| Serialization | Helper executes at most one write operation at a time. Package jobs (component and Cockpit install, package cleanup) are apart: one at a time among themselves, and other changes do not wait for them (FR-075). |
+| Limits | A program that runs out of time is ended with all its children; output is capped at 64 MiB. When stopped, the helper takes no new requests and lets running changes finish, up to 80 seconds (`KillMode=mixed`, `TimeoutStopSec=90`). |
 
-Threat change: if the panel is compromised, an attacker can create an SSH-capable user via these operations, but cannot gain root (cannot touch system groups or root). Compared to the web terminal (already panel-user access), this adds "create user" and "edit sshd" — hence it is disabled by default just like the terminal.
+Threat change: if the panel is compromised, an attacker can create an SSH-capable user via these operations, but cannot gain root (cannot touch system groups or root, nor accounts that can use sudo without their password). Compared to the web terminal (already panel-user access), this adds "create user" and "edit sshd" — hence it is disabled by default just like the terminal.
 
 ### WireGuard
 
@@ -485,7 +487,7 @@ Uses only `wg`, `wg-quick` and systemd `wg-quick@<iface>`. Panel-created interfa
 
 | Action | Rules |
 |---|---|
-| Install | Through the component install (FR-075): installs `wireguard-tools iptables qrencode` via `apt-get` (`--no-install-recommends`), up to 10 minutes; prompts manual install if apt is absent. |
+| Install | Through the component install (FR-075): installs `wireguard-tools iptables qrencode` via `apt-get` (`--no-install-recommends`); prompts manual install if apt is absent. |
 | Create interface | Name 1–15 chars `[A-Za-z0-9_=+.-]`; server address is IPv4 host with prefix (e.g. `10.8.0.1/24`, prefix 16–30), plus an optional IPv6 one (FR-076); port 1–65535, unique across interfaces; endpoint written into client configs, picked from detected addresses or typed (FR-076); default client routes cover interface subnet or `0.0.0.0/0` for full tunnel; optional DNS. Runs `systemctl enable --now wg-quick@<iface>`. |
 | Add peer | Name ≤ 40 chars, unique; assigns next free subnet IP or uses specified IP; accepts client-supplied public key or generates key pair server-side (private key saved in helper state `0600` root so config and QR can be re-downloaded anytime with elevation and audit); each new peer gets a unique preshared key. |
 | Disable, enable, delete peer | Updates state and regenerates config; if running, applies `wg syncconf` with `wg-quick strip` so connected peers stay online. The stripped file is written next to the configuration in `/etc/wireguard` and removed afterwards: Ubuntu's AppArmor profile for `wg` (26.04 and later) does not let it read anywhere else. |
@@ -524,7 +526,7 @@ Adopting a manually configured interface:
 | Create user | `useradd --create-home --user-group --shell /bin/bash [--groups …]`; username `^[a-z_][a-z0-9_-]{0,31}$`; optional password 10–128 chars via `chpasswd` stdin; can set SSH mode together. |
 | Delete user | Requires typing name; `userdel` with optional home removal; revokes all user certs and clears SSH rules (preventing future name reuse from inheriting access). |
 | Set password | 10–128 chars via `chpasswd` stdin; active sessions remain connected. |
-| Authorized keys | Atomically replaces `<home>/.ssh/authorized_keys`. Every non-empty, non-`#` line must be a valid public key (options allowed), max 100 keys; invalid lines report line number with zero changes. Read/write run via `runuser -u <user> --` as that user (`cat`; `test -d` home returning `noHome` if missing; `mkdir -p -m 700`, `dd` to adjacent temp file, `chmod 600`, `mv -f`), preventing symlinks in a user's home from touching other users' files. |
+| Authorized keys | Atomically replaces `<home>/.ssh/authorized_keys`. Every non-empty, non-`#` line must be a valid public key (options allowed), max 100 keys; invalid lines report line number with zero changes. Read/write run via `runuser -u <user> --` as that user (`dd`, at most 64 KiB and without waiting on a pipe, otherwise `keysTooLarge`; `test -d` home returning `noHome` if missing; `mkdir -p -m 700`, `rm -f` and `dd conv=excl` for the adjacent temp file, `chmod 600`, `mv -f`), preventing symlinks in a user's home from touching other users' files. |
 | Groups | `groupadd`, `groupdel`, `gpasswd -a/-d`; `groupdel` refusal when primary group of a user is surfaced directly. |
 
 Per-user SSH sign-in mode: inherit system default, deny SSH, key only, password only, key or password, key plus password (both required). Certificate sign-in counts as "key."
@@ -565,18 +567,18 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `PUT …/interfaces/{iface}` | `{"endpoint","listenPort","dns","routes"}` |
 | `GET`, `POST …/interfaces/{iface}/adopt` | Adoption preview; adopt `{"endpoint","dns","routes"}` |
 | `GET`, `POST …/interfaces/{iface}/diagnose`, `POST …/repair` | Diagnostics and logs; repair |
-| `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode), groups, sshd state |
-| `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh"}`; `{"removeHome"}` |
-| `PUT …/users/{name}/ssh` | `{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both"}` |
-| `PUT …/users/{name}/password` | `{"password"}` |
-| `GET`, `PUT …/users/{name}/keys` | Raw keys file and per-key type, fingerprint and comment; `{"keys":"full file"}` |
+| `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode, `sudo`), groups, sshd state |
+| `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh"}`; `{"removeHome","current?"}` |
+| `PUT …/users/{name}/ssh` | `{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}` |
+| `PUT …/users/{name}/password` | `{"password","current?"}` |
+| `GET`, `PUT …/users/{name}/keys` | Raw keys file and per-key type, fingerprint and comment; `{"keys":"full file","current?"}` |
 | `POST …/accounts/groups`, `DELETE …/groups/{name}`, `POST …/groups/{name}/members` | `{"name"}`; `{"user","member":true\|false}` |
-| `GET`, `POST /api/v1/admin/certs` | CA and cert list; issue `{"user","days","passphrase"}` returning one-time `privateKey`, `publicKey`, `certificate` |
+| `GET`, `POST /api/v1/admin/certs` | CA and cert list; issue `{"user","days","passphrase","current?"}` returning one-time `privateKey`, `publicKey`, `certificate` |
 | `POST …/certs/ca`, `POST …/certs/{serial}/revoke` | Create CA; revoke |
 
 ### Pages
 
-New sidebar group "Host access": Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals.
+New sidebar group "Host access": Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals. Accounts that can use sudo show a field for their current password in each of these dialogs and on the certificate form; others do not.
 
 ## v0.8: Firewall
 
@@ -796,7 +798,7 @@ Every change writes to operation history (category `device`, source `host`). Set
 
 ### USB Storage (FR-058)
 
-Linux only, executed by the helper. Lists only drives attached to a USB port (`/sys/block/<disk>` path must contain a USB device such as `2-1.4`, excluding internal SATA/NVMe). Filesystem type and label come from udev (`/run/udev/data`), and mounts come from host PID 1's mount table because the helper runs in its own mount namespace (`PrivateTmp`).
+Linux only, executed by the helper. Lists only drives attached to a USB port (`/sys/block/<disk>` path must contain a USB device such as `2-1.4`, excluding internal SATA/NVMe). Filesystem type and label come from udev (`/run/udev/data`), and mounts come from host PID 1's mount table, matched by device number or by source device (btrfs has a device number of its own), because the helper runs in its own mount namespace (`PrivateTmp`).
 
 | Action | Mechanism |
 |---|---|
@@ -806,7 +808,7 @@ Linux only, executed by the helper. Lists only drives attached to a USB port (`/
 
 Rules:
 
-- If any partition on a drive is mounted outside `/media/`, `/mnt/` or `/run/media/` (e.g. a USB disk mounted at `/srv/vms`), the entire drive is flagged "In system use" and all actions are refused (`systemDisk`).
+- If any partition on a drive is mounted outside `/media/`, `/mnt/` or `/run/media/` (e.g. a USB disk mounted at `/srv/vms`), the entire drive is flagged "In system use" and all actions are refused (`systemDisk`). The same holds when encryption, LVM or RAID (`holders`), swap, or a mounted btrfs spread over several devices uses a partition; imported ZFS pools are not recognised.
 - Mounts only `vfat`, `exfat`, `ntfs`, `ext2/3/4`, `xfs`, `btrfs`, `f2fs`, `iso9660`, `udf`, `hfsplus`; encrypted partitions and LVM members are listed read-only.
 - Partitions auto-mounted by a desktop environment still show and can be unmounted.
 - All three actions modify the host, requiring elevation and writing operation history.
@@ -820,10 +822,10 @@ The single admin password is removed entirely: `owohost passwd`, `owohostctl pas
 Allowed accounts (Linux):
 
 - `root` with a password set;
-- Members of `sudo` or `wheel` (primary or supplementary group);
+- Members of `sudo` or `wheel` (primary or supplementary group), as long as the group is a system one (GID below 1000): on Debian and Ubuntu a `wheel` made later means nothing;
 - Users allowed in the panel's "Access control" (FR-060).
 
-The first two are super administrators with full panel rights who cannot be demoted in the panel — they already hold full privileges on the host. Locked (`!`, `*`), passwordless or expired accounts, and system accounts whose UID is neither 0 nor 1000–59999, cannot sign in. On Windows, members of `Administrators` and allowed users can sign in unless disabled or locked.
+The first two are super administrators with full panel rights who cannot be demoted in the panel — they already hold full privileges on the host. Locked (`!`, `*`), passwordless or expired accounts, those whose password is past its maximum age and inactive days, and system accounts whose UID is neither 0 nor 1000–59999, cannot sign in. On Windows, members of `Administrators` and allowed users can sign in unless disabled or locked.
 
 **Verification mechanism (M50 decision).** On Linux the panel runs unprivileged with `NoNewPrivileges` and cannot read `/etc/shadow`, delegating to the root helper. Two approaches were evaluated:
 
@@ -850,7 +852,7 @@ Endpoints: `POST /api/v1/login {"user","password"}` returning 401 `wrongPassword
 
 ### Permission Groups (FR-060)
 
-Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Users must belong to at least one group (or be super admin) to sign in.
+Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Only super administrators can add an account to an OS group listed here, or create an account whose name or group is listed (403 `superOnly`); otherwise anyone managing Host access could grant themselves more. Users must belong to at least one group (or be super admin) to sign in.
 
 | Area | View | Operate | Manage |
 |---|---|---|---|
@@ -1028,7 +1030,7 @@ Covers only categories safe to delete on a live host, each using a fixed command
 | Category | Size calculation | Cleanup |
 |---|---|---|
 | Package cache | `.deb` files in `/var/cache/apt/archives` | `apt-get clean` |
-| Unneeded packages | Packages listed by `apt-get --simulate --purge autoremove`, sized via `dpkg-query` | `apt-get --yes --purge autoremove` (never removes running kernel) |
+| Unneeded packages | Packages listed by `apt-get --simulate --purge autoremove`, sized via `dpkg-query` | `apt-get autoremove --yes --purge` (never removes running kernel) |
 | Old system logs | Archived journal files in `/var/log/journal` older than 14 days, excluding active files (measures only what vacuum will actually remove so count drops to 0 and button disables afterwards) | `journalctl --vacuum-time=14d` |
 | Crash reports | Files in `/var/crash` | Delete one by one |
 
@@ -1190,7 +1192,7 @@ Package updates, storage and networking stay in Cockpit rather than being duplic
 | Item | Rule |
 |---|---|
 | Kept | The latest pre-deploy backup (needed to roll back the running version) and the upload dir matching the running version cannot be deleted and are badged "Kept." |
-| Delete | Browser sends only the backup ID (`kind/name`); helper re-enumerates and deletes only an exact ID match, rejecting separators or `..` and returning 404 for anything unlisted. |
+| Delete | Browser sends only the backup ID (`kind/name`); helper re-enumerates and deletes only an exact ID match, rejecting separators or `..` and returning 404 for anything unlisted. Deploy uploads are listed and deleted as the panel user (`runuser`), so a link in the home dir cannot lead root elsewhere. |
 | Password | `POST /api/v1/backups/delete` takes `{"id","password"}`; panel checks once via `Gate.Confirm` without starting or reading the 5-minute elevation window; wrong password counts toward lockout and logs (`login`/`confirm`). Deletion logs (`admin`/`backupDelete`) without the password. |
 | Permission | "System" area: View lists, Manage deletes. |
 
@@ -1240,7 +1242,7 @@ The performance threshold table keeps one row per metric while a row fits its ca
 | Topic | Rule |
 |---|---|
 | Pages | A page whose component is missing shows only its title and the install card, none of its other controls; the card says what is missing, then lists "Used by" and "Packages" as facts (the style of the WireGuard interface facts), VMware as numbered steps, commands in the shared command style with a copy button; also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
-| Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only accounts with manage rights on Host access get the button; others see the command. |
+| Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only one package job runs at a time; another gets 409 `packagesBusy`. Each `apt-get` runs in a systemd unit of its own (`owohost-apt-<command>`, via `systemd-run`) without a time limit, so restarting or updating the helper never cuts dpkg off; after 15 minutes, or when the helper stops, the request answers `packagesBusy` and the job goes on. Without `systemd-run`, `apt-get` runs directly. Only accounts with manage rights on Host access get the button; others see the command. |
 | Linux services | `owohost-vmrest` has `ConditionFileIsExecutable=/usr/bin/vmrest`; `owohost` only `Wants=` it; `stop-guests.sh` exits when vmrun is missing. Unit files are written only by `owohostctl install`, so installed hosts need it once more. |
 | Install | Workstation is optional. Without it `owohostctl install` asks for no VM directory and no protected VM, and `owohost-guests` gets no `RequiresMountsFor`. Running `install` again after adding Workstation asks for them. |
 | Health check | Without Workstation `owohostctl doctor` lists it as optional, for information only, says how to add it and skips vmrest and the protection check. The overall result is not affected. |

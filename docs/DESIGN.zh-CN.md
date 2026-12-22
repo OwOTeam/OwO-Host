@@ -473,11 +473,13 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |通道|只监听 Unix 套接字 `/run/owohost-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
 |白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
-|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
+|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改，名为 `sudo`、`wheel` 的用户和组也不能新建或管理。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
 |面板一侧|接口都要登录并有相应权限（FR-060），写操作还要再次输入自己的密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
-|串行|辅助服务同一时间只执行一个写操作|
+|能用 sudo 的账户|`sudo` 或 `wheel` 组的成员（主组或附加组都算）。设置密码、公钥、SSH 登录方式，签发证书和删除，都要在 `current` 里带上该账户的当前密码，由辅助服务自己用 `unix_chkpwd` 核对，因为能以这个账户登录就等于 root。拒绝时返回：`sudoPassword`（没带）、`sudoWrongPassword`、`sudoNoPassword`（账户没有密码，只能在宿主机上改）、`sudoLocked`（429：同一账户输错 5 次锁定 1 分钟）。查看公钥不受限|
+|串行|辅助服务同一时间只执行一个写操作。软件包任务（安装组件和 Cockpit、清理软件包）另算：彼此之间一次一个，其他修改不用等它们（FR-075）|
+|限制|程序超时时连同子进程一起结束；输出最多读 64 MiB。停止时不再接新请求，等正在执行的修改做完，最多 80 秒（`KillMode=mixed`、`TimeoutStopSec=90`）|
 
-威胁变化：面板被攻破时，攻击者能借这些操作建一个能 SSH 登录的用户，但拿不到 root（不能动系统组和 root）。这比网页终端（已是面板用户权限）多出的就是“新建用户”和“改 sshd”。所以它和终端一样默认关闭。
+威胁变化：面板被攻破时，攻击者能借这些操作建一个能 SSH 登录的用户，但拿不到 root（不能动系统组和 root，没有密码也动不了能用 sudo 的账户）。这比网页终端（已是面板用户权限）多出的就是“新建用户”和“改 sshd”。所以它和终端一样默认关闭。
 
 ### WireGuard
 
@@ -485,7 +487,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |操作|规则|
 |---|---|
-|安装|走组件安装（FR-075）：有 `apt-get` 时安装 `wireguard-tools iptables qrencode`（不装推荐包），最长 10 分钟；没有 apt 时提示手动安装|
+|安装|走组件安装（FR-075）：有 `apt-get` 时安装 `wireguard-tools iptables qrencode`（不装推荐包）；没有 apt 时提示手动安装|
 |新建接口|名称 1–15 位字母、数字和 `_=+.-`；服务端地址是 IPv4 主机地址带前缀（如 `10.8.0.1/24`，前缀 16–30），可再加一个 IPv6 地址（FR-076）；端口 1–65535，不和其他接口重复；对外地址写进客户端配置，从识别出的地址里选或自己填（FR-076）；客户端路由默认是本接口的网段，可填 `0.0.0.0/0` 走全部流量；可选 DNS。建好后 `systemctl enable --now wg-quick@<接口>`|
 |添加用户|名称不超过 40 字且不重名；地址自动取网段里下一个空闲地址，也可指定；可粘贴客户端自己生成的公钥，否则由服务端生成密钥对；服务端生成的私钥存在辅助服务的状态里（root 0600），之后可再次下载配置或显示二维码，每次都要再输自己的密码并留记录；新用户各有一把预共享密钥|
 |停用、启用、删除用户|改状态后重新生成配置；接口在运行时用 `wg syncconf` 套用 `wg-quick strip` 的结果，已连接的其他用户不断线。这份结果临时写在 `/etc/wireguard` 里、用完即删：Ubuntu 26.04 起 AppArmor 只允许 `wg` 读这个目录|
@@ -525,7 +527,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |新建用户|`useradd --create-home --user-group --shell /bin/bash [--groups …]`；名称 `^[a-z_][a-z0-9_-]{0,31}$`；可选密码 10–128 字，经 `chpasswd` 的标准输入传入；可同时设 SSH 登录方式|
 |删除用户|输入名称确认；`userdel`，可选一并删除主目录；同时吊销此用户的全部证书并移除 SSH 设置（否则以后同名的新用户会继承）|
 |设置密码|10–128 字，经 `chpasswd` 的标准输入传入；已建立的连接不断开|
-|登录公钥|整体替换 `<主目录>/.ssh/authorized_keys`。每个非空、非 `#` 的行必须是一把公钥（可带选项），最多 100 把；不合格时指出行号，什么也不写。读写都用 `runuser -u <用户> --` 以该用户身份执行（`cat`；`test -d` 主目录，没有时说明“没有主目录”；`mkdir -p -m 700`、`dd` 写到旁边的临时文件、`chmod 600`、`mv -f` 换上），用户在主目录里放的链接因此碰不到别人的文件|
+|登录公钥|整体替换 `<主目录>/.ssh/authorized_keys`。每个非空、非 `#` 的行必须是一把公钥（可带选项），最多 100 把；不合格时指出行号，什么也不写。读写都用 `runuser -u <用户> --` 以该用户身份执行（`dd` 读取，最多 64 KiB，也不会卡在管道上，否则返回 `keysTooLarge`；`test -d` 主目录，没有时说明“没有主目录”；`mkdir -p -m 700`、`rm -f` 后用 `dd conv=excl` 写旁边的临时文件、`chmod 600`、`mv -f` 换上），用户在主目录里放的链接因此碰不到别人的文件|
 |用户组|`groupadd`、`groupdel`、`gpasswd -a/-d`；有用户把它当主组时 `groupdel` 会拒绝，原样提示|
 
 每个用户的 SSH 登录方式：沿用系统设置、禁止 SSH、只用密钥、只用密码、密钥或密码、密钥加密码（两步都要）。证书登录算“密钥”。
@@ -566,18 +568,18 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`PUT …/interfaces/{接口}`|`{"endpoint","listenPort","dns","routes"}`|
 |`GET`、`POST …/interfaces/{接口}/adopt`|接管预览；接管 `{"endpoint","dns","routes"}`|
 |`GET …/interfaces/{接口}/diagnose`、`POST …/repair`|诊断与日志；修复|
-|`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式）、组、sshd 状态|
-|`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome"}`|
-|`PUT …/users/{名称}/ssh`|`{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both"}`|
-|`PUT …/users/{名称}/password`|`{"password"}`|
-|`GET`、`PUT …/users/{名称}/keys`|公钥文件原文和每把公钥的类型、指纹、备注；`{"keys":"文件全文"}`|
+|`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式、`sudo`）、组、sshd 状态|
+|`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome","current?"}`|
+|`PUT …/users/{名称}/ssh`|`{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}`|
+|`PUT …/users/{名称}/password`|`{"password","current?"}`|
+|`GET`、`PUT …/users/{名称}/keys`|公钥文件原文和每把公钥的类型、指纹、备注；`{"keys":"文件全文","current?"}`|
 |`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true\|false}`|
-|`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
+|`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase","current?"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
 |`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销|
 
 ### 页面
 
-侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 上、对有“主机访问”权限的账户出现；辅助服务没启用时页面给出 `sudo owohostctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。
+侧栏新增分组“主机访问”：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 上、对有“主机访问”权限的账户出现；辅助服务没启用时页面给出 `sudo owohostctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。能用 sudo 的账户，这几个对话框和签发证书的表单里多一栏“当前密码”，其他账户没有。
 
 ## v0.8：防火墙
 
@@ -798,7 +800,7 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 
 ### USB 存储（FR-058）
 
-只在 Linux 上提供，由特权服务完成。只认挂在 USB 端口上的盘：`/sys/block/<盘>` 的路径里要有 USB 设备（如 `2-1.4`），内置硬盘和 NVMe 不列出。文件系统类型和卷标取自 udev 的记录（`/run/udev/data`），挂载情况取自宿主机 PID 1 的挂载表，因为特权服务自己在单独的挂载命名空间里（`PrivateTmp`）。
+只在 Linux 上提供，由特权服务完成。只认挂在 USB 端口上的盘：`/sys/block/<盘>` 的路径里要有 USB 设备（如 `2-1.4`），内置硬盘和 NVMe 不列出。文件系统类型和卷标取自 udev 的记录（`/run/udev/data`），挂载情况取自宿主机 PID 1 的挂载表，按设备号或来源设备对应（btrfs 用自己的设备号），因为特权服务自己在单独的挂载命名空间里（`PrivateTmp`）。
 
 |操作|做法|
 |---|---|
@@ -808,7 +810,7 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 
 规则：
 
-- 盘上任何一个挂载点不在 `/media/`、`/mnt/`、`/run/media/` 下（例如挂在 `/srv/vms` 的 USB 硬盘），整块盘标“系统在用”，所有操作都拒绝（`systemDisk`）。
+- 盘上任何一个挂载点不在 `/media/`、`/mnt/`、`/run/media/` 下（例如挂在 `/srv/vms` 的 USB 硬盘），整块盘标“系统在用”，所有操作都拒绝（`systemDisk`）。分区正被加密、LVM、RAID（`holders`）、交换空间，或跨多个设备且已挂载的 btrfs 使用时也一样；已导入的 ZFS 存储池识别不了。
 - 只挂载 vfat、exfat、ntfs、ext2/3/4、xfs、btrfs、f2fs、iso9660、udf、hfsplus；加密分区和 LVM 成员只列出。
 - 桌面已经自动挂载的分区照样显示，也能卸载。
 - 三个操作都改动主机，和其他特权操作一样要再次输入密码，并写进操作记录。
@@ -822,10 +824,10 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 能登录的账户（Linux）：
 
 - 设了密码的 root；
-- sudo 或 wheel 组的成员（主组或附加组都算）；
+- sudo 或 wheel 组的成员（主组或附加组都算），且这个组是系统组（GID 小于 1000）：Debian、Ubuntu 上后来自建的 wheel 组不算；
 - 面板“访问控制”里放行的用户（FR-060）。
 
-前两类是超级管理员，拥有面板全部权限，面板里不能降级：他们在宿主机上本来就能做任何事。密码已锁定（`!`、`*`）、为空、账户已过期的，以及 UID 不是 0 也不在 1000–59999 之间的系统账户，都不能登录。Windows 上能登录的是 Administrators 组的成员和放行的用户，账户停用或锁定时不能登录。
+前两类是超级管理员，拥有面板全部权限，面板里不能降级：他们在宿主机上本来就能做任何事。密码已锁定（`!`、`*`）、为空、账户已过期、密码超过最长使用天数和宽限天数的，以及 UID 不是 0 也不在 1000–59999 之间的系统账户，都不能登录。Windows 上能登录的是 Administrators 组的成员和放行的用户，账户停用或锁定时不能登录。
 
 **核对方式（M50 结论）。** Linux 上面板以普通用户运行，又开了 `NoNewPrivileges`，读不到 `/etc/shadow`，只能交给 root 辅助服务。比较过两种做法：
 
@@ -852,7 +854,7 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 
 ### 权限组（FR-060）
 
-超级管理员（见 FR-059）在“访问控制”页 `/access` 管理权限组，存在数据目录的 `access.json`。一个组有名称、四个板块的级别和成员；成员是用户名或系统用户组名，组里的人都算，以后加进系统组的人也算。账户在多个组里时，每个板块取最高的级别。至少在一个组里的账户才能登录。
+超级管理员（见 FR-059）在“访问控制”页 `/access` 管理权限组，存在数据目录的 `access.json`。一个组有名称、四个板块的级别和成员；成员是用户名或系统用户组名，组里的人都算，以后加进系统组的人也算。账户在多个组里时，每个板块取最高的级别。把账户加进这里列出的系统组，或新建名称或所属组已列在这里的账户，只有超级管理员能做（403 `superOnly`），否则能管理“主机访问”的人可以给自己加权限。至少在一个组里的账户才能登录。
 
 |板块|查看|操作|管理|
 |---|---|---|---|
@@ -1030,7 +1032,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |类别|大小怎么算|清理|
 |---|---|---|
 |软件包缓存|`/var/cache/apt/archives` 下的 `.deb`|`apt-get clean`|
-|不再需要的软件包|`apt-get --simulate --purge autoremove` 列出的包，`dpkg-query` 取安装大小|`apt-get --yes --purge autoremove`（不会删正在运行的内核）|
+|不再需要的软件包|`apt-get --simulate --purge autoremove` 列出的包，`dpkg-query` 取安装大小|`apt-get autoremove --yes --purge`（不会删正在运行的内核）|
 |旧系统日志|`/var/log/journal` 里已归档、且修改时间早于 14 天的文件，不含正在写的（只算清理真正会删掉的，清过之后显示为 0、按钮禁用）|`journalctl --vacuum-time=14d`|
 |崩溃报告|`/var/crash` 下的文件|逐个删除|
 
@@ -1192,7 +1194,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |项|规则|
 |---|---|
 |保留|最新的部署前备份（当前版本的回滚靠它）和正在运行的版本对应的上传目录不能删，页面上标“保留”|
-|删除|浏览器只发备份的 ID（类型/名称），特权服务重新列一遍，按 ID 找到才删；名称里不能有路径分隔符或 `..`，未列出的一律 404|
+|删除|浏览器只发备份的 ID（类型/名称），特权服务重新列一遍，按 ID 找到才删；名称里不能有路径分隔符或 `..`，未列出的一律 404。部署上传以面板用户的身份列出和删除（`runuser`），家目录里的链接因此不会把 root 引到别处|
 |密码|`POST /api/v1/backups/delete` 带 `{"id","password"}`，面板用 `Gate.Confirm` 核对这一次，不开启也不使用 5 分钟的再次验证；输错和登录失败一样计入锁定，写入操作记录（`login`/`confirm`）。删除写入操作记录（`admin`/`backupDelete`），不记密码|
 |权限|“系统”板块：查看能列出，管理才能删|
 
@@ -1242,7 +1244,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |项|规则|
 |---|---|
 |页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；卡片先说明缺什么，再用字段列表（与 WireGuard 页的接口信息同一样式）写出“用于”和“软件包”；VMware 写成编号步骤，命令用共用的命令样式并附复制按钮；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。概览在缺 VMware 时提示并隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
-|安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
+|安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。同一时间只有一个软件包任务，再来的返回 409 `packagesBusy`。每条 `apt-get` 都用 `systemd-run` 放进自己的 systemd 单元（`owohost-apt-<命令>`）运行，不限时间，重启或更新辅助服务都不会打断 dpkg；等满 15 分钟或辅助服务要停止时，请求返回 `packagesBusy`，任务继续做完。没有 `systemd-run` 时直接运行。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
 |Linux 服务|owohost-vmrest 带 `ConditionFileIsExecutable=/usr/bin/vmrest`，owohost 只 `Wants=` 它；`stop-guests.sh` 找不到 vmrun 时直接退出。服务文件只在 `owohostctl install` 时写入，已装好的机器重新安装一次才换上|
 |安装|Workstation 是可选的。没有它时 `owohostctl install` 不问虚拟机目录和要保护的虚拟机，`owohost-guests` 里不写 `RequiresMountsFor`；装上后再运行一次 `install` 会补问|
 |体检|没有 Workstation 时 `owohostctl doctor` 把它列为可选组件，只作提示并说明怎么加上，不检查 vmrest 和虚拟机保护，也不影响总结果|
