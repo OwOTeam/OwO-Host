@@ -51,7 +51,7 @@ try {
   assert(await add.isDisabled(), "a protected stop waits for its name");
   await form.getByLabel("prod 是受保护的虚拟机，输入它的名称确认按计划中断它").fill("prod");
   await add.click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("计划任务已保存。").waitFor();
   assert.deepEqual(sent[0][2].days.sort(), [2, 3, 4, 5, 6]);

@@ -66,7 +66,7 @@ try {
   await page.getByText("今晚维护").waitFor();
 
   await page.getByRole("button", { name: "生成配对码" }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("K7Q2M9XB").waitFor();
 

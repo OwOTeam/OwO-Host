@@ -43,18 +43,18 @@ try {
   await row("owohost-migrate").getByRole("button", { name: "删除" }).click();
   const dialog = page.getByRole("dialog", { name: "删除这个备份？" });
   await dialog.getByText("773 MiB").waitFor();
-  await dialog.getByRole("textbox", { name: "密码" }).fill("guess");
+  await dialog.getByRole("textbox", { name: "密码", exact: true }).fill("guess");
   await dialog.getByRole("button", { name: "删除" }).click();
   await dialog.getByRole("alert").filter({ hasText: /\S/ }).waitFor(); // says why
-  assert.equal(await dialog.getByRole("textbox", { name: "密码" }).inputValue(), "", "the wrong password is cleared");
-  await dialog.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  assert.equal(await dialog.getByRole("textbox", { name: "密码", exact: true }).inputValue(), "", "the wrong password is cleared");
+  await dialog.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await dialog.getByRole("button", { name: "删除" }).click();
   await page.getByText("已删除 /var/backups/owohost-migrate/20261216-010046，释放 773 MiB。").waitFor();
   await page.getByRole("heading", { name: "共 3 项，90 MiB，可删除 30 MiB" }).waitFor();
 
   // The next delete asks again: the password is not remembered.
   await row("owohost-20261218-0205").getByRole("button", { name: "删除" }).click();
-  assert.equal(await page.getByRole("dialog").getByRole("textbox", { name: "密码" }).inputValue(), "");
+  assert.equal(await page.getByRole("dialog").getByRole("textbox", { name: "密码", exact: true }).inputValue(), "");
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
   assert.deepEqual(tries.map((t) => t.id), ["migrate/20261216-010046", "migrate/20261216-010046"]);
 

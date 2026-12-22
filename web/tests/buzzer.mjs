@@ -42,7 +42,7 @@ try {
   assert(await card.getByRole("button", { name: "试听" }).isDisabled(), "a bad pattern cannot be played");
   await notes.fill("880:200 0:100 440:400");
   await card.getByRole("button", { name: "试听" }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("已播放。").waitFor();
   assert.deepEqual(tests, [[{ hz: 880, ms: 200 }, { hz: 0, ms: 100 }, { hz: 440, ms: 400 }]]);

@@ -64,7 +64,7 @@ try {
   const confirm = page.getByRole("dialog", { name: "安装 WireGuard？" });
   await confirm.getByText("wireguard-tools、iptables、qrencode", { exact: false }).waitFor();
   await confirm.getByRole("button", { name: "安装", exact: true }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("WireGuard 已安装").waitFor();
   await page.getByText("wireguard-tools v1.0.20210914").waitFor();

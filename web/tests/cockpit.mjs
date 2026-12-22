@@ -40,7 +40,7 @@ try {
   const confirm = page.getByRole("dialog", { name: "安装 Cockpit？" });
   await confirm.getByText("NetworkManager", { exact: false }).waitFor();
   await confirm.getByRole("button", { name: "在后台安装" }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("Cockpit 已安装并启动。").waitFor();
   await card.getByRole("link", { name: "打开 Cockpit" }).waitFor({ timeout: 15000 });

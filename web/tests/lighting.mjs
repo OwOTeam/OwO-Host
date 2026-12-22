@@ -31,7 +31,7 @@ try {
 
   // Turning a light off asks for the password once, then the preview goes dark and the choice is kept.
   await cards.nth(1).getByRole("button", { name: "关灯" }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("灯光已更新").waitFor();
   await cards.nth(1).getByText("开机时关灯").waitFor();

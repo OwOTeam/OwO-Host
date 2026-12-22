@@ -63,7 +63,7 @@ try {
   assert.deepEqual(posts, []);
   await row("不再需要的软件包").getByRole("button", { name: "清理" }).click();
   await confirm.getByRole("button", { name: "清理" }).click();
-  await page.getByRole("textbox", { name: "密码" }).fill(devPassword);
+  await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("已清理不再需要的软件包，释放约 410 MiB。").waitFor();
   assert.deepEqual(posts, ["autoremove"]);
