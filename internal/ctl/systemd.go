@@ -260,7 +260,7 @@ func (s *systemd) UninstallNotes(purge bool) (before, after string) {
 		return "", ""
 	}
 	if purge {
-		return i18n.T("This also deletes %s for good: the key of the SSH certificate authority and the panel's WireGuard records.", s.adminState()),
+		return i18n.T("This also deletes %s for good: the key of the SSH certificate authority, and the panel's WireGuard records and configuration backups.", s.adminState()),
 			i18n.T("Kept: /etc/wireguard, and WireGuard, the firewall and internal DNS as they are set up now. SSH certificates already issued stay valid until they expire.")
 	}
 	return "", i18n.T("Kept: %s, with the key of the SSH certificate authority and the panel's WireGuard records. A new installation uses them again; delete the folder yourself if you no longer need them.", s.adminState())

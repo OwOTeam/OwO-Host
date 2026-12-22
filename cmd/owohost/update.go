@@ -52,7 +52,7 @@ func applyUpdate(args []string) error {
 	if err != nil {
 		return fmt.Errorf("apply update: %w", err)
 	}
-	fmt.Println("Updated to", tag+". Restart the panel; the old program is kept as", *exe+".previous")
+	fmt.Println("Updated to", tag+". Restart owohost-admin (Linux), then the panel; the old program is kept as", *exe+".previous")
 	return nil
 }
 
@@ -94,6 +94,6 @@ func rollbackUpdate(args []string) error {
 	if err := update.Rollback(*exe); err != nil {
 		return fmt.Errorf("rollback: %w", err)
 	}
-	fmt.Println("Swapped with the previous program. Restart the panel.")
+	fmt.Println("Swapped with the previous program. Restart owohost-admin (Linux), then the panel.")
 	return nil
 }
