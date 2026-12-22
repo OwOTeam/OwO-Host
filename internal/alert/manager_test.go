@@ -53,18 +53,29 @@ func newManager(t *testing.T, dir string, urls ...string) (*Manager, *Inputs) {
 	return m, in
 }
 
+// tick evaluates once and lets the channels have what is waiting for them.
+func tick(m *Manager) {
+	m.Tick(context.Background())
+	drain(m)
+}
+
+func drain(m *Manager) {
+	for len(m.queue) > 0 {
+		m.deliver(context.Background(), <-m.queue)
+	}
+}
+
 func TestManagerSendsOnceAndRecordsTheHistory(t *testing.T) {
 	good, bad := newReceiver(200), newReceiver(500)
 	defer good.srv.Close()
 	defer bad.srv.Close()
 	m, in := newManager(t, t.TempDir(), good.srv.URL, bad.srv.URL)
-	ctx := context.Background()
 
 	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
-	m.Tick(ctx)
+	tick(m)
 	in.Now, in.Machines = t0.Add(5*time.Second), []Machine{{ID: "1", Name: "prod", Power: "poweredOff", Protected: true}}
-	m.Tick(ctx)
-	m.Tick(ctx) // nothing changed: nothing is sent
+	tick(m)
+	tick(m) // nothing changed: nothing is sent
 
 	if good.count() != 1 || !strings.Contains(good.bodies[0], "[严重] 虚拟机 prod 意外停止") {
 		t.Fatalf("good channel: %v", good.bodies)
@@ -86,7 +97,7 @@ func TestManagerSendsOnceAndRecordsTheHistory(t *testing.T) {
 	}
 	// Recovery is announced too, and the history lists newest first.
 	in.Now, in.Machines = t0.Add(time.Minute), []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
-	m.Tick(ctx)
+	tick(m)
 	v = m.View()
 	if good.count() != 2 || len(v.Active) != 0 || len(v.History) != 2 || v.History[0].Kind != "resolved" {
 		t.Fatalf("%d %+v", good.count(), v)
@@ -97,9 +108,9 @@ func TestHistorySurvivesARestartAndRotates(t *testing.T) {
 	dir := t.TempDir()
 	m, in := newManager(t, dir)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
-	m.Tick(context.Background())
+	tick(m)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOff"}}
-	m.Tick(context.Background())
+	tick(m)
 	again, _ := newManager(t, dir)
 	if h := again.View().History; len(h) != 1 || h[0].Key != "vm:1" {
 		t.Fatalf("%+v", h)
@@ -117,9 +128,9 @@ func TestHistorySurvivesARestartAndRotates(t *testing.T) {
 func TestNoChannelsStillTracksAlerts(t *testing.T) {
 	m, in := newManager(t, "")
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
-	m.Tick(context.Background())
+	tick(m)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOff"}}
-	m.Tick(context.Background())
+	tick(m)
 	v := m.View()
 	if len(v.Channels) != 0 || len(v.Active) != 1 || v.History[0].Delivered != 0 {
 		t.Fatalf("the page must still show the alert without any channel: %+v", v)
@@ -163,9 +174,9 @@ func TestFirstRunCreatesTheDataDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "not", "yet")
 	m, in := newManager(t, dir)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
-	m.Tick(context.Background())
+	tick(m)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOff"}}
-	m.Tick(context.Background())
+	tick(m)
 	again, _ := newManager(t, dir)
 	if len(again.View().History) != 1 {
 		t.Fatal("the alert must be saved even though the directory did not exist")
@@ -176,15 +187,72 @@ func TestWatchersHearOnlyChanges(t *testing.T) {
 	m, in := newManager(t, t.TempDir())
 	var heard []int
 	m.OnChange(func(active []Alert) { heard = append(heard, len(active)) })
-	ctx := context.Background()
 	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
-	m.Tick(ctx)
+	tick(m)
 	in.Now, in.Machines = t0.Add(5*time.Second), []Machine{{ID: "1", Name: "prod", Power: "poweredOff", Protected: true}}
-	m.Tick(ctx)
-	m.Tick(ctx)
+	tick(m)
+	tick(m)
 	in.Now, in.Machines = t0.Add(time.Minute), []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
-	m.Tick(ctx)
+	tick(m)
 	if fmt.Sprint(heard) != "[1 0]" {
 		t.Fatalf("heard %v", heard)
+	}
+}
+
+// A channel that hangs must not keep the lights and the buzzer, or the next reading, waiting.
+func TestADeadChannelDelaysNothingElse(t *testing.T) {
+	release := make(chan struct{})
+	dead := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer dead.Close()
+	defer close(release)
+	dir := t.TempDir()
+	m, in := newManager(t, dir, dead.URL)
+	heard := make(chan int, 4)
+	m.OnChange(func(active []Alert) { heard <- len(active) })
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	readings := 0
+	var during View
+	m.Sleep = func(context.Context, time.Duration) {
+		readings++
+		power := "poweredOn"
+		if readings%2 == 1 {
+			power = "poweredOff"
+		}
+		in.Machines = []Machine{{ID: "1", Name: "prod", Power: power}}
+		if readings == 4 {
+			during = m.View()
+			stop()
+		}
+	}
+	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOn"}}
+	m.Run(ctx)
+	if got := fmt.Sprint(<-heard, <-heard, <-heard); got != "1 0 1" {
+		t.Fatal(got)
+	}
+	if h := during.History; len(h) != 3 || !h[0].Pending || h[0].Failed != 0 {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestPendingRecordsAreSettled(t *testing.T) {
+	good := newReceiver(200)
+	defer good.srv.Close()
+	dir := t.TempDir()
+	m, _ := newManager(t, dir, good.srv.URL)
+	event := func(key string) Event { return Event{Alert: Alert{Key: key}, Kind: "firing", At: t0} }
+	m.send(event("sent"))
+	drain(m)
+	m.send(event("lost")) // and the panel stops here
+	again, _ := newManager(t, dir)
+	h := again.View().History
+	if len(h) != 2 || h[0].Key != "lost" || h[0].Pending || h[0].Failed != 1 || h[1].Pending || h[1].Delivered != 1 {
+		t.Fatalf("%+v", h)
+	}
+	for i := range maxQueue + 1 { // one is waiting already
+		m.send(event(fmt.Sprint(i)))
+	}
+	if h := m.View().History; len(m.queue) != maxQueue || h[0].Pending || h[0].Failed != 1 || !h[2].Pending {
+		t.Fatalf("what does not fit counts as failed: %d %+v", len(m.queue), h[:3])
 	}
 }

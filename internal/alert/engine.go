@@ -68,11 +68,13 @@ type Event struct {
 type Machine struct {
 	ID, Name, Power string
 	Protected       bool
+	Busy            bool // an operation of the panel holds it; whether it stopped is judged afterwards
 }
 
 type Volume struct {
 	Path    string
 	Percent float64
+	Unread  bool // it is there, but its usage could not be read
 }
 
 // Drive is what a physical drive says about itself.
@@ -101,6 +103,7 @@ type VMReading struct {
 	ID            string
 	Name          string
 	Running       bool
+	PowerUnknown  bool     // Running says nothing: the power state could not be read
 	CPU           *float64 // percent of the VM's vCPUs
 	MemoryPercent *float64 // percent of configured memory limit
 	DiskBytes     *uint64  // total file space on the host
@@ -113,11 +116,12 @@ type Inputs struct {
 	Now             time.Time
 	Machines        []Machine
 	InventoryStatus string
-	InventoryKnown  bool // a clean inventory has been read at least once
-	Volumes         []Volume
-	Drives          []Drive // nil while nothing could be read
+	InventoryKnown  bool     // a clean inventory has been read at least once
+	Volumes         []Volume // nil while nothing could be read
+	Drives          []Drive  // nil while nothing could be read
 	LoginFailures   []LoginFailure
-	// PowerDone is when the panel last carried out a power action on each VM successfully.
+	// PowerDone is when the panel last did something to each VM that changes its power state, also
+	// if it stopped waiting for the end of it.
 	PowerDone map[string]time.Time
 	// UpdateTag is the newer version that can be installed, or "".
 	UpdateTag string
@@ -237,6 +241,9 @@ func (e *Engine) vms(in Inputs, fire fireFunc, resolve resolveFunc) {
 		seen[m.ID] = true
 		key := "vm:" + m.ID
 		switch on := m.Power == "poweredOn"; {
+		case m.Power == "unknown" || m.Busy:
+			// One unanswered question is not a stop, and a restart, a revert or a slow shutdown from
+			// this panel is judged once it is over.
 		case on:
 			resolve(key, i18n.M("%s is running again", m.Name))
 			e.wasOn[m.ID] = true
@@ -262,7 +269,7 @@ func (e *Engine) vms(in Inputs, fire fireFunc, resolve resolveFunc) {
 	for id := range e.wasOn {
 		if !seen[id] {
 			delete(e.wasOn, id)
-			delete(e.active, "vm:"+id)
+			resolve("vm:"+id, i18n.M("It is no longer in the VM inventory"))
 		}
 	}
 	e.primed = true
@@ -272,8 +279,11 @@ func (e *Engine) inventory(in Inputs, fire fireFunc, resolve resolveFunc) {
 	reason, bad := inventoryProblem[in.InventoryStatus]
 	if !bad {
 		e.inventoryBad = time.Time{}
-		if in.InventoryStatus == "connected" || in.InventoryStatus == "partial" {
+		switch in.InventoryStatus {
+		case "connected", "partial":
 			resolve("inventory", i18n.M("The VM inventory can be read again"))
+		case "unconfigured": // a host without VMware Workstation is fine
+			resolve("inventory", i18n.M("VMware Workstation is not installed on this host any more"))
 		}
 		return
 	}
@@ -317,6 +327,9 @@ func (e *Engine) checkMetric(key string, rule Rule, value, clearBelow float64, n
 }
 
 func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
+	if in.Volumes == nil {
+		return
+	}
 	rule := e.activeThresholds(in).Host.Disk
 	present := map[string]bool{}
 	for _, v := range in.Volumes {
@@ -325,6 +338,9 @@ func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
 		if !rule.Enabled {
 			delete(e.overSince, key)
 			resolve(key, i18n.M("Threshold rule disabled"))
+			continue
+		}
+		if v.Unread {
 			continue
 		}
 		clearBelow := max(0, rule.Value-5)
@@ -338,8 +354,7 @@ func (e *Engine) disks(in Inputs, fire fireFunc, resolve resolveFunc) {
 	}
 	for key := range e.active {
 		if strings.HasPrefix(key, "disk:") && !present[key] {
-			delete(e.active, key)
-			delete(e.overSince, key)
+			resolve(key, i18n.M("The disk is no longer mounted"))
 		}
 	}
 	for key := range e.overSince {
@@ -427,6 +442,9 @@ func (e *Engine) vmMetrics(in Inputs, fire fireFunc, resolve resolveFunc) {
 			if !rule.Enabled {
 				delete(e.overSince, key)
 				resolve(key, i18n.M("Threshold rule disabled"))
+				return
+			}
+			if !allowStopped && m.PowerUnknown {
 				return
 			}
 			if !allowStopped && !m.Running {
@@ -544,7 +562,7 @@ func (e *Engine) drives(in Inputs, fire fireFunc, resolve resolveFunc) {
 	}
 	for key := range e.active {
 		if strings.HasPrefix(key, "smart-") && !present[key] {
-			delete(e.active, key) // the drive was taken out
+			resolve(key, i18n.M("The drive is no longer connected"))
 		}
 	}
 }

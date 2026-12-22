@@ -11,6 +11,7 @@ import (
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
 	"owohost/internal/monitor"
+	"owohost/internal/power"
 	"owohost/internal/update"
 	"owohost/internal/vmstats"
 )
@@ -26,7 +27,7 @@ func alertChannels() []alert.Channel {
 }
 
 // alertInputs gathers what the rules look at from the panel's own monitors.
-func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vmstats.Sampler, thresholds *alert.ThresholdStore, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string, peers func() []alert.Peer, dns func() *alert.DNS) func(time.Time) alert.Inputs {
+func alertInputs(machines *inventory.Monitor, operations *power.Service, vmwareMissing func() bool, hosts *monitor.Monitor, usage *vmstats.Sampler, thresholds *alert.ThresholdStore, record *journal.Journal, updater *update.Updater, drives *diskhealth.Monitor, protected []string, peers func() []alert.Peer, dns func() *alert.DNS) func(time.Time) alert.Inputs {
 	return func(now time.Time) alert.Inputs {
 		snap := machines.Snapshot()
 		in := alert.Inputs{
@@ -35,22 +36,29 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vms
 			InventoryKnown:  !snap.Updated.IsZero(),
 			PowerDone:       map[string]time.Time{},
 		}
+		if snap.Status != "connected" && snap.Status != "partial" && vmwareMissing() {
+			in.InventoryStatus, snap.Machines = "unconfigured", nil
+		}
 		if thresholds != nil {
 			in.Thresholds = thresholds.Get()
 		}
 		names := make(map[string]string, len(snap.Machines))
-		running := make(map[string]bool, len(snap.Machines))
+		states := make(map[string]string, len(snap.Machines))
 		for _, m := range snap.Machines {
 			names[m.ID] = m.Name
-			running[m.ID] = m.Power == "poweredOn"
-			in.Machines = append(in.Machines, alert.Machine{ID: m.ID, Name: m.Name, Power: m.Power, Protected: slices.Contains(protected, m.Name) || slices.Contains(protected, m.File)})
+			states[m.ID] = m.Power
+			in.Machines = append(in.Machines, alert.Machine{ID: m.ID, Name: m.Name, Power: m.Power, Protected: slices.Contains(protected, m.Name) || slices.Contains(protected, m.File),
+				Busy: operations != nil && operations.Busy(m.ID)})
 		}
 		view, _ := hosts.View()
 		if view.Storage != nil {
+			in.Volumes = []alert.Volume{}
 			for _, v := range view.Storage.Volumes {
+				volume := alert.Volume{Path: v.Path, Unread: v.Capacity == nil}
 				if v.Capacity != nil {
-					in.Volumes = append(in.Volumes, alert.Volume{Path: v.Path, Percent: v.Capacity.Percent})
+					volume.Percent = v.Capacity.Percent
 				}
+				in.Volumes = append(in.Volumes, volume)
 			}
 		}
 		if n := len(view.History); n > 0 {
@@ -85,7 +93,7 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vms
 		}
 		if usage != nil {
 			for _, u := range usage.Latest() {
-				r := alert.VMReading{ID: u.ID, Name: names[u.ID], Running: running[u.ID]}
+				r := alert.VMReading{ID: u.ID, Name: names[u.ID], Running: states[u.ID] == "poweredOn", PowerUnknown: states[u.ID] == "unknown"}
 				if u.Space != nil {
 					total := u.Space.Total
 					r.DiskBytes = &total
@@ -112,7 +120,7 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vms
 		in.Drives = alertDrives(drives)
 		for _, e := range record.Recent("", 500) {
 			switch {
-			case e.Kind == "power" && e.Result == "ok" && e.At.After(in.PowerDone[e.VMID]):
+			case changedPower(e) && e.At.After(in.PowerDone[e.VMID]):
 				in.PowerDone[e.VMID] = e.At
 			case e.Kind == "login" && (e.Result == "wrongPassword" || e.Result == "locked"):
 				in.LoginFailures = append(in.LoginFailures, alert.LoginFailure{At: e.At, Client: e.Client})
@@ -125,6 +133,19 @@ func alertInputs(machines *inventory.Monitor, hosts *monitor.Monitor, usage *vms
 		in.DNS = dns()
 		return in
 	}
+}
+
+// changedPower tells whether a journal entry explains that a machine is not running any more. A guest
+// may take longer to shut down than the panel waits ("offline"), and reverting to a snapshot taken
+// while the machine was off turns it off, whatever vmrun reports in the end.
+func changedPower(e journal.Entry) bool {
+	switch e.Kind {
+	case "power":
+		return e.Result == "ok" || e.Result == "offline"
+	case "vm":
+		return e.Action == "revert" && (e.Result == "ok" || e.Result == "offline" || e.Result == "upstreamError")
+	}
+	return false
 }
 
 // driveTroubles words the problems worth a message. Replaced sectors alone are only shown on the

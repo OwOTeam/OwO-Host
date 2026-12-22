@@ -1,7 +1,6 @@
 package alert
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,11 +70,10 @@ func (s *NoticeStore) Save(next NoticeOptions) error {
 	return nil
 }
 
-// Announce sends a one-off event to every channel and keeps it in the history. It waits for the
-// retries, so callers run it on its own goroutine.
-func (m *Manager) Announce(ctx context.Context, e Event) {
+// Announce sends a one-off event to every channel and keeps it in the history. Like an alert it goes
+// through the queue, so nobody waits for the channels.
+func (m *Manager) Announce(e Event) {
 	e.Kind = Notice
-	delivered, failed := m.deliver(ctx, e)
-	slog.Info("notice", "key", e.Key, "delivered", delivered, "failed", failed)
-	m.record(Record{Event: e, Delivered: delivered, Failed: failed})
+	slog.Info("notice", "key", e.Key)
+	m.send(e)
 }

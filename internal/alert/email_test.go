@@ -350,9 +350,9 @@ func TestManagerSendsAlertMailAndTestsUnsavedSettings(t *testing.T) {
 	m.SetEmail(set)
 
 	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOn", Protected: true}}
-	m.Tick(context.Background())
+	tick(m)
 	in.Machines = []Machine{{ID: "1", Name: "prod", Power: "poweredOff", Protected: true}}
-	m.Tick(context.Background())
+	tick(m)
 	if got := relay.Sent(); len(got) != 1 {
 		t.Fatalf("%d messages", len(got))
 	}
@@ -402,9 +402,9 @@ func TestWebhooksAndMailKeepSeparateStatus(t *testing.T) {
 	set.Username, set.Password = "", ""
 	m.SetEmail(set)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
-	m.Tick(context.Background())
+	tick(m)
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOff"}}
-	m.Tick(context.Background())
+	tick(m)
 	v := m.View()
 	if len(v.Channels) != 2 || !v.Channels[0].OK || !v.Channels[1].OK || v.History[0].Delivered != 2 {
 		t.Fatalf("%+v", v)
@@ -413,7 +413,7 @@ func TestWebhooksAndMailKeepSeparateStatus(t *testing.T) {
 	hook.status = 500
 	hook.mu.Unlock()
 	in.Machines = []Machine{{ID: "1", Name: "a", Power: "poweredOn"}}
-	m.Tick(context.Background())
+	tick(m)
 	v = m.View()
 	if v.Channels[0].OK || !v.Channels[1].OK || v.History[0].Delivered != 1 || v.History[0].Failed != 1 {
 		t.Fatalf("one channel failing must not hide the other: %+v", v)

@@ -55,6 +55,12 @@ func (s *Service) Hold(id string) (release func(), ok bool) {
 	return func() { s.busy.Delete(id) }, true
 }
 
+// Busy reports whether an operation holds the machine right now.
+func (s *Service) Busy(id string) bool {
+	_, held := s.busy.Load(id)
+	return held
+}
+
 // Do requires the machine's name as confirmation before interrupting a protected machine.
 func (s *Service) Do(ctx context.Context, m inventory.Machine, action, confirm string) string {
 	r, known := rules[action]

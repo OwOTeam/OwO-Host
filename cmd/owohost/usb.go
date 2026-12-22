@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"owohost/internal/alert"
 	"owohost/internal/devices"
 	"owohost/internal/i18n"
@@ -10,7 +9,7 @@ import (
 
 // reportUSB keeps a USB device coming or going in the operations journal and, when turned on,
 // sends it to the alert channels.
-func reportUSB(ctx context.Context, c devices.Change, record *journal.Journal, alerts *alert.Manager, notices *alert.NoticeStore) {
+func reportUSB(c devices.Change, record *journal.Journal, alerts *alert.Manager, notices *alert.NoticeStore) {
 	name := c.Device.Name
 	if name == "" {
 		name = c.Device.Manufacturer
@@ -32,6 +31,6 @@ func reportUSB(ctx context.Context, c devices.Change, record *journal.Journal, a
 	}
 	record.Add(journal.Entry{At: c.At, Kind: "device", VM: name, Action: action, Detail: detail, Result: "ok"})
 	if notices.Get().USB {
-		go alerts.Announce(ctx, alert.Event{Alert: alert.NewAlert("usb:"+c.Device.ID, alert.Info, i18n.M(title), i18n.M("%s (%s)", device, detail), c.At), At: c.At})
+		alerts.Announce(alert.Event{Alert: alert.NewAlert("usb:"+c.Device.ID, alert.Info, i18n.M(title), i18n.M("%s (%s)", device, detail), c.At), At: c.At})
 	}
 }

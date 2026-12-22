@@ -92,6 +92,7 @@
   "noticeSaved": "已保存通知设置",
   "noticeOff": "已关闭 USB 通知",
   "alertDelivered": "{ok} 个渠道",
+  "alertDelivering": "正在发送……",
   "alertDeliveredNone": "无渠道",
   "alertDeliveredFailed": "{ok} 个成功，{failed} 个失败",
   "alertLoadFailed": "无法读取告警状态",

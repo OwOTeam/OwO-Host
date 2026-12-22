@@ -1,7 +1,6 @@
 package alert
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,8 @@ func TestAnnounceSendsANoticeAndKeepsItOutOfTheActiveList(t *testing.T) {
 	r := newReceiver(200)
 	defer r.srv.Close()
 	m, _ := newManager(t, "", r.srv.URL)
-	m.Announce(context.Background(), Event{Alert: Alert{Key: "usb:1-2", Severity: Info, Title: "USB 设备已接入", Detail: "SanDisk Ultra"}, At: t0})
+	m.Announce(Event{Alert: Alert{Key: "usb:1-2", Severity: Info, Title: "USB 设备已接入", Detail: "SanDisk Ultra"}, At: t0})
+	drain(m)
 	if r.count() != 1 || !strings.HasPrefix(r.bodies[0], "OwO! Host 通知 · debian\n[提示] USB 设备已接入") {
 		t.Fatalf("%v", r.bodies)
 	}

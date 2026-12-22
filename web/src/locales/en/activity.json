@@ -92,6 +92,7 @@
   "noticeSaved": "Notification settings saved",
   "noticeOff": "USB notifications turned off",
   "alertDelivered": "Channels: {ok}",
+  "alertDelivering": "Sending…",
   "alertDeliveredNone": "No channel",
   "alertDeliveredFailed": "{ok} delivered, {failed} failed",
   "alertLoadFailed": "Cannot read alert status",

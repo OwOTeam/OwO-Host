@@ -15,6 +15,7 @@ interface HistoryEntry extends AlertItem {
   at: string;
   delivered: number;
   failed: number;
+  pending?: boolean; // the channels are still being tried
 }
 interface Channel {
   label: string;
@@ -68,6 +69,7 @@ const when = new Intl.DateTimeFormat(locale, {
 const tone = (s: string) => (s === "info" ? "idle" : "hold");
 
 function delivery(r: HistoryEntry) {
+  if (r.pending) return t.alertDelivering;
   if (r.delivered + r.failed === 0) return t.alertDeliveredNone;
   return r.failed
     ? fmt(t.alertDeliveredFailed, { ok: r.delivered, failed: r.failed })

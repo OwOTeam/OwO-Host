@@ -267,6 +267,12 @@ func run() error {
 			VMDir: *vmDir, File: filepath.Join(*dataDir, "places.json"),
 			Disks:    func() []places.Disk { return mountedDisks(ctx) },
 			Machines: func() []string { return machineFiles(m) },
+			Usage: func(path string) (total, free uint64) {
+				if u := host.Usage(ctx, path); u != nil {
+					total, free = u.Total, u.Free
+				}
+				return
+			},
 		}
 		machines := manage.New(client, operations, m, library, *vmDir)
 		machines.UsePlaces(folders)
@@ -307,7 +313,14 @@ func run() error {
 		os.Rename(filepath.Join(*dataDir, "thresholds.json"), filepath.Join(*dataDir, "thresholds.json.damaged"))
 		thresholds, _ = alert.OpenThresholds(*dataDir)
 	}
-	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, usage, thresholds, record, updater, drives, protected, peerAlerts(&peers), nameServer.last))
+	var vmwareInstalled func() bool
+	if *source == "vmware" {
+		// Looked up each time, so Workstation installed or removed later shows without a restart.
+		vmwareInstalled = func() bool { _, err := exec.LookPath(*vmrestProgram); return err == nil }
+	}
+	// A host without Workstation is a normal setup; a vmrest on another host is always expected.
+	vmwareMissing := func() bool { return vmwareInstalled != nil && client.Local() && !vmwareInstalled() }
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, operations, vmwareMissing, hostMonitor, usage, thresholds, record, updater, drives, protected, peerAlerts(&peers), nameServer.last))
 	httpapi.RegisterAlerts(mux, alerts)
 	httpapi.RegisterThresholds(mux, thresholds, record)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
@@ -360,11 +373,6 @@ func run() error {
 	admin := httpapi.NewAdmin(gate, policy, record, helper)
 	httpapi.RegisterAdmin(mux, admin)
 	httpapi.RegisterBackups(mux, admin)
-	var vmwareInstalled func() bool
-	if *source == "vmware" {
-		// Looked up each time, so Workstation installed later shows without a restart.
-		vmwareInstalled = func() bool { _, err := exec.LookPath(*vmrestProgram); return err == nil }
-	}
 	httpapi.RegisterComponents(mux, admin, vmwareInstalled)
 	directory, _ := accounts.(httpapi.Directory)
 	httpapi.RegisterAccess(mux, gate, policy, directory, record)
@@ -390,24 +398,25 @@ func run() error {
 		os.Rename(filepath.Join(*dataDir, "notices.json"), filepath.Join(*dataDir, "notices.json.damaged"))
 		notices, _ = alert.OpenNotices(*dataDir)
 	}
-	deviceMonitor.OnUSB = func(c devices.Change) { reportUSB(ctx, c, record, alerts, notices) }
+	deviceMonitor.OnUSB = func(c devices.Change) { reportUSB(c, record, alerts, notices) }
 	httpapi.RegisterNotices(mux, notices, record)
 	httpapi.RegisterDevices(mux, deviceMonitor, admin.Firmware)
-	lights, err := openLights(*openRGB, *dataDir)
+	lights, err := openOrSetAside(*dataDir, "rgb.json", func() (*rgb.Manager, error) { return openLights(*openRGB, *dataDir) })
 	if err != nil {
 		return fmt.Errorf("lighting: %w", err)
 	}
 	go lights.Restore(ctx, 30*time.Second, 20)
 	alerts.OnChange(func(active []alert.Alert) { lights.Alerts(ctx, worstSeverity(active)) })
 	play, speaker := httpapi.HelperBuzzer(helper)
-	beeper, err := buzzer.Open(*dataDir, play)
+	beeper, err := openOrSetAside(*dataDir, "buzzer.json", func() (*buzzer.Manager, error) { return buzzer.Open(*dataDir, play) })
 	if err != nil {
 		return fmt.Errorf("buzzer: %w", err)
 	}
 	alerts.OnChange(func(active []alert.Alert) { beeper.Alerts(ctx, active) })
 	httpapi.RegisterBuzzer(mux, gate, beeper, speaker, record)
 	planner := &httpapi.Schedules{Gate: gate, Machines: m, Operations: operations, Record: record, Wake: schedule.Wake}
-	if planner.Store, err = schedule.Open(*dataDir, planner.Run); err != nil {
+	planner.Store, err = openOrSetAside(*dataDir, "schedules.json", func() (*schedule.Store, error) { return schedule.Open(*dataDir, planner.Run) })
+	if err != nil {
 		return fmt.Errorf("schedules: %w", err)
 	}
 	go planner.Store.Run(ctx)

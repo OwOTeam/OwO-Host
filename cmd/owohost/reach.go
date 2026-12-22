@@ -96,6 +96,15 @@ func setAside(dir, name string, reason error) bool {
 	return os.Rename(file, file+".damaged") == nil
 }
 
+// openOrSetAside opens settings the panel can do without, and starts over when their file is damaged.
+func openOrSetAside[T any](dir, name string, open func() (T, error)) (T, error) {
+	v, err := open()
+	if err != nil && setAside(dir, name, err) {
+		return open()
+	}
+	return v, err
+}
+
 // wireGuardEndpoints offers this host's addresses, and the router's public IPv4 address asked from
 // the same services dynamic DNS uses, as the address WireGuard clients dial.
 func wireGuardEndpoints() *httpapi.Endpoints {

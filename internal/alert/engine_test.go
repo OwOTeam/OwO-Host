@@ -144,8 +144,17 @@ func TestDiskAlertHasHysteresis(t *testing.T) {
 		t.Fatalf("%v", kinds(got))
 	}
 	e.Evaluate(disk(t0.Add(4*time.Second), 95))
-	if got := e.Evaluate(inputs(t0.Add(5 * time.Second))); len(got) != 0 || len(e.Active()) != 0 {
-		t.Fatalf("a vanished volume clears silently: %v %v", kinds(got), e.Active())
+	unread := inputs(t0.Add(5 * time.Second))
+	if got := e.Evaluate(unread); len(got) != 0 || len(e.Active()) != 1 {
+		t.Fatalf("no reading says nothing: %v %v", kinds(got), e.Active())
+	}
+	unread.Volumes = []Volume{{Path: "/mnt/vm-data", Unread: true}}
+	if got := e.Evaluate(unread); len(got) != 0 || len(e.Active()) != 1 {
+		t.Fatalf("nor does a volume without its usage: %v %v", kinds(got), e.Active())
+	}
+	unread.Volumes = []Volume{}
+	if got := e.Evaluate(unread); kinds(got) != "resolved:disk:/mnt/vm-data" || !strings.Contains(got[0].Detail, "不再挂载") {
+		t.Fatalf("an unmounted volume ends its alert: %+v", got)
 	}
 }
 
@@ -250,7 +259,7 @@ func TestDrives(t *testing.T) {
 	if got := eval(worn); got != "firing smart-failing:/dev/sda critical" || len(e.Active()) != 1 {
 		t.Fatal(got)
 	}
-	if got := eval(Drive{Device: "/dev/sdb"}); got != "" || len(e.Active()) != 0 {
+	if got := eval(Drive{Device: "/dev/sdb"}); got != "resolved smart-failing:/dev/sda critical" || len(e.Active()) != 0 {
 		t.Fatalf("a drive that was replaced takes its alerts along: %s %v", got, e.Active())
 	}
 }
@@ -310,5 +319,77 @@ func TestDNSOutageIsReportedWhenItLasts(t *testing.T) {
 	}
 	if ev := eval(6*time.Minute, &DNS{}); len(ev) != 1 || ev[0].Kind != "resolved" || ev[0].Detail != "已停用内网 DNS。" {
 		t.Fatalf("%+v", ev)
+	}
+}
+
+func TestAMachineThatLeavesEndsItsAlert(t *testing.T) {
+	e := NewEngine()
+	e.Evaluate(inputs(t0, vm("1", "prod", "poweredOn", true)))
+	e.Evaluate(inputs(t0.Add(time.Second), vm("1", "prod", "poweredOff", true)))
+	if got := e.Evaluate(inputs(t0.Add(2 * time.Second))); kinds(got) != "resolved:vm:1" {
+		t.Fatal(kinds(got))
+	}
+}
+
+func TestAnUnreadPowerStateIsNotAStop(t *testing.T) {
+	e := NewEngine()
+	reading := func(at time.Time, power string) Inputs {
+		in := inputs(at, vm("1", "prod", power, true))
+		cpu := 99.0
+		in.Thresholds = DefaultThresholds()
+		in.Thresholds.VMs = map[string]VMThresholds{"1": {CPU: Rule{Enabled: true, Value: 90, Severity: Warning}}}
+		in.VMUsage = []VMReading{{ID: "1", Name: "prod", Running: power == "poweredOn", PowerUnknown: power == "unknown", CPU: &cpu}}
+		return in
+	}
+	if got := e.Evaluate(reading(t0, "poweredOn")); kinds(got) != "firing:vm-metric:1:cpu" {
+		t.Fatal(kinds(got))
+	}
+	if got := e.Evaluate(reading(t0.Add(5*time.Second), "unknown")); len(got) != 0 {
+		t.Fatal("one unanswered question:", kinds(got))
+	}
+	if got := e.Evaluate(reading(t0.Add(10*time.Second), "poweredOff")); kinds(got) != "firing:vm:1,resolved:vm-metric:1:cpu" {
+		t.Fatal("it did stop:", kinds(got))
+	}
+}
+
+func TestAMachineThePanelWorksOnIsJudgedAfterwards(t *testing.T) {
+	e := NewEngine()
+	at := func(s int, power string, busy bool, done ...int) []Event {
+		in := inputs(t0.Add(time.Duration(s)*time.Second), Machine{ID: "1", Name: "prod", Power: power, Busy: busy})
+		for _, d := range done {
+			in.PowerDone["1"] = t0.Add(time.Duration(d) * time.Second)
+		}
+		return e.Evaluate(in)
+	}
+	at(0, "poweredOn", false)
+	if got := at(5, "poweredOff", true); len(got) != 0 {
+		t.Fatal("a revert is going on:", kinds(got))
+	}
+	if got := at(10, "poweredOff", false, 9); len(got) != 0 {
+		t.Fatal("the panel did it:", kinds(got))
+	}
+	at(15, "poweredOn", false, 9)
+	at(3000, "poweredOff", true, 9)
+	if got := at(3005, "poweredOff", false, 9); kinds(got) != "firing:vm:1" {
+		t.Fatal("it stopped during something else, such as a snapshot:", kinds(got))
+	}
+}
+
+func TestRemovingWorkstationEndsTheInventoryAlert(t *testing.T) {
+	e := NewEngine()
+	status := func(after time.Duration, s string) []Event {
+		in := inputs(t0.Add(after))
+		in.InventoryStatus = s
+		return e.Evaluate(in)
+	}
+	status(0, "offline")
+	if got := status(2*time.Minute, "offline"); kinds(got) != "firing:inventory" {
+		t.Fatal(kinds(got))
+	}
+	if got := status(3*time.Minute, "unconfigured"); kinds(got) != "resolved:inventory" {
+		t.Fatal(kinds(got))
+	}
+	if got := status(time.Hour, "unconfigured"); len(got) != 0 {
+		t.Fatal("a host without Workstation is fine:", kinds(got))
 	}
 }

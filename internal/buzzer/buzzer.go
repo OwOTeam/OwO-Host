@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"owohost/internal/alert"
 )
@@ -56,6 +57,8 @@ func (s Settings) Tune() []Note {
 	}
 	return Presets[s.Pattern]
 }
+
+const playLimit = 15 * time.Second
 
 // Player plays notes; the panel's is the privileged helper.
 type Player func(ctx context.Context, notes []Note) error
@@ -128,6 +131,9 @@ func (m *Manager) Alerts(ctx context.Context, active []alert.Alert) {
 	m.seen = seen
 	m.mu.Unlock()
 	if fresh && s.Enabled {
+		// The longest tune is a few seconds; a helper that hangs must not hold the alerts up.
+		ctx, cancel := context.WithTimeout(ctx, playLimit)
+		defer cancel()
 		m.play(ctx, s.Tune())
 	}
 }

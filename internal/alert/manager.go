@@ -19,13 +19,20 @@ import (
 const (
 	keepHistory = 200
 	maxFile     = 1 << 20
+	maxQueue    = 100 // events waiting for the channels
 )
 
-// Record is one line of the history: an event and whether it reached every channel.
+// Record is one line of the history: an event and how many channels it reached. An event that goes to
+// channels is written twice, at once as pending and again when they have been tried.
 type Record struct {
 	Event
-	Delivered int `json:"delivered"`
-	Failed    int `json:"failed"`
+	Delivered int  `json:"delivered"`
+	Failed    int  `json:"failed"`
+	Pending   bool `json:"pending,omitempty"`
+}
+
+func (r Record) sameEvent(o Record) bool {
+	return r.Key == o.Key && r.Kind == o.Kind && r.At.Equal(o.At)
 }
 
 type ChannelStatus struct {
@@ -58,6 +65,7 @@ type Manager struct {
 	engine   *Engine
 	channels []Channel
 	path     string
+	queue    chan Event
 
 	mu       sync.Mutex
 	email    EmailSettings
@@ -104,7 +112,7 @@ func NewManager(dir, host string, channels []Channel, inputs func(time.Time) Inp
 			}
 		},
 		Now:    time.Now,
-		engine: NewEngine(), channels: channels,
+		engine: NewEngine(), channels: channels, queue: make(chan Event, maxQueue),
 	}
 	m.status = map[string]*ChannelStatus{}
 	if dir == "" {
@@ -118,27 +126,40 @@ func NewManager(dir, host string, channels []Channel, inputs func(time.Time) Inp
 		for scan.Scan() {
 			var r Record
 			if json.Unmarshal(scan.Bytes(), &r) == nil {
-				m.history = append(m.history, r)
+				m.keep(r)
+			}
+		}
+		for i := range m.history {
+			if m.history[i].Pending { // the panel stopped before the channels were through
+				m.history[i].Pending, m.history[i].Failed = false, 1
 			}
 		}
 		if info, err := f.Stat(); err == nil {
 			m.size = info.Size()
-		}
-		if len(m.history) > keepHistory {
-			m.history = m.history[len(m.history)-keepHistory:]
 		}
 	}
 	return m
 }
 
 func (m *Manager) Run(ctx context.Context) {
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case e := <-m.queue:
+				m.deliver(ctx, e)
+			}
+		}
+	}()
 	for ctx.Err() == nil {
 		m.Tick(ctx)
 		m.Sleep(ctx, m.Interval)
 	}
 }
 
-// Tick evaluates once and tells every channel about what changed.
+// Tick evaluates once. The watchers on this host, such as the lights and the buzzer, hear of a change
+// at once; the channels get it from the queue, so one that does not answer holds nothing up.
 func (m *Manager) Tick(ctx context.Context) {
 	in := m.Inputs(m.Now())
 	m.mu.Lock()
@@ -146,14 +167,31 @@ func (m *Manager) Tick(ctx context.Context) {
 	active := m.engine.Active()
 	m.mu.Unlock()
 	for _, e := range events {
-		delivered, failed := m.deliver(ctx, e)
-		slog.Info("alert", "kind", e.Kind, "key", e.Key, "severity", e.Severity, "delivered", delivered, "failed", failed)
-		m.record(Record{Event: e, Delivered: delivered, Failed: failed})
+		slog.Info("alert", "kind", e.Kind, "key", e.Key, "severity", e.Severity)
 	}
 	if len(events) > 0 {
 		for _, f := range m.watchers {
 			f(active)
 		}
+	}
+	for _, e := range events {
+		m.send(e)
+	}
+}
+
+// send puts an event into the history and hands it to the channels, without waiting for them.
+func (m *Manager) send(e Event) {
+	n := len(m.senders())
+	if n == 0 {
+		m.record(Record{Event: e})
+		return
+	}
+	m.record(Record{Event: e, Pending: true})
+	select {
+	case m.queue <- e:
+	default:
+		slog.Warn("alert not sent: too many are waiting for the channels", "key", e.Key)
+		m.record(Record{Event: e, Failed: n})
 	}
 }
 
@@ -183,8 +221,9 @@ func (m *Manager) SetEmail(s EmailSettings) {
 	m.mu.Unlock()
 }
 
-// deliver tries each channel up to three times, with a growing pause.
-func (m *Manager) deliver(ctx context.Context, e Event) (delivered, failed int) {
+// deliver tries each channel up to three times, with a growing pause, and records how that went.
+func (m *Manager) deliver(ctx context.Context, e Event) {
+	delivered, failed := 0, 0
 	for _, s := range m.senders() {
 		var err error
 		for attempt := 0; attempt < 3; attempt++ {
@@ -201,7 +240,8 @@ func (m *Manager) deliver(ctx context.Context, e Event) (delivered, failed int) 
 			slog.Warn("alert delivery failed", "channel", s.Label(), "error", err)
 		}
 	}
-	return
+	slog.Info("alert sent", "kind", e.Kind, "key", e.Key, "delivered", delivered, "failed", failed)
+	m.record(Record{Event: e, Delivered: delivered, Failed: failed})
 }
 
 func (m *Manager) mark(s sender, err error) {
@@ -223,15 +263,26 @@ func (m *Manager) mark(s sender, err error) {
 func (m *Manager) record(r Record) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.history = append(m.history, r)
-	if len(m.history) > keepHistory {
-		m.history = m.history[len(m.history)-keepHistory:]
-	}
+	m.keep(r)
 	if m.path == "" {
 		return
 	}
 	if err := m.write(r); err != nil {
 		slog.Error("alert history write", "error", err)
+	}
+}
+
+// keep adds r to the history in memory, in place of the pending record of the same event.
+func (m *Manager) keep(r Record) {
+	for i := len(m.history) - 1; i >= 0 && !r.Pending; i-- {
+		if m.history[i].Pending && m.history[i].sameEvent(r) {
+			m.history[i] = r
+			return
+		}
+	}
+	m.history = append(m.history, r)
+	if len(m.history) > keepHistory {
+		m.history = m.history[len(m.history)-keepHistory:]
 	}
 }
 
