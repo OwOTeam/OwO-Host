@@ -536,8 +536,8 @@ The panel checks every 5 seconds and notifies **only when a state changes** (onc
 
 | Alert | Condition | Severity |
 |---|---|---|
-| VM stopped unexpectedly | A running VM stopped and this panel did no power action on it in the last 10 minutes | Critical for protected VMs, otherwise warning |
-| Cannot read the VM inventory | vmrest offline, authentication failure and so on, for 2 minutes | Critical |
+| VM stopped unexpectedly | A running VM stopped, and this panel did no power action on it and reverted no snapshot in the last 10 minutes | Critical for protected VMs, otherwise warning |
+| Cannot read the VM inventory | vmrest offline, authentication failure and so on, for 2 minutes; not on a host without VMware Workstation | Critical |
 | Disk almost full | A volume reached its threshold, 90% by default (cleared 5 points below) | Warning unless changed |
 | Performance threshold exceeded | A reading of the host or a VM stayed at its threshold; off by default, see below | As set |
 | Drive failing, damaged or too hot | SMART predicts a failure, counts errors, or the temperature is over its limit | Critical when a failure is predicted, otherwise warning |

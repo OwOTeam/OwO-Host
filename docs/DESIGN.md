@@ -280,11 +280,11 @@ VM directory is set via `-vm-dir` (`owohostctl config set vm-dir <path>`); creat
 
 | Subject | Rule |
 |---|---|
-| Delete | Powered off only; protected VMs cannot be deleted from the panel; requires typing the VM name. |
-| Edit settings | Powered off only; all edits in one submission apply atomically or none apply; protected VMs require name; writes original to `.vmx.owohost.bak` first. |
-| Disks | Detach only removes from `.vmx`, keeping the disk file on host; grow is increase-only and guest partitions must be expanded inside guest; disks with snapshots cannot grow (checked upfront with clear hint). |
-| Snapshots | Create and revert require running or powered off; name non-empty, ≤ 60 chars, cannot start with `-`, unique; protected VMs require name for revert and delete; create/revert/delete run asynchronously (API returns 202 after checks, UI polls progress, outcome logged); running snapshots write memory (8 GiB measured ~12 min, 1-hour timeout); deleting snapshot remains visible until merge finishes; progress does not survive panel restart. |
-| Images | `.iso` only, no path separators in name, never overwrites existing file, 20 GiB max; writes to temp file then renames so interrupted uploads leave no fragments; cannot delete while attached to any VM. |
+| Delete | Powered off only; protected VMs cannot be deleted from the panel; requires typing the VM name. Refused with `hasClones` and their names while existing linked clones use its disks, see [Clone and Register](#clone-and-register). |
+| Edit settings | Powered off only; all edits in one submission apply atomically or none apply; protected VMs require name; writes original to `.vmx.owohost.bak` first. The file is read and written in the encoding its `.encoding` line names; an unknown one, or a value it cannot hold, is refused with `vmxEncoding`. |
+| Disks | Detach only removes from `.vmx`, keeping the disk file on host; grow is increase-only and guest partitions must be expanded inside guest; disks with snapshots cannot grow (checked upfront with clear hint). Growing runs in the background like other disk work, see [Maintenance](#virtual-networks-and-maintenance); the other edits of the same submission are written when it ends. |
+| Snapshots | Create and revert require running or powered off; name non-empty, ≤ 60 chars, cannot start with `-` or contain `/` or `\`, unique; an existing snapshot with such a name is refused with `snapshotPath`, because `vmrun` reads the name as a path and could act on another one; one that linked clones need cannot be deleted (`hasClones`); protected VMs require name for revert and delete; create/revert/delete run asynchronously (API returns 202 after checks, UI polls progress, outcome logged); running snapshots write memory (8 GiB measured ~12 min, 1-hour timeout); deleting snapshot remains visible until merge finishes; progress does not survive panel restart. |
+| Images | `.iso` only, no path separators in name, never overwrites existing file, 20 GiB max; writes to temp file then renames so interrupted uploads leave no fragments, and what a stop of the panel cut off is removed at the next start; cannot delete while attached to any VM. |
 | Concurrency | Shares the per-VM single-active-operation lock with power actions; concurrent requests return 409. |
 | History | Creation, deletion, config edit, snapshots and image upload/delete all write operation history with `detail` (snapshot/image name, change summary). |
 
@@ -298,8 +298,8 @@ All require sign-in; write endpoints are CSRF-protected. Errors use `{"error":"c
 |---|---|
 | `GET /api/v1/manage` | Manageability flag, VM dir, images dir, supported guest OSes and numeric limits |
 | `POST /api/v1/vms` | Create; body `name, guest, firmware, cpu, memoryMiB, diskGiB, network, image`, returns `id` |
-| `DELETE /api/v1/vms/{id}` | Delete; body `{"confirm":"name"}` |
-| `GET`, `POST /api/v1/vms/{id}/config` | Read hardware; submit `{"confirm","changes":[{op,…}]}` |
+| `DELETE /api/v1/vms/{id}` | Delete; body `{"confirm":"name"}`. 409 `{"error":"hasClones","clones":[names]}` while linked clones need it; deleting a snapshot answers the same |
+| `GET`, `POST /api/v1/vms/{id}/config` | Read hardware; submit `{"confirm","changes":[{op,…}]}`; returns 202 when a disk grows, then see `…/maintenance` |
 | `GET`, `POST /api/v1/vms/{id}/snapshots`, `…/snapshots/revert`, `…/snapshots/delete` | Snapshot tree and latest job; create, revert and delete (latter three return 202) |
 | `GET /api/v1/images`, `PUT`, `DELETE /api/v1/images/{name}` | Image library with disk capacity; `PUT` streams raw file content in request body |
 
@@ -395,8 +395,8 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 | `POST`, `GET /api/v1/vms/{id}/clone` | `{"name","linked","snapshot"}` returns 202; `GET` returns progress of latest clone |
 | `POST /api/v1/vms/register` | `{"path"}` |
 | `POST /api/v1/vms/{id}/config` | Adds ops `rename` (`name`), `option` (`slot` as option, `type` as value), `nicModel`, `nicVMnet`, `nicMAC`; `addDisk` accepts `type` bus. `GET` also returns `options`, `optionTable`, `buses`, `nicModels` |
-| `POST /api/v1/vms/{id}/maintenance` | `{"action":"upgrade"\|"installTools"\|"defragment"\|"shrink","confirm"}` |
-| `GET /api/v1/networks`, `PUT`, `DELETE /api/v1/networks/{vmnet}/forwards/{tcp\|udp}/{port}` | Virtual networks and port forwarding; `PUT` body `{"guestIp","guestPort","desc"}` |
+| `POST`, `GET /api/v1/vms/{id}/maintenance` | `{"action":"upgrade"\|"installTools"\|"defragment"\|"shrink","confirm"}`; the last two return 202. `GET` returns the latest disk work, `{"task":{"action","running","error"}}` with `defragment`, `shrink` or `growDisk`, or `null` |
+| `GET /api/v1/networks`, `PUT`, `DELETE /api/v1/networks/{vmnet}/forwards/{tcp\|udp}/{port}` | Virtual networks and port forwarding; `PUT` body `{"guestIp","guestPort","desc","replace"}`; 409 `exists` when that port is forwarded already and `replace` is not set |
 
 ### Listen Address and vmrest Account
 
@@ -420,8 +420,10 @@ vmrest refuses to register machines while `~/.vmware/inventory.vmls` is missing,
 
 | Action | Rules |
 |---|---|
-| Clone | Powered-off VMs only; `vmrun clone` into a new folder under the VM dir (linked clone requires a snapshot); runs in background while UI polls progress; deletes new folder on failure; clears static MAC to auto-generated (since `vmrun` copies it verbatim, which would collide if both boot); registers on success. |
+| Clone | Powered-off VMs only; `vmrun clone` into a new folder under the VM dir (linked clone requires a snapshot); runs in background while UI polls progress; no time limit; one creation or clone per name at a time; deletes new folder on failure; clears static MAC to auto-generated (since `vmrun` copies it verbatim, which would collide if both boot); registers on success. |
 | Register | Accepts existing `.vmx` files inside the VM dir only; returns `exists` if already in inventory. |
+
+Linked clones keep using the source's disks, so deleting the source or a snapshot first looks for them. Two things count: the clones the source's `.vmsd` lists per snapshot (`snapshotN.cloneM`), and the disks of the other registered VMs, followed through `parentFileNameHint` from disk to disk. A clone that no longer exists does not block; a listed one whose files cannot be read does. A clone from a later snapshot also needs every earlier one it builds on. A clone that is neither registered here nor listed in the `.vmsd` cannot be found. The key names come from Workstation 17's own libraries; not yet tried on a real linked clone.
 
 "Remove from inventory (keep files)" was dropped: vmrest only exposes delete-with-files. Rewriting Workstation's `inventory.vmls` was tested on hardware and vmrest still listed the removed linked clone on restart (tracked in the source VM's `.vmsd`), so removal is left to the Workstation UI.
 
@@ -431,9 +433,11 @@ Edit page "Advanced options" comes from the declarative table in `internal/vmx/o
 
 ### Virtual Networks and Maintenance
 
-"Virtualization / Virtual networks" reads vmrest `/api/vmnet`; NAT networks also list, add and delete port forwards (host port 1–65535, guest IPv4, description ≤ 60 chars), recording every change in operation history. Creating or deleting VMnets remains in Workstation's Virtual Network Editor.
+"Virtualization / Virtual networks" reads vmrest `/api/vmnet`; NAT networks also list, add and delete port forwards (host port 1–65535, guest IPv4, description ≤ 60 chars), recording every change in operation history. A port that is forwarded already is replaced only after asking. Creating or deleting VMnets remains in Workstation's Virtual Network Editor.
 
 Details "Maintenance": upgrade hardware compatibility (off, irreversible, backs up `.vmx`), install VMware Tools (running; answers once the installer disc is in the drive, as `vmrun installTools` itself waits until someone has run the installer in the guest. VMware puts the previous disc back afterwards), defragment disk (off), shrink disk (off and no snapshots). Irreversible actions confirm first; protected VMs require typing the name.
+
+Defragmenting, shrinking, growing a disk and cloning can take hours on a large disk. They run in the background without a time limit, hold the VM meanwhile, and their outcome goes to the operation history. When the panel stops, on Linux the tool goes on to its end (`KillMode=process`, and its output goes to a file instead of the panel). On Windows it goes on when only the panel restarts, but ends with the supervisor, as snapshots do. A new panel does not know of the work: the page shows none, the VM is not held (VMware's own lock on the disk still applies), and what was to follow is missing. That is the other edits after growing a disk, and registering a finished clone; register it by hand.
 
 ### Guest OS and ISO Recognition
 
@@ -448,7 +452,7 @@ Status: implemented; Go and browser tests pass (Windows dev box); Linux real-hos
 | 040 | Overview lists each mounted local drive: device, filesystem, capacity, read/write rate; 90% full alerts as before | host, monitor, Overview | Rate calculation unit tests, browser screenshots |
 | 041 | Choose target drive on New VM and Clone; Settings can override per-drive VM folder | places, manage, httpapi, NewVM, Settings | `places` and `manage` unit tests, browser tests |
 
-Drives are sampled every 5 seconds. Multiple mounts of the same device appear once; Linux loop devices (snap, etc.) and `squashfs` are excluded. Read/write speed is the delta of OS counters between two samples. Network shares are excluded.
+Drives are sampled every 5 seconds. Multiple mounts of the same device appear once; Linux loop devices (snap, etc.) and `squashfs` are excluded. Read/write speed is the delta of OS counters between two samples. Network shares are excluded, except the one `-vm-dir` is on: it is offered as a drive of its own and is the default while it can be written.
 
 Each drive has one VM folder resolved in order: Settings override, `-vm-dir` (if on that drive), most common parent directory of registered VMs on that drive, `<drive>/OwOHost` (created on first VM creation). Drives where the panel user cannot create folders are marked unwritable. The browser sends only drive letter or mount point, never paths; only Settings overrides (requiring elevation and constrained to that drive) add custom paths, persisted in `places.json` in the data dir. Creation defaults to the drive of `-vm-dir`, else the first writable drive; cloning defaults to the source VM's drive. Registering an existing `.vmx` works from any drive's folder. Thus New VM works even without `-vm-dir` (amending v0.4).
 
@@ -1054,7 +1058,7 @@ Excluded: VM dirs, system ISOs (deleted on System images page), home dirs, `/tmp
 | Melodies | Presets: three short beeps, one long beep, rising chime, SOS; custom format `Hz:ms`. Frequency 100–5000 Hz (`0` = rest), segment 20–3000 ms, max 32 segments and 10 s total; re-validated inside helper. |
 | Trigger | Notified by alert engine on alert raise/resolve; plays once per newly raised alert at or above selected level, never loops continuously. |
 | Permission | "System" area: View shows settings; edit and test playback require Manage plus elevation and write operation history (category `buzzer`). |
-| Storage | `buzzer.json` (data dir, `0600`) |
+| Storage | `buzzer.json` (data dir, `0600`). A damaged one is set aside as `.damaged` and the panel starts without it, like `rgb.json` and `schedules.json` |
 
 | Endpoint | Purpose |
 |---|---|
@@ -1072,8 +1076,8 @@ Linux only.
 
 | Item | Rule |
 |---|---|
-| Timing | Host local timezone, `"HH:MM"` plus weekdays. Checked every 20 s, firing at most once per minute; missed runs while panel is stopped are not caught up. |
-| VMs | Uses the same `power.Service` as UI buttons (per-VM concurrency lock, state checks). Protected VMs: power on needs no confirmation; scheduled interrupting actions require typing the VM name when creating/editing the task and reuse it at runtime. |
+| Timing | Host local timezone, `"HH:MM"` plus weekdays. Checked every 20 s, looking at every minute since the last check, so a late check misses nothing. After a gap of more than 5 minutes (the host slept, or its clock jumped) and while the panel was stopped, missed runs are not caught up. Once per local date and time: a time that comes twice when the clocks go back runs the first time only, and one that is skipped when they go forward runs in the next valid minute. |
+| VMs | Uses the same `power.Service` as UI buttons (per-VM concurrency lock, state checks). Protected VMs: power on needs no confirmation; scheduled interrupting actions require typing the VM name when creating/editing the task and reuse it at runtime. Each task runs on its own; tasks of the same VM follow each other. A task that is due before the VMs have been read for the first time waits up to a minute for that. |
 | Wake-on-LAN | Broadcasts magic packet (6 × `0xFF` + 16 × MAC) to `255.255.255.255:9` without root. Single broadcast domain only. |
 | Permission | "Virtual machines" area: View lists tasks; create, edit, delete and Wake Now require Manage plus elevation. |
 | Audit | Create/edit/delete write operation history (category `schedule`); each execution logs under user `schedule` (`power` for VM, `wol` for wake) and updates task's last run time and result. |
@@ -1528,9 +1532,9 @@ Rules evaluate every 5 s (aligned with inventory) and fire only on raise and res
 
 | Rule | Trigger | Severity | Recovery |
 |---|---|---|---|
-| Unexpected VM stop | Running last round, not running now, and no successful power action from this panel within 10 min | Critical for protected VMs, Warning otherwise | Back to running |
-| Inventory unreadable | vmrest offline, cert, auth, request or parse error for 2 continuous minutes | Critical | Inventory readable again |
-| Drive almost full | Volume used ≥ its threshold, 90% by default | As set, Warning by default | Drops 5 points below the threshold |
+| Unexpected VM stop | Running last round, not running now, and the panel did nothing within 10 min that explains it: a power action, also one it stopped waiting for, or reverting a snapshot. An unread power state is not a stop, and while the panel works on the VM the check waits | Critical for protected VMs, Warning otherwise | Back to running, or gone from the inventory |
+| Inventory unreadable | vmrest offline, cert, auth, request or parse error for 2 continuous minutes | Critical | Inventory readable again, or Workstation removed |
+| Drive almost full | Volume used ≥ its threshold, 90% by default | As set, Warning by default | Drops 5 points below the threshold, or is no longer mounted |
 | Performance threshold | A reading stays at or above its threshold for the set time, see below | As set | Percentages 5 points below, others below 90% of the threshold; also when turned off or the VM stops |
 | Repeated login failures | ≥ 5 wrong passwords or rate-limits in 10 min, listing source IPs | Warning | No new failures for 30 min |
 | New version | Installable newer release detected, once per version | Info | Updated |
@@ -1539,10 +1543,11 @@ Details:
 
 - On startup or before first inventory, records initial state without alerting so restarts do not fire on already-off VMs.
 - Powering off manually inside Workstation counts as unexpected because the panel only knows it did not initiate it; operate via the panel or expect the alert.
+- A host without VMware Workstation is a normal setup: when the `vmrest` program is missing and vmrest is expected on this host, the inventory rule stays quiet. Installed but unreachable still alerts.
 - VM states are not evaluated while inventory is disconnected to avoid false stop alerts.
 - Stops shorter than the 5 s poll interval (off and back on within 5 s) are not observed.
 
-Channels are one or more webhooks written `format=url` (default format `json`): `json` (generic), `text` (plain text, e.g. ntfy), `wecom` and `dingtalk` (both `msgtype: text`), `feishu`, `slack`, `discord`. First line is `OwO! Host Alert` (`OwO! Host 告警` in Chinese; configure DingTalk custom keyword to match). Each channel retries 3 times on failure (1, 3, 5 s backoff); HTTP 200 responses carrying error codes (WeCom, Feishu) count as failures.
+Channels are one or more webhooks written `format=url` (default format `json`): `json` (generic), `text` (plain text, e.g. ntfy), `wecom` and `dingtalk` (both `msgtype: text`), `feishu`, `slack`, `discord`. First line is `OwO! Host Alert` (`OwO! Host 告警` in Chinese; configure DingTalk custom keyword to match). Messages go through a queue of up to 100 on a goroutine of their own, so a dead channel delays neither the rules nor the lights and the buzzer, which are told first; what does not fit counts as failed. The history shows an event at once, as being sent until the channels have been tried. Each channel retries 3 times on failure (1, 3, 5 s backoff); HTTP 200 responses carrying error codes (WeCom, Feishu) count as failures.
 
 Security (webhook URLs embed secrets):
 
