@@ -388,5 +388,9 @@
   "opWgClientChange": "Change WireGuard client tunnel",
   "opWgClientDelete": "Delete WireGuard client tunnel",
   "opWgClientService": "Connect or disconnect WireGuard client tunnel",
-  "opWgClientAdopt": "Take over WireGuard client tunnel"
+  "opWgClientAdopt": "Take over WireGuard client tunnel",
+  "opDnsSettings": "Change internal DNS",
+  "opDnsRecordAdd": "Add DNS record",
+  "opDnsRecordChange": "Change DNS record",
+  "opDnsRecordDelete": "Delete DNS record"
 }

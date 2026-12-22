@@ -16,12 +16,14 @@ export const workstationGuide = "https://knowledge.broadcom.com/external/article
 const names: Record<string, string> = {
   vmware: "VMware Workstation",
   wireguard: "WireGuard",
+  dnsmasq: "dnsmasq",
   nftables: "nftables",
   smartmontools: "smartmontools",
 };
 const uses: Record<string, string> = {
   vmware: t.needUseVmware,
   wireguard: t.needUseWireguard,
+  dnsmasq: t.needUseDnsmasq,
   nftables: t.needUseNftables,
   smartmontools: t.needUseSmartmontools,
 };

@@ -344,7 +344,7 @@ func (a *Agent) adopt(r *http.Request) (any, error) {
 	if err := a.apply(r.Context(), i); err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": i.Name, "backup": archive, "peers": len(i.Peers)}, nil
+	return map[string]any{"name": i.Name, "backup": archive, "peers": len(i.Peers)}, a.refreshFirewall(r.Context())
 }
 
 type check struct {

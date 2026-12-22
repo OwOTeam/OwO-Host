@@ -25,6 +25,8 @@ interface Protected {
   label: string;
   protocol: string;
   port?: number;
+  /** Open on this network interface only. */
+  interface?: string;
 }
 interface View {
   backend: "nftables" | "windows";
@@ -49,6 +51,7 @@ const protectedNames: Record<string, string> = {
   "OwO! Host panel": t.fwPanelEntry,
   "OwO! Host node discovery": t.fwDiscoveryEntry,
   "Remote Desktop": t.fwPresetRdp,
+  "Internal DNS": t.fwDnsEntry,
 };
 
 /** Rules made on this page get a temporary id; the helper gives them a real one. */
@@ -293,9 +296,9 @@ function Editor({ view, send, reload }: { view: View; send: Send; reload: Reload
           <p className="result">{t.fwProtectedHint}</p>
           <ul>
             {view.protected.map((k) => (
-              <li key={k.label + k.port}>
+              <li key={k.label + k.protocol + k.port + (k.interface ?? "")}>
                 {protectedNames[k.label] ?? k.label}
-                {k.port ? <code>{`${k.protocol.toUpperCase()} ${k.port}`}</code> : null}
+                {k.port ? <code>{`${k.protocol.toUpperCase()} ${k.port}${k.interface ? " · " + k.interface : ""}`}</code> : null}
               </li>
             ))}
           </ul>

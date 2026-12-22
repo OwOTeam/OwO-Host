@@ -388,5 +388,9 @@
   "opWgClientChange": "修改 WireGuard 客户端隧道",
   "opWgClientDelete": "删除 WireGuard 客户端隧道",
   "opWgClientService": "连接或断开 WireGuard 客户端隧道",
-  "opWgClientAdopt": "接管 WireGuard 客户端隧道"
+  "opWgClientAdopt": "接管 WireGuard 客户端隧道",
+  "opDnsSettings": "修改内网 DNS",
+  "opDnsRecordAdd": "添加 DNS 记录",
+  "opDnsRecordChange": "修改 DNS 记录",
+  "opDnsRecordDelete": "删除 DNS 记录"
 }

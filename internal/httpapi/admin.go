@@ -59,6 +59,12 @@ var adminRoutes = []adminRoute{
 	{"POST", "/wireguard/clients/{name}/service", "wgClientService", 0},
 	{"POST", "/wireguard/clients/{name}/adopt", "wgClientAdopt", 0},
 	{"GET", "/wireguard/clients/{name}/diagnose", "", 0},
+	{"GET", "/dns", "", 0},
+	{"PUT", "/dns", "dnsSettings", 0},
+	{"POST", "/dns/records", "dnsRecordAdd", 0},
+	{"PUT", "/dns/records/{name}", "dnsRecordChange", 0},
+	{"DELETE", "/dns/records/{name}", "dnsRecordDelete", 0},
+	{"GET", "/dns/diagnose", "", 0},
 	{"GET", "/accounts", "", 0},
 	{"POST", "/accounts/users", "userCreate", 0},
 	{"DELETE", "/accounts/users/{name}", "userDelete", 0},
@@ -99,7 +105,7 @@ func RegisterAdmin(mux *http.ServeMux, a *Admin) {
 		features := []string{}
 		switch runtime.GOOS {
 		case "linux":
-			features = []string{"wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs", "cockpit", "backups"}
+			features = []string{"wireguard", "dns", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "logs", "cockpit", "backups"}
 		case "windows":
 			features = []string{"firewall", "disks", "events", "services"}
 		}
@@ -179,12 +185,18 @@ func subject(r *http.Request, body []byte) string {
 			parts = append(parts, v)
 		}
 	}
-	var fields struct{ Name, User, Action, Partition, Disk string }
+	var fields struct {
+		Name, User, Action, Partition, Disk string
+		Records                             []struct{ Name string }
+	}
 	if json.Unmarshal(body, &fields) == nil {
 		for _, v := range []string{fields.Name, fields.User, fields.Action, fields.Partition, fields.Disk} {
-			if v != "" {
+			if v != "" && !slices.Contains(parts, v) {
 				parts = append(parts, v)
 			}
+		}
+		for _, r := range fields.Records {
+			parts = append(parts, r.Name)
 		}
 	}
 	detail := strings.Join(parts, " ")

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,31 +28,33 @@ type Paths struct {
 	Passwd      string
 	Group       string
 	Shadow      string
-	SSHDConfig  string // the main sshd_config
-	DropIn      string // the file the panel owns in sshd_config.d
-	CAPublic    string // TrustedUserCAKeys
-	Revoked     string // RevokedKeys
-	WGClients   string // the old wireguard-manager.sh's client folder, read when adopting
-	GuardFile   string // the SSH/RDP guard script for a gateway interface
-	GuardUnit   string // its systemd unit
-	Sysctl      string // where IP forwarding is turned on for good
-	IPForward   string // the running kernel's setting
-	IPForward6  string // the same for IPv6
-	FwUnit      string // the systemd unit that loads the firewall at boot
-	SMBIOS      string // the firmware table, read for the device page's memory modules
-	Proc        string // the process table
-	Smartctl    string // the program that asks drives about their health
-	Sys         string // sysfs, where USB drives are found and switched off
-	UdevData    string // udev's database: file system types and labels
-	Mountinfo   string // the host's mount table
-	Media       string // where the panel mounts USB drives
-	AptArchives string // apt's downloaded packages
-	Journal     string // journald's files
-	Crash       string // crash reports
-	Speaker     string // the PC speaker's input device (pcspkr)
-	AptHistory  string // apt's record of package changes
-	Backups     string // where installs, updates and deploys keep their backups
-	Uploads     string // deploy uploads; empty means owohost-deploy in the panel user's home
+	SSHDConfig  string   // the main sshd_config
+	DropIn      string   // the file the panel owns in sshd_config.d
+	CAPublic    string   // TrustedUserCAKeys
+	Revoked     string   // RevokedKeys
+	WGClients   string   // the old wireguard-manager.sh's client folder, read when adopting
+	GuardFile   string   // the SSH/RDP guard script for a gateway interface
+	GuardUnit   string   // its systemd unit
+	Sysctl      string   // where IP forwarding is turned on for good
+	IPForward   string   // the running kernel's setting
+	IPForward6  string   // the same for IPv6
+	FwUnit      string   // the systemd unit that loads the firewall at boot
+	DNSUnit     string   // the systemd unit of the internal DNS
+	Resolv      []string // where the host's own DNS servers stand, the best place first
+	SMBIOS      string   // the firmware table, read for the device page's memory modules
+	Proc        string   // the process table
+	Smartctl    string   // the program that asks drives about their health
+	Sys         string   // sysfs, where USB drives are found and switched off
+	UdevData    string   // udev's database: file system types and labels
+	Mountinfo   string   // the host's mount table
+	Media       string   // where the panel mounts USB drives
+	AptArchives string   // apt's downloaded packages
+	Journal     string   // journald's files
+	Crash       string   // crash reports
+	Speaker     string   // the PC speaker's input device (pcspkr)
+	AptHistory  string   // apt's record of package changes
+	Backups     string   // where installs, updates and deploys keep their backups
+	Uploads     string   // deploy uploads; empty means owohost-deploy in the panel user's home
 	Old         OldPaths
 }
 
@@ -76,7 +79,8 @@ func DefaultPaths(state string) Paths {
 		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
 		GuardUnit: "/etc/systemd/system/wg-home-firewall.service",
 		Sysctl:    "/etc/sysctl.d/99-wireguard.conf", IPForward: "/proc/sys/net/ipv4/ip_forward", IPForward6: "/proc/sys/net/ipv6/conf/all/forwarding",
-		FwUnit: "/etc/systemd/system/owohost-firewall.service",
+		FwUnit: "/etc/systemd/system/owohost-firewall.service", DNSUnit: "/etc/systemd/system/" + dnsUnit,
+		Resolv: []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"},
 		SMBIOS: "/sys/firmware/dmi/tables/DMI",
 		Sys:    "/sys", UdevData: "/run/udev/data", Mountinfo: "/proc/1/mountinfo", Media: "/media/owohost",
 		AptArchives: "/var/cache/apt/archives", Journal: "/var/log/journal", Crash: "/var/crash",
@@ -124,11 +128,13 @@ type Agent struct {
 	trial    *fwTrial      // a firewall change that is not confirmed yet
 	windows  bool
 	services serviceManager
-	mu       sync.Mutex // one change at a time
+	ask      func(ctx context.Context, server netip.Addr, name string, kind uint16) (dnsAnswer, error)
+	dnsWait  time.Duration // how long a restarted DNS service may take to answer
+	mu       sync.Mutex    // one change at a time
 }
 
 func New(paths Paths, run Runner, self string) *Agent {
-	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices()}
+	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second}
 	if runtime.GOOS == "windows" {
 		a.windows = true
 		a.firewall = windowsFirewall{}
@@ -144,7 +150,7 @@ func (a *Agent) features() []string {
 	if runtime.GOOS != "linux" {
 		return []string{"firewall", "disks", "events", "services"}
 	}
-	return []string{"auth", "wireguard", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit", "backups"}
+	return []string{"auth", "wireguard", "dns", "accounts", "certs", "firewall", "disks", "events", "services", "usb", "cleanup", "buzzer", "logs", "cockpit", "backups"}
 }
 
 // Handler routes the operations. Every change holds the lock for its whole run.
@@ -217,6 +223,13 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/wireguard/clients/{name}/service", a.clientService)
 	write("POST /v1/wireguard/clients/{name}/adopt", a.adoptClient)
 	read("GET /v1/wireguard/clients/{name}/diagnose", a.diagnoseClient)
+
+	read("GET /v1/dns", a.dnsView)
+	write("PUT /v1/dns", a.setDNS)
+	write("POST /v1/dns/records", a.addDNSRecords)
+	write("PUT /v1/dns/records/{name}", a.changeDNSRecord)
+	write("DELETE /v1/dns/records/{name}", a.deleteDNSRecord)
+	read("GET /v1/dns/diagnose", a.diagnoseDNS)
 
 	read("GET /v1/accounts", a.accounts)
 	write("POST /v1/accounts/users", a.createUser)

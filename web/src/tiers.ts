@@ -39,6 +39,7 @@ export async function saveGuide(state: GuideState) {
 const inUse: Record<string, { url: string; test: (data: any) => boolean }> = {
   "/schedules": { url: "/api/v1/schedules", test: (d) => d.tasks?.length > 0 },
   "/wireguard": { url: "/api/v1/admin/wireguard", test: (d) => d.interfaces?.length > 0 || d.clients?.length > 0 },
+  "/dns": { url: "/api/v1/admin/dns", test: (d) => d.enabled },
   "/firewall": { url: "/api/v1/admin/firewall", test: (d) => d.policy?.rules?.length > 0 || d.policy?.defaultInbound === "drop" },
   "/forwards": { url: "/api/v1/forwards", test: (d) => d.forwards?.length > 0 },
   "/ddns": { url: "/api/v1/ddns", test: (d) => d.records?.length > 0 },

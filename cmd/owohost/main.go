@@ -296,6 +296,7 @@ func run() error {
 	httpapi.RegisterVMStats(mux, usage)
 	drives := diskhealth.NewMonitor(readDrives(helper))
 	httpapi.RegisterHealth(mux, drives, usage.PIDs)
+	nameServer := &dnsWatch{helper: helper}
 	var peers *peer.Store // made below; the alert rule reads it once it exists
 	hostIdentity := host.Identify(ctx)
 	hostMonitor := monitor.New(hostIdentity)
@@ -305,7 +306,7 @@ func run() error {
 		os.Rename(filepath.Join(*dataDir, "thresholds.json"), filepath.Join(*dataDir, "thresholds.json.damaged"))
 		thresholds, _ = alert.OpenThresholds(*dataDir)
 	}
-	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, usage, thresholds, record, updater, drives, protected, peerAlerts(&peers)))
+	alerts := alert.NewManager(*dataDir, hostIdentity.Name, alertChannels(), alertInputs(m, hostMonitor, usage, thresholds, record, updater, drives, protected, peerAlerts(&peers), nameServer.last))
 	httpapi.RegisterAlerts(mux, alerts)
 	httpapi.RegisterThresholds(mux, thresholds, record)
 	emailStore, err := alert.OpenEmailStore(*dataDir)
@@ -430,7 +431,7 @@ func run() error {
 	go found.Run(ctx)
 	httpapi.RegisterPeers(mux, gate, peers, found, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/dns", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -461,6 +462,7 @@ func run() error {
 	go alerts.Run(ctx)
 	go usage.Run(ctx)
 	go drives.Run(ctx)
+	go nameServer.run(ctx)
 	if terminals != nil {
 		go terminals.Run(ctx)
 	}

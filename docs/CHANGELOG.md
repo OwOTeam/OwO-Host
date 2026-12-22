@@ -4,6 +4,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Added
+
+- Internal DNS (Linux): give devices in your network names on the new "Internal DNS" page, and everything connected through WireGuard can use them without editing hosts files. Add single names or a name with everything below it, import the lines of a hosts file, or replace a public name with an internal address. It answers only on the WireGuard interfaces you choose. A change that does not work is undone, and an alert is raised when it stops answering.
+
 ### Changed
 
 - Updating the panel, in the web page or with `owohostctl update`, now replaces `owohostctl` too, after the same signature and version checks. Either both programs are updated or neither is, and a rollback takes both back. Until now `owohostctl` stayed at the version that was first installed. The program already installed does the updating, so this takes effect from the update after this version; to catch up sooner, copy `owohostctl` from the release package over the installed one.
@@ -11,6 +15,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 ### Fixed
 
 - `owohostctl uninstall` on Linux also removes `owohostctl.previous`.
+- With the firewall set to deny by default, a WireGuard interface that is created, adopted or given another port is reachable at once; until now its port stayed blocked until the next firewall change.
 
 ## v0.13.0 — 2026-12-22
 

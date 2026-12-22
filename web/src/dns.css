@@ -1,0 +1,144 @@
+/* Internal DNS. Tokens only. */
+.dn-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.dn-title .pill {
+  font-size: var(--fs-s);
+  font-weight: 500;
+}
+.dn-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.dn-end {
+  justify-content: flex-end;
+  margin: 0;
+}
+.dn-lookup {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.dn-lookup label {
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.dn-lookup > div {
+  display: flex;
+  gap: var(--s2);
+  max-width: 32rem;
+}
+.dn-lookup input {
+  flex: 1;
+  min-width: 0;
+}
+.dn-lookup p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dn-lookup p:empty {
+  display: none;
+}
+/* Each interface and its clients' choice stay together. */
+.dn-interfaces {
+  display: grid;
+  gap: var(--s3);
+}
+.dn-interfaces > div {
+  display: grid;
+  gap: var(--s1);
+}
+.dn-interfaces .adm-check + .adm-check {
+  padding-left: var(--s6);
+}
+.dn-interfaces code {
+  display: inline;
+  margin: 0;
+}
+.dn-devices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.dn-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s2) var(--s3);
+}
+.dn-devices li + li {
+  border-top: 1px solid var(--line);
+}
+.dn-devices small {
+  color: var(--muted);
+}
+.dn-devices li > span {
+  margin-left: auto;
+}
+.dn-devices code {
+  margin: 0;
+}
+.dn-table td {
+  white-space: nowrap;
+}
+.dn-name {
+  font-weight: 600;
+}
+/* The doubled class outranks the shared table's first column; name and notes share what is left. */
+.dn-table.dn-table th:first-child {
+  width: auto;
+}
+.dn-table th:nth-child(2) {
+  width: 10rem;
+}
+.dn-table th:nth-child(3) {
+  width: 8.5rem;
+}
+.dn-table th:nth-child(4) {
+  width: 8.5rem;
+}
+.dn-table th:nth-child(6) {
+  width: 18rem;
+}
+.dn-actions div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.dn-foot {
+  border-top: 1px solid var(--line);
+}
+.dn-preview p {
+  margin: 0;
+}
+.dn-import {
+  display: grid;
+  gap: var(--s1);
+  max-height: 12rem;
+  margin: 0;
+  padding: var(--s3);
+  overflow: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--small);
+}
+.dn-import code {
+  display: inline;
+  margin: 0;
+  color: var(--text);
+}
+.dn-import .dn-skipped,
+.dn-import .dn-skipped code {
+  color: var(--muted);
+}

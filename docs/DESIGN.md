@@ -1306,6 +1306,109 @@ Code says `tier` (`basic`, `standard`, `full`) to keep it apart from the permiss
 | Storage | `guide.json` in the data dir (0600): `{"schemaVersion":1,"accounts":{"<user>":{"tier","done"}}}`. When it is first created, accounts with a successful sign-in in the journal and users in permission groups are recorded as Full and done; later accounts start as Standard and not done. |
 | Endpoints | `GET`, `PUT /api/v1/guide`, `{"schemaVersion":1,"tier","done"}`, only for the signed-in account itself; any signed-in account may use it, writes are cross-site protected, need no elevation and are not journaled. Errors `invalid`, `saveFailed`. |
 
+## Internal DNS (FR-079)
+
+Status: implemented 2026-12-22; acceptance on a host with real clients is open.
+
+| FR | Deliverable and acceptance | Modules | Verification |
+|---|---|---|---|
+| 079 | Names kept in the panel resolve on every device connected to this host's WireGuard server, so the hosts file no longer has to be edited on each computer: add, change, disable, delete and import records, one name or a name with everything below it; other names go to the upstream servers. Answers only on the chosen WireGuard interfaces, never on a public or LAN address. A failed change goes back to the previous configuration, and an outage raises an alert. Linux only | hostadmin (dns), agent (dns, firewall, components), firewall, httpapi (admin), alert, DNS page, WireGuard, tiers | Model and rendering tests; helper tests with stand-in commands (apply, roll back, port taken, firewall refresh); journal, sign-in, cross-site and elevation tests; browser test `dns.mjs`; acceptance on a test host with real clients |
+
+DNS turns a name into an address and knows nothing about ports: `git.home.arpa` can lead to `192.168.0.20`, but a service on port 3000 is still opened as `git.home.arpa:3000`. Opening it without the port needs a reverse proxy, which is a later requirement of its own.
+
+### Decisions
+
+| Decision | Rationale |
+|---|---|
+| dnsmasq, run by the helper | Fits the existing component install and root helper. A resolver inside the panel would need rights to port 53, which the panel's user does not have, and would stop with every panel restart. AdGuard Home and Pi-hole bring their own web page and accounts. |
+| Package `dnsmasq-base`, not `dnsmasq` | It holds only the program. `dnsmasq` also starts a system-wide service that competes for port 53. |
+| Own service `owohost-dns` with its own file | Leaves `/etc/dnsmasq.conf`, `/etc/dnsmasq.d` and the dnsmasq instances of libvirt and others alone. |
+| Only on WireGuard interfaces | Matches the purpose and cannot become an open resolver. Serving the LAN also means changing the router's DHCP, so it is left out for now. |
+| `home.arpa` as the default suffix | Reserved for home networks (RFC 8375). `.local` belongs to mDNS and is refused. |
+
+### Rules
+
+| Topic | Rule |
+|---|---|
+| Interfaces | One or more server interfaces the panel manages (created or adopted). Hand-written ones must be taken over first; client tunnels are not offered. Deleting an interface takes it out of the DNS settings; without any left, the service stops. |
+| Suffix | One, `home.arpa` by default. Names below it that have no record answer "does not exist" and never leave the host. With a domain of one's own, use a part of it such as `home.example.com`: public names below the suffix can no longer be reached through the tunnel. Changing the suffix renames the records below it. |
+| Upstream | 1–4 IP addresses. Filled in from the interface's current client DNS, for a gateway the router, so everything else resolves as before; otherwise from the host's own name servers. Loopback, unspecified, multicast and this host's own addresses are refused, because they would loop. |
+| Records | Up to 300. Full name (ASCII, unique; a name without a dot gets the suffix), an IPv4 or IPv6 address or both, "also everything below it", comment up to 60 characters, enabled. Loopback, unspecified, multicast and link-local addresses are refused. The record for the exact name wins over the one of a name above it. |
+| Names outside the suffix | Allowed, as in a hosts file; the page marks them "replaces a public name". The missing address family answers empty instead of the public address, otherwise devices would go to the public server over IPv6. Without "everything below it", names below still go upstream. |
+| Import | Paste hosts lines. The page shows what it will add and leaves out loopback lines, comments and names that already exist. All of them are added or none. |
+| Reachability | A record whose address is outside the interface's client routes is marked "No route"; without a LAN gateway the same goes for LAN addresses other than this host's. |
+| Panel's own name | The panel refuses unknown host names, so a record that points to this host shows `sudo owohostctl config host add <name>`. |
+| This host | Its own name resolution does not change. |
+| Query log | None is kept. |
+
+### Clients
+
+The settings have "Write it into the client configurations" per interface, ticked when the interface is added. It sets the interface's client DNS to the server's IPv4 tunnel address and, when no client route covers that address, adds it as a `/32`. Whether it is on is read from the interface, so a DNS server typed on the WireGuard page counts too. Unticking it puts the upstream servers back.
+
+- Configurations already on devices do not change. The page lists the interface's users, links to their configuration and QR code, and shows the one line to edit (`DNS = 10.8.0.1`) for users whose private key the panel does not have.
+- No second DNS server is written: devices ask either one, so names would work only sometimes.
+- Turning DNS off, or removing an interface from it, asks first: devices that still use it cannot resolve any name while connected until their configuration is changed.
+- Secure DNS with a chosen provider in a browser, or Private DNS with a host name on Android, goes around it; the page says so. `use-application-dns.net` answers "does not exist", which tells Firefox not to turn on its own secure DNS by default.
+
+### Applying a change
+
+Settings and records are kept in `/var/lib/owohost-admin/dns.json` (`0600`); `dns.conf` beside it is written from them. The service is `owohost-dns.service`, running `/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/var/lib/owohost-admin/dns.conf --pid-file=`; it needs dnsmasq 2.86 or later for `/*.name/`. dnsmasq opens port 53 as root and then changes to its own user.
+
+1. Look for another program that holds port 53 on all addresses or on the tunnel address; refuse with `dnsPortTaken` and its name.
+2. Write the new file beside the old one and check it with `dnsmasq --test`.
+3. Replace the file, restart the service and ask it for one of its records (without records, a made-up name below the suffix must answer "does not exist").
+4. If a step fails, put the old file back, restart, and return `dnsFailed` with dnsmasq's message.
+5. Refresh the firewall's reserved inlets.
+
+An interface that is stopped is not an error: dnsmasq waits and answers once it is up. A restart takes the cache with it and nothing else. Uninstalling the panel leaves DNS running, like WireGuard and the firewall, so connected devices keep working.
+
+| Setting | Lines in `dns.conf` |
+|---|---|
+| Always | `no-resolv`, `no-hosts`, `bind-dynamic`, `except-interface=lo`, `address=/use-application-dns.net/` |
+| Interface, upstream, suffix | `interface=wg0`, `server=192.168.0.1`, `local=/home.arpa/` |
+| One name | `host-record=git.home.arpa,192.168.0.21`, `local=/git.home.arpa/` |
+| A name and everything below it | `address=/nas.home.arpa/192.168.0.20`, `local=/nas.home.arpa/` |
+| One name outside the suffix | also `server=/*.www.example.com/#`, so names below it still go upstream |
+| One name below a record with everything below it | also `address=/*.x.nas.home.arpa/192.168.0.20` and `local=/*.x.nas.home.arpa/`, so names below it keep the outer record's address |
+
+### Firewall
+
+Reserved inlets gain an optional interface. While DNS is on, UDP and TCP 53 are reserved on its WireGuard interfaces only (`iifname "wg0" udp dport 53 accept`); a rule without the interface would open the port on every adapter. A deny rule for port 53 still wins and is reported by the check, as are `ufw` and `firewalld`.
+
+The refresh in step 5 is shared: a new panel port and creating, adopting, deleting or changing the port of a WireGuard interface call it too. During a firewall trial both the rules on trial and the confirmed ones get the new inlets.
+
+### Check and alerts
+
+The check covers: service running, an answer on each interface, each upstream answers, client DNS and routes, firewall, plus the last 80 log lines of the service. A name can be typed in to see what clients get and whether it comes from a record or from upstream. The check asks from this host, so it cannot prove that a client gets through.
+
+The panel asks the helper once a minute while DNS is on. After 2 minutes without an answer it raises a critical alert "Internal DNS does not answer" (`dns:service`); when only the upstream fails, a warning (`dns:upstream`). Both resolve by themselves.
+
+### Endpoints
+
+"Host access" permission; writes need elevation and are journaled.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/admin/dns` | `{"installed","enabled","active","interfaces":[{"name","address","clientDns"}],"suffix","upstreams","records","health"}` |
+| `PUT …/dns` | `{"enabled","interfaces":[{"name","clientDns"}],"suffix","upstreams"}` |
+| `POST …/dns/records` | `{"records":[{"name","address","address6","below","comment","enabled"}]}`, one or an import |
+| `PUT`, `DELETE …/dns/records/{name}` | Change or delete one record; its full name identifies it |
+| `GET …/dns/diagnose` | `{"checks":[{"id","ok","detail"}],"logs"}`; with `?name=` only `{"lookup":{"name","addresses","source","record"}}`, source `record`, `suffix`, `upstream` or empty |
+
+Turning off takes `{"enabled":false}` alone and keeps the settings. Errors: `notInstalled`, `dnsPortTaken`, `suffix`, `upstream`, `interface`, `name`, `address`, `comment`, `duplicate`, `tooMany`, `notFound`, `dnsFailed`. Journal actions: `dnsSettings`, `dnsRecordAdd`, `dnsRecordChange`, `dnsRecordDelete`, with the names as detail. The helper reports the feature `dns` on Linux at the `full` level.
+
+### Page
+
+"Internal DNS" (`/dns`) in the "Host access" group, after WireGuard; level Full, shown as "in use" at lower levels once it is on. Without dnsmasq it shows the install card (component `dnsmasq`, package `dnsmasq-base`); without a managed WireGuard interface, a link to the WireGuard page.
+
+The top card shows state, interfaces with their DNS address, suffix and upstream, with "Settings", "Set up devices" (the users to update), "Diagnostics and logs", "Turn off" and a field to look up a name. Below it is the names table: name, address, scope, state, notes, actions; search, "Import hosts" and the page's one solid button, "Add name" (while DNS is off it is "Turn on internal DNS"). Adding, changing, importing and settings open in dialogs; deleting asks first. Narrow screens show the records as cards.
+
+### Verified so far
+
+2026-12-22, dnsmasq 2.92 in an isolated network namespace on a Linux development machine with stand-in interfaces: every line in the table above, exact name before the name above it, empty answers for the missing address family, UDP and TCP, no answer on another adapter's address, starting before the interface exists, answering again after it was deleted and created anew, and refusing to start when port 53 is taken on all addresses. The same day the helper itself ran there with real dnsmasq, `ss` and nftables under default deny, asked from the other end of the link: names, names below, a replaced public name and upstream names over UDP and TCP, port 53 closed on the LAN side, `dnsPortTaken`, 300 records, and the previous records back after a failed change. Not yet tried: the systemd service with the change of user, Debian's older dnsmasq, and real WireGuard clients.
+
+Not included: reverse proxy and certificates for internal services, serving the LAN, different answers per user, ad blocking, other record types (CNAME, MX, TXT, SRV), DNSSEC checks, encrypted upstream, Windows hosts.
+
 ## Deployment and Management Tool: owohostctl
 
 Status: implemented. Tested end-to-end from install to uninstall on a Windows dev box; Linux has unit tests, Debian validation open. On 2026-12-11 binaries were uploaded to the production host and rehearsed with `DRY_RUN`; install requires root and has not yet run.

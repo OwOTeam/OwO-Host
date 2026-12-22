@@ -1308,6 +1308,109 @@ WireGuard IPv6（双栈，IPv4 仍必填）：
 |存储|数据目录的 `guide.json`（0600）：`{"schemaVersion":1,"accounts":{"<用户>":{"tier","done"}}}`。第一次创建时，操作记录里登录成功过的账户和权限组里的用户记为完整、已看过；之后的新账户是标准、没看过|
 |接口|`GET`、`PUT /api/v1/guide`，`{"schemaVersion":1,"tier","done"}`，只读写当前登录账户自己的；登录即可用，受跨站保护，不需要再次输入密码，不写操作记录。错误码 `invalid`、`saveFailed`|
 
+## 内网 DNS（FR-079）
+
+状态：2026-12-22 已实现；真机和真实客户端验收未做。
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|079|在面板里登记域名，所有连到本机 WireGuard 服务端的设备都能解析，不用再逐台改 hosts：添加、修改、停用、删除、导入记录，可以只对一个域名生效，也可以包含它的全部子域名；其他域名转给上游。只在选定的 WireGuard 接口上应答，从不监听公网或局域网地址。改动失败时恢复原配置，停止应答时告警。仅 Linux|hostadmin（dns）、agent（dns、firewall、components）、firewall、httpapi（admin）、alert、DNS 页、WireGuard、tiers|模型与渲染测试；用替身命令的特权服务测试（应用、恢复、端口被占、刷新防火墙）；操作记录、登录、跨站与提权测试；浏览器测试 `dns.mjs`；在测试机上用真实客户端验收|
+
+DNS 只把域名变成地址，不管端口：`git.home.arpa` 可以指向 `192.168.0.20`，但 3000 端口上的服务仍要用 `git.home.arpa:3000` 打开。想省掉端口需要反向代理，以后单独立项。
+
+### 取舍
+
+|决定|理由|
+|---|---|
+|用 dnsmasq，由特权服务管理|直接沿用现有的组件安装和特权服务。在面板里自己做解析，需要 53 端口的权限，而面板用户没有；面板每次重启解析也会中断。AdGuard Home、Pi-hole 自带网页和账户体系|
+|装 `dnsmasq-base`，不装 `dnsmasq`|前者只有程序本身；后者还会启动一个全局服务来抢 53 端口|
+|独立服务 `owohost-dns`，独立配置文件|不碰 `/etc/dnsmasq.conf`、`/etc/dnsmasq.d`，也不影响 libvirt 等程序自己的 dnsmasq|
+|只监听 WireGuard 接口|符合用途，也不会变成对外开放的解析器。给局域网用还得改路由器的 DHCP，暂不做|
+|默认后缀 `home.arpa`|为家庭网络保留（RFC 8375）。`.local` 归 mDNS 使用，不接受|
+
+### 规则
+
+|项|规则|
+|---|---|
+|接口|一个或多个由面板管理（新建或接管）的服务端接口。手工写的接口要先接管；客户端隧道不列出。删除接口时一并从 DNS 设置里去掉，一个不剩时停止服务|
+|后缀|一个，默认 `home.arpa`。后缀下没有登记的域名直接回答“不存在”，查询不会离开本机。用自己的域名时请用它的一部分，如 `home.example.com`：连着隧道时，后缀下的公网域名就访问不到了。改后缀会同时改掉它下面的记录|
+|上游|1–4 个 IP 地址。预填接口现在的客户端 DNS（网关接口就是路由器），其他域名的解析结果和以前一样；没有时用宿主机自己的 DNS。拒绝回环、未指定、组播和本机地址，否则会形成循环|
+|记录|最多 300 条。完整域名（ASCII，不重复；不带点的自动补后缀），IPv4、IPv6 地址至少一个，“包含所有子域名”，备注不超过 60 字，启用。拒绝回环、未指定、组播和链路本地地址。精确域名的记录优先于上级域名的记录|
+|后缀以外的域名|和 hosts 一样允许，页面标“替换公网域名”。没填的那种地址回答为空，不返回公网地址，否则设备会经 IPv6 连到公网服务器。没选“包含所有子域名”时，子域名照常问上游|
+|导入|粘贴 hosts 内容。页面先列出要添加的，略过回环行、注释和已有的域名。要么全部加入，要么都不加|
+|能否访问|记录的地址不在接口的客户端路由里时，标“连不到”；接口没有启用局域网网关时，除本机外的局域网地址也这样标|
+|面板自己的域名|面板拒绝不认识的域名，所以指向本机的记录会给出 `sudo owohostctl config host add <域名>`|
+|宿主机|自己的域名解析不变|
+|查询日志|不保留|
+
+### 客户端
+
+设置里每个接口有一项“写进客户端配置”，添加接口时默认勾选。它把接口的客户端 DNS 设为服务端的 IPv4 隧道地址；客户端路由没有覆盖这个地址时，再加一条 `/32`。是否勾选直接从接口读出，在 WireGuard 页手工填的也算。取消勾选时改回上游地址。
+
+- 设备上已有的配置不会自己变。页面列出接口的用户，可打开各自的配置和二维码；面板没有私钥的用户，给出要改的那一行（`DNS = 10.8.0.1`）。
+- 不写第二个 DNS：设备会随意问其中一个，域名就会时好时坏。
+- 停用 DNS 或去掉某个接口前先确认：仍在用它的设备连着隧道时解析不了任何域名，要改过配置才恢复。
+- 浏览器的安全 DNS 指定了服务商，或安卓的私人 DNS 填了主机名时，会绕过这里，页面上写明。`use-application-dns.net` 回答“不存在”，Firefox 据此不默认开启自己的安全 DNS。
+
+### 应用改动
+
+设置和记录存在 `/var/lib/owohost-admin/dns.json`（0600），同目录的 `dns.conf` 由它生成。服务是 `owohost-dns.service`，运行 `/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/var/lib/owohost-admin/dns.conf --pid-file=`；`/*.域名/` 写法要求 dnsmasq 2.86 或更新。dnsmasq 以 root 打开 53 端口，随后切换到自己的用户。
+
+1. 检查是否有其他程序占用了所有地址或隧道地址的 53 端口；有就返回 `dnsPortTaken` 和程序名。
+2. 把新配置写在旧文件旁边，用 `dnsmasq --test` 检查。
+3. 替换文件，重启服务，查询其中一条记录（没有记录时，查后缀下一个编造的域名，应回答“不存在”）。
+4. 任何一步失败，放回旧文件并重启，返回 `dnsFailed` 和 dnsmasq 的原话。
+5. 刷新防火墙的保留入口。
+
+接口停着不算错误：dnsmasq 会等着，接口启动后就应答。重启只会清掉缓存。卸载面板后 DNS 和 WireGuard、防火墙一样继续运行，已连接的设备不受影响。
+
+|设置|`dns.conf` 里的内容|
+|---|---|
+|固定|`no-resolv`、`no-hosts`、`bind-dynamic`、`except-interface=lo`、`address=/use-application-dns.net/`|
+|接口、上游、后缀|`interface=wg0`、`server=192.168.0.1`、`local=/home.arpa/`|
+|单个域名|`host-record=git.home.arpa,192.168.0.21`、`local=/git.home.arpa/`|
+|域名及其全部子域名|`address=/nas.home.arpa/192.168.0.20`、`local=/nas.home.arpa/`|
+|后缀以外的单个域名|另加 `server=/*.www.example.com/#`，子域名仍问上游|
+|上级域名已包含子域名时，其下的单个域名|另加 `address=/*.x.nas.home.arpa/192.168.0.20`、`local=/*.x.nas.home.arpa/`，它的子域名仍用上级记录的地址|
+
+### 防火墙
+
+保留入口增加可选的“接口”。DNS 启用时，只在它的 WireGuard 接口上保留 UDP 和 TCP 53（`iifname "wg0" udp dport 53 accept`）；不限定接口就会在每块网卡上放行。拒绝 53 端口的规则仍然优先，检查时会指出，ufw 和 firewalld 也一样。
+
+第 5 步的刷新是共用的：面板换端口，新建、接管、删除 WireGuard 接口或改它的端口时也会调用。防火墙规则试用期间，试用中的和已确认的规则都会更新保留入口。
+
+### 检查与告警
+
+检查内容：服务在运行、每个接口上有应答、每个上游能应答、客户端 DNS 和路由、防火墙，并附服务最近 80 行日志。可以输入一个域名，看客户端会得到什么、来自记录还是上游。检查从本机发起，不能证明客户端一定连得通。
+
+DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应答，发严重告警“内网 DNS 没有应答”（`dns:service`）；只有上游不通时发警告（`dns:upstream`）。恢复后自动解除。
+
+### 接口
+
+需要“主机访问”权限；写操作要再次输入密码并留记录。
+
+|接口|作用|
+|---|---|
+|`GET /api/v1/admin/dns`|`{"installed","enabled","active","interfaces":[{"name","address","clientDns"}],"suffix","upstreams","records","health"}`|
+|`PUT …/dns`|`{"enabled","interfaces":[{"name","clientDns"}],"suffix","upstreams"}`|
+|`POST …/dns/records`|`{"records":[{"name","address","address6","below","comment","enabled"}]}`，添加一条或导入多条|
+|`PUT`、`DELETE …/dns/records/{name}`|修改、删除一条记录，以完整域名标识|
+|`GET …/dns/diagnose`|`{"checks":[{"id","ok","detail"}],"logs"}`；带 `?name=` 时只返回 `{"lookup":{"name","addresses","source","record"}}`，来源为 `record`、`suffix`、`upstream` 或空|
+
+停用只需 `{"enabled":false}`，设置会保留。错误代码：`notInstalled`、`dnsPortTaken`、`suffix`、`upstream`、`interface`、`name`、`address`、`comment`、`duplicate`、`tooMany`、`notFound`、`dnsFailed`。操作记录：`dnsSettings`、`dnsRecordAdd`、`dnsRecordChange`、`dnsRecordDelete`，详情为域名。特权服务在 Linux 的 `full` 档返回功能 `dns`。
+
+### 页面
+
+“内网 DNS”（`/dns`）放在“主机访问”分组，排在 WireGuard 后面；属于完整等级，启用后低等级也显示并标“使用中”。没有 dnsmasq 时显示安装卡片（组件 `dnsmasq`，软件包 `dnsmasq-base`）；没有面板管理的 WireGuard 接口时，给出 WireGuard 页的链接。
+
+顶部卡片显示状态、接口及其 DNS 地址、后缀和上游，带“设置”“设置设备”（需要更新配置的用户）“诊断与日志”“停用”，以及查询域名的输入框。下面是记录表：域名、地址、范围、状态、说明、操作；有搜索、“导入 hosts”和页面唯一的实心按钮“添加记录”（停用时是“启用内网 DNS”）。添加、修改、导入和设置在对话框里完成，删除先确认。窄屏上每条记录变成一张卡片。
+
+### 已验证
+
+2026-12-22，在 Linux 开发机的隔离网络命名空间里，用替身网卡试了 dnsmasq 2.92：上表的每种配置、精确域名优先于上级域名、没填的地址类型回答为空、UDP 和 TCP、不在其他网卡的地址上应答、接口还不存在时先启动、接口删除重建后继续应答、53 端口被占用（所有地址）时拒绝启动。同一天，特权服务本身也在那里用真实的 dnsmasq、`ss` 和 nftables（默认拒绝）跑过，从链路另一端查询：单个域名、子域名、替换的公网域名、上游域名（UDP 和 TCP），局域网一侧 53 端口不通，端口被占时返回 `dnsPortTaken`，300 条记录，改动失败后恢复原来的记录。还没试：带用户切换的 systemd 服务、Debian 里较旧的 dnsmasq、真实的 WireGuard 客户端。
+
+暂不做：内网服务的反向代理和证书、给局域网提供解析、按用户返回不同结果、广告拦截、其他记录类型（CNAME、MX、TXT、SRV）、DNSSEC 校验、加密上游、Windows 主机。
+
 ## 部署与管理工具 owohostctl
 
 状态：已实现。Windows 在开发机上从安装到卸载完整实测过；Linux 部分有单元测试，Debian 上未验收。2026-12-11 已把程序上传到生产宿主机并用 `DRY_RUN` 演练了部署脚本，安装需要 root，尚未执行。

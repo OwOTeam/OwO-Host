@@ -93,7 +93,10 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	if status, body := call("POST", "/api/v1/admin/wireguard/clients/import", tunnel); status != 403 || body["error"] != "elevationRequired" {
 		t.Fatalf("%d %v", status, body)
 	}
-	if slices.ContainsFunc(seen(), func(c string) bool { return strings.HasPrefix(c, "POST") }) {
+	if status, body := call("PUT", "/api/v1/admin/dns", `{"enabled":false}`); status != 403 || body["error"] != "elevationRequired" {
+		t.Fatalf("%d %v", status, body)
+	}
+	if slices.ContainsFunc(seen(), func(c string) bool { return strings.HasPrefix(c, "POST") || strings.HasPrefix(c, "PUT") }) {
 		t.Fatalf("the change must not reach the helper: %v", seen())
 	}
 	call("POST", "/api/v1/elevate", `{"password":"long enough password"}`)
@@ -108,6 +111,13 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	}
 	if status, body := call("DELETE", "/api/v1/admin/accounts/users/root", `{}`); status != 403 || body["error"] != "protected" {
 		t.Fatalf("the helper's answer passes through: %d %v", status, body)
+	}
+	// The journal names the DNS records, also those of an import, and a new name once.
+	call("POST", "/api/v1/admin/dns/records", `{"records":[{"name":"git","address":"192.168.0.21"},{"name":"nas","address":"192.168.0.20"}]}`)
+	call("PUT", "/api/v1/admin/dns/records/git.home.arpa", `{"name":"git.home.arpa","address":"192.168.0.22"}`)
+	names, _ := json.Marshal(record.Recent("", 2))
+	if !strings.Contains(string(names), `"action":"dnsRecordAdd","detail":"git nas","result":"ok"`) || !strings.Contains(string(names), `"action":"dnsRecordChange","detail":"git.home.arpa","result":"ok"`) {
+		t.Fatalf("%s", names)
 	}
 	entries, _ := json.Marshal(record.Recent("", 10))
 	text := string(entries)

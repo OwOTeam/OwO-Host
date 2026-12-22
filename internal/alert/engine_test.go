@@ -273,3 +273,28 @@ func TestPeerOfflineAndBack(t *testing.T) {
 		t.Fatalf("%+v", ev)
 	}
 }
+
+func TestDNSOutageIsReportedWhenItLasts(t *testing.T) {
+	e := NewEngine()
+	at := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	eval := func(after time.Duration, dns *DNS) []Event {
+		return e.Evaluate(Inputs{Now: at.Add(after), InventoryKnown: true, InventoryStatus: "connected", DNS: dns})
+	}
+	down := &DNS{Enabled: true, Upstream: true}
+	if ev := eval(0, down); len(ev) != 0 {
+		t.Fatalf("a restart is no outage: %+v", ev)
+	}
+	eval(time.Minute, nil) // the helper does not answer: nothing is judged
+	if ev := eval(2*time.Minute, down); len(ev) != 1 || ev[0].Key != "dns:service" || ev[0].Severity != Critical {
+		t.Fatalf("%+v", ev)
+	}
+	if ev := eval(3*time.Minute, &DNS{Enabled: true, Answers: true}); len(ev) != 1 || ev[0].Kind != "resolved" {
+		t.Fatalf("%+v", ev)
+	}
+	if ev := eval(5*time.Minute, &DNS{Enabled: true, Answers: true}); len(ev) != 1 || ev[0].Key != "dns:upstream" || ev[0].Severity != Warning {
+		t.Fatalf("%+v", ev)
+	}
+	if ev := eval(6*time.Minute, &DNS{}); len(ev) != 1 || ev[0].Kind != "resolved" || ev[0].Detail != "已停用内网 DNS。" {
+		t.Fatalf("%+v", ev)
+	}
+}

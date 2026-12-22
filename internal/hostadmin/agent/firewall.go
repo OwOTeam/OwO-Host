@@ -88,22 +88,36 @@ func (a *Agent) setPanelPorts(r *http.Request) (any, error) {
 	if err := a.saveJSON(portsFile, body.Ports); err != nil {
 		return nil, err
 	}
-	ctx := r.Context()
-	if _, err := os.Stat(filepath.Join(a.Paths.State, fwFile)); err != nil {
-		return map[string]any{"ports": body.Ports}, nil // the panel has not set any rules: nothing is closed
-	}
-	if t := a.trial; t != nil {
-		return map[string]any{"ports": body.Ports}, a.firewall.apply(ctx, a, t.Next, a.protected(ctx))
-	}
-	policy, err := a.confirmed(ctx)
-	if err != nil {
-		return nil, err
+	return map[string]any{"ports": body.Ports}, a.refreshFirewall(r.Context())
+}
+
+// refreshFirewall writes the rules in force again after something that must stay reachable changed:
+// the panel's ports, a WireGuard interface or the internal DNS.
+func (a *Agent) refreshFirewall(ctx context.Context) error {
+	_, err := os.Stat(filepath.Join(a.Paths.State, fwFile))
+	saved := err == nil
+	if !saved && a.trial == nil {
+		return nil // the panel has not set any rules: nothing is closed
 	}
 	keep := a.protected(ctx)
-	if err := a.firewall.apply(ctx, a, policy, keep); err != nil {
-		return nil, err
+	if saved {
+		policy, err := a.confirmed(ctx)
+		if err != nil {
+			return err
+		}
+		if a.trial == nil {
+			if err := a.firewall.apply(ctx, a, policy, keep); err != nil {
+				return err
+			}
+		}
+		if err := a.firewall.persist(ctx, a, policy, keep); err != nil {
+			return err
+		}
 	}
-	return map[string]any{"ports": body.Ports}, a.firewall.persist(ctx, a, policy, keep)
+	if a.trial != nil {
+		return a.firewall.apply(ctx, a, a.trial.Next, keep)
+	}
+	return nil
 }
 
 // confirmed is the last confirmed policy; before the first one, nothing is changed: everything is
@@ -149,6 +163,7 @@ func (a *Agent) protected(ctx context.Context) []firewall.Protected {
 			keep = append(keep, firewall.Protected{Label: "WireGuard " + i.Name, Protocol: firewall.UDP, Port: i.ListenPort})
 		}
 	}
+	keep = append(keep, a.dnsProtected()...)
 	return append(keep, firewall.Protected{Label: "DHCP", Protocol: firewall.UDP, Port: 68}, firewall.Protected{Label: "DHCPv6", Protocol: firewall.UDP, Port: 546})
 }
 

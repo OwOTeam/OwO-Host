@@ -24,6 +24,7 @@ import { Accounts } from "./Accounts";
 import { useAdminFeatures } from "./adminApi";
 import { Firewall } from "./Firewall";
 import { SSHCerts } from "./SSHCerts";
+import { DNS } from "./DNS";
 import { WireGuard } from "./WireGuard";
 import { Operations } from "./Operations";
 import { Settings } from "./Settings";
@@ -222,6 +223,19 @@ const pages = [
     Page: WireGuard,
     feature: "wireguard",
     needs: "wireguard",
+  },
+  {
+    group: t.navAccess,
+    icon: "names",
+    path: "/dns",
+    tier: "full",
+    section: "access",
+    title: t.internalDns,
+    skip: t.skipDns,
+    target: "#dns",
+    Page: DNS,
+    feature: "dns",
+    needs: "dnsmasq",
   },
   {
     group: t.navAccess,

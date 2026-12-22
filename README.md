@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-A management panel installed on the host (formerly OwO! VM). From a browser you can see the machine's CPU, memory, disks, network adapters and hardware, manage VMware Workstation virtual machines, manage host access (WireGuard, accounts, SSH certificates, firewall, port forwarding and dynamic DNS), see who did what, and let it update itself from GitHub. Source code: <https://github.com/OwOTeam/OwO-Host>, open source under AGPL-3.0, see [License](#license).
+A management panel installed on the host (formerly OwO! VM). From a browser you can see the machine's CPU, memory, disks, network adapters and hardware, manage VMware Workstation virtual machines, manage host access (WireGuard, internal DNS, accounts, SSH certificates, firewall, port forwarding and dynamic DNS), see who did what, and let it update itself from GitHub. Source code: <https://github.com/OwOTeam/OwO-Host>, open source under AGPL-3.0, see [License](#license).
 
 - Runs on Linux or Windows x64 as a single program with the web pages built in; no Node.js or Go needed.
 - Works without VMware too: host monitoring stands on its own.
@@ -45,6 +45,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Host accounts | `/accounts` | Linux only: create and delete users and groups, change group members; per user, whether and how they may sign in over SSH |
 | SSH certificates | `/ssh-certs` | Linux only: create a user CA, issue certificates (the private key is exported only with a passphrase), revoke |
 | WireGuard | `/wireguard` | Linux only: install WireGuard, create or adopt interfaces, IPv4 with optional IPv6 (optionally a LAN gateway, guarded over IPv4 and IPv6), add, disable and delete users, download client configurations and QR codes at any time, start/stop, diagnose and repair; as a client, import or fill in a tunnel to a server elsewhere and connect or disconnect it |
+| Internal DNS | `/dns` | Linux only: give devices in your network names that work on everything connected through WireGuard, without editing hosts files; single names or a name with everything below it, import from hosts, replace a public name; other names go to an upstream server such as the router |
 | Firewall | `/firewall` | Linux and Windows: allow and deny rules, optional deny by default; every change is a 90-second trial kept only when you confirm |
 | Port forwarding | `/forwards` | Forward a TCP or UDP port of the host to another LAN device; both ends are checked before adding; expand for status, traffic, rates and connections |
 | Dynamic DNS | `/ddns` | Update Cloudflare A or AAAA records when the public address changes |
@@ -182,13 +183,13 @@ Installed services:
 
 The root service `owohost-admin` always runs: the panel runs as a regular user and cannot read `/etc/shadow`, so this service checks sign-in passwords with the system's `unix_chkpwd`. Nobody can sign in while it is down; `sudo owohostctl doctor` detects and repairs that.
 
-Host accounts, SSH certificates, WireGuard, firewall and USB storage must be turned on separately:
+Host accounts, SSH certificates, WireGuard, internal DNS, firewall and USB storage must be turned on separately:
 
 ```sh
 sudo owohostctl admin on     # off turns off only these; sign-in is unaffected
 ```
 
-The service accepts only the panel user and performs only the actions of those pages. Each change asks for your password again and is written to the operation history. The firewall uses the panel's own nftables table; when the panel changes port, both ports are allowed; with deny by default, UDP 8781 for node discovery is also allowed. `sudo owohostctl services add|rm <service>` decides which system services the "Processes and services" page may start and stop; none by default. Port forwarding and dynamic DNS need nothing turned on.
+The service accepts only the panel user and performs only the actions of those pages. Each change asks for your password again and is written to the operation history. The firewall uses the panel's own nftables table; when the panel changes port, both ports are allowed; with deny by default, UDP 8781 for node discovery, the ports of WireGuard interfaces and, on those interfaces only, port 53 for internal DNS are also allowed. `sudo owohostctl services add|rm <service>` decides which system services the "Processes and services" page may start and stop; none by default. Port forwarding and dynamic DNS need nothing turned on.
 
 ### Update and rollback (Linux)
 
@@ -247,6 +248,8 @@ In `/etc/owohost/env`, `OWOHOST_LISTEN` is the address browsers use, `OWOHOST_LA
 | A VM is missing from the inventory | It is not registered yet, see [step 4](#4-make-the-panel-list-your-vms) |
 | The sign-in page says the sign-in service is not running | `sudo owohostctl doctor` reinstalls and starts `owohost-admin` |
 | The deploy script says npm is missing | This terminal cannot find npm; install Node.js or add npm's directory to `PATH` |
+| A name from "Internal DNS" does not open on a device | Import its WireGuard configuration again, or set the `DNS = …` line shown under "Set up devices". Turn off "Secure DNS" in the browser or "Private DNS" in Android. A service on another port needs the port in the address: `http://git.home.arpa:3000` |
+| "Internal DNS" says port 53 is in use | The message names the program. Stop it, or let it listen only on other addresses |
 | VMs were not shut down cleanly when the host powered off | VMware Tools must be running in the guest |
 
 ---
@@ -337,7 +340,7 @@ On Windows only the firewall page needs an extra service; it uses Windows Firewa
 owohostctl admin on
 ```
 
-This installs the `OwOHostAdmin` service. Run it again after upgrading the panel. Host accounts, SSH certificates, WireGuard and USB storage are Linux only. Sign-in, port forwarding and dynamic DNS do not need this service.
+This installs the `OwOHostAdmin` service. Run it again after upgrading the panel. Host accounts, SSH certificates, WireGuard, internal DNS and USB storage are Linux only. Sign-in, port forwarding and dynamic DNS do not need this service.
 
 ### Update and rollback (Windows)
 
@@ -436,7 +439,7 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 |---|---|---|---|
 | Monitoring | Overview, devices, alerts, system health, processes | Mount and eject USB storage, start and stop listed services | — |
 | Virtual machines | VMs, images, networks, operation history | Power, notes, VM groups | Create, change, snapshot, delete |
-| Host access | Accounts, SSH certificates, WireGuard, firewall, forwarding, dynamic DNS | — | Change them |
+| Host access | Accounts, SSH certificates, WireGuard, internal DNS, firewall, forwarding, dynamic DNS | — | Change them |
 | System | Settings, software update | — | Change settings, alert channels and panel title, install updates |
 
 The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
@@ -449,9 +452,9 @@ The first time an account signs in, the guide opens: choose a level, follow the 
 |---|---|---|
 | Basic | People managing a host for the first time | Overview, devices, alerts, system health, virtual machines (power on, shut down, restart, console), operation history, settings, software update |
 | Standard | Everyday upkeep | Also creating, editing, snapshots, forced power off and deleting of virtual machines, plus images, scheduled tasks, processes and services, system logs, storage cleanup, backups, nodes, lighting, CLI reference |
-| Full | People who know networking and Linux | Everything, including virtual networks, accounts, SSH certificates, WireGuard, firewall, port forwarding, dynamic DNS, terminal, access control and the "Danger zone" in settings |
+| Full | People who know networking and Linux | Everything, including virtual networks, accounts, SSH certificates, WireGuard, internal DNS, firewall, port forwarding, dynamic DNS, terminal, access control and the "Danger zone" in settings |
 
-A level only decides what the panel shows; it is not a permission. To limit what someone may do, use permission groups. It belongs to the account, so it is the same in every browser. To switch it or open the guide again, click the user name at the top right. Opening a page above the level first explains its use and risk, and can show it just this once. Scheduled tasks, WireGuard, the firewall, port forwarding and dynamic DNS that are already in use also show at lower levels, view only. Accounts that signed in before the upgrade, or are in a permission group, start at Full.
+A level only decides what the panel shows; it is not a permission. To limit what someone may do, use permission groups. It belongs to the account, so it is the same in every browser. To switch it or open the guide again, click the user name at the top right. Opening a page above the level first explains its use and risk, and can show it just this once. Scheduled tasks, WireGuard, internal DNS, the firewall, port forwarding and dynamic DNS that are already in use also show at lower levels, view only. Accounts that signed in before the upgrade, or are in a permission group, start at Full.
 
 ### Missing components
 
@@ -461,6 +464,7 @@ The panel checks for the programs some pages need. When one is missing, the page
 |---|---|---|
 | VMware Workstation | Virtual machines, system images, virtual networks, scheduled tasks | These pages leave the sidebar and the overview says so. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl doctor` |
 | WireGuard (wireguard-tools, iptables, qrencode) | The WireGuard page | The page offers "Install WireGuard" |
+| dnsmasq (dnsmasq-base) | The internal DNS page | The page offers "Install dnsmasq" |
 | nftables | The firewall page (Linux) | The page offers "Install nftables" |
 | smartmontools | Drive health under System health | The drive card shows how to install it |
 
@@ -510,6 +514,7 @@ The panel checks every 5 seconds and notifies **only when a state changes** (onc
 | VM stopped unexpectedly | A running VM stopped and this panel did no power action on it in the last 10 minutes | Critical for protected VMs, otherwise warning |
 | Cannot read the VM inventory | vmrest offline, authentication failure and so on, for 2 minutes | Critical |
 | Disk almost full | A volume over 90% used (cleared below 85%) | Warning |
+| Internal DNS does not answer | Turned on, and no answer for 2 minutes; a warning when only the upstream servers fail | Critical |
 | Repeated sign-in failures | 5 or more wrong passwords within 10 minutes | Warning |
 | New version | Once per version | Info |
 
@@ -646,7 +651,7 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 | Symptom | Cause and fix |
 |---|---|
 | The sidebar has no "Virtual machines", "System images", "Virtual networks" or "Scheduled tasks" | VMware Workstation is not installed on the host. The overview and Settings → Components say where to get it; after installing, run `owohostctl doctor` |
-| The WireGuard or firewall page only says it needs installing | The program it uses is missing. With apt, click "Install", confirm and enter your password again; otherwise run the command shown on the page on the host |
+| The WireGuard, internal DNS or firewall page only says it needs installing | The program it uses is missing. With apt, click "Install", confirm and enter your password again; otherwise run the command shown on the page on the host |
 | "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |
 | Guest IP shows "The guest reported no IP" | VMware Tools is not running in the guest |
@@ -701,7 +706,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/logs.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, local logs are not read |
 | `web/tests/cleanup.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, this machine is not changed |
 | `web/tests/terminal.mjs` | Starts its own panel with `-terminal` and a temporary home; the local `authorized_keys` is untouched |
-| `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
+| `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs`, `dns.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
 | `web/tests/guide.mjs` | Starts its own panel and simulator with new accounts that have not seen the guide; it fails if the tour sends a request that changes the host |
 | `web/tests/settings.mjs` | Starts its own panel and simulator; needs a LAN address; uses a temporary home |
 | `web/tests/markdown.mjs`, `css-scope.mjs` | No browser or panel |

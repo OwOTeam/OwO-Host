@@ -61,7 +61,7 @@ export function Diagnose({ path, name, labels, onClose }: { path: string; name: 
         <>
           <ul className="wg-checks">
             {result.checks.map((c) => (
-              <li key={c.id}>
+              <li key={c.id + (c.detail ?? "")}>
                 <span className={"pill " + (c.ok ? "on" : "hold")}>
                   <Dot />
                   {c.ok ? t.wgCheckOk : t.wgCheckBad}

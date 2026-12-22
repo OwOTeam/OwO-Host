@@ -57,6 +57,8 @@ type Protected struct {
 	Label    string `json:"label"`
 	Protocol string `json:"protocol"` // tcp, udp or icmp
 	Port     int    `json:"port,omitempty"`
+	// Interface limits the entrance to one network interface; Linux only.
+	Interface string `json:"interface,omitempty"`
 }
 
 func invalid(code, detail string) error {
@@ -238,7 +240,11 @@ func (p Policy) Nftables(keep []Protected) string {
 			case k.Protocol == "icmp":
 				b.WriteString("\t\tmeta l4proto { icmp, ipv6-icmp } accept comment \"" + k.Label + "\"\n")
 			default:
-				fmt.Fprintf(&b, "\t\t%s dport %d accept comment \"%s\"\n", k.Protocol, k.Port, k.Label)
+				from := ""
+				if k.Interface != "" {
+					from = fmt.Sprintf("iifname %q ", k.Interface)
+				}
+				fmt.Fprintf(&b, "\t\t%s%s dport %d accept comment \"%s\"\n", from, k.Protocol, k.Port, k.Label)
 			}
 		}
 		b.WriteString("\t\tcounter drop comment \"default\"\n")

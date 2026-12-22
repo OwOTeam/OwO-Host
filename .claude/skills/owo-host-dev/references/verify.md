@@ -39,6 +39,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/operations` | `ops.mjs`, `usage.mjs` |
   | `/accounts`, `/ssh-certs` | `admin.mjs` |
   | `/wireguard` | `wireguard.mjs` |
+  | `/dns` | `dns.mjs` |
   | `/firewall` | `firewall.mjs` |
   | `/forwards`, `/ddns` | `reach.mjs` |
   | `/terminal`, `/connections` | `terminal.mjs`, `shell.mjs` |
@@ -55,7 +56,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/backups` | `backups.mjs` (password-every-time: `internal/httpapi/backups_test.go`, Linux only) |
   | overview GPU meters, Cockpit link | `gpu.mjs` |
   | overview VM ranking | `ranking.mjs` |
-  | every table (one-line cells) | `oneline.mjs` helper, used by `layout.mjs`, `admin.mjs`, `wireguard.mjs` |
+  | every table (one-line cells) | `oneline.mjs` helper, used by `layout.mjs`, `admin.mjs`, `wireguard.mjs`, `dns.mjs` |
   | every stylesheet | `css-scope.mjs` (no browser) |
 - Many tests cover several widths (390/768/1024/1280/1440), light and dark, and axe accessibility. When changing layout, also check the widths yourself — generic table styles have clipped action buttons at 1280 before.
 - The Playwright-bundled browser version is often not downloaded. Set `CHROMIUM_PATH` to an installed one (look in `~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell`, or `/usr/bin/google-chrome`) instead of downloading.

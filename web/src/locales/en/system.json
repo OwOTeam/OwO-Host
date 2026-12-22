@@ -378,6 +378,7 @@
   "thLoadFailed": "Could not load alert thresholds.",
   "needUseVmware": "Virtual machines, system images, virtual networks, scheduled tasks",
   "needUseWireguard": "WireGuard",
+  "needUseDnsmasq": "Internal DNS",
   "needUseNftables": "Firewall",
   "needUseSmartmontools": "Drive health",
   "needTitle": "{name} needs to be installed first",

@@ -123,6 +123,8 @@ type Inputs struct {
 	UpdateTag string
 	// Peers are the paired panels; Online is false once one has stopped answering.
 	Peers []Peer
+	// DNS is how the internal DNS does; nil while the privileged helper has not said.
+	DNS *DNS
 	// Thresholds holds configurable host and per-VM resource alert rules.
 	// A zero SchemaVersion uses DefaultThresholds().
 	Thresholds  Thresholds
@@ -131,6 +133,11 @@ type Inputs struct {
 	HostNetUp   *NetReading
 	HostNetDown *NetReading
 	VMUsage     []VMReading
+}
+
+// DNS says whether the internal DNS answers its clients, and whether any upstream server answers it.
+type DNS struct {
+	Enabled, Answers, Upstream bool
 }
 
 type Peer struct {
@@ -143,12 +150,14 @@ const (
 	expectedWindow = 10 * time.Minute
 	// vmrest may be slow for a moment; only a lasting outage is worth a message.
 	inventoryGrace = 2 * time.Minute
-	diskFire       = 90.0
-	diskResolve    = 85.0
-	coolDown       = 5 // degrees below the limit before a hot drive counts as cool
-	loginBurst     = 5
-	loginWindow    = 10 * time.Minute
-	loginQuiet     = 30 * time.Minute
+	// Changing a record restarts the DNS service; only a lasting outage is worth a message.
+	dnsGrace    = 2 * time.Minute
+	diskFire    = 90.0
+	diskResolve = 85.0
+	coolDown    = 5 // degrees below the limit before a hot drive counts as cool
+	loginBurst  = 5
+	loginWindow = 10 * time.Minute
+	loginQuiet  = 30 * time.Minute
 )
 
 // inventoryProblem lists the inventory states that mean the panel cannot see the VMs.
@@ -211,6 +220,7 @@ func (e *Engine) Evaluate(in Inputs) []Event {
 	e.logins(in, fire, resolve)
 	e.update(in, fire, resolve)
 	e.peers(in, fire, resolve)
+	e.dns(in, fire, resolve)
 	return out
 }
 
@@ -597,6 +607,35 @@ func (e *Engine) peers(in Inputs, fire fireFunc, resolve resolveFunc) {
 			resolve(key, i18n.M("Unpaired."))
 		}
 	}
+}
+
+// dns reports an internal DNS that has not answered for a while: connected devices then open nothing
+// by name. Without upstream servers only the panel's own names work.
+func (e *Engine) dns(in Inputs, fire fireFunc, resolve resolveFunc) {
+	if in.DNS == nil {
+		return
+	}
+	check := func(key string, ok bool, sev Severity, title, detail i18n.Message) {
+		if !in.DNS.Enabled || ok {
+			delete(e.overSince, key)
+			if in.DNS.Enabled {
+				resolve(key, i18n.M("Answers again."))
+			} else {
+				resolve(key, i18n.M("Internal DNS was turned off."))
+			}
+			return
+		}
+		if _, tracking := e.overSince[key]; !tracking {
+			e.overSince[key] = in.Now
+		}
+		if in.Now.Sub(e.overSince[key]) >= dnsGrace {
+			fire(key, sev, title, detail)
+		}
+	}
+	check("dns:service", in.DNS.Answers, Critical, i18n.M("Internal DNS does not answer"),
+		i18n.M("Devices connected through WireGuard cannot open anything by name. Run the check on the \"Internal DNS\" page."))
+	check("dns:upstream", in.DNS.Upstream, Warning, i18n.M("The internal DNS cannot reach its upstream servers"),
+		i18n.M("Names kept in the panel still work; other names do not open on devices connected through WireGuard. Check the network and the upstream servers on the \"Internal DNS\" page."))
 }
 
 // Active returns the alerts that are firing now, most severe first.

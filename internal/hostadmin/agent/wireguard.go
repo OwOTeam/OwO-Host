@@ -309,7 +309,7 @@ func (a *Agent) createInterface(r *http.Request) (any, error) {
 	if _, err := a.run(r.Context(), time.Minute, "", "startFailed", "systemctl", "enable", "--now", unit(i.Name)); err != nil {
 		return nil, err
 	}
-	return map[string]string{"name": i.Name}, nil
+	return map[string]string{"name": i.Name}, a.refreshFirewall(r.Context())
 }
 
 func (a *Agent) deleteInterface(r *http.Request) (any, error) {
@@ -334,7 +334,10 @@ func (a *Agent) deleteInterface(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	return map[string]string{"result": "ok"}, nil
+	if err := a.dropDNSInterface(r.Context(), i.Name); err != nil {
+		return nil, err
+	}
+	return map[string]string{"result": "ok"}, a.refreshFirewall(r.Context())
 }
 
 var serviceActions = []string{"start", "stop", "restart", "enable", "disable"}
@@ -431,6 +434,9 @@ func (a *Agent) updateInterface(r *http.Request) (any, error) {
 		if err := a.setUpGateway(r.Context(), i); err != nil {
 			return nil, err
 		}
+	}
+	if i.ListenPort != old {
+		return map[string]string{"name": i.Name}, a.refreshFirewall(r.Context())
 	}
 	return map[string]string{"name": i.Name}, nil
 }

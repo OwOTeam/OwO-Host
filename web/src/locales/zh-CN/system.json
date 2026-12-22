@@ -378,6 +378,7 @@
   "thLoadFailed": "无法读取告警阈值。",
   "needUseVmware": "虚拟机、系统镜像、虚拟网络、计划任务",
   "needUseWireguard": "WireGuard",
+  "needUseDnsmasq": "内网 DNS",
   "needUseNftables": "防火墙",
   "needUseSmartmontools": "硬盘健康",
   "needTitle": "需要先安装 {name}",

@@ -356,3 +356,13 @@ Design: [DESIGN.md](DESIGN.md#levels-and-new-user-guide-fr-078).
 2026-12-22 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check and the browser tests passed on a Linux development machine with the simulator, with the guide walked in Chinese and English. An older fault turned up and was fixed: the collapsed sidebar did not scroll, so a low window hid the lowest icons. The real-host steps above are not done yet. Released with v0.13.0; govulncheck and npm audit found no vulnerabilities.
 
 2026-12-22: the user accepted v0.13.0's levels and new-user guide on a real host, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#levels-and-new-user-guide-2026-12-22-real-host).
+
+## Internal DNS
+
+Design: [DESIGN.md](DESIGN.md#internal-dns-fr-079).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M68 Internal DNS | FR-079 | dnsmasq component and `owohost-dns` service; settings, records, hosts import, client DNS, reserved firewall inlets per interface with a refresh on WireGuard changes, check and alerts, page. Unit, helper, API and browser tests; on a test machine with default deny: a phone and a computer resolve a single name, a name below another and a public name through the tunnel, the host's LAN and public addresses do not answer on port 53, a broken configuration rolls back, stopping the service raises the alert, and everything still works after a reboot. |
+
+2026-12-22: implemented with unit, helper, API and browser tests; the helper also passed in an isolated network with real dnsmasq and nftables. Open: the acceptance on a test machine described above. A reverse proxy for internal services is a separate requirement, to be designed once this is in use.

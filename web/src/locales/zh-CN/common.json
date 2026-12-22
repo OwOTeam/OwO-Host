@@ -187,6 +187,7 @@
   "skipAccounts": "跳到主机账户",
   "skipSSHCerts": "跳到 SSH 证书",
   "skipWireGuard": "跳到 WireGuard",
+  "skipDns": "跳到内网 DNS",
   "skipFirewall": "跳到防火墙",
   "skipForwards": "跳到端口转发",
   "skipDdns": "跳到动态域名",

@@ -187,6 +187,7 @@
   "skipAccounts": "Skip to host accounts",
   "skipSSHCerts": "Skip to SSH certificates",
   "skipWireGuard": "Skip to WireGuard",
+  "skipDns": "Skip to internal DNS",
   "skipFirewall": "Skip to firewall",
   "skipForwards": "Skip to port forwarding",
   "skipDdns": "Skip to dynamic DNS",

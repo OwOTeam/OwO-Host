@@ -18,9 +18,11 @@ type component struct {
 }
 
 // components are the ones the helper can install. iptables comes with WireGuard for the gateway's
-// forwarding and guard, qrencode for the configurations' QR codes.
+// forwarding and guard, qrencode for the configurations' QR codes. dnsmasq-base is the program
+// alone; the package dnsmasq would also start a service of its own on port 53.
 var components = []component{
 	{ID: "wireguard", Programs: []string{"wg", "wg-quick"}, Packages: []string{"wireguard-tools", "iptables", "qrencode"}},
+	{ID: "dnsmasq", Programs: []string{"dnsmasq"}, Packages: []string{"dnsmasq-base"}},
 	{ID: "nftables", Programs: []string{"nft"}, Packages: []string{"nftables"}},
 	{ID: "smartmontools", Programs: []string{"smartctl"}, Packages: []string{"smartmontools"}},
 }
