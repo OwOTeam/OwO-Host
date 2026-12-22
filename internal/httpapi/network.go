@@ -7,6 +7,7 @@ import (
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
 	"owohost/internal/vmware"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -84,6 +85,7 @@ func RegisterNetworks(mux *http.ServeMux, client *vmware.Client, record *journal
 			GuestIP   string `json:"guestIp"`
 			GuestPort int    `json:"guestPort"`
 			Desc      string `json:"desc"`
+			Replace   bool   `json:"replace"` // the administrator saw the forward that is there
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body) != nil {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalidSpec"})
@@ -93,6 +95,17 @@ func RegisterNetworks(mux *http.ServeMux, client *vmware.Client, record *journal
 		if ip == nil || ip.To4() == nil || body.GuestPort < 1 || body.GuestPort > 65535 || len([]rune(body.Desc)) > 60 || strings.ContainsFunc(body.Desc, unicode.IsControl) {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalidSpec"})
 			return
+		}
+		if !body.Replace {
+			existing, code := client.PortForwards(r.Context(), vmnet)
+			if code != "" {
+				reply(w, http.StatusBadGateway, map[string]string{"error": code})
+				return
+			}
+			if slices.ContainsFunc(existing, func(f vmware.PortForward) bool { return f.Port == port && strings.EqualFold(f.Protocol, protocol) }) {
+				reply(w, http.StatusConflict, map[string]string{"error": "exists"})
+				return
+			}
 		}
 		target := vmnet + " " + protocol + "/" + strconv.Itoa(port) + " → " + body.GuestIP + ":" + strconv.Itoa(body.GuestPort)
 		result(w, r, "setForward", target, client.SetPortForward(r.Context(), vmnet, protocol, port, body.GuestIP, body.GuestPort, body.Desc))

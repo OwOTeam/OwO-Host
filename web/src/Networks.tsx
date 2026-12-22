@@ -94,13 +94,19 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Report>({ text: "", failed: false });
   const [removing, setRemoving] = useState<Forward | null>(null);
+  const [replacing, setReplacing] = useState(false);
   const route = (p: string, n: number | string) => `/api/v1/networks/${net.name}/forwards/${p}/${n}`;
 
-  async function add(event: FormEvent) {
-    event.preventDefault();
+  async function add(replace: boolean) {
+    setReplacing(false);
     setBusy(true);
-    const result = await call("PUT", route(protocol, port), { guestIp: ip.trim(), guestPort: Number(guestPort), desc: desc.trim() });
+    const result = await call("PUT", route(protocol, port), { guestIp: ip.trim(), guestPort: Number(guestPort), desc: desc.trim(), replace });
     setBusy(false);
+    if (result.error === "exists") {
+      setNote({ text: "", failed: false });
+      await reload(); // it may have been made elsewhere since this page was opened
+      return setReplacing(true);
+    }
     if (!result.ok) return setNote({ text: message(result.error), failed: true });
     setNote({ text: fmt(t.netAdded, { protocol, port }), failed: false });
     setPort("");
@@ -115,6 +121,7 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
   }
 
   const forwards = net.forwards ?? [];
+  const taken = forwards.find((f) => f.protocol === protocol && f.port === Number(port));
   return (
     <section className="card" aria-labelledby={id}>
       <div className="listHead">
@@ -164,7 +171,7 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
           </tbody>
         </table>
       )}
-      <form className="form-grid card-body" onSubmit={add}>
+      <form className="form-grid card-body" onSubmit={(e: FormEvent) => (e.preventDefault(), void add(false))}>
         <div className="field">
           <label htmlFor={id + "-proto"}>{t.netProtocol}</label>
           <select id={id + "-proto"} value={protocol} onChange={(e) => setProtocol(e.target.value)}>
@@ -195,6 +202,11 @@ function Forwards({ net, reload }: { net: VMnet; reload: () => Promise<void> }) 
         </div>
         <Outcome report={note} className="result wide" />
       </form>
+      {replacing && (
+        <Confirm title={fmt(t.netReplaceTitle, { protocol, port })} label={t.netReplace} onYes={() => void add(true)} onNo={() => setReplacing(false)}>
+          <p>{fmt(t.netReplaceBody, { target: taken ? taken.guest.ip + ":" + taken.guest.port : "—" })}</p>
+        </Confirm>
+      )}
       {removing && (
         <Confirm
           title={fmt(t.netRemoveTitle, { protocol: removing.protocol, port: removing.port })}
