@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { t } from "./i18n";
+import { fmt, t } from "./i18n";
 
 export interface Capabilities {
   canCreate: boolean;
@@ -63,6 +63,10 @@ export const manageMessages: Record<string, string> = {
   stateConflict: t.mgStateConflict,
   inUse: t.mgInUse,
   hasSnapshots: t.mgHasSnapshots,
+  hasClones: t.mgHasClones,
+  snapshotPath: t.mgSnapshotPath,
+  vmxEncoding: t.mgVmxEncoding,
+  interrupted: t.mgInterrupted,
   noSlot: t.mgNoSlot,
   noConsolePort: t.mgNoConsolePort,
   tooLarge: t.mgTooLarge,
@@ -77,6 +81,29 @@ export const manageMessages: Record<string, string> = {
   apiError: t.apiError,
 };
 export const manageError = (code: string) => manageMessages[code] ?? t.mgFailed;
+
+/** Why deleting a VM or a snapshot was refused, with the linked clones that still need it. */
+export const deleteError = (result: { error: string; data: { clones?: string[] } }) =>
+  result.error === "hasClones" && result.data.clones?.length ? fmt(t.mgHasClonesNamed, { names: result.data.clones.join(", ") }) : manageError(result.error);
+
+/** The latest work on a VM's disks. It runs on the host and goes on when the page is closed. */
+export interface DiskTask {
+  action: "defragment" | "shrink" | "growDisk";
+  running: boolean;
+  error: string;
+}
+export const diskTask = (id: string) => call<{ task: DiskTask | null }>("GET", "/api/v1/vms/" + encodeURIComponent(id) + "/maintenance");
+
+/** Waits until the work on a VM's disks has ended and returns its error code, "" when it went well. */
+export async function diskTaskEnd(id: string): Promise<string> {
+  for (;;) {
+    const result = await diskTask(id);
+    if (result.error === "loginRequired") return result.error;
+    if (result.ok && !result.data.task) return "interrupted";
+    if (result.ok && !result.data.task!.running) return result.data.task!.error;
+    await new Promise((wake) => setTimeout(wake, 3000));
+  }
+}
 
 /** Capabilities of this panel. null means managing is not available here; undefined means still loading. */
 export function useManage(enabled = true) {

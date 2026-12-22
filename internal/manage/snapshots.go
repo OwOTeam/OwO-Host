@@ -14,9 +14,13 @@ type Snapshot struct {
 	Depth int
 }
 
+// vmrunFinds is false for a name that vmrun reads as a path through the snapshot tree: with "a/b" it
+// would look for b below a, and could act on that snapshot instead.
+func vmrunFinds(name string) bool { return !strings.ContainsAny(name, `/\`) }
+
 // ValidSnapshotName keeps names usable as a vmrun argument and unambiguous in its output.
 func ValidSnapshotName(name string) bool {
-	if name == "" || utf8.RuneCountInString(name) > 60 || strings.TrimSpace(name) != name || strings.HasPrefix(name, "-") {
+	if name == "" || !vmrunFinds(name) || utf8.RuneCountInString(name) > 60 || strings.TrimSpace(name) != name || strings.HasPrefix(name, "-") {
 		return false
 	}
 	for _, r := range name {
@@ -39,15 +43,16 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snapshot, string)
 	return s.driver.Snapshots(ctx, m.Path)
 }
 
-// Task is a machine's latest snapshot operation. They run in the background, because writing the memory
-// of a running machine can take far longer than a browser waits for an answer.
+// Task is a machine's latest operation of one kind: a snapshot, a clone or work on its disks. They run
+// in the background, because writing the memory of a running machine or rewriting a disk can take far
+// longer than a browser waits for an answer.
 type Task struct {
-	Action, Name, Code string // Action: snapshot, revert or deleteSnapshot; Code is "" on success
+	Action, Name, Code string // Action: snapshot, revert, deleteSnapshot, clone, defragment, shrink or growDisk; Code is "" on success
 	Running            bool
 	before             []Snapshot // the tree when the operation started
 }
 
-// Task returns the latest operation since the panel started.
+// Task returns the latest snapshot operation since the panel started.
 func (s *Service) Task(id string) (Task, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,6 +76,7 @@ func (s *Service) Revert(ctx context.Context, id, name, confirm string, done fun
 	return s.start(ctx, id, name, confirm, rule{action: "revert", stable: true}, s.driver.RevertSnapshot, done)
 }
 
+// DeleteSnapshot refuses a snapshot that linked clones still need (hasClones; CloneNames says which).
 func (s *Service) DeleteSnapshot(ctx context.Context, id, name, confirm string, done func(code string)) string {
 	return s.start(ctx, id, name, confirm, rule{action: "deleteSnapshot"}, s.driver.DeleteSnapshot, done)
 }
@@ -82,6 +88,9 @@ type rule struct {
 }
 
 func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, do func(ctx context.Context, vmxPath, name string) string, done func(string)) string {
+	if !vmrunFinds(name) {
+		return "snapshotPath"
+	}
 	m, ok := s.find(id)
 	if !ok {
 		return "notFound"
@@ -98,20 +107,33 @@ func (s *Service) start(ctx context.Context, id, name, confirm string, r rule, d
 		release()
 		return code
 	}
-	task := Task{Action: r.action, Name: name, Running: true, before: list}
+	if r.action == "deleteSnapshot" && len(s.clonesOf(m, name)) > 0 {
+		release()
+		return "hasClones"
+	}
+	s.background(s.tasks, id, Task{Action: r.action, Name: name, before: list}, release, done, func() string {
+		return do(context.WithoutCancel(ctx), m.Path, name)
+	})
+	return ""
+}
+
+// background runs work on machine id, which the caller holds until release. book keeps how it goes,
+// and done gets the outcome before the machine is free again. Work goes on when the panel stops, as
+// far as the system lets VMware's tools live on, but a new panel knows nothing of it.
+func (s *Service) background(book map[string]Task, id string, task Task, release func(), done func(code string), work func() string) {
+	task.Running = true
 	s.mu.Lock()
-	s.tasks[id] = task
+	book[id] = task
 	s.mu.Unlock()
 	go func() {
-		task.Code = do(context.WithoutCancel(ctx), m.Path, name)
+		task.Code = work()
 		task.Running = false
 		done(task.Code)
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.tasks[id] = task
+		book[id] = task
+		s.mu.Unlock()
 		release()
 	}()
-	return ""
 }
 
 // ready checks the request and returns the tree it was checked against.

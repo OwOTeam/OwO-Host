@@ -63,3 +63,17 @@ func TestSaveListRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestUploadsCutOffByAStopAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{".upload-0a1b2c.part", ".upload-notes.txt", "debian.iso"} {
+		os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600)
+	}
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := os.ReadDir(dir)
+	if len(left) != 2 || left[0].Name() != ".upload-notes.txt" || left[1].Name() != "debian.iso" {
+		t.Fatal(left)
+	}
+}

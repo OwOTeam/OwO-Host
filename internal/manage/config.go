@@ -3,7 +3,6 @@ package manage
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -46,14 +45,8 @@ func diskPath(vmxPath, file string) string {
 }
 
 func diskBytes(path string) int64 {
-	file, err := os.Open(path)
-	if err != nil {
-		return 0
-	}
-	defer file.Close()
-	head := make([]byte, 64<<10)
-	n, _ := io.ReadFull(file, head)
-	size, _ := vmx.DiskBytes(head[:n])
+	head, _ := diskHead(path)
+	size, _ := vmx.DiskBytes(head)
 	return size
 }
 
@@ -80,85 +73,102 @@ type diskJob struct {
 	gib  int
 }
 
-// Apply edits a stopped machine in one step: either every change is written or none is.
-func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Change) string {
+// Apply edits a stopped machine in one step: either every change is written or none is. Growing a disk
+// can take hours, so an edit with one goes on in the background: started is true, done gets the
+// outcome and UpkeepTask says how it goes.
+func (s *Service) Apply(ctx context.Context, id, confirm string, changes []Change, done func(code string)) (started bool, code string) {
 	m, ok := s.find(id)
 	if !ok {
-		return "notFound"
+		return false, "notFound"
 	}
 	if len(changes) == 0 || len(changes) > maxChanges {
-		return "invalidSpec"
+		return false, "invalidSpec"
 	}
 	renames := slices.ContainsFunc(changes, func(c Change) bool { return c.Op == "rename" })
 	// Protection goes by name: a protected machine keeps its name, and no other may take one.
 	if renames && s.guard.ProtectedMachine(m) {
-		return "protected"
+		return false, "protected"
 	}
 	if s.guard.ProtectedMachine(m) && confirm != m.Name {
-		return "confirmRequired"
+		return false, "confirmRequired"
 	}
 	release, ok := s.guard.Hold(id)
 	if !ok {
-		return "busy"
+		return false, "busy"
 	}
-	defer release()
+	defer func() {
+		if !started {
+			release()
+		}
+	}()
 	if state, code := s.driver.PowerState(ctx, id); code != "" {
-		return code
+		return false, code
 	} else if state != "poweredOff" {
-		return "stateConflict"
+		return false, "stateConflict"
 	}
 	f, err := readVMX(m.Path)
 	if err != nil {
 		slog.Warn("read vmx", "vm", m.Name, "error", err)
-		return "unavailable"
+		return false, "unavailable"
 	}
+	before := f.String()
 	var create, grow []diskJob
 	taken := map[string]bool{}
 	for _, c := range changes {
 		code := s.edit(f, m.Path, c, &create, &grow, taken)
 		if code != "" {
-			return code
+			return false, code
 		}
 	}
 	if code := s.consoleAddress(f, m.ID); code != "" {
-		return code
+		return false, code
 	}
 	if len(grow) > 0 {
 		// vmware-vdiskmanager refuses a disk that has snapshots; say so before touching anything.
 		list, code := s.driver.Snapshots(ctx, m.Path)
 		if code != "" {
-			return code
+			return false, code
 		}
 		if len(list) > 0 {
-			return "hasSnapshots"
+			return false, "hasSnapshots"
 		}
 	}
-	var made []string
-	undo := func() {
-		for _, file := range made {
-			os.Remove(file)
+	write := func() string {
+		var made []string
+		undo := func() {
+			for _, file := range made {
+				os.Remove(file)
+			}
 		}
-	}
-	for _, j := range create {
-		if code := s.driver.CreateDisk(ctx, j.file, j.gib); code != "" {
-			undo()
-			return code
+		for _, j := range create {
+			if code := s.driver.CreateDisk(ctx, j.file, j.gib); code != "" {
+				undo()
+				return code
+			}
+			made = append(made, j.file)
 		}
-		made = append(made, j.file)
-	}
-	for _, j := range grow {
-		if code := s.driver.GrowDisk(ctx, j.file, j.gib); code != "" {
-			undo()
-			return code
+		for _, j := range grow {
+			if code := s.driver.GrowDisk(ctx, j.file, j.gib); code != "" {
+				undo()
+				return code
+			}
 		}
+		if f.String() != before { // growing alone changes only the disk
+			if err := writeVMX(m.Path, f); err != nil {
+				slog.Error("write vmx", "vm", m.Name, "error", err)
+				undo()
+				return writeCode(err)
+			}
+		}
+		s.machines.Refresh(ctx)
+		return ""
 	}
-	if err := writeVMX(m.Path, f.String()); err != nil {
-		slog.Error("write vmx", "vm", m.Name, "error", err)
-		undo()
-		return "saveFailed"
+	if len(grow) == 0 {
+		return false, write()
 	}
-	s.machines.Refresh(ctx)
-	return ""
+	ctx = context.WithoutCancel(ctx)
+	s.background(s.upkeep, id, Task{Action: "growDisk"}, release, done, write)
+	return true, ""
 }
 
 // edit validates one change against the current hardware and applies it to f.
@@ -280,6 +290,8 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 	switch {
 	case errors.Is(err, vmx.ErrNoSlot):
 		return "noSlot"
+	case errors.Is(err, vmx.ErrEncoding):
+		return "vmxEncoding"
 	case err != nil:
 		return "invalidSpec"
 	}
@@ -288,7 +300,10 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 
 // writeVMX keeps the previous file as .owohost.bak, then replaces it in one rename. The new file keeps
 // the old permissions: VMware on Linux marks .vmx files executable.
-func writeVMX(path, text string) error {
+func writeVMX(path string, f *vmx.File) error {
+	if !f.Editable() {
+		return vmx.ErrEncoding
+	}
 	mode := os.FileMode(vmxMode)
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()
@@ -299,7 +314,7 @@ func writeVMX(path, text string) error {
 		}
 	}
 	tmp := path + ".owohost.tmp"
-	if err := os.WriteFile(tmp, []byte(text), mode); err != nil {
+	if err := os.WriteFile(tmp, []byte(f.String()), mode); err != nil {
 		return err
 	}
 	// WriteFile applies the umask, and keeps the mode of a leftover temporary file.
@@ -312,4 +327,15 @@ func writeVMX(path, text string) error {
 		return err
 	}
 	return nil
+}
+
+// writeCode is the API's code for how writing a .vmx went.
+func writeCode(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, vmx.ErrEncoding):
+		return "vmxEncoding"
+	}
+	return "saveFailed"
 }

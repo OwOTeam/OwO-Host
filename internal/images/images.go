@@ -30,7 +30,10 @@ type Image struct {
 
 type Store struct{ dir string }
 
-// Open creates the directory when it is missing.
+// An upload has such a name until it is complete.
+const partPrefix, partSuffix = ".upload-", ".part"
+
+// Open creates the directory when it is missing, and removes uploads that a stop of the panel cut off.
 func Open(dir string) (*Store, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -38,6 +41,15 @@ func Open(dir string) (*Store, error) {
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), partPrefix) && strings.HasSuffix(e.Name(), partSuffix) {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 	return &Store{dir}, nil
 }
@@ -103,7 +115,7 @@ func (s *Store) Save(name string, r io.Reader, max int64) error {
 	if _, err := rand.Read(token); err != nil {
 		return err
 	}
-	part := filepath.Join(s.dir, ".upload-"+hex.EncodeToString(token)+".part")
+	part := filepath.Join(s.dir, partPrefix+hex.EncodeToString(token)+partSuffix)
 	file, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
 		return err

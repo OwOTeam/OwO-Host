@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"owohost/internal/entry"
 	"path/filepath"
 	"strings"
@@ -180,5 +181,66 @@ func TestManageNeedsLoginConfirmationAndSameSite(t *testing.T) {
 	want := "delete 2,revert base,deleteSnapshot child"
 	if strings.Join(driver.calls, ",") != want {
 		t.Fatal(driver.calls)
+	}
+}
+
+type readFrom struct {
+	*fakeVMware
+	list []inventory.Machine
+}
+
+func (r readFrom) Read(context.Context) ([]inventory.Machine, string) { return r.list, "connected" }
+
+// The answer says which clones stand in the way, and disk work is accepted at once and followed later.
+func TestManageNamesClonesAndFollowsDiskWork(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		path := filepath.Join(dir, name, name+".vmx")
+		os.MkdirAll(filepath.Dir(path), 0o700)
+		os.WriteFile(path, []byte("scsi0:0.present = \"TRUE\"\nscsi0:0.fileName = \"disk.vmdk\"\n"), 0o600)
+		os.WriteFile(filepath.Join(dir, name, "disk.vmdk"), []byte(text), 0o600)
+		return path
+	}
+	source := write("lab", "RW 2097152 SPARSE \"x\"\n")
+	clone := write("copy", "parentFileNameHint=\""+filepath.ToSlash(filepath.Join(dir, "lab", "disk.vmdk"))+"\"\n")
+	os.WriteFile(filepath.Join(dir, "lab", "lab.vmsd"), []byte("snapshot0.displayName = \"base\"\nsnapshot0.disk0.fileName = \"disk.vmdk\"\n"), 0o600)
+	driver := &fakeVMware{}
+	monitor := inventory.New("vmware", readFrom{driver, []inventory.Machine{{ID: "1", Name: "lab", Path: source}, {ID: "2", Name: "copy", Path: clone}}})
+	monitor.Refresh(context.Background())
+	store, err := images.Open(filepath.Join(dir, "images"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := journal.Open("")
+	mux := http.NewServeMux()
+	RegisterManage(mux, monitor, manage.New(driver, power.New(driver, nil), monitor, store, ""), store, record)
+	expect := func(status int, contains, method, path, body string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != status || !strings.Contains(w.Body.String(), contains) {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	expect(409, `"clones":["copy"]`, "DELETE", "/api/v1/vms/1", `{"confirm":"lab"}`)
+	expect(409, `"clones":["copy"]`, "POST", "/api/v1/vms/1/snapshots/delete", `{"name":"base"}`)
+	if len(driver.calls) != 0 || record.Recent("", 1)[0].Result != "hasClones" {
+		t.Fatal(driver.calls, record.Recent("", 9))
+	}
+	expect(200, "ok", "DELETE", "/api/v1/vms/2", `{"confirm":"copy"}`)
+
+	expect(200, `"task":null`, "GET", "/api/v1/vms/1/maintenance", "")
+	expect(202, "started", "POST", "/api/v1/vms/1/maintenance", `{"action":"defragment"}`)
+	for range 500 {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/vms/1/maintenance", nil))
+		if strings.Contains(w.Body.String(), `"running":false`) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	expect(200, `"action":"defragment","error":"","running":false`, "GET", "/api/v1/vms/1/maintenance", "")
+	if e := record.Recent("", 1)[0]; e.Action != "defragment" || e.Result != "ok" {
+		t.Fatalf("%+v", e)
 	}
 }

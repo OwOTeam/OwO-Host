@@ -89,16 +89,16 @@ func TestRenameKeepsProtection(t *testing.T) {
 	d.registry["p"] = filepath.Join(root, "vms", "Prod.vmx")
 	s.machines.Refresh(context.Background())
 	ctx := context.Background()
-	if code := s.Apply(ctx, "p", "Prod", []Change{{Op: "rename", Name: "Other"}}); code != "protected" {
+	if code := apply(s, ctx, "p", "Prod", []Change{{Op: "rename", Name: "Other"}}); code != "protected" {
 		t.Fatal("a protected machine keeps its name", code)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "rename", Name: "Prod"}}); code != "exists" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "rename", Name: "Prod"}}); code != "exists" {
 		t.Fatal("no machine may take a protected name", code)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "rename", Name: "bad:name"}}); code != "invalidSpec" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "rename", Name: "bad:name"}}); code != "invalidSpec" {
 		t.Fatal(code)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "rename", Name: "Lab 2"}}); code != "" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "rename", Name: "Lab 2"}}); code != "" {
 		t.Fatal(code)
 	}
 	data, _ := os.ReadFile(vmxPath)
@@ -139,13 +139,13 @@ func TestAdvancedOptionsAndAdapters(t *testing.T) {
 	s, d, root, _ := setup(t)
 	vmxPath := machineOnDisk(t, s, d, root)
 	ctx := context.Background()
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "option", Slot: "displayName", Type: "x"}}); code != "invalidSpec" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "option", Slot: "displayName", Type: "x"}}); code != "invalidSpec" {
 		t.Fatal("only listed options may be set", code)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "nicMAC", Slot: "ethernet0", Name: "00:0c:29:00:00:01"}}); code != "invalidSpec" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "nicMAC", Slot: "ethernet0", Name: "00:0c:29:00:00:01"}}); code != "invalidSpec" {
 		t.Fatal(code)
 	}
-	code := s.Apply(ctx, "a", "", []Change{
+	code := apply(s, ctx, "a", "", []Change{
 		{Op: "option", Slot: "firmware", Type: "efi"},
 		{Op: "option", Slot: "secureBoot", Type: "on"},
 		{Op: "option", Slot: "nestedVirtualization", Type: "on"},
@@ -170,22 +170,22 @@ func TestMaintenance(t *testing.T) {
 	s, d, root, _ := setup(t, "Lab")
 	vmxPath := machineOnDisk(t, s, d, root)
 	ctx := context.Background()
-	if code := s.Maintain(ctx, "a", "format", ""); code != "invalidSpec" {
+	if code := maintain(s, ctx, "a", "format", ""); code != "invalidSpec" {
 		t.Fatal(code)
 	}
-	if code := s.Maintain(ctx, "a", "upgrade", ""); code != "confirmRequired" {
+	if code := maintain(s, ctx, "a", "upgrade", ""); code != "confirmRequired" {
 		t.Fatal("a permanent change to a protected machine needs its name", code)
 	}
-	if code := s.Maintain(ctx, "a", "installTools", ""); code != "stateConflict" {
+	if code := maintain(s, ctx, "a", "installTools", ""); code != "stateConflict" {
 		t.Fatal("tools are installed into a running guest", code)
 	}
 	d.snaps = []Snapshot{{Name: "s"}}
-	if code := s.Maintain(ctx, "a", "shrink", "Lab"); code != "hasSnapshots" {
+	if code := maintain(s, ctx, "a", "shrink", "Lab"); code != "hasSnapshots" {
 		t.Fatal(code)
 	}
 	d.snaps = nil
 	for _, action := range []string{"defragment", "shrink", "upgrade"} {
-		if code := s.Maintain(ctx, "a", action, "Lab"); code != "" {
+		if code := maintain(s, ctx, "a", action, "Lab"); code != "" {
 			t.Fatal(action, code)
 		}
 	}

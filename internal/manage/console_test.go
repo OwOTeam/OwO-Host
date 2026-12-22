@@ -22,7 +22,7 @@ func TestConsoleGetsAFreePortAndPassword(t *testing.T) {
 	if _, _, code := s.Console("a"); code != "consoleOff" {
 		t.Fatal("console starts off:", code)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "on"}}); code != "" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "on"}}); code != "" {
 		t.Fatal(code)
 	}
 	port, password, code := s.Console("a")
@@ -30,13 +30,13 @@ func TestConsoleGetsAFreePortAndPassword(t *testing.T) {
 		t.Fatalf("console %d %q %q", port, password, code)
 	}
 	// Later edits keep the port and password the browser and VMware already know.
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "cpu", Value: 2}}); code != "" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "cpu", Value: 2}}); code != "" {
 		t.Fatal(code)
 	}
 	if p, pw, _ := s.Console("a"); p != port || pw != password {
 		t.Fatalf("console moved to %d %q", p, pw)
 	}
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "off"}}); code != "" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "off"}}); code != "" {
 		t.Fatal(code)
 	}
 	if _, _, code := s.Console("a"); code != "consoleOff" {
@@ -62,7 +62,7 @@ func TestCloneLeavesTheConsoleOff(t *testing.T) {
 	s, d, root, _ := setup(t)
 	vmxPath := machineOnDisk(t, s, d, root)
 	ctx := context.Background()
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "on"}}); code != "" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "option", Slot: "console", Type: "on"}}); code != "" {
 		t.Fatal(code)
 	}
 	if code := s.Clone(ctx, "a", CloneSpec{Name: "Copy"}, func(string) {}); code != "" {

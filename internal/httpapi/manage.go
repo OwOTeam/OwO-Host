@@ -36,6 +36,9 @@ var manageStatus = map[string]int{
 	"stateConflict":     http.StatusConflict,
 	"inUse":             http.StatusConflict,
 	"hasSnapshots":      http.StatusConflict,
+	"hasClones":         http.StatusConflict,
+	"snapshotPath":      http.StatusConflict,
+	"vmxEncoding":       http.StatusConflict,
 	"noSlot":            http.StatusConflict,
 	"noConsolePort":     http.StatusConflict,
 	"noVMDir":           http.StatusConflict,
@@ -62,11 +65,12 @@ type changeBody struct {
 // It must only be called when Secure has a password gate in front of it.
 func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage.Service, store *images.Store, record *journal.Journal) {
 	named := func(id string) inventory.Machine {
-		i := slices.IndexFunc(machines.Snapshot().Machines, func(m inventory.Machine) bool { return m.ID == id })
+		list := machines.Snapshot().Machines
+		i := slices.IndexFunc(list, func(m inventory.Machine) bool { return m.ID == id })
 		if i < 0 {
 			return inventory.Machine{}
 		}
-		return machines.Snapshot().Machines[i]
+		return list[i]
 	}
 	fail := func(w http.ResponseWriter, code string) {
 		status, known := manageStatus[code]
@@ -92,6 +96,15 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			return
 		}
 		fail(w, code)
+	}
+	// needed answers hasClones with the machines that stand in the way of deleting a machine or snapshot.
+	needed := func(w http.ResponseWriter, r *http.Request, m inventory.Machine, action, snapshot string) {
+		note(r, "vm", m, action, snapshot, "hasClones")
+		reply(w, http.StatusConflict, map[string]any{"error": "hasClones", "clones": svc.CloneNames(m.ID, snapshot)})
+	}
+	// started answers work that goes on in the background; the journal gets its outcome when it ends.
+	started := func(w http.ResponseWriter) {
+		reply(w, http.StatusAccepted, map[string]string{"result": "started"})
 	}
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(v) != nil {
@@ -138,7 +151,12 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			return
 		}
 		m := named(r.PathValue("id"))
-		finish(w, r, "vm", m, "delete", "", svc.Delete(work(r), r.PathValue("id"), body.Confirm), map[string]string{"result": "ok"})
+		code := svc.Delete(work(r), r.PathValue("id"), body.Confirm)
+		if code == "hasClones" {
+			needed(w, r, m, "delete", "")
+			return
+		}
+		finish(w, r, "vm", m, "delete", "", code, map[string]string{"result": "ok"})
 	})
 
 	// Cloning copies disks and can take long: it answers 202 and the page asks for the outcome.
@@ -158,12 +176,12 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			finish(w, r, "vm", m, "clone", body.Name, code, nil)
 			return
 		}
-		reply(w, http.StatusAccepted, map[string]string{"result": "started"})
+		started(w)
 	})
 	mux.HandleFunc("GET /api/v1/vms/{id}/clone", func(w http.ResponseWriter, r *http.Request) {
-		task, started := svc.CloneTask(r.PathValue("id"))
+		task, ran := svc.CloneTask(r.PathValue("id"))
 		answer := map[string]any{"schemaVersion": 1, "task": nil}
-		if started {
+		if ran {
 			answer["task"] = map[string]any{"name": task.Name, "running": task.Running, "error": task.Code}
 		}
 		reply(w, http.StatusOK, answer)
@@ -174,7 +192,21 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			return
 		}
 		m := named(r.PathValue("id"))
-		finish(w, r, "vm", m, body.Action, "", svc.Maintain(work(r), r.PathValue("id"), body.Action, body.Confirm), map[string]string{"result": "ok"})
+		background, code := svc.Maintain(work(r), r.PathValue("id"), body.Action, body.Confirm, func(code string) {
+			note(r, "vm", m, body.Action, "", code)
+		})
+		if background {
+			started(w)
+			return
+		}
+		finish(w, r, "vm", m, body.Action, "", code, map[string]string{"result": "ok"})
+	})
+	mux.HandleFunc("GET /api/v1/vms/{id}/maintenance", func(w http.ResponseWriter, r *http.Request) {
+		answer := map[string]any{"schemaVersion": 1, "task": nil}
+		if task, ok := svc.UpkeepTask(r.PathValue("id")); ok {
+			answer["task"] = map[string]any{"action": task.Action, "running": task.Running, "error": task.Code}
+		}
+		reply(w, http.StatusOK, answer)
 	})
 	mux.HandleFunc("POST /api/v1/vms/register", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Path string }
@@ -222,13 +254,19 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			ops[i] = c.Op
 		}
 		m := named(r.PathValue("id"))
-		code := svc.Apply(work(r), r.PathValue("id"), body.Confirm, changes)
+		background, code := svc.Apply(work(r), r.PathValue("id"), body.Confirm, changes, func(code string) {
+			note(r, "vm", m, "config", strings.Join(ops, ","), code)
+		})
+		if background {
+			started(w)
+			return
+		}
 		finish(w, r, "vm", m, "config", strings.Join(ops, ","), code, map[string]string{"result": "ok"})
 	})
 
 	mux.HandleFunc("GET /api/v1/vms/{id}/snapshots", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		task, started := svc.Task(id)
+		task, ran := svc.Task(id)
 		list, code := svc.Snapshots(r.Context(), id)
 		// While an operation runs VMware may not answer; the page still needs to see the operation.
 		if code != "" && !task.Running {
@@ -243,7 +281,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			}
 			answer["snapshots"] = out
 		}
-		if started {
+		if ran {
 			answer["task"] = map[string]any{"action": task.Action, "name": task.Name, "running": task.Running, "error": task.Code}
 		}
 		reply(w, http.StatusOK, answer)
@@ -260,11 +298,14 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			code := start(work(r), r.PathValue("id"), body.Name, body.Confirm, func(code string) {
 				note(r, "vm", m, action, body.Name, code)
 			})
-			if code != "" {
+			switch code {
+			case "":
+				started(w)
+			case "hasClones":
+				needed(w, r, m, action, body.Name)
+			default:
 				finish(w, r, "vm", m, action, body.Name, code, nil)
-				return
 			}
-			reply(w, http.StatusAccepted, map[string]string{"result": "started"})
 		})
 	}
 	snapshotRoute("POST /api/v1/vms/{id}/snapshots", "snapshot", func(ctx context.Context, id, name, _ string, done func(string)) string {
@@ -280,7 +321,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "unavailable"})
 			return
 		}
-		used := svc.Usage()
+		used := svc.Usage(list)
 		out := []map[string]any{}
 		for _, img := range list {
 			machinesUsing := used[img.Name]

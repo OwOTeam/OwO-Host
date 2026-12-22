@@ -29,6 +29,15 @@ type fake struct {
 	failAfter string
 	block     chan struct{} // holds TakeSnapshot until closed
 	deleting  chan struct{} // set to pause DeleteSnapshot after it left the list
+	working   chan string   // set to pause GrowDisk, Shrink and Clone: gets the target, then waits for block
+}
+
+// pause holds a long operation on target until the test closes block.
+func (f *fake) pause(target string) {
+	if f.working != nil {
+		f.working <- target
+		<-f.block
+	}
 }
 
 func (f *fake) Read(context.Context) ([]inventory.Machine, string) {
@@ -70,11 +79,13 @@ func (f *fake) CreateDisk(_ context.Context, file string, _ int) string {
 	return ""
 }
 func (f *fake) GrowDisk(_ context.Context, file string, _ int) string {
+	f.pause(file)
 	f.grown = append(f.grown, file)
 	return ""
 }
 func (f *fake) Snapshots(context.Context, string) ([]Snapshot, string) { return f.snaps, "" }
 func (f *fake) Clone(_ context.Context, src, dst string, linked bool, snapshot, name string) string {
+	f.pause(dst)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, fmt.Sprintf("clone %s linked=%t snapshot=%s name=%s", filepath.Base(dst), linked, snapshot, name))
@@ -100,6 +111,7 @@ func (f *fake) Defragment(_ context.Context, disk string) string {
 	return ""
 }
 func (f *fake) Shrink(_ context.Context, disk string) string {
+	f.pause(disk)
 	f.calls = append(f.calls, "shrink "+filepath.Base(disk))
 	return ""
 }
@@ -229,7 +241,7 @@ func TestGrowNeedsNoSnapshots(t *testing.T) {
 	vmxPath := machineOnDisk(t, s, d, root)
 	d.snaps = []Snapshot{{Name: "x"}}
 	before, _ := os.ReadFile(vmxPath)
-	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 3}, {Op: "growDisk", Slot: "scsi0:0", SizeGiB: 4}}); code != "hasSnapshots" {
+	if code := apply(s, context.Background(), "a", "", []Change{{Op: "cpu", Value: 3}, {Op: "growDisk", Slot: "scsi0:0", SizeGiB: 4}}); code != "hasSnapshots" {
 		t.Fatal(code)
 	}
 	after, _ := os.ReadFile(vmxPath)
@@ -294,7 +306,7 @@ func TestApplyEditsHardwareAtomically(t *testing.T) {
 		{Op: "cpu", Value: 4}, {Op: "memory", Value: 4096}, {Op: "addDisk", SizeGiB: 10},
 		{Op: "addCD", Image: "u.iso"}, {Op: "addNIC", Type: "hostonly"}, {Op: "growDisk", Slot: "scsi0:0", SizeGiB: 4},
 	}
-	if code := s.Apply(ctx, "a", "", changes); code != "" {
+	if code := apply(s, ctx, "a", "", changes); code != "" {
 		t.Fatal(code)
 	}
 	if len(d.disks) != 1 || !strings.HasSuffix(d.disks[0], "Lab-1.vmdk") || len(d.grown) != 1 {
@@ -318,7 +330,7 @@ func TestApplyEditsHardwareAtomically(t *testing.T) {
 		"unknown op":     {{Op: "format"}},
 		"no changes":     nil,
 	} {
-		if code := s.Apply(ctx, "a", "", bad); code == "" {
+		if code := apply(s, ctx, "a", "", bad); code == "" {
 			t.Errorf("%s was accepted", name)
 		}
 	}
@@ -327,7 +339,7 @@ func TestApplyEditsHardwareAtomically(t *testing.T) {
 		t.Fatal("a refused batch changed the file")
 	}
 	d.state = "poweredOn"
-	if code := s.Apply(ctx, "a", "", changes[:1]); code != "stateConflict" {
+	if code := apply(s, ctx, "a", "", changes[:1]); code != "stateConflict" {
 		t.Fatal("a running machine must not be edited:", code)
 	}
 }
@@ -339,7 +351,7 @@ func TestApplyKeepsFilePermissions(t *testing.T) {
 	s, d, root, _ := setup(t)
 	vmxPath := machineOnDisk(t, s, d, root)
 	os.Chmod(vmxPath, 0o755)
-	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "" {
+	if code := apply(s, context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "" {
 		t.Fatal(code)
 	}
 	if info, err := os.Stat(vmxPath); err != nil || info.Mode().Perm() != 0o755 {
@@ -351,7 +363,7 @@ func TestApplyUndoesNewDisksWhenALaterStepFails(t *testing.T) {
 	s, d, root, _ := setup(t)
 	machineOnDisk(t, s, d, root)
 	d.failDisk = true
-	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "addDisk", SizeGiB: 5}}); code != "upstreamError" {
+	if code := apply(s, context.Background(), "a", "", []Change{{Op: "addDisk", SizeGiB: 5}}); code != "upstreamError" {
 		t.Fatal(code)
 	}
 	cfg, _ := s.Config("a")
@@ -364,10 +376,10 @@ func TestProtectedMachinesNeedTheirNameForEditsAndSnapshots(t *testing.T) {
 	s, d, root, _ := setup(t, "Lab")
 	machineOnDisk(t, s, d, root)
 	ctx := context.Background()
-	if code := s.Apply(ctx, "a", "", []Change{{Op: "cpu", Value: 2}}); code != "confirmRequired" {
+	if code := apply(s, ctx, "a", "", []Change{{Op: "cpu", Value: 2}}); code != "confirmRequired" {
 		t.Fatal(code)
 	}
-	if code := s.Apply(ctx, "a", "Lab", []Change{{Op: "cpu", Value: 2}}); code != "" {
+	if code := apply(s, ctx, "a", "Lab", []Change{{Op: "cpu", Value: 2}}); code != "" {
 		t.Fatal(code)
 	}
 	// Taking a snapshot changes nothing; reverting and deleting do.
@@ -392,7 +404,7 @@ func TestSnapshotRules(t *testing.T) {
 	s, d, root, _ := setup(t)
 	machineOnDisk(t, s, d, root)
 	ctx := context.Background()
-	for _, name := range []string{"", " x", "-x", strings.Repeat("n", 61), "a\nb"} {
+	for _, name := range []string{"", " x", "-x", strings.Repeat("n", 61), "a\nb", "2026/12/22", `a\b`} {
 		if code := take(ctx, s, name); code != "invalidName" {
 			t.Errorf("%q: %s", name, code)
 		}
@@ -423,7 +435,7 @@ func TestSnapshotRunsInTheBackgroundAndHoldsTheMachine(t *testing.T) {
 	if task, ok := s.Task("a"); !ok || !task.Running || task.Action != "snapshot" || task.Name != "slow" {
 		t.Fatalf("%+v", task)
 	}
-	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "busy" {
+	if code := apply(s, context.Background(), "a", "", []Change{{Op: "cpu", Value: 2}}); code != "busy" {
 		t.Fatal("the machine must stay held:", code)
 	}
 	close(gate)
@@ -472,16 +484,16 @@ func TestRemoveImageRefusesMountedImage(t *testing.T) {
 	s, d, root, store := setup(t)
 	machineOnDisk(t, s, d, root)
 	store.Save("u.iso", strings.NewReader("iso"), 100)
-	if code := s.Apply(context.Background(), "a", "", []Change{{Op: "addCD", Image: "u.iso"}}); code != "" {
+	if code := apply(s, context.Background(), "a", "", []Change{{Op: "addCD", Image: "u.iso"}}); code != "" {
 		t.Fatal(code)
 	}
 	if err := s.RemoveImage("u.iso"); err != ErrInUse {
 		t.Fatal("a mounted image was removed:", err)
 	}
-	if used := s.Usage()["u.iso"]; len(used) != 1 || used[0] != "Lab" {
+	if used := s.Usage([]images.Image{{Name: "u.iso"}})["u.iso"]; len(used) != 1 || used[0] != "Lab" {
 		t.Fatal(used)
 	}
-	if err := s.Apply(context.Background(), "a", "", []Change{{Op: "setCD", Slot: "sata0:0"}}); err != "" {
+	if err := apply(s, context.Background(), "a", "", []Change{{Op: "setCD", Slot: "sata0:0"}}); err != "" {
 		t.Fatal(err)
 	}
 	if err := s.RemoveImage("u.iso"); err != nil {
@@ -500,6 +512,31 @@ func wait(s *Service, call func(done func(string)) string) string {
 		time.Sleep(time.Millisecond)
 	}
 	return code
+}
+
+// apply and maintain wait for the part that runs in the background, if there is one.
+func apply(s *Service, ctx context.Context, id, confirm string, changes []Change) string {
+	return waitUpkeep(s, id, func(done func(string)) (bool, string) { return s.Apply(ctx, id, confirm, changes, done) })
+}
+func maintain(s *Service, ctx context.Context, id, action, confirm string) string {
+	return waitUpkeep(s, id, func(done func(string)) (bool, string) { return s.Maintain(ctx, id, action, confirm, done) })
+}
+func waitUpkeep(s *Service, id string, call func(done func(string)) (bool, string)) string {
+	started, code := call(func(string) {})
+	if !started {
+		return code
+	}
+	for {
+		if task, _ := s.UpkeepTask(id); !task.Running {
+			for release, ok := s.guard.Hold(id); ; release, ok = s.guard.Hold(id) {
+				if ok {
+					release()
+					return task.Code
+				}
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 func take(ctx context.Context, s *Service, name string) string {
 	return wait(s, func(done func(string)) string { return s.Take(ctx, "a", name, done) })

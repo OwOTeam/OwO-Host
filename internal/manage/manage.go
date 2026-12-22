@@ -64,10 +64,13 @@ type Service struct {
 	mu     sync.Mutex
 	tasks  map[string]Task // latest snapshot operation per machine id
 	clones map[string]Task // latest clone per source machine id
+	upkeep map[string]Task // latest work on the disks per machine id
+	making map[string]bool // names, in lower case, of machines being created or cloned
 }
 
 func New(driver Driver, guard Guard, machines *inventory.Monitor, store *images.Store, vmDir string) *Service {
-	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, places: oneFolder(vmDir), tasks: map[string]Task{}, clones: map[string]Task{}}
+	return &Service{driver: driver, guard: guard, machines: machines, images: store, vmDir: vmDir, places: oneFolder(vmDir),
+		tasks: map[string]Task{}, clones: map[string]Task{}, upkeep: map[string]Task{}, making: map[string]bool{}}
 }
 
 func (s *Service) VMDir() string { return s.vmDir }
@@ -109,11 +112,28 @@ const (
 )
 
 func (s *Service) find(id string) (inventory.Machine, bool) {
-	i := slices.IndexFunc(s.machines.Snapshot().Machines, func(m inventory.Machine) bool { return m.ID == id })
+	list := s.machines.Snapshot().Machines
+	i := slices.IndexFunc(list, func(m inventory.Machine) bool { return m.ID == id })
 	if i < 0 {
 		return inventory.Machine{}, false
 	}
-	return s.machines.Snapshot().Machines[i], true
+	return list[i], true
+}
+
+// reserve keeps a new machine's name, and with it its folder, for one creation or clone at a time.
+func (s *Service) reserve(name string) (free func(), ok bool) {
+	key := strings.ToLower(name)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.making[key] {
+		return nil, false
+	}
+	s.making[key] = true
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.making, key)
+	}, true
 }
 
 // ValidName allows a name that is safe as a folder and file name on both systems.
@@ -171,6 +191,11 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 	if code != "" {
 		return "", code
 	}
+	free, ok := s.reserve(n.Name)
+	if !ok {
+		return "", "exists"
+	}
+	defer free()
 	dir := filepath.Join(folder, n.Name)
 	if err := os.MkdirAll(folder, 0o750); err != nil {
 		slog.Error("create machine", "error", err)
@@ -217,7 +242,8 @@ func (s *Service) Create(ctx context.Context, n NewMachine) (id, code string) {
 	return id, ""
 }
 
-// Delete removes a stopped machine and its files. Protected machines cannot be deleted from here.
+// Delete removes a stopped machine and its files. Protected machines cannot be deleted from here, nor
+// one whose disks linked clones still need (hasClones; CloneNames says which).
 func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 	m, ok := s.find(id)
 	if !ok {
@@ -239,6 +265,9 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) string {
 	} else if state != "poweredOff" {
 		return "stateConflict"
 	}
+	if len(s.clonesOf(m, "")) > 0 {
+		return "hasClones"
+	}
 	if code := s.driver.Delete(ctx, id); code != "" {
 		return code
 	}
@@ -258,26 +287,51 @@ func tidyAfterDelete(vmxPath string) {
 	os.Remove(filepath.Dir(vmxPath))
 }
 
-// Usage lists, for each image name, the machines that mount it.
-func (s *Service) Usage() map[string][]string {
-	used := map[string][]string{}
+// mount is an image file in one machine's drive.
+type mount struct{ image, machine string }
+
+func (s *Service) mounts() []mount {
+	var out []mount
 	for _, m := range s.machines.Snapshot().Machines {
 		f, err := readVMX(m.Path)
 		if err != nil {
 			continue
 		}
 		for _, cd := range f.Hardware().CDs {
-			if cd.Image != "" && filepath.Dir(cd.Image) == s.images.Dir() {
-				used[filepath.Base(cd.Image)] = append(used[filepath.Base(cd.Image)], m.Name)
+			if cd.Image != "" {
+				out = append(out, mount{cd.Image, m.Name})
 			}
 		}
+	}
+	return out
+}
+
+func users(mounts []mount, image string) []string {
+	var names []string
+	for _, m := range mounts {
+		if samePath(m.image, image) {
+			names = append(names, m.machine)
+		}
+	}
+	return names
+}
+
+// Usage lists, for each of these images, the machines that mount it.
+func (s *Service) Usage(list []images.Image) map[string][]string {
+	used, mounts := map[string][]string{}, s.mounts()
+	for _, img := range list {
+		used[img.Name] = users(mounts, filepath.Join(s.images.Dir(), img.Name))
 	}
 	return used
 }
 
 // RemoveImage refuses an image a machine still mounts.
 func (s *Service) RemoveImage(name string) error {
-	if len(s.Usage()[name]) > 0 {
+	path, err := s.images.Path(name)
+	if err != nil {
+		return err
+	}
+	if len(users(s.mounts(), path)) > 0 {
 		return ErrInUse
 	}
 	return s.images.Remove(name)

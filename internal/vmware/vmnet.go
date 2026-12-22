@@ -103,6 +103,8 @@ func (c *Client) Upgrade(ctx context.Context, vmxPath string) string {
 
 // Defragment and Shrink tidy one virtual disk; shrinking needs a stopped machine without snapshots.
 func (c *Client) Defragment(ctx context.Context, file string) string {
-	return c.diskTool(ctx, "-d", file)
+	return c.diskTool(ctx, noTimeout, "-d", file)
 }
-func (c *Client) Shrink(ctx context.Context, file string) string { return c.diskTool(ctx, "-k", file) }
+func (c *Client) Shrink(ctx context.Context, file string) string {
+	return c.diskTool(ctx, noTimeout, "-k", file)
+}

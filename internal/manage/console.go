@@ -53,10 +53,7 @@ func (s *Service) consoleAddress(f *vmx.File, self string) string {
 		// VNC authentication uses 8 characters at most; rand.Text is base32, 5 bits each.
 		password = rand.Text()[:8]
 	}
-	if f.SetConsole(port, password) != nil {
-		return "saveFailed"
-	}
-	return ""
+	return writeCode(f.SetConsole(port, password))
 }
 
 // consolePorts are the console ports of every machine but one. A .vmx that cannot be read uses none.

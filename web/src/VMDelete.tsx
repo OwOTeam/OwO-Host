@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
-import { call, manageError } from "./manageApi";
+import { call, deleteError } from "./manageApi";
 import { go } from "./nav";
 import { notify, Outcome, type Report } from "./toast";
 import "./manage.css";
@@ -24,7 +24,7 @@ export function VMDelete({ vm, stale }: { vm: Machine; stale: boolean }) {
       return;
     }
     setBusy(false);
-    setReport({ text: manageError(result.error), failed: true });
+    setReport({ text: deleteError(result), failed: true });
   }
   return (
     <section className="vm-power risk vm-delete" aria-labelledby={"del-" + vm.id}>

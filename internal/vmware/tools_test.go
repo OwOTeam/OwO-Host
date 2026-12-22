@@ -14,6 +14,15 @@ import (
 // The test program itself stands in for vmcli and vmrun: FAKE_VMCLI says what the guest can do,
 // FAKE_VMRUN how vmrun behaves.
 func TestMain(m *testing.M) {
+	if os.Getenv("FAKE_SLOW") != "" {
+		time.Sleep(300 * time.Millisecond)
+		// A pipe would break, and end the tool, when the panel exits first.
+		if out, err := os.Stdout.Stat(); err != nil || !out.Mode().IsRegular() {
+			os.Exit(3)
+		}
+		fmt.Println("Total snapshots: 0")
+		os.Exit(0)
+	}
 	guest, vmrun := os.Getenv("FAKE_VMCLI"), os.Getenv("FAKE_VMRUN")
 	if guest == "" && vmrun == "" {
 		os.Exit(m.Run())
@@ -104,5 +113,30 @@ func TestInstallToolsReturnsOnceTheDiscIsIn(t *testing.T) {
 		if time.Since(started) > 10*time.Second {
 			t.Errorf("%s: it waited for vmrun", tc.name)
 		}
+	}
+}
+
+// Work on a whole disk is never cut off, however long it takes.
+func TestDiskWorkHasNoTimeLimit(t *testing.T) {
+	limit := toolTimeout
+	defer func() { toolTimeout = limit }()
+	c := standIn(t, "vmrun", "vdisk")
+	c.VDiskManager = strings.Replace(c.VMRun, "vmrun", "vdisk", 1)
+	t.Setenv("FAKE_SLOW", "1")
+	ctx := context.Background()
+	if _, code := c.Snapshots(ctx, "/x/Lab.vmx"); code != "" {
+		t.Fatal("the output is read back from the file:", code)
+	}
+	toolTimeout = 50 * time.Millisecond
+	for name, code := range map[string]string{
+		"defragment": c.Defragment(ctx, "/x/Lab.vmdk"), "shrink": c.Shrink(ctx, "/x/Lab.vmdk"),
+		"grow": c.GrowDisk(ctx, "/x/Lab.vmdk", 40), "clone": c.Clone(ctx, "/x/Lab.vmx", "/x/Copy.vmx", false, "", "Copy"),
+	} {
+		if code != "" {
+			t.Errorf("%s: %s", name, code)
+		}
+	}
+	if code := c.CreateDisk(ctx, "/x/New.vmdk", 1); code == "" {
+		t.Error("the limit of the others did not apply, so this test proves nothing")
 	}
 }

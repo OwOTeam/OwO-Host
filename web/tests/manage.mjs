@@ -224,13 +224,18 @@ try {
     nicModels: ["e1000e", "vmxnet3", "e1000"],
   };
   let applied = null;
+  let upkeep = null; // work on the disks
+  let working = false; // keeps it running so its progress can be seen
   const snapshots = [{ name: "clean install", depth: 0 }, { name: "after updates", depth: 1 }];
   const calls = [];
   let task = null;
   await page.route("**/api/v1/vms/*/config", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: config });
     applied = route.request().postDataJSON();
-    return route.fulfill({ json: { result: "ok" } });
+    if (!applied.changes.some((c) => c.op === "growDisk")) return route.fulfill({ json: { result: "ok" } });
+    // Growing a disk goes on in the background.
+    upkeep = { action: "growDisk", running: true, error: "" };
+    return route.fulfill({ status: 202, json: { result: "started" } });
   });
   let hold = false; // keeps an operation running so the row's progress can be seen
   await page.route("**/api/v1/vms/*/snapshots**", (route) => {
@@ -244,6 +249,7 @@ try {
     const body = request.postDataJSON();
     calls.push(request.url().split("/").pop() + " " + JSON.stringify(body));
     if (request.url().endsWith("/snapshots") && body.name === "clean install") return route.fulfill({ status: 409, json: { error: "exists" } });
+    if (request.url().endsWith("/delete") && body.name === "clean install") return route.fulfill({ status: 409, json: { error: "hasClones", clones: ["Lab copy", "Lab 2"] } });
     const last = request.url().split("/").pop();
     const action = last === "revert" ? "revert" : last === "delete" ? "deleteSnapshot" : "snapshot";
     if (action === "snapshot") snapshots.push({ name: body.name, depth: 0 });
@@ -253,8 +259,10 @@ try {
   await page.route("**/api/v1/vms/vm-02", (route) => {
     if (route.request().method() !== "DELETE") return route.continue();
     calls.push("delete-vm " + route.request().postData());
+    if (needed) return route.fulfill({ status: 409, json: { error: "hasClones", clones: ["Lab copy"] } });
     return route.fulfill({ json: { result: "ok" } });
   });
+  let needed = true; // by a linked clone
 
   await page.goto(base + "/vms/vm-02");
   await page.getByRole("heading", { name: "硬件配置" }).waitFor();
@@ -267,6 +275,10 @@ try {
   await page.getByLabel("快照名称").fill("clean install");
   await page.getByRole("button", { name: "创建快照" }).click();
   await page.locator(".toasts").getByText("同名对象已存在").waitFor();
+  // vmrun would read a slash as a path through the snapshots.
+  await page.getByLabel("快照名称").fill("2026/12/22");
+  await page.getByText("不能含 / 或 \\").waitFor();
+  assert(await page.getByRole("button", { name: "创建快照" }).isDisabled());
   await page.getByLabel("快照名称").fill("before upgrade");
   await page.getByRole("button", { name: "创建快照" }).click();
   await page.locator(".toasts").getByText("快照“before upgrade”已创建").waitFor();
@@ -287,10 +299,29 @@ try {
   assert(await page.getByRole("button", { name: "恢复 clean install" }).isDisabled());
   await accessible("deleting a snapshot");
   hold = false;
-  await page.locator(".toasts").getByText("快照“after updates”已删除").waitFor();
+  const gone = page.locator(".toasts").getByText("快照“after updates”已删除");
+  await gone.waitFor();
+  // The outcome is told once: starting the VM later does not bring it back.
+  await gone.waitFor({ state: "detached", timeout: 10000 });
+  await page.route("**/api/v1/inventory", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const vm of body.vms) if (vm.id === "vm-02") vm.power = "poweredOn";
+    return route.fulfill({ response, json: body });
+  });
+  const shrink = page.getByRole("button", { name: "压缩磁盘" }); // needs the VM off
+  await page.waitForFunction((b) => b.disabled, await shrink.elementHandle(), { timeout: 15000 });
+  assert.equal(await gone.count(), 0, "the old outcome came back");
+  await page.unroute("**/api/v1/inventory");
+  await page.waitForFunction((b) => !b.disabled, await shrink.elementHandle(), { timeout: 15000 });
+  // A snapshot that linked clones need stays, and the answer names them.
+  await page.getByRole("button", { name: "删除快照 clean install" }).click();
+  await dialog.getByRole("button", { name: "删除快照", exact: true }).click();
+  await page.locator(".vm-snapshots").getByText("还有链接克隆在用它的磁盘：Lab copy, Lab 2。").waitFor();
   assert.deepEqual(calls, [
     'snapshots {"name":"clean install"}', 'snapshots {"name":"before upgrade"}',
     'revert {"name":"clean install","confirm":""}', 'delete {"name":"after updates","confirm":""}',
+    'delete {"name":"clean install","confirm":""}',
   ]);
 
   // Cloning: a linked clone needs a snapshot; the copy runs in the background and the card follows it.
@@ -323,13 +354,29 @@ try {
   await accessible("clone");
 
   // Maintenance: tools need a running guest; upgrading is permanent and asks first.
+  // Work on the disks runs in the background, and the card follows it.
   await page.route("**/api/v1/vms/*/maintenance", (route) => {
+    if (route.request().method() === "GET") {
+      const answer = { schemaVersion: 1, task: upkeep && { ...upkeep } };
+      if (upkeep && !working) upkeep.running = false;
+      return route.fulfill({ json: answer });
+    }
     calls.push("maintain " + route.request().postData());
-    return route.fulfill({ json: { result: "ok" } });
+    const { action } = route.request().postDataJSON();
+    if (action !== "defragment" && action !== "shrink") return route.fulfill({ json: { result: "ok" } });
+    upkeep = { action, running: true, error: "" };
+    return route.fulfill({ status: 202, json: { result: "started" } });
   });
   const maint = page.locator("section", { has: page.getByRole("heading", { name: "维护" }) });
   assert(await maint.getByRole("button", { name: "安装 VMware Tools" }).isDisabled(), "tools go into a running guest");
+  working = true;
   await maint.getByRole("button", { name: "整理磁盘碎片" }).click();
+  await maint.getByText("整理磁盘碎片 · 正在进行").waitFor();
+  assert(await maint.getByRole("button", { name: "升级硬件兼容性" }).isDisabled(), "one thing at a time");
+  await accessible("disk work");
+  await page.reload(); // still running on the host
+  await maint.getByText("整理磁盘碎片 · 正在进行").waitFor();
+  working = false;
   await page.locator(".toasts").getByText("整理磁盘碎片 · 完成。").waitFor();
   await maint.getByRole("button", { name: "升级硬件兼容性" }).click();
   await dialog.getByText("升级后不能降回").waitFor();
@@ -368,6 +415,11 @@ try {
   await page.getByRole("button", { name: "删除虚拟机" }).click();
   const remove = dialog.getByRole("button", { name: "删除虚拟机", exact: true });
   assert(await remove.isDisabled());
+  await dialog.getByRole("textbox").fill("Windows Studio");
+  await remove.click();
+  await page.locator(".vm-delete").getByText("还有链接克隆在用它的磁盘：Lab copy。").waitFor();
+  needed = false;
+  await page.getByRole("button", { name: "删除虚拟机" }).click();
   await dialog.getByRole("textbox").fill("Windows Studio");
   await remove.click();
   await page.waitForURL("**/vms");
@@ -430,7 +482,11 @@ try {
   await dialog.getByText("硬盘 scsi0:0 扩容到 80 GiB").waitFor();
   await dialog.getByText("移除 ethernet0").waitFor();
   await dialog.getByText("名称：Windows Studio → Studio 2").waitFor();
+  working = true;
   await dialog.getByRole("button", { name: "应用更改" }).click();
+  await page.getByText("扩容磁盘 · 正在进行").waitFor();
+  assert.equal(await page.locator(".toasts").getByText("配置已更新").count(), 0);
+  working = false;
   await page.locator(".toasts").getByText("配置已更新").waitFor();
   assert.deepEqual(applied, {
     confirm: "",
@@ -475,10 +531,22 @@ try {
   await page.locator(".toasts").getByText("已添加 tcp/8080 的转发。").waitFor();
   await nat.getByText("192.168.80.20:80").waitFor();
   await accessible("networks");
+  // A port that is forwarded already is replaced only after asking.
+  await nat.getByLabel("宿主机端口").fill("8080");
+  await nat.getByLabel("客户机 IP").fill("192.168.80.21");
+  await nat.getByLabel("客户机端口").fill("81");
+  await nat.getByRole("button", { name: "添加转发" }).click();
+  await dialog.getByText("它现在转到 192.168.80.20:80。").waitFor();
+  await accessible("replacing a forward");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  assert.equal(await nat.getByText("192.168.80.21:81").count(), 0);
+  await nat.getByRole("button", { name: "添加转发" }).click();
+  await dialog.getByRole("button", { name: "替换" }).click();
+  await nat.getByText("192.168.80.21:81").waitFor();
   await nat.getByRole("button", { name: "删除 tcp/8080" }).click();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
   await page.locator(".toasts").getByText("已删除。").waitFor();
-  assert.equal(await nat.getByText("192.168.80.20:80").count(), 0);
+  assert.equal(await nat.getByText("192.168.80.21:81").count(), 0);
 
   // Settings: each disk has a folder; a folder off the disk is refused, a good one is kept.
   await page.goto(base + "/settings");

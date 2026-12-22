@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
-import { call, manageError } from "./manageApi";
+import { call, deleteError, manageError } from "./manageApi";
 import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
@@ -61,20 +61,21 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
 
   const steady = vm.power === "poweredOn" || vm.power === "poweredOff";
   const busy = posting || running;
+  const writesMemory = running && task.action === "snapshot" && vm.power === "poweredOn";
   // Kept between renders: a new object would be reported as a new outcome.
   const message = useMemo<Report>(() => {
     if (refused || !task || !watched.current) return { text: refused, failed: !!refused };
-    if (task.running) return { text: task.action === "snapshot" && vm.power === "poweredOn" ? t.snapRunningWait : t.snapWorking, failed: false, busy: true };
+    if (task.running) return { text: writesMemory ? t.snapRunningWait : t.snapWorking, failed: false, busy: true };
     if (task.error) return { text: task.name + " · " + manageError(task.error), failed: true };
     return { text: fmt(finished[task.action], { name: task.name }), failed: false };
-  }, [refused, task, vm.power]);
+  }, [refused, task, writesMemory]);
   async function run(url: string, body: object) {
     setPosting(true);
     setRefused("");
     setTask(null);
     const result = await call("POST", url, body);
     if (result.ok) watched.current = true;
-    else setRefused(manageError(result.error));
+    else setRefused(deleteError(result));
     await load();
     setPosting(false);
     return result.ok;
@@ -93,7 +94,7 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
     list && task?.running && task.action === "snapshot" && !list.some((s) => s.name === task.name)
       ? [...list, { name: task.name, depth: 0 }]
       : list;
-  const nameBad = name.trim() === "" || name.trim().length > 60 || name.trim().startsWith("-");
+  const nameBad = name.trim() === "" || name.trim().length > 60 || name.trim().startsWith("-") || /[/\\]/.test(name);
 
   return (
     <section id="snapshots" className="card vm-snapshots" aria-labelledby={"snap-" + vm.id}>
@@ -109,6 +110,7 @@ export function VMSnapshots({ vm, stale }: { vm: Machine; stale: boolean }) {
           {t.snapCreate}
         </button>
         {!steady && <small>{t.snapNeedSteady}</small>}
+        {nameBad && name.trim() && <small role="alert">{t.snapNameBad}</small>}
       </form>
       <Outcome report={message} className="pad result" />
       {error && !list ? (

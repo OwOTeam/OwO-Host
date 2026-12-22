@@ -1,8 +1,8 @@
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Confirm } from "./Confirm";
 import type { Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
-import { call, manageError } from "./manageApi";
+import { call, diskTask, manageError, type DiskTask } from "./manageApi";
 import { Outcome, type Report } from "./toast";
 import "./manage.css";
 
@@ -16,22 +16,54 @@ const tasks: { id: Task; label: string; hint: string; state: string; confirm?: s
   { id: "upgrade", label: t.maintUpgrade, hint: t.maintUpgradeHint, state: "poweredOff", confirm: t.maintUpgradeBody },
 ];
 
+const labels: Record<DiskTask["action"], string> = { defragment: t.maintDefrag, shrink: t.maintShrink, growDisk: t.maintGrow };
+
 /** Upkeep with Workstation's own tools: upgrade the hardware, mount VMware Tools, tidy the disks. */
 export function VMMaintain({ vm, stale }: { vm: Machine; stale: boolean }) {
   const id = useId();
-  const [running, setRunning] = useState<Task | null>(null);
+  const [posting, setPosting] = useState<Task | null>(null);
+  const [disk, setDisk] = useState<DiskTask | null>(null);
   const [asking, setAsking] = useState<(typeof tasks)[number] | null>(null);
   const [note, setNote] = useState<Report>({ text: "", failed: false });
+  // Only report the outcome of work this page started or saw running, not one from days ago.
+  const watched = useRef(false);
+  const load = useCallback(async () => {
+    const result = await diskTask(vm.id);
+    if (!result.ok) return;
+    if (result.data.task?.running) watched.current = true;
+    setDisk(result.data.task ?? (watched.current ? { action: "defragment", running: false, error: "interrupted" } : null));
+  }, [vm.id]);
+  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (!disk?.running) return;
+    const timer = window.setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [disk?.running, load]);
+  const running = posting ?? (disk?.running ? disk.action : null);
+  // Kept between renders: a new object would be reported as a new outcome.
+  const report = useMemo<Report>(() => {
+    if (note.text || !disk || !watched.current) return note;
+    if (disk.running) return { text: fmt(t.maintWorking, { action: labels[disk.action] }), failed: false, busy: true };
+    if (disk.error === "interrupted") return { text: manageError(disk.error), failed: true };
+    if (disk.error) return { text: labels[disk.action] + " · " + manageError(disk.error), failed: true };
+    return { text: fmt(t.maintDone, { action: labels[disk.action] }), failed: false };
+  }, [note, disk]);
 
   async function run(task: (typeof tasks)[number]) {
     setAsking(null);
-    setRunning(task.id);
+    setPosting(task.id);
     setNote({ text: fmt(t.maintRunning, { action: task.label }), failed: false, busy: true });
-    const result = await call("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/maintenance", {
+    const result = await call<{ result?: string }>("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/maintenance", {
       action: task.id,
       confirm: task.confirm && vm.protected ? vm.name : "",
     });
-    setRunning(null);
+    if (result.data.result === "started") {
+      watched.current = true;
+      await load();
+      setPosting(null);
+      return setNote({ text: "", failed: false });
+    }
+    setPosting(null);
     setNote(
       result.ok
         ? { text: task.done ?? fmt(t.maintDone, { action: task.label }), failed: false }
@@ -64,7 +96,7 @@ export function VMMaintain({ vm, stale }: { vm: Machine; stale: boolean }) {
           </li>
         ))}
       </ul>
-      <Outcome report={note} className="result maint-result" />
+      <Outcome report={report} className="result maint-result" />
       {asking && (
         <Confirm
           title={asking.label + " · " + vm.name}

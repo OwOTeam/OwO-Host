@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Confirm } from "./Confirm";
 import { stateLabels, useInventory, type Machine } from "./Inventory";
 import { fmt, t } from "./i18n";
-import { call, manageError, useImages, useManage, type Capabilities, type ImageInfo } from "./manageApi";
+import { call, diskTaskEnd, manageError, useImages, useManage, type Capabilities, type ImageInfo } from "./manageApi";
 import { networkLabels } from "./NewVM";
 import { Notice, PageHeader } from "./ui";
 import { Outcome, type Report } from "./toast";
@@ -223,12 +223,17 @@ function Editor({ vm, config, caps, reload }: { vm: Machine; config: Config; cap
     setAsking(false);
     setBusy(true);
     setMessage({ text: t.editApplying, failed: false, busy: true });
-    const result = await call("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/config", { confirm: vm.protected ? vm.name : "", changes });
+    const result = await call<{ result?: string }>("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/config", { confirm: vm.protected ? vm.name : "", changes });
+    let error = result.error;
+    if (result.data.result === "started") {
+      setMessage({ text: fmt(t.maintWorking, { action: t.maintGrow }), failed: false, busy: true });
+      error = await diskTaskEnd(vm.id);
+    }
     setBusy(false);
-    if (result.ok) {
+    if (!error) {
       setMessage({ text: t.editApplied, failed: false });
       reload();
-    } else setMessage({ text: manageError(result.error), failed: true });
+    } else setMessage({ text: manageError(error), failed: true });
   }
 
   return (

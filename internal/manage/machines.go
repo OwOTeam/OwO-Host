@@ -37,6 +37,9 @@ func (s *Service) taken(name string) bool {
 // Clone copies a stopped machine into the virtual machine folder and registers the copy. Copying
 // disks takes long, so it runs in the background like snapshots; done gets the outcome.
 func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done func(code string)) string {
+	if !vmrunFinds(spec.Snapshot) {
+		return "snapshotPath"
+	}
 	if !ValidName(spec.Name) || (spec.Snapshot != "" && !ValidSnapshotName(spec.Snapshot)) || (spec.Linked && spec.Snapshot == "") {
 		return "invalidSpec"
 	}
@@ -51,14 +54,24 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 	if code != "" {
 		return code
 	}
-	dir := filepath.Join(folder, spec.Name)
-	if _, err := os.Lstat(dir); err == nil {
+	if f, err := readVMX(m.Path); err == nil && !f.Editable() {
+		return "vmxEncoding" // the copy needs addresses of its own
+	}
+	free, ok := s.reserve(spec.Name)
+	if !ok {
 		return "exists"
 	}
-	release, ok := s.guard.Hold(id)
+	dir := filepath.Join(folder, spec.Name)
+	if _, err := os.Lstat(dir); err == nil {
+		free()
+		return "exists"
+	}
+	unhold, ok := s.guard.Hold(id)
 	if !ok {
+		free()
 		return "busy"
 	}
+	release := func() { unhold(); free() }
 	if state, code := s.driver.PowerState(ctx, id); code != "" || state != "poweredOff" {
 		release()
 		if code != "" {
@@ -77,32 +90,23 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 			return "notFound"
 		}
 	}
-	task := Task{Action: "clone", Name: spec.Name, Running: true}
-	s.mu.Lock()
-	s.clones[id] = task
-	s.mu.Unlock()
-	go func() {
+	s.background(s.clones, id, Task{Action: "clone", Name: spec.Name}, release, done, func() string {
 		work := context.WithoutCancel(ctx)
 		target := filepath.Join(dir, spec.Name+".vmx")
-		task.Code = s.driver.Clone(work, m.Path, target, spec.Linked, spec.Snapshot, spec.Name)
-		if task.Code == "" {
-			task.Code = freshAddresses(target)
+		code := s.driver.Clone(work, m.Path, target, spec.Linked, spec.Snapshot, spec.Name)
+		if code == "" {
+			code = freshAddresses(target)
 		}
-		if task.Code == "" {
-			_, task.Code = s.driver.Register(work, spec.Name, target)
+		if code == "" {
+			_, code = s.driver.Register(work, spec.Name, target)
 		}
-		if task.Code != "" {
-			// The folder did not exist before, so all of it is the failed copy.
+		if code != "" {
+			// The folder did not exist before, and the name is reserved: all of it is the failed copy.
 			os.RemoveAll(dir)
 		}
 		s.machines.Refresh(work)
-		task.Running = false
-		done(task.Code)
-		s.mu.Lock()
-		s.clones[id] = task
-		s.mu.Unlock()
-		release()
-	}()
+		return code
+	})
 	return ""
 }
 
@@ -127,9 +131,12 @@ func (s *Service) RegisterExisting(ctx context.Context, path string) (string, st
 	return id, code
 }
 
+// Windows paths differ in case between what was configured and what Workstation wrote.
+var foldPaths = filepath.Separator == '\\'
+
 func samePath(a, b string) bool {
 	a, b = filepath.Clean(a), filepath.Clean(b)
-	if filepath.Separator == '\\' {
+	if foldPaths {
 		return strings.EqualFold(a, b)
 	}
 	return a == b
@@ -147,63 +154,79 @@ var maintenance = map[string]struct {
 	"shrink":       {"poweredOff", true},
 }
 
-// Maintain runs one upkeep task: upgrade the virtual hardware (the .vmx is kept as .owohost.bak first),
-// mount the VMware Tools installer, or defragment or shrink every disk.
-func (s *Service) Maintain(ctx context.Context, id, action, confirm string) string {
+// UpkeepTask returns the latest work on machine id's disks since the panel started: defragment,
+// shrink or growDisk.
+func (s *Service) UpkeepTask(id string) (Task, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.upkeep[id]
+	return t, ok
+}
+
+// Maintain runs one upkeep task: upgrade the virtual hardware (the .vmx is kept as .owohost.bak first)
+// or mount the VMware Tools installer, which end before it returns; or defragment or shrink every
+// disk. Those can take hours, so they run in the background like snapshots: started is true, and
+// done gets the outcome.
+func (s *Service) Maintain(ctx context.Context, id, action, confirm string, done func(code string)) (started bool, code string) {
 	rule, known := maintenance[action]
 	if !known {
-		return "invalidSpec"
+		return false, "invalidSpec"
 	}
 	m, ok := s.find(id)
 	if !ok {
-		return "notFound"
+		return false, "notFound"
 	}
 	if rule.permanent && s.guard.ProtectedMachine(m) && confirm != m.Name {
-		return "confirmRequired"
+		return false, "confirmRequired"
 	}
 	release, ok := s.guard.Hold(id)
 	if !ok {
-		return "busy"
+		return false, "busy"
 	}
-	defer release()
+	defer func() {
+		if !started {
+			release()
+		}
+	}()
 	if state, code := s.driver.PowerState(ctx, id); code != "" {
-		return code
+		return false, code
 	} else if state != rule.state {
-		return "stateConflict"
+		return false, "stateConflict"
 	}
 	switch action {
 	case "upgrade":
 		raw, err := os.ReadFile(m.Path)
 		if err != nil || os.WriteFile(m.Path+".owohost.bak", raw, vmxMode) != nil {
-			return "saveFailed"
+			return false, "saveFailed"
 		}
-		return s.driver.Upgrade(ctx, m.Path)
+		return false, s.driver.Upgrade(ctx, m.Path)
 	case "installTools":
-		return s.driver.InstallTools(ctx, m.Path)
+		return false, s.driver.InstallTools(ctx, m.Path)
 	}
+	tidy := s.driver.Defragment
 	if action == "shrink" {
+		tidy = s.driver.Shrink
 		list, code := s.driver.Snapshots(ctx, m.Path)
 		if code != "" {
-			return code
+			return false, code
 		}
 		if len(list) > 0 {
-			return "hasSnapshots"
+			return false, "hasSnapshots"
 		}
 	}
 	f, err := readVMX(m.Path)
 	if err != nil {
-		return "unavailable"
+		return false, "unavailable"
 	}
-	for _, d := range f.Hardware().Disks {
-		tidy := s.driver.Defragment
-		if action == "shrink" {
-			tidy = s.driver.Shrink
+	s.background(s.upkeep, id, Task{Action: action}, release, done, func() string {
+		for _, d := range f.Hardware().Disks {
+			if code := tidy(context.WithoutCancel(ctx), diskPath(m.Path, d.File)); code != "" {
+				return code
+			}
 		}
-		if code := tidy(ctx, diskPath(m.Path, d.File)); code != "" {
-			return code
-		}
-	}
-	return ""
+		return ""
+	})
+	return true, ""
 }
 
 // freshAddresses lets VMware generate new MAC addresses for a copy, turns its console off and
@@ -214,6 +237,9 @@ func freshAddresses(vmxPath string) string {
 	f, err := readVMX(vmxPath)
 	if err != nil {
 		return "unavailable"
+	}
+	if !f.Editable() {
+		return "vmxEncoding"
 	}
 	changed := removeAnswerDisc(f)
 	if on, _, _ := f.Console(); on {
@@ -230,8 +256,8 @@ func freshAddresses(vmxPath string) string {
 			changed = true
 		}
 	}
-	if changed && writeVMX(vmxPath, f.String()) != nil {
-		return "saveFailed"
+	if !changed {
+		return ""
 	}
-	return ""
+	return writeCode(writeVMX(vmxPath, f))
 }
