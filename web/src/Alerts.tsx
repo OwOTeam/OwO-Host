@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertThresholds } from "./AlertThresholds";
 import { fmt, t, locale } from "./i18n";
+import { useCan } from "./session";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 
 export interface AlertItem {
@@ -78,6 +79,7 @@ function delivery(r: HistoryEntry) {
 
 export function Alerts() {
   const { view, failed, refresh } = useAlerts();
+  const maySystem = useCan("system");
   return (
     <main id="alerts" tabIndex={-1}>
       <PageHeader title={t.alerts}>
@@ -117,8 +119,7 @@ export function Alerts() {
         <a href="/settings">{t.alertsGoSettings}</a>
       </p>
 
-      <AlertThresholds onSaved={() => void refresh()} />
-
+      {maySystem && <AlertThresholds onSaved={() => void refresh()} />}
 
       <section className="card" aria-labelledby="history-title">
         <div className="listHead">

@@ -1,5 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { failure } from "./failure";
 import { fmt, t } from "./i18n";
+import { missing, useNeeds } from "./needs";
+import { useCan } from "./session";
 import { Outcome, type Report } from "./toast";
 import { Notice } from "./ui";
 import "./alerts.css";
@@ -156,7 +159,9 @@ export function AlertThresholds({ onSaved }: { onSaved?: () => void }) {
   const [vms, setVMs] = useState<VMItem[]>([]);
   const [selectedVM, setSelectedVM] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
+  const readOnly = !useCan("system", "manage");
+  // Without Workstation there are no machines to set thresholds for.
+  const vmware = !missing(useNeeds(), "vmware");
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<Report>({ text: "", failed: false });
 
@@ -178,7 +183,7 @@ export function AlertThresholds({ onSaved }: { onSaved?: () => void }) {
         setThresholds(loaded);
         if (invRes && invRes.ok) {
           const invData = await invRes.json();
-          const list: VMItem[] = (invData.machines ?? []).map((m: { id: string; name: string }) => ({ id: m.id, name: m.name }));
+          const list: VMItem[] = (invData.vms ?? []).map((m: { id: string; name: string }) => ({ id: m.id, name: m.name }));
           setVMs(list);
           setSelectedVM((cur) => (cur && list.some((m) => m.id === cur) ? cur : list[0]?.id ?? ""));
         }
@@ -217,15 +222,9 @@ export function AlertThresholds({ onSaved }: { onSaved?: () => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...thresholds, schemaVersion: 1 }),
       });
-      if (response.status === 403) {
-        setReadOnly(true);
-        setReport({ text: t.thErrReadOnly, failed: true });
-        return;
-      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const text = data.error === "invalid" ? t.thErrInvalid : t.thErrSave;
-        setReport({ text, failed: true });
+        setReport({ text: failure(data.error, { invalid: t.thErrInvalid }, t.thErrSave), failed: true });
         return;
       }
       const next: Thresholds = data.thresholds;
@@ -234,7 +233,7 @@ export function AlertThresholds({ onSaved }: { onSaved?: () => void }) {
       setReport({ text: t.thSaved, failed: false });
       onSaved?.();
     } catch {
-      setReport({ text: t.thErrSave, failed: true });
+      setReport({ text: t.apiError, failed: true });
     } finally {
       setBusy(false);
     }
@@ -262,14 +261,16 @@ export function AlertThresholds({ onSaved }: { onSaved?: () => void }) {
     <section className="card" aria-labelledby={id + "title"}>
       <div className="listHead at-head">
         <h2 id={id + "title"}>{t.thTitle}</h2>
-        <div className="at-tabs" role="tablist" aria-label={t.thTitle}>
-          <button type="button" role="tab" aria-selected={tab === "host"} onClick={() => setTab("host")}>
-            {t.thTabHost}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "vm"} onClick={() => setTab("vm")}>
-            {t.thTabVM}
-          </button>
-        </div>
+        {vmware && (
+          <div className="at-tabs" role="tablist" aria-label={t.thTitle}>
+            <button type="button" role="tab" aria-selected={tab === "host"} onClick={() => setTab("host")}>
+              {t.thTabHost}
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "vm"} onClick={() => setTab("vm")}>
+              {t.thTabVM}
+            </button>
+          </div>
+        )}
       </div>
       <div className="card-body">
         {loadFailed && !thresholds && <Notice role="status">{t.thLoadFailed}</Notice>}

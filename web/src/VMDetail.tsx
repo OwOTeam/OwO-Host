@@ -10,6 +10,7 @@ import {
   type Snapshot,
 } from "./Inventory";
 import { OperationTable, useOperations } from "./Operations";
+import { useCan } from "./session";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMUsage } from "./VMUsage";
 import { VMNetwork } from "./VMNetwork";
@@ -41,7 +42,8 @@ function Detail({
   const operable = snapshot.canOperate;
   const caps = useManage();
   const standard = useTier("standard");
-  const manageable = operable && !!caps && standard;
+  const mayManage = useCan("vms", "manage");
+  const manageable = operable && !!caps && standard && mayManage;
   useEffect(() => {
     setPageTitle(vm.name);
   }, [vm.name]);

@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { t, fmt, locale } from "./i18n";
 import { manageError, useImages, useManage, type ImageInfo } from "./manageApi";
 import { call } from "./manageApi";
+import { useCan } from "./session";
 import { Notice, PageHeader } from "./ui";
 import { Outcome, type Report } from "./toast";
 import "./manage.css";
@@ -23,9 +24,9 @@ function upload(file: File, onProgress: (done: number) => void): Promise<string>
       let error = "";
       if (request.status !== 200) {
         try {
-          error = JSON.parse(request.responseText).error ?? "apiError";
+          error = JSON.parse(request.responseText).error ?? "failed";
         } catch {
-          error = "apiError";
+          error = "failed";
         }
       }
       resolve(error);
@@ -64,6 +65,7 @@ function Stats({ images, disk }: { images: ImageInfo[]; disk: { total: number; f
 
 export function Images() {
   const caps = useManage();
+  const mayManage = useCan("vms", "manage");
   const [revision, setRevision] = useState(0);
   const { images, disk, failed } = useImages(revision);
   const [over, setOver] = useState(false);
@@ -105,7 +107,7 @@ export function Images() {
       </PageHeader>
       {caps === null && <Notice>{t.imgUnavailable}</Notice>}
       {images && <Stats images={images} disk={disk} />}
-      {caps && (
+      {caps && mayManage && (
         <section className="card images-card" aria-labelledby="img-upload-title">
           <div className="listHead">
             <h2 id="img-upload-title">{t.imgUpload}</h2>
@@ -172,9 +174,11 @@ export function Images() {
                 <th scope="col">{t.imgSize}</th>
                 <th scope="col">{t.imgModified}</th>
                 <th scope="col">{t.imgUsedBy}</th>
-                <th scope="col">
-                  <span className="sr-only">{t.actions}</span>
-                </th>
+                {mayManage && (
+                  <th scope="col">
+                    <span className="sr-only">{t.actions}</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -193,18 +197,20 @@ export function Images() {
                   <td data-label={t.imgSize}>{bytes(image.sizeBytes)}</td>
                   <td data-label={t.imgModified}>{stamp.format(new Date(image.modified))}</td>
                   <td data-label={t.imgUsedBy}>{image.usedBy.length ? image.usedBy.join(t.listSeparator) : "—"}</td>
-                  <td className="actions">
-                    <button
-                      type="button"
-                      className="caution"
-                      disabled={image.usedBy.length > 0}
-                      title={image.usedBy.length ? t.imgInUse : undefined}
-                      aria-label={t.imgRemove + " " + image.name}
-                      onClick={() => setRemoving(image)}
-                    >
-                      {t.imgRemove}
-                    </button>
-                  </td>
+                  {mayManage && (
+                    <td className="actions">
+                      <button
+                        type="button"
+                        className="caution"
+                        disabled={image.usedBy.length > 0}
+                        title={image.usedBy.length ? t.imgInUse : undefined}
+                        aria-label={t.imgRemove + " " + image.name}
+                        onClick={() => setRemoving(image)}
+                      >
+                        {t.imgRemove}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

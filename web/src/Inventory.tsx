@@ -4,6 +4,7 @@ import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import { call, manageError, useManage } from "./manageApi";
 import { go } from "./nav";
+import { useCan } from "./session";
 import { Clip, Connection, Dot, Notice, PageHeader } from "./ui";
 import { Confirm } from "./Confirm";
 import { notify } from "./toast";
@@ -259,7 +260,8 @@ export function Inventory() {
   const [dragged, setDragged] = useState<Machine | null>(null);
   const [creating, setCreating] = useState(false);
   const standard = useTier("standard");
-  const manageable = !!snapshot?.canOperate && !!caps && standard;
+  const mayManage = useCan("vms", "manage");
+  const manageable = !!snapshot?.canOperate && !!caps && standard && mayManage;
   const canGroup = !!snapshot?.canNote && standard;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [query, setQuery] = useState("");

@@ -67,8 +67,8 @@ var permissions = map[string]need{
 	"/api/v1/images/":                   {access.VMs, access.Manage},
 	"/api/v1/networks/":                 {access.VMs, access.Manage},
 	"/api/v1/places":                    {access.VMs, access.Manage},
-	"/api/v1/groups":                    {access.VMs, access.Manage},
-	"/api/v1/groups/":                   {access.VMs, access.Manage},
+	"/api/v1/groups":                    {access.VMs, access.Operate}, // categories only sort the list
+	"/api/v1/groups/":                   {access.VMs, access.Operate},
 	"GET /api/v1/schedules":             {access.VMs, access.View},
 	"/api/v1/schedules":                 {access.VMs, access.Manage},
 	"/api/v1/schedules/":                {access.VMs, access.Manage},

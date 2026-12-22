@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { AlertView } from "./Alerts";
+import { failure } from "./failure";
 import { clock } from "./format";
 import { t } from "./i18n";
-import { Dot } from "./ui";
+import { Dot, Notice } from "./ui";
 import { notify, Outcome, type Report } from "./toast";
 
 /**
@@ -26,7 +27,10 @@ function NoticeOptions() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ usb: next }),
       });
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        setUsb(!next);
+        return notify(failure((await response.json().catch(() => ({}))).error), true);
+      }
       notify(next ? t.noticeSaved : t.noticeOff);
     } catch {
       setUsb(!next);
@@ -48,7 +52,7 @@ function NoticeOptions() {
 }
 
 /** Webhook channels and their last delivery. They come from the panel's environment, not from this page. */
-export function AlertChannels({ view, refresh }: { view: AlertView | null; refresh: () => Promise<void> }) {
+export function AlertChannels({ view, failed, refresh }: { view: AlertView | null; failed: boolean; refresh: () => Promise<void> }) {
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<Report>({ text: "", failed: false });
 
@@ -58,7 +62,8 @@ export function AlertChannels({ view, refresh }: { view: AlertView | null; refre
     try {
       const response = await fetch("/api/v1/alerts/test", { method: "POST" });
       if (!response.ok) {
-        setMessage({ text: response.status === 405 || response.status === 404 ? t.alertsTestUnavailable : t.apiError, failed: true });
+        const body = await response.json().catch(() => ({}));
+        setMessage({ text: response.status === 405 || response.status === 404 ? t.alertsTestUnavailable : failure(body.error), failed: true });
       } else {
         const result = await response.json();
         const bad = (result.results as { ok: boolean }[]).some((r) => !r.ok);
@@ -81,7 +86,9 @@ export function AlertChannels({ view, refresh }: { view: AlertView | null; refre
           {testing ? t.alertsTesting : t.alertsTest}
         </button>
       </div>
-      {channels.length === 0 ? (
+      {!view ? (
+        failed ? <Notice role="status">{t.alertLoadFailed}</Notice> : <p className="empty">{t.collecting}</p>
+      ) : channels.length === 0 ? (
         <div className="release-body">
           <p>{t.alertsNoChannel}</p>
           <p>{t.alertsHowTo}</p>

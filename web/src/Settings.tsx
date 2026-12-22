@@ -5,6 +5,7 @@ import { CockpitCard } from "./CockpitCard";
 import { useAlerts } from "./Alerts";
 import { EmailSettings } from "./EmailSettings";
 import { EntryCard } from "./Entry";
+import { failure } from "./failure";
 import { fmt, t } from "./i18n";
 import { ListenCard } from "./Listen";
 import { Notice, PageHeader } from "./ui";
@@ -27,7 +28,7 @@ export function Settings() {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [failed, setFailed] = useState(false);
   // One copy of the alert state, so a saved mail setting shows up in the channel list at once.
-  const { view, refresh } = useAlerts();
+  const { view, failed: alertsFailed, refresh } = useAlerts();
   // Without Workstation there is no vmrest account to set and no VM folder to choose.
   const vmware = !missing(useNeeds(), "vmware");
   const standard = useTier("standard");
@@ -62,20 +63,20 @@ export function Settings() {
           </div>
         </section>
       )}
-      <AlertChannels view={view} refresh={refresh} />
+      <AlertChannels view={view} failed={alertsFailed} refresh={refresh} />
       <BuzzerCard />
       <CockpitCard />
       <EmailSettings onChange={() => void refresh()} />
       {full ? (
         <div className="set-danger">
           <h2>{t.setDangerTitle}</h2>
-          <p>{t.setDangerBody}</p>
+          <p>{vmware ? t.setDangerBody : t.setDangerBodyHost}</p>
           <EntryCard />
           <ListenCard />
           {vmware && <VMRestAccountCard />}
         </div>
       ) : (
-        mayManage && <p className="result">{fmt(t.setDangerHidden, { name: tierNames.full })}</p>
+        mayManage && <p className="result">{fmt(vmware ? t.setDangerHidden : t.setDangerHiddenHost, { name: tierNames.full })}</p>
       )}
     </main>
   );
@@ -83,7 +84,6 @@ export function Settings() {
 
 const errors: Record<string, string> = {
   saveFailed: t.setErrSave,
-  loginRequired: t.sessionExpired,
 };
 
 /** The panel's own name, shown in the browser tab, the top bar and the overview. */
@@ -108,7 +108,7 @@ function PanelTitleCard() {
         setValue(result.title);
         setMessage({ text: result.title ? t.setTitleSaved : t.setTitleCleared, failed: false });
       } else {
-        const text = result.error === "invalidTitle" ? fmt(t.setTitleInvalid, { n: titleMax }) : (errors[result.error] ?? t.apiError);
+        const text = result.error === "invalidTitle" ? fmt(t.setTitleInvalid, { n: titleMax }) : failure(result.error, errors);
         setMessage({ text, failed: true });
       }
     } catch {

@@ -156,6 +156,35 @@ try {
   assert(received.some((r) => r.body.includes("OwO! Host 恢复") && r.body.includes("已恢复运行")), "the recovery was sent");
   await accessible("alerts");
 
+  // Thresholds can be set for each VM of the inventory.
+  const thresholds = page.locator("section.card", { has: page.getByRole("heading", { name: "性能指标告警阈值" }) });
+  await thresholds.getByRole("tab", { name: "虚拟机" }).click();
+  const picker = thresholds.getByRole("combobox").first();
+  await picker.locator("option", { hasText: "Atlas Linux" }).waitFor({ state: "attached" });
+
+  // An account that may not see the settings gets the alerts without the thresholds.
+  const session = async (route, permissions) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), user: { name: "viewer", super: false }, permissions } });
+  };
+  const monitorOnly = (route) => session(route, { monitor: "view", vms: "none", access: "none", system: "none" });
+  await page.route("**/api/v1/session", monitorOnly);
+  await page.reload();
+  await page.getByRole("heading", { name: "告警记录" }).or(page.locator("#history-title")).first().waitFor();
+  assert.equal(await thresholds.count(), 0);
+  await page.unroute("**/api/v1/session", monitorOnly);
+  // One that may see the settings but not the alerts is told so, not that there is no channel.
+  const systemOnly = (route) => session(route, { monitor: "none", vms: "none", access: "none", system: "view" });
+  await page.route("**/api/v1/session", systemOnly);
+  await page.route("**/api/v1/alerts", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
+  await page.goto(base + "/settings");
+  const list = page.locator("section.card", { has: page.locator("#channels-title") });
+  await list.getByText("无法读取告警状态").waitFor();
+  assert.equal(await list.getByText("还没有配置通知渠道").count(), 0);
+  await page.unroute("**/api/v1/session", systemOnly);
+  await page.unroute("**/api/v1/alerts");
+  await page.goto(base + "/alerts");
+
   // Where alerts go is set on the settings page; the alerts page links there.
   await page.getByRole("link", { name: "在设置中配置通知渠道和邮件" }).click();
   await page.getByRole("heading", { level: 1, name: "设置" }).waitFor();

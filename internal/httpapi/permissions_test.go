@@ -47,7 +47,10 @@ func TestEveryRouteAsksForTheRightPermission(t *testing.T) {
 		"POST /api/v1/vms":                                 {access.VMs, access.Manage},
 		"GET /api/v1/images/x.iso/windows":                 {access.VMs, access.Manage},
 		"PUT /api/v1/images/x.iso":                         {access.VMs, access.Manage},
-		"DELETE /api/v1/groups/3":                          {access.VMs, access.Manage},
+		"PUT /api/v1/vms/7/group":                          {access.VMs, access.Operate},
+		"POST /api/v1/groups":                              {access.VMs, access.Operate},
+		"PUT /api/v1/groups/3":                             {access.VMs, access.Operate},
+		"DELETE /api/v1/groups/3":                          {access.VMs, access.Operate},
 		"GET /api/v1/admin/firewall":                       {access.Host, access.View},
 		"PUT /api/v1/admin/firewall":                       {access.Host, access.Manage},
 		"POST /api/v1/admin/accounts/users":                {access.Host, access.Manage},
@@ -89,6 +92,7 @@ func TestAnOrdinaryUserGetsOnlyWhatTheirGroupGrants(t *testing.T) {
 	operations := power.New(machine, nil)
 	Register(mux, monitor, operations, memo, folders)
 	RegisterPower(mux, monitor, operations, record)
+	RegisterGroups(mux, monitor, folders, record)
 	RegisterAccess(mux, gate, policy, nil, record)
 	RegisterForwards(mux, gate, nil, record)
 	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, record))
@@ -121,6 +125,9 @@ func TestAnOrdinaryUserGetsOnlyWhatTheirGroupGrants(t *testing.T) {
 	}
 	if code, _ := call(bob, "POST", "/api/v1/vms/1/power", `{"action":"shutdown"}`); code != 200 {
 		t.Fatalf("power: %d", code)
+	}
+	if code, body := call(bob, "POST", "/api/v1/groups", `{"name":"lab"}`); code != 200 {
+		t.Fatalf("a category: %d %s", code, body)
 	}
 	for _, route := range [][2]string{{"DELETE", "/api/v1/vms/1"}, {"GET", "/api/v1/forwards"}, {"GET", "/api/v1/access"}, {"POST", "/api/v1/terminal/sessions"}, {"GET", "/api/v1/host"}} {
 		if code, body := call(bob, route[0], route[1], "{}"); code != 403 || !strings.Contains(body, "forbidden") {
