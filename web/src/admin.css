@@ -388,6 +388,9 @@ dialog.adm-modal {
   padding: 0;
   overflow: hidden;
 }
+dialog.adm-modal-wide {
+  width: min(70rem, calc(100vw - 32px));
+}
 dialog.adm-modal::backdrop {
   background: var(--scrim);
 }

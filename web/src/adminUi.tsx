@@ -84,7 +84,7 @@ export function OnceResult({ title, files, children, onClose }: { title: string;
  * focus inside; the window is gone from the page before it could hand focus back, so it returns
  * focus to the control that opened it itself.
  */
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -99,7 +99,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   return (
     <dialog
       ref={ref}
-      className="adm-modal"
+      className={wide ? "adm-modal adm-modal-wide" : "adm-modal"}
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();

@@ -26,6 +26,8 @@ var permissions = map[string]need{
 	"POST /api/v1/logout":    anyone,
 	"POST /api/v1/elevate":   anyone,
 	"GET /api/v1/title":      anyone,
+	"GET /api/v1/guide":      anyone, // each account its own
+	"PUT /api/v1/guide":      anyone,
 	"GET /api/v1/settings":   anyone,
 	"GET /api/v1/admin":      anyone, // lists only the pages the account may open
 	"GET /api/v1/cli":        anyone,

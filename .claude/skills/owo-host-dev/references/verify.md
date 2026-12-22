@@ -31,6 +31,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/settings`, login, title | `settings.mjs` |
   | `/vms/<id>/console` | `console.mjs` |
   | `/access` | `access.mjs` |
+  | Levels, new-user guide, user menu | `guide.mjs` |
   | login entry | `entry.mjs` |
   | `/devices` | `devices.mjs`, `usb.mjs` |
   | `/health`, `/processes` | `health.mjs` |
@@ -65,7 +66,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
 
 Other sessions often leave a mock panel on `127.0.0.1:8780` and `mock-vmrest` on `8698`, and the installed panel may listen on the LAN address at 8780. Check `ss -ltnp` first and run your own instances on spare ports (`-port 8921` for mock-vmrest, `-port 8922 -endpoint http://127.0.0.1:8921` for the panel). Do not kill processes another session started unless the user agrees.
 
-A throwaway panel with login (no root needed; `web/tests/signin.mjs` stands in for the sign-in helper, user `admin` / `owohost-dev`, login entry off; the mock vmrest takes the next port):
+A throwaway panel with login (no root needed; `web/tests/signin.mjs` stands in for the sign-in helper, user `admin` / `owohost-dev`, login entry off, `settle()` marks both accounts as Full level with the guide done, or the guide would cover every page; the mock vmrest takes the next port):
 
 ```sh
 node web/tests/devpanel.mjs 8922        # add `none` for no VMware source

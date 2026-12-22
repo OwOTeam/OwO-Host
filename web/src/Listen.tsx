@@ -27,9 +27,9 @@ async function read(): Promise<ListenInfo | null> {
 
 /**
  * Shown on every page while a new address is on trial: signing in there proved it works, and
- * without "Keep" the panel goes back.
+ * without "Keep" the panel goes back. onPending says whether there is one, so nothing covers it.
  */
-export function ListenTrial() {
+export function ListenTrial({ onPending }: { onPending: (pending: boolean) => void }) {
   const [info, setInfo] = useState<ListenInfo | null>(null);
   const [left, setLeft] = useState(0);
   const [message, setMessage] = useState("");
@@ -37,8 +37,9 @@ export function ListenTrial() {
     void read().then((data) => {
       setInfo(data);
       setLeft(data?.pending?.seconds ?? 0);
+      onPending(!!data?.pending);
     });
-  }, []);
+  }, [onPending]);
   useEffect(() => {
     if (left <= 0) return;
     const timer = window.setTimeout(() => setLeft(left - 1), 1000);
@@ -52,6 +53,7 @@ export function ListenTrial() {
       if (!response.ok) return setMessage(t.apiError);
       notify(kind === "confirm" ? t.listenKept : t.listenTakenBack);
       setInfo(null);
+      onPending(false);
     } catch {
       setMessage(t.apiError);
     }

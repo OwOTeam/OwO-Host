@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { t } from "./i18n";
+import { useTier } from "./tiers";
 import { Outcome, type Report } from "./toast";
 
 export type Action = "on" | "shutdown" | "restart" | "suspend" | "off" | "pause" | "unpause";
@@ -65,6 +66,7 @@ export function usePower(
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const dialog = useRef<HTMLDialogElement>(null);
+  const standard = useTier("standard");
 
   async function run(action: Action, confirm = "") {
     setRunning(true);
@@ -115,7 +117,8 @@ export function usePower(
     run,
     choose,
     quick: primary[vm.power],
-    risky: risky[vm.power] ?? [],
+    // The basic level keeps to a clean restart; the others can lose work or confuse.
+    risky: (risky[vm.power] ?? []).filter((action) => standard || action === "restart"),
   };
 }
 export type Power = ReturnType<typeof usePower>;

@@ -8,6 +8,7 @@ import { Clip, Connection, Dot, Notice, PageHeader } from "./ui";
 import { Confirm } from "./Confirm";
 import { notify } from "./toast";
 import { GroupDialog, groupError, moveTo, VMMenu } from "./VMMenu";
+import { useTier } from "./tiers";
 import { VMUsage } from "./VMUsage";
 import { VMNetwork } from "./VMNetwork";
 import {
@@ -257,7 +258,9 @@ export function Inventory() {
   const caps = useManage();
   const [dragged, setDragged] = useState<Machine | null>(null);
   const [creating, setCreating] = useState(false);
-  const manageable = !!snapshot?.canOperate && !!caps;
+  const standard = useTier("standard");
+  const manageable = !!snapshot?.canOperate && !!caps && standard;
+  const canGroup = !!snapshot?.canNote && standard;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -329,7 +332,7 @@ export function Inventory() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            {snapshot?.canNote && (
+            {canGroup && (
               <button type="button" onClick={() => setCreating(true)}>
                 {t.gpNew}
               </button>
@@ -380,7 +383,7 @@ export function Inventory() {
                 grouped={groups.length > 0}
                 vms={vms}
                 columns={operable ? 5 : 4}
-                editable={!!snapshot?.canNote}
+                editable={canGroup}
                 dragged={dragged}
                 onDrop={async () => {
                   const vm = dragged;
@@ -399,7 +402,7 @@ export function Inventory() {
                     groups={groups}
                     manageable={manageable}
                     canCreate={!!caps?.canCreate}
-                    onDrag={snapshot?.canNote ? setDragged : undefined}
+                    onDrag={canGroup ? setDragged : undefined}
                     reload={reload}
                   />
                 )}

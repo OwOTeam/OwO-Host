@@ -21,6 +21,7 @@ import (
 	"owohost/internal/devices"
 	"owohost/internal/diskhealth"
 	"owohost/internal/entry"
+	"owohost/internal/guide"
 	"owohost/internal/host"
 	"owohost/internal/hostadmin"
 	"owohost/internal/httpapi"
@@ -336,6 +337,11 @@ func run() error {
 		slog.Warn("the panel title could not be read; it starts empty", "error", err)
 	}
 	httpapi.RegisterTitle(mux, titles, record)
+	guides, err := guide.Open(*dataDir, usedBefore(record, policy.Get()))
+	if err != nil {
+		slog.Warn("the first-use guide's progress could not be read or saved", "error", err)
+	}
+	httpapi.RegisterGuide(mux, guides)
 	system := &httpapi.System{
 		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: chosen, Port: listenPort, TLS: ownCert,
 		Entry: door, Helper: helper,

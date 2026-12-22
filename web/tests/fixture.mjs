@@ -14,11 +14,12 @@ const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 export const shots = process.env.SHOTS; // a folder for screenshots to look at
 
-/** Runs body with a signed-in page; everything is stopped and removed afterwards. */
-export async function withPanel(port, body) {
+/** Runs body with a signed-in page; everything is stopped and removed afterwards. With guide, the accounts are new and get the first-use guide. */
+export async function withPanel(port, body, { guide = false } = {}) {
   const password = randomBytes(12).toString("base64url");
   const data = mkdtempSync(path.join(tmpdir(), "owohost-test-"));
   const helper = await signInHelper(data, password);
+  if (guide) rmSync(path.join(data, "guide.json"));
   const servers = [
     spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", String(port + 1)]),
     spawn(bin("owohost"), ["-source", "mock", "-endpoint", `http://127.0.0.1:${port + 1}`, "-port", String(port), "-listen", "127.0.0.1", "-update-check=false", "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms")]),

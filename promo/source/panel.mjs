@@ -5,7 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { signInHelper } from "../../web/tests/signin.mjs";
+import { settle, signInHelper } from "../../web/tests/signin.mjs";
 import { dir, repo } from "./common.mjs";
 const port = 8790;
 const data = mkdtempSync(path.join(tmpdir(), "owohost-promo-"));
@@ -13,7 +13,7 @@ mkdirSync(path.join(data, "vms"));
 let bin = path.join(repo, "bin"), helper = { socket: path.join(data, "helper.sock"), close() {} };
 if (process.platform === "win32") {
   bin = data;
-  writeFileSync(path.join(data, "entry.json"), '{"path":""}'); // no login entry, as in signin.mjs
+  settle(data); // no login entry and no first-use guide
   const overlay = path.join(data, "overlay.json");
   writeFileSync(overlay, JSON.stringify({ Replace: { [path.join(repo, "internal/sysauth/logon_windows.go")]: path.join(dir, "demo-logon.go.txt") } }));
   execFileSync("go", ["build", "-overlay", overlay, "-o", data + path.sep, "./cmd/owohost", "./cmd/mock-vmrest"], { cwd: repo, stdio: "inherit" });

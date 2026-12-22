@@ -2,6 +2,7 @@ import common from "./common.json";
 import access from "./access.json";
 import activity from "./activity.json";
 import devices from "./devices.json";
+import guide from "./guide.json";
 import monitor from "./monitor.json";
 import network from "./network.json";
 import remote from "./remote.json";
@@ -14,6 +15,7 @@ export default {
   ...access,
   ...activity,
   ...devices,
+  ...guide,
   ...monitor,
   ...network,
   ...remote,

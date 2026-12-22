@@ -23,7 +23,7 @@ interface Channel {
   error?: string;
 }
 export interface AlertView {
-  channels: Channel[];
+  channels: Channel[] | null;
   active: AlertItem[];
   history: HistoryEntry[];
 }

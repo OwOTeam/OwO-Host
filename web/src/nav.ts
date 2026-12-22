@@ -3,9 +3,9 @@ import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 // Page changes stay in the loaded app: the history changes and the shell redraws, without a reload.
 const CHANGED = "owo-navigate";
 
-/** Opens a panel page, such as "/vms" or "/vms/<id>#snapshots". */
-export function go(url: string) {
-  if (url !== location.pathname + location.search + location.hash) history.pushState(null, "", url);
+/** Opens a panel page, such as "/vms" or "/vms/<id>#snapshots". With replace, "back" does not return to the one before. */
+export function go(url: string, replace = false) {
+  if (url !== location.pathname + location.search + location.hash) history[replace ? "replaceState" : "pushState"](null, "", url);
   dispatchEvent(new Event(CHANGED));
 }
 

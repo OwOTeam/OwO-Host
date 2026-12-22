@@ -21,6 +21,7 @@ import { VMMaintain } from "./VMMaintain";
 import { VMHardware } from "./VMHardware";
 import { VMSnapshots } from "./VMSnapshots";
 import { setPageTitle } from "./panelTitle";
+import { useTier } from "./tiers";
 import { PowerDialog, QuickAction, RiskActions, usePower, useTransition } from "./VMPower";
 
 function Detail({
@@ -39,7 +40,8 @@ function Detail({
   const { entries, failed } = useOperations(vm.id);
   const operable = snapshot.canOperate;
   const caps = useManage();
-  const manageable = operable && !!caps;
+  const standard = useTier("standard");
+  const manageable = operable && !!caps && standard;
   useEffect(() => {
     setPageTitle(vm.name);
   }, [vm.name]);
@@ -111,7 +113,7 @@ function Detail({
             </dl>
           </section>
           {operable && <RiskActions power={power} stale={stale} />}
-          <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote} />
+          <VMNote id={vm.id} note={vm.note} editable={snapshot.canNote && standard} />
         </div>
       </div>
       {manageable && <VMHardware vm={vm} />}

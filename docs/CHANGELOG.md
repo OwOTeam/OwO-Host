@@ -4,6 +4,16 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Added
+
+- New-user guide: the first time an account signs in, it chooses a level and then follows an animated tour of the panel's key functions. Afterwards the guide checks the VM connection, alert channels and similar, and asks whether to go on to the advanced functions. Every step can be skipped, and the tour never changes the host.
+- Levels: Basic, Standard and Full, each with a list of what it offers. A level only decides what is shown and never changes an account's permissions; switch it, or open the guide again, in the user menu at the top right. Opening a page above the level first explains its use, what can go wrong and how to undo it, and can show the page just this once. Scheduled tasks, WireGuard, the firewall, port forwarding and dynamic DNS that are already in use stay visible, view only.
+
+### Changed
+
+- Settings groups the sign-in entry, listen address and port, and vmrest account under "Danger zone", shown only at the Full level.
+- Accounts that signed in before the upgrade, or are in a permission group, start at the Full level: nothing disappears for them and the guide does not open.
+
 ### Fixed
 
 - Building the web UI from source on Windows no longer fails because `Needs.tsx` and `needs.ts` differ only in case.

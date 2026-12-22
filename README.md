@@ -441,6 +441,18 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 
 The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 1 minute, and changing a permission group signs out at once. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
 
+### Levels and the new-user guide
+
+The first time an account signs in, the guide opens: choose a level, follow the animated tour of the key functions, then go on to the advanced ones if you like. It can be skipped at any point; skipping the level step uses Standard.
+
+| Level | For | Shows |
+|---|---|---|
+| Basic | People managing a host for the first time | Overview, devices, alerts, system health, virtual machines (power on, shut down, restart, console), operation history, settings, software update |
+| Standard | Everyday upkeep | Also creating, editing, snapshots, forced power off and deleting of virtual machines, plus images, scheduled tasks, processes and services, system logs, storage cleanup, backups, nodes, lighting, CLI reference |
+| Full | People who know networking and Linux | Everything, including virtual networks, accounts, SSH certificates, WireGuard, firewall, port forwarding, dynamic DNS, terminal, access control and the "Danger zone" in settings |
+
+A level only decides what the panel shows; it is not a permission. To limit what someone may do, use permission groups. It belongs to the account, so it is the same in every browser. To switch it or open the guide again, click the user name at the top right. Opening a page above the level first explains its use and risk, and can show it just this once. Scheduled tasks, WireGuard, the firewall, port forwarding and dynamic DNS that are already in use also show at lower levels, view only. Accounts that signed in before the upgrade, or are in a permission group, start at Full.
+
 ### Missing components
 
 The panel checks for the programs some pages need. When one is missing, the pages that use it show only how to install it, none of their other controls; Settings → Components lists them all:
@@ -579,6 +591,7 @@ Turn checks off with `owohostctl config set update-check off`; the panel then ne
 | `cert.pem`, `key.pem` | Generated self-signed certificate |
 | `entry.json` | Sign-in entry and the cookie signing key |
 | `access.json` | Permission groups |
+| `guide.json` | Each account's level, and whether it has been through the guide |
 | `notices.json` | Which notices also go to alert channels (USB connect and remove) |
 | `listen.json` | Listen address and port picked on "Settings" |
 | `operations.jsonl` | Operation history; over 1 MiB it moves to `operations.1.jsonl` |
@@ -670,7 +683,7 @@ go vet ./...
 npm --prefix web run build
 ```
 
-Browser tests use Playwright. Run `npx playwright install chromium` in the web directory once, or point `CHROMIUM_PATH` at a local Chrome. `OWOHOST_TEST_URL` changes the tested address (default `http://127.0.0.1:8780`). Test panels need no root: `web/tests/signin.mjs` stands in for the sign-in service on a Unix socket (user `admin` is in sudo, `viewer` is not) and turns the sign-in entry off; the account of `devpanel.mjs` is `admin` / `owohost-dev`. Tests run with the browser in `zh-CN` and assert Chinese text, except `i18n.mjs`, which checks the English interface.
+Browser tests use Playwright. Run `npx playwright install chromium` in the web directory once, or point `CHROMIUM_PATH` at a local Chrome. `OWOHOST_TEST_URL` changes the tested address (default `http://127.0.0.1:8780`). Test panels need no root: `web/tests/signin.mjs` stands in for the sign-in service on a Unix socket (user `admin` is in sudo, `viewer` is not) and turns the sign-in entry off, and sets both accounts to the Full level with the guide done; the account of `devpanel.mjs` is `admin` / `owohost-dev`. Tests run with the browser in `zh-CN` and assert Chinese text, except `i18n.mjs`, which checks the English interface.
 
 | Test | Needs |
 |---|---|
@@ -689,6 +702,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/cleanup.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, this machine is not changed |
 | `web/tests/terminal.mjs` | Starts its own panel with `-terminal` and a temporary home; the local `authorized_keys` is untouched |
 | `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
+| `web/tests/guide.mjs` | Starts its own panel and simulator with new accounts that have not seen the guide; it fails if the tour sends a request that changes the host |
 | `web/tests/settings.mjs` | Starts its own panel and simulator; needs a LAN address; uses a temporary home |
 | `web/tests/markdown.mjs`, `css-scope.mjs` | No browser or panel |
 

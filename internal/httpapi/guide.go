@@ -1,0 +1,38 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"owohost/internal/guide"
+)
+
+// RegisterGuide serves the signed-in account's own tier and guide progress. No account reads or
+// changes another's, so there is no name in the request.
+func RegisterGuide(mux *http.ServeMux, store *guide.Store) {
+	answer := func(w http.ResponseWriter, p guide.Profile) {
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tier": p.Tier, "done": p.Done})
+	}
+	mux.HandleFunc("GET /api/v1/guide", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, store.Get(userName(r)))
+	})
+	mux.HandleFunc("PUT /api/v1/guide", func(w http.ResponseWriter, r *http.Request) {
+		var p guide.Profile
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&p) != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+			return
+		}
+		err := store.Set(userName(r), p)
+		switch {
+		case errors.Is(err, guide.ErrInvalid):
+			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+		case err != nil:
+			slog.Error("save the guide's progress", "error", err)
+			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
+		default:
+			answer(w, p)
+		}
+	})
+}

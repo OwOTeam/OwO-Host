@@ -344,3 +344,13 @@ Design: [DESIGN.md](DESIGN.md#wireguard-client-tunnels-fr-077).
 2026-12-21 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check, and `wireguard.mjs`, `needs.mjs` and `i18n.mjs` passed on a Linux development machine with the helper stood in. The test-machine steps above are not done yet; `wg-quick` and the handshake check have only run against stand-ins. Released in v0.12.0, with govulncheck and npm audit clean.
 
 2026-12-22: the user accepted v0.12.0's client tunnels on the development host `ubuntu.owoserver.com` and the production host T200, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#wireguard-client-tunnels-2026-12-22-two-real-hosts).
+
+## Levels and New-User Guide
+
+Design: [DESIGN.md](DESIGN.md#levels-and-new-user-guide-fr-078).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M67 Levels and guide | FR-078 | Three levels kept per account decide what is shown; first sign-in guide with an animated tour, state checks and an advanced tour; accounts from before the upgrade see no change. Unit, API and browser tests; on a real host: upgrade a host in use, confirm existing accounts still see everything, then take a new account through the whole guide |
+
+2026-12-22 implementation and automated acceptance: Go tests (plus Windows vet), frontend build, stylesheet scope check and the browser tests passed on a Linux development machine with the simulator, with the guide walked in Chinese and English. `shell.mjs` fails in one place, and does so without this change too: the collapsed sidebar cannot scroll, and a 900px-high window does not fit every icon. The real-host steps above are not done yet.

@@ -441,6 +441,18 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 
 终端、SSH 连接和访问控制页只给超级管理员。终端默认关闭，用 `owohostctl config set terminal on` 开启，重启面板后生效。会话 12 小时有效，重启面板后要重新登录；账户被删除、锁定或移出权限组后，1 分钟内退出登录，改权限组时立即退出。同一来源连续输错 5 次会被限速 1 分钟。改动主机的操作要再输一次自己的密码，5 分钟内不再询问。
 
+### 等级与新手引导
+
+账户第一次登录时会打开新手引导：先选等级，再跟着动画认识重点功能，最后可以继续了解高级功能。可以随时跳过；跳过选等级时使用“标准”。
+
+| 等级 | 适合 | 显示 |
+|---|---|---|
+| 基础 | 第一次管理主机的人 | 概览、设备、告警、系统健康、虚拟机（开机、正常关机、重启、控制台）、操作记录、设置、软件更新 |
+| 标准 | 日常维护 | 再加上虚拟机的新建、修改、快照、强制关机和删除，以及镜像、计划任务、进程与服务、系统日志、存储清理、备份、节点、灯光、命令行手册 |
+| 完整 | 熟悉网络和 Linux 的人 | 全部功能，包括虚拟网络、账户、SSH 证书、WireGuard、防火墙、端口转发、动态域名、终端、访问控制，以及设置里的“危险区域” |
+
+等级只决定界面显示什么，不是权限：要限制别人能做什么，请用权限组。它跟着账户走，换浏览器也一样。切换等级或重新打开引导：点右上角的用户名。打开更高等级的页面时会先说明用途和风险，可以选“仅显示此页”。已经在用的计划任务、WireGuard、防火墙、端口转发和动态域名在低等级也会显示，但只能查看。升级前登录过或在权限组里的账户默认是“完整”。
+
 ### 缺少的组件
 
 面板自己检测几个页面要用的程序。缺了的，用到它的页面只显示安装方法，不显示其他操作；“设置 → 组件”列出全部：
@@ -579,6 +591,7 @@ Linux（以 Debian 13 为例）：
 | `cert.pem`、`key.pem` | 自动生成的自签证书 |
 | `entry.json` | 登录入口和签 Cookie 用的密钥 |
 | `access.json` | 权限组 |
+| `guide.json` | 每个账户的等级，以及是否看过新手引导 |
 | `notices.json` | 哪些通知也发到告警渠道（USB 接入和移除） |
 | `listen.json` | “设置”页选的监听地址和端口 |
 | `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
@@ -670,7 +683,7 @@ go vet ./...
 npm --prefix web run build
 ```
 
-浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOHOST_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。测试面板不需要 root：`web/tests/signin.mjs` 在 Unix 套接字上替代登录服务（用户 `admin` 在 sudo 组，`viewer` 不在），并关掉登录入口；`devpanel.mjs` 的账户是 `admin` / `owohost-dev`。
+浏览器测试用 Playwright。第一次在 web 目录执行 `npx playwright install chromium`，或用 `CHROMIUM_PATH` 指向本机的 Chrome。`OWOHOST_TEST_URL` 可改被测地址（默认 `http://127.0.0.1:8780`）。测试面板不需要 root：`web/tests/signin.mjs` 在 Unix 套接字上替代登录服务（用户 `admin` 在 sudo 组，`viewer` 不在），并关掉登录入口，还把两个账户设为“完整”等级、已看过引导；`devpanel.mjs` 的账户是 `admin` / `owohost-dev`。
 
 | 测试 | 需要的服务 |
 |---|---|
@@ -689,6 +702,7 @@ npm --prefix web run build
 | `web/tests/cleanup.mjs` | `devpanel.mjs` 启动的面板；特权服务由页面内的替身代替，不改动本机 | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/terminal.mjs` | 自己用 `-terminal` 和临时主目录启动面板，不会改动本机的 `authorized_keys` |
 | `web/tests/firewall.mjs`、`admin.mjs`、`wireguard.mjs` | 只在 Linux 上运行（防火墙两个系统都行）；特权服务由页面内的替身代替，不改动本机 |
+| `web/tests/guide.mjs` | 自己启动面板和模拟器，用没看过引导的新账户；导览期间如果有改动主机的请求就会失败 |
 | `web/tests/settings.mjs` | 自己启动面板和模拟器，需要本机有局域网地址；用临时主目录 |
 | `web/tests/markdown.mjs`、`css-scope.mjs` | 不需要浏览器和面板 |
 

@@ -1284,6 +1284,28 @@ WireGuard IPv6 (dual stack; IPv4 stays required):
 
 Not included: several peers in one client file, `Table`/`FwMark` policy routing, keeping inbound internet connections working beside a full tunnel.
 
+## Levels and New-User Guide (FR-078)
+
+| FR | Deliverable and acceptance | Modules | Verification |
+|---|---|---|---|
+| 078 | The first time an account signs in, the guide opens: choose a level, follow an animated tour, check the state, then decide whether to see the advanced functions; every step can be skipped. Levels are Basic, Standard and Full; they decide which pages and actions the UI shows and never change permissions. Kept per account, switched in the user menu. Accounts in use before the upgrade keep seeing everything | guide, httpapi (guide, permissions), cmd/owohost (guide), tiers, Guide, Tour, main, Settings, VMDetail, VMPower, Inventory | Store, API, sign-in and cross-site tests; browser test `guide.mjs`; a walk-through on a real host by someone new to the panel |
+
+Code says `tier` (`basic`, `standard`, `full`) to keep it apart from the permission `Level`; the UI says "level".
+
+| Topic | Rule |
+|---|---|
+| Not a permission | A level only hides things in the frontend; the server still decides by permission groups alone. The UI says so, and a level never counts as protection. |
+| Pages | Every page registers a `tier` in `main.tsx`. Basic: overview, devices, alerts, health, virtual machines, operations, settings, update. Standard adds processes, logs, images, schedules, nodes, lighting, cleanup, CLI reference, backups. The rest is Full. Creating and editing a VM start at Standard. |
+| Actions | At Basic a VM offers power on, shut down, resume, restart and console only. The sign-in entry, listen address and port, and vmrest account in Settings are the "Danger zone", shown at Full only. |
+| Choosing | Each level lists what it offers and what it cannot do, without demo accounts. Functions the account may not use or the host does not have are left out, and so is a level that would add nothing. |
+| Pages above the level | Opened directly, they first explain their use, what can go wrong and how to undo it, then offer "show this page only" (for as long as the panel stays open) or a change of level. The foot of the sidebar says how many functions are not shown. |
+| Functions in use | Schedules, WireGuard, firewall, port forwarding and dynamic DNS with something set up also show at lower levels, tagged "in use" and view only, so nobody misses that they are active. |
+| Tour | A light and a pointer glide to the real place in the UI, with a card beside it. The tour only turns pages and never clicks or submits; it covers only what the account may use and the host has. Arrow keys move between steps, Escape skips; with reduced motion it jumps instead of gliding. |
+| Afterwards | Checks the VM connection, alert channels, protection of important VMs and updates, then asks whether to go on. The advanced tour shows every page for its duration; the account's level stays. |
+| When it opens | At most once per sign-in while `done` is false, and not during a listen-address trial. Skipping the level step uses Standard and counts as done; so does skipping the tour. |
+| Storage | `guide.json` in the data dir (0600): `{"schemaVersion":1,"accounts":{"<user>":{"tier","done"}}}`. When it is first created, accounts with a successful sign-in in the journal and users in permission groups are recorded as Full and done; later accounts start as Standard and not done. |
+| Endpoints | `GET`, `PUT /api/v1/guide`, `{"schemaVersion":1,"tier","done"}`, only for the signed-in account itself; any signed-in account may use it, writes are cross-site protected, need no elevation and are not journaled. Errors `invalid`, `saveFailed`. |
+
 ## Deployment and Management Tool: owohostctl
 
 Status: implemented. Tested end-to-end from install to uninstall on a Windows dev box; Linux has unit tests, Debian validation open. On 2026-12-11 binaries were uploaded to the production host and rehearsed with `DRY_RUN`; install requires root and has not yet run.
@@ -1400,7 +1422,7 @@ When managing multiple hosts, browser tabs all read "OwO! Host." "Panel title" a
 | Top bar | Replaces "Host Panel" beside brand, truncates if long with full text on hover; hidden < 650 px |
 | Host overview | Replaces "Host overview" page title; hostname and distro stay on next line |
 
-Stored in `title.json` in data dir. `GET /api/v1/title` is public so the sign-in page identifies the host (Settings warns against secrets); `PUT /api/v1/title` (`{"title"}`) requires auth and CSRF, logs to operation history, and needs no elevation (display label only). Other open tabs pick up changes within 15 s on session poll. Breadcrumbs appear only on sub-pages (new, details, edit). User menu holds appearance, language and sign-out, closing on selection, Escape or outside click. Max content width 1600 px.
+Stored in `title.json` in data dir. `GET /api/v1/title` is public so the sign-in page identifies the host (Settings warns against secrets); `PUT /api/v1/title` (`{"title"}`) requires auth and CSRF, logs to operation history, and needs no elevation (display label only). Other open tabs pick up changes within 15 s on session poll. Breadcrumbs appear only on sub-pages (new, details, edit). User menu holds appearance, language, level, new-user guide (FR-078) and sign-out, closing on selection, Escape or outside click. Max content width 1600 px.
 
 The four Overview metrics sit in one card divided by hairlines, flowing into 4, 2 or 1 columns by content width (≥ ~240 px each).
 

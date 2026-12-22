@@ -23,6 +23,7 @@ Where each kind of change has to touch. Paths are relative to the repo root. Go 
 3. All text goes in `web/src/locales/zh-CN.json`; read with `t.key`, fill placeholders with `fmt()` from `web/src/i18n.ts`. No string concatenation for sentences.
 4. Use tokens from `web/src/style.css` (`--surface`, `--primary`, `--danger`, `--fs-*`, `--s1…--s12`); they use `light-dark()`, so both themes work without extra rules.
 5. Fetch with `usePoll` from `web/src/poll.ts` (rejects anything whose `schemaVersion` is not 1) or the helpers in `adminApi.ts` / `manageApi.ts`. SSE only exists for host and devices.
+   Give the page a `tier` in `pages` (FR-078). Above `basic` it also needs a note (use, risk, fix) in `notes` in `web/src/Guide.tsx`, and every page needs a row in the level list there. If it can be active without anyone looking at it, add it to `useInUse` in `tiers.ts`.
 6. Browser test `web/tests/<page>.mjs` (Playwright, run with `node`); add it to the test table in `README.md` ("开发与验证") and the wiki page 开发环境与测试.
 7. Docs: see `doc-map.md` (README feature table, CHANGELOG 未发布, DESIGN.md requirement, wiki page).
 

@@ -484,8 +484,15 @@ code {
   color: var(--primary);
   font-weight: 650;
 }
+.side a small {
+  margin-left: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-weight: 400;
+}
 /* Collapse control at the foot of the sidebar; tablet widths are always collapsed, so it hides there. */
-.side-toggle {
+.side-toggle,
+.side-more {
   display: flex;
   align-items: center;
   gap: var(--s3);
@@ -498,7 +505,11 @@ code {
   background: none;
   border: 0;
 }
-.side-toggle:hover:enabled {
+.side-more + .side-toggle {
+  margin-top: 0;
+}
+.side-toggle:hover:enabled,
+.side-more:hover:enabled {
   color: var(--text);
   background: var(--hover);
 }
@@ -732,6 +743,7 @@ button.copy {
   .vm-toggle,
   .side a,
   .side-toggle,
+  .side-more,
   .update-chip {
     min-height: 44px;
   }
@@ -1740,13 +1752,13 @@ main.login {
     padding-top: var(--s2);
     border-top: 1px solid var(--line);
   }
-  .rail :is(.side a, .side-toggle) {
+  .rail :is(.side a, .side-toggle, .side-more) {
     position: relative;
     justify-content: center;
     width: 40px;
     padding: var(--s2);
   }
-  .rail :is(.side a, .side-toggle) span {
+  .rail :is(.side a, .side-toggle, .side-more) span {
     position: absolute;
     left: calc(100% + var(--s3));
     top: 50%;
@@ -1763,7 +1775,7 @@ main.login {
     pointer-events: none;
     transition: opacity var(--fast) var(--ease);
   }
-  .rail :is(.side a, .side-toggle):is(:hover, :focus-visible) span {
+  .rail :is(.side a, .side-toggle, .side-more):is(:hover, :focus-visible) span {
     opacity: 1;
   }
 }
@@ -1798,6 +1810,12 @@ main.login {
     width: auto;
     min-height: 40px;
     padding: var(--s2) var(--s3);
+    white-space: nowrap;
+  }
+  .side-more {
+    flex-shrink: 0;
+    min-height: 40px;
+    margin-top: 0;
     white-space: nowrap;
   }
   .brand-mark {

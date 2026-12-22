@@ -32,7 +32,7 @@ import { Images } from "./Images";
 import { useManage } from "./manageApi";
 import { missing, useNeeds } from "./needs";
 import { NeedPage } from "./NeedViews";
-import { followLinks, useCurrentFirst, usePath, useStartOfPage } from "./nav";
+import { followLinks, go, useCurrentFirst, usePath, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
 import { Overview } from "./Overview";
@@ -41,9 +41,12 @@ import { VMDetail } from "./VMDetail";
 import { VMEdit } from "./VMEdit";
 import { VMConsole } from "./VMConsole";
 import { fmt, language, languages, setLanguage, t, type Language } from "./i18n";
-import { Toasts } from "./toast";
+import { notify, Toasts } from "./toast";
 import { Notice } from "./ui";
 import { SessionContext } from "./session";
+import { GatePage, GuideSummary, TierDialog, ViewOnly, type Reach } from "./Guide";
+import { reaches, readGuide, saveGuide, tierNames, TierContext, useInUse, type GuideState, type Tier } from "./tiers";
+import { advancedSteps, mainSteps, someMachine, Tour } from "./Tour";
 import { useUsbChanges } from "./usbChanges";
 import "./style.css";
 import "./toast.css";
@@ -59,6 +62,7 @@ const pages = [
     group: t.navMonitor,
     icon: "overview",
     path: "/",
+    tier: "basic",
     section: "monitor",
     title: t.overview,
     skip: t.skipOverview,
@@ -69,6 +73,7 @@ const pages = [
     group: t.navMonitor,
     icon: "devices",
     path: "/devices",
+    tier: "basic",
     section: "monitor",
     title: t.devices,
     skip: t.skipDevices,
@@ -79,6 +84,7 @@ const pages = [
     group: t.navMonitor,
     icon: "bell",
     path: "/alerts",
+    tier: "basic",
     section: "monitor",
     title: t.alerts,
     skip: t.skipAlerts,
@@ -89,6 +95,7 @@ const pages = [
     group: t.navMonitor,
     icon: "health",
     path: "/health",
+    tier: "basic",
     section: "monitor",
     title: t.health,
     skip: t.skipHealth,
@@ -99,6 +106,7 @@ const pages = [
     group: t.navMonitor,
     icon: "processes",
     path: "/processes",
+    tier: "standard",
     section: "monitor",
     title: t.processes,
     skip: t.skipProcesses,
@@ -109,6 +117,7 @@ const pages = [
     group: t.navMonitor,
     icon: "journal",
     path: "/logs",
+    tier: "standard",
     section: "access",
     title: t.logs,
     skip: t.skipLogs,
@@ -120,6 +129,7 @@ const pages = [
     group: t.navVirtual,
     icon: "vms",
     path: "/vms",
+    tier: "basic",
     section: "vms",
     title: t.title,
     skip: t.skip,
@@ -131,6 +141,7 @@ const pages = [
     group: t.navVirtual,
     icon: "disc",
     path: "/images",
+    tier: "standard",
     section: "vms",
     title: t.images,
     skip: t.skipImages,
@@ -143,6 +154,7 @@ const pages = [
     group: t.navVirtual,
     icon: "network",
     path: "/networks",
+    tier: "full",
     section: "vms",
     title: t.networks,
     skip: t.skipNetworks,
@@ -155,6 +167,7 @@ const pages = [
     group: t.navVirtual,
     icon: "clock",
     path: "/schedules",
+    tier: "standard",
     section: "vms",
     title: t.schedules,
     skip: t.skipSchedules,
@@ -166,6 +179,7 @@ const pages = [
     group: t.navVirtual,
     icon: "journal",
     path: "/operations",
+    tier: "basic",
     section: "vms",
     title: t.operations,
     skip: t.skipOperations,
@@ -176,6 +190,7 @@ const pages = [
     group: t.navAccess,
     icon: "users",
     path: "/accounts",
+    tier: "full",
     section: "access",
     title: t.accounts,
     skip: t.skipAccounts,
@@ -187,6 +202,7 @@ const pages = [
     group: t.navAccess,
     icon: "certificate",
     path: "/ssh-certs",
+    tier: "full",
     section: "access",
     title: t.sshCerts,
     skip: t.skipSSHCerts,
@@ -198,6 +214,7 @@ const pages = [
     group: t.navAccess,
     icon: "shield",
     path: "/wireguard",
+    tier: "full",
     section: "access",
     title: t.wireguard,
     skip: t.skipWireGuard,
@@ -210,6 +227,7 @@ const pages = [
     group: t.navAccess,
     icon: "firewall",
     path: "/firewall",
+    tier: "full",
     section: "access",
     title: t.firewall,
     skip: t.skipFirewall,
@@ -222,6 +240,7 @@ const pages = [
     group: t.navAccess,
     icon: "forward",
     path: "/forwards",
+    tier: "full",
     section: "access",
     title: t.forwards,
     skip: t.skipForwards,
@@ -232,6 +251,7 @@ const pages = [
     group: t.navAccess,
     icon: "globe",
     path: "/ddns",
+    tier: "full",
     section: "access",
     title: t.ddns,
     skip: t.skipDdns,
@@ -242,6 +262,7 @@ const pages = [
     group: t.navSystem,
     icon: "nodes",
     path: "/peers",
+    tier: "standard",
     section: "system",
     title: t.peers,
     skip: t.skipPeers,
@@ -252,6 +273,7 @@ const pages = [
     group: t.navSystem,
     icon: "light",
     path: "/lighting",
+    tier: "standard",
     section: "monitor",
     title: t.lighting,
     skip: t.skipLighting,
@@ -262,6 +284,7 @@ const pages = [
     group: t.navSystem,
     icon: "disc",
     path: "/cleanup",
+    tier: "standard",
     section: "access",
     title: t.cleanup,
     skip: t.skipCleanup,
@@ -273,6 +296,7 @@ const pages = [
     group: t.navSystem,
     icon: "settings",
     path: "/settings",
+    tier: "basic",
     section: "system",
     title: t.settings,
     skip: t.skipSettings,
@@ -283,6 +307,7 @@ const pages = [
     group: t.navSystem,
     icon: "terminal",
     path: "/terminal",
+    tier: "full",
     section: "super",
     title: t.terminal,
     skip: t.skipTerminal,
@@ -294,6 +319,7 @@ const pages = [
     group: t.navSystem,
     icon: "key",
     path: "/connections",
+    tier: "full",
     section: "super",
     title: t.connectionsPage,
     skip: t.skipConnections,
@@ -305,6 +331,7 @@ const pages = [
     group: t.navSystem,
     icon: "lock",
     path: "/access",
+    tier: "full",
     section: "super",
     title: t.accessTitle,
     skip: t.skipAccess,
@@ -315,6 +342,7 @@ const pages = [
     group: t.navSystem,
     icon: "book",
     path: "/cli",
+    tier: "standard",
     title: t.cli,
     skip: t.skipCli,
     target: "#cli",
@@ -324,6 +352,7 @@ const pages = [
     group: t.navSystem,
     icon: "folder",
     path: "/backups",
+    tier: "standard",
     section: "system",
     title: t.backups,
     skip: t.skipBackups,
@@ -335,6 +364,7 @@ const pages = [
     group: t.navSystem,
     icon: "update",
     path: "/update",
+    tier: "basic",
     section: "system",
     title: t.update,
     skip: t.skipUpdate,
@@ -396,11 +426,17 @@ function UserMenu({
   theme,
   onTheme,
   user,
+  tier,
+  onTier,
+  onGuide,
   onLogout,
 }: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
   user: string | null;
+  tier: Tier;
+  onTier: () => void;
+  onGuide: () => void;
   onLogout: () => void;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -446,9 +482,17 @@ function UserMenu({
           </select>
         </label>
         {user && (
-          <button type="button" onClick={onLogout}>
-            {t.logout}
-          </button>
+          <>
+            <button type="button" onClick={() => (close(), onTier())}>
+              {fmt(t.tierMenu, { name: tierNames[tier] })}
+            </button>
+            <button type="button" onClick={() => (close(), onGuide())}>
+              {t.guideMenu}
+            </button>
+            <button type="button" onClick={onLogout}>
+              {t.logout}
+            </button>
+          </>
         )}
       </div>
     </details>
@@ -473,12 +517,22 @@ function App() {
     user?: { name: string; super: boolean };
     permissions?: Record<Section, Level>;
   } | null>(null);
+  const [guide, setGuide] = useState<GuideState | null>(null);
+  const saves = useRef(0);
   const checkSession = useCallback(async () => {
     // Another tab may have renamed the panel; the title is cheap to read again.
     void loadPanelTitle();
     try {
       const response = await fetch("/api/v1/session");
-      if (response.ok) setSession(await response.json());
+      if (!response.ok) return;
+      const next = await response.json();
+      if (next.authenticated) {
+        const asked = saves.current;
+        const state = await readGuide();
+        // What was chosen here meanwhile is newer than the answer. Without one, nothing is hidden.
+        if (asked === saves.current) setGuide((last) => state ?? last ?? { tier: "full", done: true });
+      }
+      setSession(next);
     } catch {
       /* The pages report an unreachable server themselves. */
       setSession((last) => last ?? { authenticated: false });
@@ -525,8 +579,66 @@ function App() {
     if (page.section === "super") return !!session?.user?.super;
     return levelRank[session?.permissions?.[page.section as Section] ?? "none"] > 0;
   };
-  const visible = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)) && offered(page));
+  const available = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)) && offered(page));
   const shown = !locked && !!session;
+
+  // The guide: choosing a level, the tour of its pages, how things stand, and the advanced tour.
+  const [phase, setPhase] = useState<"tier" | "choose" | "tour" | "summary" | "advanced" | null>(null);
+  const [wanted, setWanted] = useState<Tier | null>(null); // the level a page suggested
+  const [machine, setMachine] = useState<string>();
+  const [trial, setTrial] = useState<boolean | null>(null);
+  const [peeks, setPeeks] = useState<string[]>([]);
+  const asked = useRef(false);
+  const reach: Reach = {
+    title: (path) => available.find((page) => page.path === path)?.title,
+    can: (section, level) => !!session?.user?.super || levelRank[session?.permissions?.[section] ?? "none"] >= levelRank[level],
+    super: !!session?.user?.super,
+  };
+  // The advanced tour shows the panel as the highest level has it; the account's own level stays.
+  const tier: Tier = phase === "advanced" ? "full" : (guide?.tier ?? "full");
+  const above = available.filter((page) => !reaches(tier, page.tier));
+  const used = useInUse(shown ? above.map((page) => page.path) : []);
+  const visible = available.filter((page) => !above.includes(page) || used.includes(page.path) || peeks.includes(page.path));
+  const hidden = available.length - visible.length;
+  // Creating and editing a machine start one level above looking at the list.
+  const gateKey = creating || editId ? "vm-edit" : current.path;
+  const needed: Tier = gateKey === "vm-edit" ? "standard" : current.tier;
+  const enough = reaches(tier, needed) || peeks.includes(gateKey);
+  const viewOnly = !enough && used.includes(gateKey);
+  const gated = !enough && !viewOnly && permitted(current);
+
+  async function keep(next: GuideState) {
+    saves.current++;
+    if (next.tier !== guide?.tier) setPeeks([]);
+    setGuide(next);
+    if (!(await saveGuide(next))) notify(t.tierSaveFailed, true);
+  }
+  const chooseTier = (needed: Tier | null = null) => {
+    setWanted(needed);
+    setPhase("tier");
+  };
+  // Once per sign-in, for an account that has not been through it, and never over a listen trial.
+  useEffect(() => {
+    if (!shown) {
+      asked.current = false;
+      setPhase(null);
+      setTrial(null);
+      setPeeks([]);
+      setGuide(null);
+    } else if (guide && !guide.done && trial === false && !asked.current) {
+      asked.current = true;
+      setPhase("choose");
+    }
+  }, [shown, guide, trial]);
+  useEffect(() => {
+    if (phase === "tour") void someMachine().then(setMachine);
+  }, [phase]);
+  const more = guide ? advancedSteps(reach, guide.tier, machine) : [];
+  function endTour(skipped: boolean) {
+    if (guide && !guide.done) void keep({ ...guide, done: true });
+    if (skipped) notify(t.tourSkipped);
+    setPhase(skipped || phase === "advanced" ? null : "summary");
+  }
   useUsbChanges(shown && (!!session?.user?.super || levelRank[session?.permissions?.monitor ?? "none"] > 0));
   const nav = useRef<HTMLElement>(null);
   useCurrentFirst(nav, `${path} ${visible.length} ${shown}`);
@@ -535,6 +647,7 @@ function App() {
   const firing = alertView?.active ?? [];
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
+    <TierContext.Provider value={tier}>
       {!locked && (
         <a className="skip" href={sub && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
           {sub && !lacking(current) ? (creating ? t.skipNewVM : editId ? t.skipVMEdit : consoleId ? t.skipVMConsole : t.skipVMDetail) : current.skip}
@@ -589,6 +702,12 @@ function App() {
               theme={theme}
               onTheme={setTheme}
               user={session?.user?.name ?? null}
+              tier={guide?.tier ?? "full"}
+              onTier={() => chooseTier()}
+              onGuide={() => {
+                setWanted(null);
+                setPhase("choose");
+              }}
               onLogout={() => void logout()}
             />
           </div>
@@ -605,13 +724,22 @@ function App() {
                       {items.map((page) => (
                         <a key={page.path} href={page.path} aria-current={page === current ? "page" : undefined}>
                           <Icon name={page.icon} />
-                          <span>{page.title}</span>
+                          <span>
+                            {page.title}
+                            {above.includes(page) && <small>{used.includes(page.path) ? t.tierInUse : t.tierPeeked}</small>}
+                          </span>
                         </a>
                       ))}
                     </div>
                   )
                 );
               })}
+              {hidden > 0 && (
+                <button type="button" className="side-more" onClick={() => chooseTier()}>
+                  <Icon name="more" />
+                  <span>{fmt(t.tierHidden, { n: hidden })}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="side-toggle"
@@ -625,7 +753,7 @@ function App() {
             </nav>
           )}
           <div className="stage">
-            {shown && session?.authenticated && <ListenTrial />}
+            {shown && session?.authenticated && <ListenTrial onPending={setTrial} />}
             {locked ? (
               <div className="auth">
                 <Login onDone={() => void checkSession()} />
@@ -637,6 +765,15 @@ function App() {
                     <main id={current.target.slice(1)} tabIndex={-1}>
                       <Notice role="status">{t.noPermission}</Notice>
                     </main>
+                  ) : gated ? (
+                    <GatePage
+                      path={current.path}
+                      title={gateKey === "vm-edit" ? subTitle : current.title}
+                      target={gateKey === "vm-edit" ? (creating ? "new-vm" : "vm-edit") : current.target.slice(1)}
+                      needed={needed}
+                      onPeek={() => setPeeks([...peeks, gateKey])}
+                      onSwitch={() => chooseTier(needed)}
+                    />
                   ) : lacking(current) ? (
                     <NeedPage need={lacking(current)!} title={current.title} target={current.target.slice(1)} />
                   ) : creating ? (
@@ -649,7 +786,13 @@ function App() {
                     <VMDetail id={decodeURIComponent(detailId)} />
                   ) : (
                     <Suspense fallback={null}>
-                      <Page />
+                      {viewOnly ? (
+                        <ViewOnly title={current.title} needed={needed} onSwitch={() => chooseTier(needed)}>
+                          <Page />
+                        </ViewOnly>
+                      ) : (
+                        <Page />
+                      )}
                     </Suspense>
                   )}
                 </Fragment>
@@ -658,7 +801,42 @@ function App() {
           </div>
         </div>
       </div>
+      {guide && (phase === "tier" || phase === "choose") && (
+        <TierDialog
+          key={phase}
+          tier={wanted ?? guide.tier}
+          reach={reach}
+          first={phase === "choose"}
+          onClose={() => {
+            // Skipping the first step keeps the level a new account starts with.
+            if (phase === "choose" && !guide.done) {
+              void keep({ ...guide, done: true });
+              notify(fmt(t.tierDefaulted, { name: tierNames[guide.tier] }));
+            }
+            setPhase(null);
+          }}
+          onDone={(next) => {
+            void keep({ tier: next, done: guide.done });
+            if (phase === "tier") notify(fmt(t.tierSaved, { name: tierNames[next] }));
+            setPhase(phase === "tier" ? null : "tour");
+          }}
+        />
+      )}
+      {guide && phase === "tour" && <Tour key="main" label={t.tourLabel} steps={mainSteps(reach, guide.tier)} onDone={() => endTour(false)} onSkip={() => endTour(true)} />}
+      {guide && phase === "summary" && (
+        <GuideSummary
+          reach={reach}
+          more={more.length > 0}
+          onMore={() => setPhase("advanced")}
+          onClose={(path) => {
+            setPhase(null);
+            if (path) go(path);
+          }}
+        />
+      )}
+      {guide && phase === "advanced" && <Tour key="advanced" label={t.tourLabelMore} steps={more} onDone={() => endTour(false)} onSkip={() => endTour(true)} />}
       <Toasts />
+    </TierContext.Provider>
     </SessionContext.Provider>
   );
 }

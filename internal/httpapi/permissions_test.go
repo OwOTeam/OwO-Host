@@ -27,6 +27,8 @@ func TestEveryRouteAsksForTheRightPermission(t *testing.T) {
 		"GET /api/v1/session":                              anyone,
 		"POST /api/v1/login":                               anyone,
 		"POST /api/v1/elevate":                             anyone,
+		"GET /api/v1/guide":                                anyone,
+		"PUT /api/v1/guide":                                anyone,
 		"GET /api/v1/host/events":                          {access.Monitor, access.View},
 		"GET /api/v1/devices/usb-changes":                  {access.Monitor, access.View},
 		"GET /api/v1/admin/usb":                            {access.Monitor, access.View},

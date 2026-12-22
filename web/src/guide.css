@@ -1,0 +1,279 @@
+/* Levels: one card each, side by side where there is room. */
+.guide-tiers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--s3);
+}
+label.guide-tier {
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-content: start;
+  gap: var(--s1) var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.guide-tier:hover {
+  background: var(--hover);
+}
+.guide-tier:has(:checked) {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.guide-tier:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+label.guide-tier input {
+  align-self: center;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  outline: none;
+}
+.guide-tier strong {
+  font-size: var(--fs-m);
+}
+.guide-tier > :is(span, small) {
+  grid-column: 1 / -1;
+}
+.guide-tier small:not(.warn),
+.guide-row span:last-child {
+  color: var(--muted);
+}
+.guide-lead {
+  margin-top: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+}
+.guide-row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--s2);
+}
+/* The choice stays in reach while the levels scroll. */
+div.guide-foot[class] {
+  position: sticky;
+  bottom: calc(-1 * var(--s6));
+  justify-content: flex-end;
+  margin: 0 calc(-1 * var(--s6)) calc(-1 * var(--s6));
+  padding: var(--s3) var(--s6) var(--s4);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.guide-checks h4 {
+  margin: 0 0 var(--s2);
+}
+.guide-checks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.guide-checks li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s3);
+  padding: var(--s3) var(--s4);
+}
+.guide-checks li + li {
+  border-top: 1px solid var(--line);
+}
+.guide-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+.guide-gate {
+  display: grid;
+  gap: var(--s4);
+}
+.guide-gate p,
+.guide-gate dl,
+.guide-gate dd {
+  margin: 0;
+}
+.guide-gate dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s2) var(--s4);
+}
+.guide-gate dt {
+  color: var(--muted);
+}
+.guide-gate dd {
+  font-size: var(--fs);
+  font-weight: 400;
+}
+@media (max-width: 649px) {
+  div.guide-foot[class] {
+    margin-inline: calc(-1 * var(--s4));
+    padding-inline: var(--s4);
+  }
+  .guide-gate dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .guide-gate dd {
+    margin-bottom: var(--s3);
+  }
+}
+.guide-view-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s6);
+  background: var(--accent-bg);
+  border-bottom: 1px solid var(--line);
+}
+.guide-view-only p {
+  margin: 0;
+}
+.guide-locked {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.set-danger {
+  margin-top: var(--s8);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--danger);
+}
+.set-danger > h2 {
+  color: var(--danger);
+}
+
+/* The tour covers the window; the light's own shadow dims everything around it. */
+dialog.tour {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 0;
+}
+dialog.tour::backdrop {
+  background: none;
+}
+.tour-light {
+  position: absolute;
+  border-radius: var(--r);
+  outline: 2px solid var(--primary);
+  box-shadow: 0 0 0 200vmax var(--scrim);
+}
+.tour-pointer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+}
+.tour-pointer svg {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  fill: var(--primary);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.tour-pointer::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  opacity: 0;
+}
+.tour-pointer.press::before {
+  animation: tour-press 500ms var(--ease);
+}
+.tour-pointer.press svg {
+  animation: tour-tap 300ms var(--ease);
+}
+@keyframes tour-press {
+  from {
+    opacity: 1;
+    scale: 0.2;
+  }
+  to {
+    opacity: 0;
+    scale: 1.2;
+  }
+}
+@keyframes tour-tap {
+  50% {
+    scale: 0.8;
+  }
+}
+.tour-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: min(23rem, calc(100vw - 32px));
+  padding: var(--s4);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--large);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: translate 350ms var(--ease);
+}
+.tour-card h2 {
+  margin: var(--s1) 0;
+  font-size: var(--fs-m);
+}
+.tour-card p {
+  margin: 0;
+}
+.tour-card small {
+  color: var(--muted);
+}
+.tour-card .buttons {
+  justify-content: flex-end;
+  margin: var(--s4) 0 0;
+}
+.tour-skip {
+  margin-right: auto;
+}
+.tour-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--line);
+}
+.tour-progress span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 350ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-pointer {
+    display: none;
+  }
+  .tour-card,
+  .tour-progress span {
+    transition: none;
+  }
+}

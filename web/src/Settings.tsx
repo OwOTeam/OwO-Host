@@ -13,6 +13,9 @@ import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
 import { missing, useNeeds } from "./needs";
 import { NeedsCard } from "./NeedViews";
+import "./guide.css";
+import { useCan } from "./session";
+import { tierNames, useTier } from "./tiers";
 import { Outcome, type Report } from "./toast";
 
 interface SettingsInfo {
@@ -27,6 +30,9 @@ export function Settings() {
   const { view, refresh } = useAlerts();
   // Without Workstation there is no vmrest account to set and no VM folder to choose.
   const vmware = !missing(useNeeds(), "vmware");
+  const standard = useTier("standard");
+  const full = useTier("full");
+  const mayManage = useCan("system", "manage");
   useEffect(() => {
     fetch("/api/v1/settings", { signal: AbortSignal.timeout(5000) })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -37,10 +43,7 @@ export function Settings() {
       <PageHeader title={t.settings} />
       {failed && !info && <Notice role="status">{t.apiError}</Notice>}
       <PanelTitleCard />
-      <EntryCard />
-      <ListenCard />
-      {vmware && <VMRestAccountCard />}
-      {vmware && <PlacesCard />}
+      {vmware && standard && <PlacesCard />}
       <NeedsCard />
       {info && (
         <section className="card" aria-labelledby="terminal-title">
@@ -63,6 +66,17 @@ export function Settings() {
       <BuzzerCard />
       <CockpitCard />
       <EmailSettings onChange={() => void refresh()} />
+      {full ? (
+        <div className="set-danger">
+          <h2>{t.setDangerTitle}</h2>
+          <p>{t.setDangerBody}</p>
+          <EntryCard />
+          <ListenCard />
+          {vmware && <VMRestAccountCard />}
+        </div>
+      ) : (
+        mayManage && <p className="result">{fmt(t.setDangerHidden, { name: tierNames.full })}</p>
+      )}
     </main>
   );
 }
