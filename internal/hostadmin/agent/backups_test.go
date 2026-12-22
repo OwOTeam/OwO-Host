@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -11,11 +13,23 @@ import (
 	"owohost/internal/update"
 )
 
+// asSelf really runs what the helper asks to run as the panel's user, which is this test's user.
+type asSelf struct{ *fake }
+
+func (r *asSelf) Run(ctx context.Context, input, name string, args ...string) (string, error) {
+	r.fake.Run(ctx, input, name, args...)
+	if name != "runuser" || len(args) < 4 || args[0] != "-u" || args[1] != "vmowner" || args[2] != "--" {
+		return "", errors.New("not run as the panel's user")
+	}
+	return Exec{}.Run(ctx, input, args[3], args[4:]...)
+}
+
 func TestBackupsListKeepAndDeleteByID(t *testing.T) {
-	a, _, _ := newAgent(t)
+	a, f, p := newAgent(t)
 	root, home := t.TempDir(), t.TempDir()
 	a.Paths.Backups = root
-	a.Paths.Uploads = filepath.Join(home, "owohost-deploy")
+	a.Run = &asSelf{fake: f}
+	os.WriteFile(p.Passwd, []byte("vmowner:x:1000:1000::"+home+":/bin/bash\n"), 0o644)
 	old := update.Version
 	update.Version = "v0.9.0+c547269"
 	defer func() { update.Version = old }()
@@ -35,7 +49,7 @@ func TestBackupsListKeepAndDeleteByID(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "apt"), 0o755) // not ours either
 
 	got := map[string]Backup{}
-	for _, b := range a.backupList() {
+	for _, b := range a.backupList(t.Context()) {
 		got[b.ID] = b
 	}
 	if len(got) != 6 {
@@ -63,6 +77,10 @@ func TestBackupsListKeepAndDeleteByID(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "owohost-deploy", "eb898d2")); !os.IsNotExist(err) {
 		t.Fatal("not deleted")
+	}
+	// Root never touches what lies in the home: the user may have put a link there.
+	if !f.ran("runuser -u vmowner -- rm -rf -- " + filepath.Join(home, "owohost-deploy", "eb898d2")) {
+		t.Fatalf("%v", f.calls)
 	}
 	if hostadmin.AsError(del("deploy", "owohost-20261218-2000")).Code != "kept" || hostadmin.AsError(del("upload", "c547269")).Code != "kept" {
 		t.Fatal("kept ones are refused")

@@ -54,7 +54,6 @@ type Paths struct {
 	Speaker     string   // the PC speaker's input device (pcspkr)
 	AptHistory  string   // apt's record of package changes
 	Backups     string   // where installs, updates and deploys keep their backups
-	Uploads     string   // deploy uploads; empty means owohost-deploy in the panel user's home
 	Old         OldPaths
 }
 

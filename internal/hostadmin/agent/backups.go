@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"context"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +31,8 @@ type Backup struct {
 var deployBackup = regexp.MustCompile(`^owohost-\d{8}-\d{4}$`)
 
 // backupList finds the panel's backups. It reads only fixed places and lists only directories.
-func (a *Agent) backupList() []Backup {
-	var list []Backup
+func (a *Agent) backupList(ctx context.Context) []Backup {
+	list := a.uploads(ctx)
 	// add lists the directory dir/name; the ID is the kind and, where two places share a kind,
 	// the place's tag, so every ID is unique.
 	add := func(kind, tag, dir, name string) {
@@ -51,9 +53,6 @@ func (a *Agent) backupList() []Backup {
 		{"update", "", filepath.Join(a.Paths.Backups, "owohost")},
 		{"migrate", "", filepath.Join(a.Paths.Backups, "owohost-migrate")},
 		{"migrate", "owovm-", filepath.Join(a.Paths.Backups, "owovm")},
-	}
-	if uploads := a.uploadsDir(); uploads != "" {
-		places = append(places, struct{ kind, tag, dir string }{"upload", "", uploads})
 	}
 	for _, p := range places {
 		inner, _ := os.ReadDir(p.dir)
@@ -79,27 +78,42 @@ func (a *Agent) backupList() []Backup {
 	return list
 }
 
-// uploadsDir is where deploys upload new versions: owohost-deploy in the panel user's home.
-func (a *Agent) uploadsDir() string {
-	if a.Paths.Uploads != "" {
-		return a.Paths.Uploads
-	}
-	if home := a.selfHome(); home != "" {
-		return filepath.Join(home, "owohost-deploy")
-	}
-	return ""
-}
-
-func (a *Agent) selfHome() string {
+// uploads lists the folders in owohost-deploy in the panel user's home, where deploys upload new
+// versions. The user may have put a link there, so it is read, and later deleted, as that user.
+func (a *Agent) uploads(ctx context.Context) []Backup {
 	f, err := a.readAccounts()
 	if err != nil {
-		return ""
+		return nil
 	}
 	u, ok := f.user(a.Self)
 	if !ok || !filepath.IsAbs(u.Home) {
-		return ""
+		return nil
 	}
-	return u.Home
+	dir := filepath.Join(u.Home, "owohost-deploy")
+	// One record for each file and folder: type, size, modification time and path below dir. Only
+	// what could be read counts, so a failure (no such folder, most often) needs no other answer.
+	out, _ := a.asUser(ctx, u, "", "find", dir+"/", "-mindepth", "1", "-printf", `%y\t%s\t%T@\t%P\0`)
+	var list []Backup
+	size := map[string]int64{}
+	for _, record := range strings.Split(out, "\x00") {
+		field := strings.SplitN(record, "\t", 4)
+		if len(field) != 4 {
+			continue
+		}
+		name, _, nested := strings.Cut(field[3], "/")
+		switch {
+		case field[0] == "d" && !nested:
+			seconds, _ := strconv.ParseFloat(field[2], 64)
+			list = append(list, Backup{ID: "upload/" + name, Kind: "upload", Path: filepath.Join(dir, name), Modified: time.Unix(int64(seconds), 0)})
+		case field[0] == "f" && nested:
+			n, _ := strconv.ParseInt(field[1], 10, 64)
+			size[name] += n
+		}
+	}
+	for i := range list {
+		list[i].Bytes = size[filepath.Base(list[i].Path)]
+	}
+	return list
 }
 
 func dirSize(dir string) int64 {
@@ -115,8 +129,8 @@ func dirSize(dir string) int64 {
 	return total
 }
 
-func (a *Agent) backups(*http.Request) (any, error) {
-	list := a.backupList()
+func (a *Agent) backups(r *http.Request) (any, error) {
+	list := a.backupList(r.Context())
 	if list == nil {
 		list = []Backup{}
 	}
@@ -126,7 +140,7 @@ func (a *Agent) backups(*http.Request) (any, error) {
 // deleteBackup removes one listed backup, found again by its ID: the request names no path.
 func (a *Agent) deleteBackup(r *http.Request) (any, error) {
 	id := r.PathValue("kind") + "/" + r.PathValue("name")
-	list := a.backupList()
+	list := a.backupList(r.Context())
 	i := slices.IndexFunc(list, func(b Backup) bool { return b.ID == id })
 	if i < 0 {
 		return nil, hostadmin.Fail(http.StatusNotFound, "notFound")
@@ -134,7 +148,11 @@ func (a *Agent) deleteBackup(r *http.Request) (any, error) {
 	if list[i].Kept {
 		return nil, hostadmin.Fail(http.StatusConflict, "kept")
 	}
-	if err := os.RemoveAll(list[i].Path); err != nil {
+	if list[i].Kind == "upload" {
+		if _, err := a.run(r.Context(), time.Minute, "", "deleteFailed", "runuser", "-u", a.Self, "--", "rm", "-rf", "--", list[i].Path); err != nil {
+			return nil, err
+		}
+	} else if err := os.RemoveAll(list[i].Path); err != nil {
 		return nil, &hostadmin.Error{Status: http.StatusBadGateway, Code: "deleteFailed", Detail: err.Error()}
 	}
 	return map[string]any{"deleted": list[i]}, nil
