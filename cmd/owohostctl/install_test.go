@@ -100,7 +100,7 @@ func TestConfigSetWinsOverTheSettingsPage(t *testing.T) {
 		return a.run(context.Background(), append([]string{"config", "set"}, args...))
 	}
 	store := netcfg.Open(f.paths.Data)
-	effective := func() (string, int) { return store.Effective(f.cfg.Listen, f.cfg.Port, time.Now(), nil) }
+	effective := func() (string, int) { return store.Effective(f.cfg.Listen, f.cfg.Port, time.Now()) }
 	pick := func(address string, port int) {
 		t.Helper()
 		if _, err := store.Try(address, port, f.cfg.Listen, f.cfg.Port, time.Now()); err != nil {

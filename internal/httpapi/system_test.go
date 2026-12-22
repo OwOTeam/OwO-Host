@@ -198,7 +198,8 @@ func TestStartingDoesNotWaitForTheHelper(t *testing.T) {
 		<-release
 		w.Write([]byte(`{}`))
 	}))
-	s := &System{Choices: netcfg.Open(t.TempDir()), Listen: "127.0.0.1", Port: 47999, Helper: hostadmin.NewClient(socket)}
+	s := &System{Choices: netcfg.Open(t.TempDir()), Listen: "127.0.0.1", BasePort: 47998, Helper: hostadmin.NewClient(socket),
+		Listening: func() Listening { return Listening{Port: 47999, WaitingPort: 47999} }}
 	started := make(chan struct{})
 	go func() {
 		s.ScheduleRevert()
@@ -209,7 +210,8 @@ func TestStartingDoesNotWaitForTheHelper(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the panel waits for the helper")
 	}
-	if got := <-heard; got != `{"ports":[47999]}` {
+	// The -port one stays open too: the panel goes back to it when the chosen address disappears.
+	if got := <-heard; got != `{"ports":[47999,47998]}` {
 		t.Fatal(got)
 	}
 	next := make(chan struct{})

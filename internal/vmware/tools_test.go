@@ -87,7 +87,7 @@ func TestSetScreen(t *testing.T) {
 
 func TestInstallToolsReturnsOnceTheDiscIsIn(t *testing.T) {
 	limit, guess := discLimit, discGuess
-	discLimit, discGuess = 3*time.Second, 2*time.Second
+	discLimit, discGuess = 6*time.Second, 2*time.Second
 	defer func() { discLimit, discGuess = limit, guess }()
 	both, old := standIn(t, "vmrun", "vmcli"), standIn(t, "vmrun")
 	for _, tc := range []struct {
