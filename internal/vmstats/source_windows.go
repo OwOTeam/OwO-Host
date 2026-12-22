@@ -112,14 +112,10 @@ type rmProcessInfo struct {
 // filesHeldBy lists processes that keep any of the VM's state files open. A running
 // VM holds its nvram, memory and disk files; a stopped one holds none.
 func filesHeldBy(vmx string) []uint32 {
-	dir := filepath.Dir(vmx)
 	var files []*uint16
-	for _, pattern := range []string{"*.nvram", "*.vmem", "*.vmdk"} {
-		matches, _ := filepath.Glob(filepath.Join(dir, pattern))
-		for _, f := range matches {
-			if p, err := windows.UTF16PtrFromString(f); err == nil && len(files) < 32 {
-				files = append(files, p)
-			}
+	for _, f := range filesWith(filepath.Dir(vmx), ".nvram", ".vmem", ".vmdk") {
+		if p, err := windows.UTF16PtrFromString(f); err == nil && len(files) < 32 {
+			files = append(files, p)
 		}
 	}
 	if len(files) == 0 {

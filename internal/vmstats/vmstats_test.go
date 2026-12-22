@@ -203,3 +203,17 @@ func TestSpaceIsSplitByPurpose(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestFoldersWithBracketsAreNotPatterns(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Win [11]")
+	os.MkdirAll(dir, 0o755)
+	for _, name := range []string{"a.vmdk", "b.VMX", "c.nvram"} {
+		os.WriteFile(filepath.Join(dir, name), nil, 0o600)
+	}
+	if !holdsMachine(dir) {
+		t.Fatal("the machine in it is not seen")
+	}
+	if got := filesWith(dir, ".nvram", ".vmdk"); len(got) != 2 || filepath.Base(got[0]) != "c.nvram" || filepath.Base(got[1]) != "a.vmdk" {
+		t.Fatal(got)
+	}
+}

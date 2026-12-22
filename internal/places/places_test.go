@@ -117,3 +117,21 @@ func TestDriveLettersAreRoots(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// On Windows the listed disks are local drives, and -vm-dir may be on a share.
+func TestAConfiguredFolderOffTheListedDisksIsAPlace(t *testing.T) {
+	p, _, data := setup(t)
+	p.Disks = func() []Disk { return []Disk{{Path: data, Total: 500, Free: 400}} }
+	p.VMDir = filepath.Join(t.TempDir(), "share")
+	p.Usage = func(string) (uint64, uint64) { return 900, 800 }
+	root := filepath.VolumeName(p.VMDir) + string(filepath.Separator)
+	if got := at(p.List(), root); got.Dir != p.VMDir || !got.Default || got.Source != "configured" || got.Free != 800 {
+		t.Fatalf("%+v", p.List())
+	}
+	if dir, code := p.Dir(""); dir != p.VMDir || code != "" {
+		t.Fatal(dir, code)
+	}
+	if dir, code := p.Dir(data); dir != filepath.Join(data, folderName) || code != "" {
+		t.Fatal(dir, code)
+	}
+}

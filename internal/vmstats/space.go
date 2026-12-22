@@ -79,8 +79,22 @@ func MeasureSpace(config string) (Space, error) {
 }
 
 func holdsMachine(dir string) bool {
-	found, _ := filepath.Glob(filepath.Join(dir, "*.vmx"))
-	return len(found) > 0
+	return len(filesWith(dir, ".vmx")) > 0
+}
+
+// filesWith lists the files in dir with one of these extensions, in the order of the extensions.
+// filepath.Glob would take a folder called "Win [11]" for a pattern.
+func filesWith(dir string, extensions ...string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, ext := range extensions {
+		for _, e := range entries {
+			if strings.EqualFold(filepath.Ext(e.Name()), ext) {
+				out = append(out, filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	return out
 }
 
 func capacity(path string) uint64 {

@@ -46,6 +46,8 @@ type Places struct {
 	Machines func() []string
 	VMDir    string
 	File     string // where custom folders are kept, or "" to keep none
+	// Usage measures a disk that Disks does not list; nil leaves its size out.
+	Usage func(path string) (total, free uint64)
 
 	mu sync.Mutex
 }
@@ -58,6 +60,14 @@ func (p *Places) disks() []Disk {
 		if v := out[i].Path; v != "" && filepath.VolumeName(v) == v {
 			out[i].Path = v + string(filepath.Separator)
 		}
+	}
+	// Disks lists local drives. A -vm-dir on a network share or a mapped drive is a place all the same.
+	if filepath.IsAbs(p.VMDir) && volumeOf(p.VMDir, out) == "" {
+		share := Disk{Path: filepath.VolumeName(p.VMDir) + string(filepath.Separator)}
+		if p.Usage != nil {
+			share.Total, share.Free = p.Usage(share.Path)
+		}
+		out = append(out, share)
 	}
 	return out
 }
