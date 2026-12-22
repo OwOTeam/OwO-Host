@@ -72,7 +72,7 @@ func (s ClientSettings) Apply(c *ClientTunnel) error {
 		if d = strings.TrimSpace(d); d == "" {
 			continue
 		}
-		if _, err := netip.ParseAddr(d); err != nil && (len(d) > 253 || !hostName.MatchString(d)) {
+		if _, ok := plainAddr(d); !ok && (len(d) > 253 || !hostName.MatchString(d)) {
 			return invalid("dns")
 		}
 		c.DNS = append(c.DNS, d)
@@ -188,28 +188,33 @@ func strsOf(items []netip.Prefix) []string {
 }
 
 // Config is the wg-quick file.
-func (c ClientTunnel) Config() string {
-	var b strings.Builder
-	b.WriteString("# Written by OwO! Host from its own records; edits here are replaced. Use the panel.\n")
-	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s\n", c.PrivateKey, joinAddrs(c.Addresses))
+func (c ClientTunnel) Config() (string, error) {
+	var f configFile
+	f.line(writtenByPanel)
+	f.line("[Interface]")
+	f.line("PrivateKey = %s", c.PrivateKey)
+	f.line("Address = %s", joinAddrs(c.Addresses))
 	if len(c.DNS) > 0 {
-		fmt.Fprintf(&b, "DNS = %s\n", strings.Join(c.DNS, ", "))
+		f.line("DNS = %s", strings.Join(c.DNS, ", "))
 	}
 	if c.MTU > 0 {
-		fmt.Fprintf(&b, "MTU = %d\n", c.MTU)
+		f.line("MTU = %d", c.MTU)
 	}
 	if c.ListenPort > 0 {
-		fmt.Fprintf(&b, "ListenPort = %d\n", c.ListenPort)
+		f.line("ListenPort = %d", c.ListenPort)
 	}
-	fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\n", c.Peer.PublicKey)
+	f.line("")
+	f.line("[Peer]")
+	f.line("PublicKey = %s", c.Peer.PublicKey)
 	if c.Peer.PresharedKey != "" {
-		fmt.Fprintf(&b, "PresharedKey = %s\n", c.Peer.PresharedKey)
+		f.line("PresharedKey = %s", c.Peer.PresharedKey)
 	}
-	fmt.Fprintf(&b, "Endpoint = %s\nAllowedIPs = %s\n", c.Peer.Endpoint, joinAddrs(c.Peer.AllowedIPs))
+	f.line("Endpoint = %s", c.Peer.Endpoint)
+	f.line("AllowedIPs = %s", joinAddrs(c.Peer.AllowedIPs))
 	if c.Peer.Keepalive > 0 {
-		fmt.Fprintf(&b, "PersistentKeepalive = %d\n", c.Peer.Keepalive)
+		f.line("PersistentKeepalive = %d", c.Peer.Keepalive)
 	}
-	return b.String()
+	return f.text()
 }
 
 // ParseClientConfig reads a client file as a WireGuard app exports it: one [Interface] and one
@@ -226,10 +231,7 @@ func ParseClientConfig(text string) (ClientTunnel, error) {
 		return &Error{Status: http.StatusBadRequest, Code: "configFormat", Detail: fmt.Sprintf("line %d", n)}
 	}
 	for n, line := range strings.Split(text, "\n") {
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(beforeComment(line))
 		if line == "" {
 			continue
 		}
@@ -311,10 +313,7 @@ func LooksLikeClient(text string) bool {
 	var section string
 	peers, endpoints, port := 0, 0, false
 	for _, line := range strings.Split(text, "\n") {
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		line = strings.ToLower(strings.TrimSpace(line))
+		line = strings.ToLower(strings.TrimSpace(beforeComment(line)))
 		if strings.HasPrefix(line, "[") {
 			section = line
 			if section == "[peer]" {

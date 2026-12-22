@@ -66,12 +66,18 @@ var (
 // ValidInterface is wg-quick's rule for interface names.
 func ValidInterface(name string) bool { return interfaceName.MatchString(name) }
 
+// ValidNewInterface is the rule for interfaces made in the panel. systemd escapes "+" and "=" in a
+// unit's name, so wg-quick@ would look for a file that is not there.
+func ValidNewInterface(name string) bool {
+	return ValidInterface(name) && !strings.ContainsAny(name, "+=")
+}
+
 func invalid(code string) *Error { return Fail(http.StatusBadRequest, code) }
 
 // Check turns the request into an interface without keys or peers. taken lists ports other
 // interfaces already use.
 func (n NewInterface) Check(taken []int) (Interface, error) {
-	if !ValidInterface(n.Name) {
+	if !ValidNewInterface(n.Name) {
 		return Interface{}, invalid("name")
 	}
 	address, err := netip.ParsePrefix(strings.TrimSpace(n.Address))
@@ -137,11 +143,17 @@ func (i *Interface) SetAddress6(p netip.Prefix) error {
 	return nil
 }
 
+// plainAddr reads an address without a zone: netip takes any text after "%", line breaks included.
+func plainAddr(text string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(text)
+	return a, err == nil && a.Zone() == ""
+}
+
 // SetClientSettings checks and sets what goes into client configurations. Empty routes mean the
 // tunnel's network, plus the LAN for a gateway; empty DNS means the LAN's gateway, if any.
 func (i *Interface) SetClientSettings(endpoint string, dns, routes []string) error {
 	endpoint = strings.TrimSpace(endpoint)
-	if _, err := netip.ParseAddr(endpoint); err != nil && (len(endpoint) > 253 || !hostName.MatchString(endpoint)) {
+	if _, ok := plainAddr(endpoint); !ok && (len(endpoint) > 253 || !hostName.MatchString(endpoint)) {
 		return invalid("endpoint")
 	}
 	i.Endpoint, i.DNS, i.Routes = endpoint, nil, nil
@@ -149,8 +161,8 @@ func (i *Interface) SetClientSettings(endpoint string, dns, routes []string) err
 		if d = strings.TrimSpace(d); d == "" {
 			continue
 		}
-		a, err := netip.ParseAddr(d)
-		if err != nil {
+		a, ok := plainAddr(d)
+		if !ok {
 			return invalid("dns")
 		}
 		i.DNS = append(i.DNS, a)
@@ -277,10 +289,11 @@ func GeneratePresharedKey() string {
 	return base64.StdEncoding.EncodeToString(key)
 }
 
-// ValidKey accepts a base64 WireGuard key.
+// ValidKey accepts a base64 WireGuard key spelled the way wg writes it. Go's decoder also takes line
+// breaks and a mistyped last letter, which wg refuses together with the whole file.
 func ValidKey(key string) bool {
 	raw, err := base64.StdEncoding.DecodeString(key)
-	return err == nil && len(raw) == 32
+	return err == nil && len(raw) == 32 && base64.StdEncoding.EncodeToString(raw) == key
 }
 
 func joinAddrs[T fmt.Stringer](items []T) string {
@@ -291,44 +304,80 @@ func joinAddrs[T fmt.Stringer](items []T) string {
 	return strings.Join(parts, ", ")
 }
 
+// configFile builds a WireGuard file line by line. A value with a line break could add a setting of
+// its own, PostUp (which runs as root) above all, so one spoils the whole file.
+type configFile struct {
+	b      strings.Builder
+	broken bool
+}
+
+func (f *configFile) line(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	f.broken = f.broken || strings.ContainsAny(text, "\r\n\x00")
+	f.b.WriteString(text + "\n")
+}
+
+func (f *configFile) text() (string, error) {
+	if f.broken {
+		return "", invalid("lineBreak")
+	}
+	return f.b.String(), nil
+}
+
+// writtenByPanel opens the files in /etc/wireguard.
+const writtenByPanel = "# Written by OwO! Host from its own records; edits here are replaced. Use the panel."
+
 // ServerConfig is the wg-quick file. Peers that are disabled are left out.
-func (i Interface) ServerConfig() string {
-	var b strings.Builder
-	b.WriteString("# Written by OwO! Host from its own records; edits here are replaced. Use the panel.\n")
-	fmt.Fprintf(&b, "[Interface]\nAddress = %s\nListenPort = %d\nPrivateKey = %s\n", i.serverAddresses(), i.ListenPort, i.PrivateKey)
+func (i Interface) ServerConfig() (string, error) {
+	var f configFile
+	f.line(writtenByPanel)
+	f.line("[Interface]")
+	f.line("Address = %s", i.serverAddresses())
+	f.line("ListenPort = %d", i.ListenPort)
+	f.line("PrivateKey = %s", i.PrivateKey)
 	for _, line := range i.Extra {
-		b.WriteString(line + "\n")
+		f.line("%s", line)
 	}
 	for _, p := range i.Peers {
 		if p.Disabled {
 			continue
 		}
-		fmt.Fprintf(&b, "\n[Peer]\n# client:%s\nPublicKey = %s\n", p.Name, p.PublicKey)
+		f.line("")
+		f.line("[Peer]")
+		f.line("# client:%s", p.Name)
+		f.line("PublicKey = %s", p.PublicKey)
 		if p.PresharedKey != "" {
-			fmt.Fprintf(&b, "PresharedKey = %s\n", p.PresharedKey)
+			f.line("PresharedKey = %s", p.PresharedKey)
 		}
-		fmt.Fprintf(&b, "AllowedIPs = %s\n", p.hostRoutes())
+		f.line("AllowedIPs = %s", p.hostRoutes())
 	}
-	return b.String()
+	return f.text()
 }
 
 // ClientConfig is the file a user imports into their WireGuard app.
-func (i Interface) ClientConfig(p Peer, privateKey string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s · %s\n[Interface]\nPrivateKey = %s\nAddress = %s\n", p.Name, i.Name, privateKey, p.hostRoutes())
+func (i Interface) ClientConfig(p Peer, privateKey string) (string, error) {
+	var f configFile
+	f.line("# %s · %s", p.Name, i.Name)
+	f.line("[Interface]")
+	f.line("PrivateKey = %s", privateKey)
+	f.line("Address = %s", p.hostRoutes())
 	if len(i.DNS) > 0 {
-		fmt.Fprintf(&b, "DNS = %s\n", joinAddrs(i.DNS))
+		f.line("DNS = %s", joinAddrs(i.DNS))
+	}
+	f.line("")
+	f.line("[Peer]")
+	f.line("PublicKey = %s", i.PublicKey)
+	if p.PresharedKey != "" {
+		f.line("PresharedKey = %s", p.PresharedKey)
 	}
 	endpoint := i.Endpoint
 	if a, err := netip.ParseAddr(endpoint); err == nil && a.Is6() {
 		endpoint = "[" + endpoint + "]"
 	}
-	fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\n", i.PublicKey)
-	if p.PresharedKey != "" {
-		fmt.Fprintf(&b, "PresharedKey = %s\n", p.PresharedKey)
-	}
-	fmt.Fprintf(&b, "Endpoint = %s:%d\nAllowedIPs = %s\nPersistentKeepalive = 25\n", endpoint, i.ListenPort, joinAddrs(i.Routes))
-	return b.String()
+	f.line("Endpoint = %s:%d", endpoint, i.ListenPort)
+	f.line("AllowedIPs = %s", joinAddrs(i.Routes))
+	f.line("PersistentKeepalive = 25")
+	return f.text()
 }
 
 // PeerStatus is what `wg show <interface> dump` says about one peer. Keys other than the public

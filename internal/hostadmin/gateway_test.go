@@ -39,7 +39,7 @@ func TestParseConfigReadsTheScriptsFileAndWritesItBackTheSame(t *testing.T) {
 	pub, _ := PublicKeyOf(priv)
 	i := Interface{Name: "wg0", Address: c.Address, ListenPort: c.ListenPort, PrivateKey: priv, PublicKey: pub, Extra: c.Extra,
 		Peers: []Peer{{Name: "iphone", PublicKey: peer, Address: c.Peers[0].Address}, {Name: "off", PublicKey: "x", Address: netip.MustParseAddr("10.66.66.3"), Disabled: true}}}
-	written := i.ServerConfig()
+	written := built(i.ServerConfig())
 	if strings.Contains(written, "PresharedKey") {
 		t.Fatal("a peer without a preshared key must not get one: its client would stop working")
 	}
@@ -48,25 +48,26 @@ func TestParseConfigReadsTheScriptsFileAndWritesItBackTheSame(t *testing.T) {
 		t.Fatalf("%v\n%s", err, written)
 	}
 	i.Extra = i.Extra[:1]
-	again, _ = ParseConfig(i.ServerConfig())
+	again, _ = ParseConfig(built(i.ServerConfig()))
 	if SameEffect(c, again) {
 		t.Fatal("a dropped PostDown changes what the interface does")
 	}
 }
 
 func TestParseConfigRefusesWhatItCannotKeep(t *testing.T) {
-	priv, _, _ := GenerateKey()
+	priv, wgKey, _ := GenerateKey()
 	base := "[Interface]\nAddress = 10.0.0.1/24\nListenPort = 51820\nPrivateKey = " + priv + "\n"
 	for label, text := range map[string]string{
 		"save config": base + "SaveConfig = true\n",
 		"two ipv4":    "[Interface]\nAddress = 10.0.0.1/24, 10.1.0.1/24\nListenPort = 1\nPrivateKey = " + priv + "\n",
 		"two ipv6":    "[Interface]\nAddress = 10.0.0.1/24, fd00::1/64, fd01::1/64\nListenPort = 1\nPrivateKey = " + priv + "\n",
-		"peer v6 net": base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32, fd00::/64\n",
-		"site route":  base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32, 192.168.5.0/24\n",
-		"peer option": base + "[Peer]\nPublicKey = k\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:5\n",
+		"peer v6 net": base + "[Peer]\nPublicKey = " + wgKey + "\nAllowedIPs = 10.0.0.2/32, fd00::/64\n",
+		"site route":  base + "[Peer]\nPublicKey = " + wgKey + "\nAllowedIPs = 10.0.0.2/32, 192.168.5.0/24\n",
+		"peer option": base + "[Peer]\nPublicKey = " + wgKey + "\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:5\n",
 		"no key":      "[Interface]\nAddress = 10.0.0.1/24\nListenPort = 1\n",
 		"loose line":  base + "garbage\n",
-		"peer no ips": base + "[Peer]\nPublicKey = k\n",
+		"peer key":    base + "[Peer]\nPublicKey = short\nAllowedIPs = 10.0.0.2/32\n",
+		"peer no ips": base + "[Peer]\nPublicKey = " + wgKey + "\n",
 	} {
 		if _, err := ParseConfig(text); AsError(err) == nil || AsError(err).Code != "cannotAdopt" {
 			t.Errorf("%s: %v", label, err)
@@ -83,7 +84,8 @@ func TestOldScriptFiles(t *testing.T) {
 	if f.PrivateKey != "abc=" || f.Address.String() != "10.66.66.2" || f.Endpoint != "home-proxy.owol.cc" || len(f.Routes) != 2 || f.DNS[0] != "192.168.0.1" {
 		t.Fatalf("%+v", f)
 	}
-	peers, err := ParsePeers("[Peer]\n# client:old-laptop\nPublicKey = k\nAllowedIPs = 10.66.66.9/32\n")
+	_, wgKey, _ := GenerateKey()
+	peers, err := ParsePeers("[Peer]\n# client:old-laptop\nPublicKey = " + wgKey + "\nAllowedIPs = 10.66.66.9/32\n")
 	if err != nil || len(peers) != 1 || peers[0].Name != "old-laptop" {
 		t.Fatalf("%v %+v", err, peers)
 	}
@@ -135,9 +137,9 @@ func TestParseConfigKeepsDualStack(t *testing.T) {
 	}
 	i := Interface{Name: "wg0", Address: c.Address, Address6: c.Address6, ListenPort: c.ListenPort, PrivateKey: priv,
 		Peers: []Peer{{Name: "phone", PublicKey: pub, Address: c.Peers[0].Address, Address6: c.Peers[0].Address6}}}
-	again, err := ParseConfig(i.ServerConfig())
+	again, err := ParseConfig(built(i.ServerConfig()))
 	if err != nil || !SameEffect(c, again) {
-		t.Fatalf("%v\n%s", err, i.ServerConfig())
+		t.Fatalf("%v\n%s", err, built(i.ServerConfig()))
 	}
 	again.Peers[0].Address6 = netip.MustParseAddr("fd42::3")
 	if SameEffect(c, again) {

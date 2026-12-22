@@ -182,6 +182,12 @@ func ParsePeers(text string) ([]ConfigPeer, error) {
 	return c.Peers, err
 }
 
+// beforeComment is the part of a line wg-quick reads: it drops everything after a "#".
+func beforeComment(line string) string {
+	before, _, _ := strings.Cut(line, "#")
+	return before
+}
+
 func parseConfig(text string) (Config, error) {
 	var c Config
 	section := ""
@@ -192,6 +198,9 @@ func parseConfig(text string) (Config, error) {
 		}
 		if peer.PublicKey == "" || !peer.Address.IsValid() {
 			return cannotAdopt("a [Peer] without PublicKey or AllowedIPs")
+		}
+		if !ValidKey(peer.PublicKey) || peer.PresharedKey != "" && !ValidKey(peer.PresharedKey) {
+			return cannotAdopt("a [Peer] with a wrong key: " + peer.PublicKey)
 		}
 		c.Peers = append(c.Peers, *peer)
 		peer = nil
@@ -210,6 +219,9 @@ func parseConfig(text string) (Config, error) {
 				}
 			}
 			continue
+		}
+		line = strings.TrimSpace(beforeComment(line))
+		switch {
 		case strings.EqualFold(line, "[Interface]"):
 			if err := finish(); err != nil {
 				return c, err
@@ -336,7 +348,7 @@ func ParseClientFile(text string) ClientFile {
 		return out
 	}
 	for _, raw := range strings.Split(text, "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(raw), "=")
+		key, value, ok := strings.Cut(beforeComment(raw), "=")
 		if !ok {
 			continue
 		}

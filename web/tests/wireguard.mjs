@@ -66,7 +66,7 @@ const fake = async (route) => {
   }
   if (p === "/wireguard/interfaces/home/adopt") {
     const i = state.interfaces.find((i) => i.name === "home");
-    Object.assign(i, { managed: true, address: homePreview.address, listenPort: 51820, endpoint: body.endpoint, dns: body.dns, routes: body.routes, publicKey: "aG9tZQ==", extra: homePreview.extra, gateway: homePreview.gateway });
+    Object.assign(i, { managed: true, changedOutside: false, address: homePreview.address, listenPort: 51820, endpoint: body.endpoint, dns: body.dns, routes: body.routes, publicKey: "aG9tZQ==", extra: homePreview.extra, gateway: homePreview.gateway });
     i.peers = homePreview.peers.map((x, n) => ({ id: "H" + n, name: x.name, publicKey: "k" + n, address: x.address, disabled: x.disabled, hasKey: true, lastHandshake: null, received: 2048, sent: 4096 }));
     return ok({ name: "home", peers: 2 });
   }
@@ -215,6 +215,17 @@ try {
   await home.getByRole("button", { name: "接管", exact: true }).click();
   await home.getByText("TCP 22、3389 只允许局域网和隧道访问").waitFor();
   await home.getByText("2 个 · 在线 0").waitFor();
+
+  // Its file is edited outside the panel: the same preview takes it over again.
+  assert.equal(await home.getByRole("button", { name: "接管改过的文件" }).count(), 0);
+  state.interfaces[0].changedOutside = true;
+  await home.getByText("配置文件在面板以外被改过").waitFor({ timeout: 8000 });
+  await accessible("changed outside");
+  await home.getByRole("button", { name: "接管改过的文件" }).click();
+  await home.getByText("他们的地址已分给别人：stray").waitFor();
+  await home.getByRole("button", { name: "接管", exact: true }).click();
+  await home.getByText("配置文件在面板以外被改过").waitFor({ state: "detached" });
+  await home.getByRole("button", { name: "接管", exact: true }).waitFor({ state: "detached" });
 
   // The list follows the helper on its own: a handshake shows up without reloading the page.
   state.interfaces[0].peers[0].lastHandshake = new Date().toISOString();

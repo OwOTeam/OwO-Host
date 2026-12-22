@@ -153,13 +153,13 @@ export function AddClient({ send, reload }: { send: Send; reload: Reload }) {
   );
 }
 
-const namePattern = /^[A-Za-z0-9_=+.-]{1,15}$/;
+const namePattern = /^[A-Za-z0-9_.-]{1,15}$/;
 
 function NameField({ id, value, onChange, wide }: { id: string; value: string; onChange: (value: string) => void; wide?: boolean }) {
   return (
     <div className={"field" + (wide ? " wide" : "")}>
       <label htmlFor={id}>{t.wgcName}</label>
-      <input id={id} required maxLength={15} pattern="[A-Za-z0-9_=+.\-]{1,15}" spellCheck={false} autoCapitalize="off" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={id + "-hint"} />
+      <input id={id} required maxLength={15} pattern="[A-Za-z0-9_.\-]{1,15}" spellCheck={false} autoCapitalize="off" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={id + "-hint"} />
       <small id={id + "-hint"}>{t.wgcNameHint}</small>
     </div>
   );

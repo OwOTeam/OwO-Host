@@ -45,6 +45,8 @@ interface Iface {
   active: boolean;
   enabled: boolean;
   peers: Peer[];
+  /** The file was edited outside the panel; it must be taken over before anything changes here. */
+  changedOutside?: boolean;
 }
 interface View {
   installed: boolean;
@@ -215,7 +217,10 @@ function Interface({ iface, send, reload }: { iface: Iface; send: Send; reload: 
           )}
         </div>
       </div>
-      <div className="card-body">{iface.managed ? <Facts iface={iface} /> : <Adopt name={iface.name} send={send} reload={reload} />}</div>
+      <div className="card-body adm-stack">
+        {iface.managed && <Facts iface={iface} />}
+        {(!iface.managed || iface.changedOutside) && <Adopt name={iface.name} again={iface.managed} send={send} reload={reload} />}
+      </div>
       <div className="toolbar wg-tools" role="group" aria-label={t.wgManageGroup}>
         {iface.managed && (
           <button type="button" onClick={() => setOpen("settings")}>
@@ -440,7 +445,8 @@ function Settings({ iface, send, onClose }: { iface: Iface; send: Send; onClose:
   );
 }
 
-function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reload }) {
+/** Take over a hand-written interface, or again one whose file was edited outside the panel. */
+function Adopt({ name, again, send, reload }: { name: string; again: boolean; send: Send; reload: Reload }) {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [message, setMessage] = useState(none);
@@ -473,10 +479,10 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
   if (!open)
     return (
       <div className="adm-stack">
-        <Notice>{t.wgUnmanaged}</Notice>
+        <Notice>{again ? t.wgChangedOutside : t.wgUnmanaged}</Notice>
         <div className="buttons">
           <button type="button" onClick={() => void look()}>
-            {t.wgAdopt}
+            {again ? t.wgAdoptAgain : t.wgAdopt}
           </button>
         </div>
       </div>
@@ -526,7 +532,7 @@ function Adopt({ name, send, reload }: { name: string; send: Send; reload: Reloa
               ))}
             </tbody>
           </table>
-          {preview.skipped.length > 0 && <Notice>{fmt(t.wgAdoptSkipped, { names: preview.skipped.join(t.listSeparator) })}</Notice>}
+          {preview.skipped.length > 0 && <Notice>{fmt(again ? t.wgAdoptLost : t.wgAdoptSkipped, { names: preview.skipped.join(t.listSeparator) })}</Notice>}
           {preview.guard && !preview.gateway && <Notice>{t.wgAdoptGuardOnly}</Notice>}
           <form className="form-grid" onSubmit={adopt}>
             <EndpointField id={prefix + "endpoint"} value={form.endpoint} onChange={(v) => setForm((f) => ({ ...f, endpoint: v }))} port={preview.listenPort} fill />
@@ -832,7 +838,7 @@ function NewInterface({ send, reload }: { send: Send; reload: Reload }) {
       <form className="form-grid card-body" onSubmit={submit}>
         <div className="field">
           <label htmlFor="wg-name">{t.wgName}</label>
-          <input id="wg-name" required maxLength={15} spellCheck={false} value={form.name} onChange={(e) => set("name", e.target.value)} />
+          <input id="wg-name" required maxLength={15} pattern="[A-Za-z0-9_.\-]{1,15}" title={t.wgcNameHint} spellCheck={false} value={form.name} onChange={(e) => set("name", e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="wg-port">{t.wgPort}</label>

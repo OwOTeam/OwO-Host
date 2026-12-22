@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"os"
@@ -70,6 +71,9 @@ type interfaceView struct {
 	Active     bool         `json:"active"`
 	Enabled    bool         `json:"enabled"`
 	Peers      []peerView   `json:"peers"`
+	// ChangedOutside: someone edited a managed interface's file, so it must be adopted again before
+	// anything here can change it.
+	ChangedOutside bool `json:"changedOutside"`
 }
 
 func strs[T interface{ String() string }](items []T) []string {
@@ -85,6 +89,10 @@ func unit(name string) string { return "wg-quick@" + name }
 func (a *Agent) wgDir() string               { return filepath.Join(a.Paths.State, "wireguard") }
 func (a *Agent) confPath(name string) string { return filepath.Join(a.Paths.WireGuard, name+".conf") }
 
+// An interface's record, and the hash of the file last written from it.
+func interfaceRecord(name string) string { return filepath.Join("wireguard", name+".json") }
+func writtenHash(name string) string     { return filepath.Join("wireguard", name+".written") }
+
 // managed returns the interfaces the panel created or adopted.
 func (a *Agent) managed() ([]hostadmin.Interface, error) {
 	files, err := filepath.Glob(filepath.Join(a.wgDir(), "*.json"))
@@ -96,6 +104,9 @@ func (a *Agent) managed() ([]hostadmin.Interface, error) {
 		var i hostadmin.Interface
 		if err := a.loadJSON(filepath.Join("wireguard", filepath.Base(f)), &i); err != nil {
 			return nil, err
+		}
+		if i.Name == "" {
+			continue // deleted since the folder was listed; the firewall reads this without the lock
 		}
 		list = append(list, i)
 	}
@@ -113,7 +124,7 @@ func (a *Agent) loadInterface(name string) (hostadmin.Interface, error) {
 		}
 		return i, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
-	return i, a.loadJSON(filepath.Join("wireguard", name+".json"), &i)
+	return i, a.loadJSON(interfaceRecord(name), &i)
 }
 
 func (a *Agent) systemctl(ctx context.Context, args ...string) string {
@@ -142,6 +153,9 @@ func (a *Agent) wireGuard(r *http.Request) (any, error) {
 		}
 		if g := i.Gateway; g != nil {
 			v.Gateway = newGatewayView(g)
+		}
+		if v.ChangedOutside, err = a.changedOutside(i.Name); err != nil {
+			return nil, err
 		}
 		list = append(list, v)
 	}
@@ -198,51 +212,138 @@ func sum(data []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// apply writes the interface's wg-quick file and saves it. The file is refused if someone edited
-// it since the panel last wrote it, and the old one is kept in the backups. A running interface
-// takes the change with wg syncconf, which leaves the sessions of unchanged peers alone.
-func (a *Agent) apply(ctx context.Context, i hostadmin.Interface) error {
-	conf := a.confPath(i.Name)
-	written := filepath.Join("wireguard", i.Name+".written")
+// changedOutside says whether someone edited the interface's file since the panel last wrote it.
+func (a *Agent) changedOutside(name string) (bool, error) {
 	var recorded string
-	if err := a.loadJSON(written, &recorded); err != nil {
+	if err := a.loadJSON(writtenHash(name), &recorded); err != nil {
+		return false, err
+	}
+	current, err := os.ReadFile(a.confPath(name))
+	return err == nil && recorded != "" && sum(current) != recorded, nil
+}
+
+// apply saves the interface and writes its wg-quick file, unless someone else edited that file.
+func (a *Agent) apply(ctx context.Context, i hostadmin.Interface) error {
+	changed, err := a.changedOutside(i.Name)
+	if err != nil {
 		return err
 	}
+	if changed {
+		return hostadmin.Fail(http.StatusConflict, "changedOutside")
+	}
+	var before hostadmin.Interface
+	if err := a.loadJSON(interfaceRecord(i.Name), &before); err != nil {
+		return err
+	}
+	// wg syncconf sets neither addresses nor the lines wg-quick runs, so these need a restart.
+	restart := before.Name != "" && (before.Address != i.Address || before.Address6 != i.Address6 || !slices.Equal(before.Extra, i.Extra))
+	return a.replace(ctx, i, restart)
+}
+
+// replace saves the interface and replaces its file; the old one goes to the backups. A running
+// interface takes the change with wg syncconf, which leaves the sessions of unchanged peers alone,
+// or with a restart. When it does not take it, everything goes back to how it was: a file wg
+// refuses would block every later change and the next start.
+func (a *Agent) replace(ctx context.Context, i hostadmin.Interface, restart bool) error {
+	config, err := i.ServerConfig()
+	if err != nil {
+		return err
+	}
+	conf := a.confPath(i.Name)
 	if current, err := os.ReadFile(conf); err == nil {
-		if recorded != "" && sum(current) != recorded {
-			return hostadmin.Fail(http.StatusConflict, "changedOutside")
-		}
 		if err := a.backup(i.Name, current); err != nil {
 			return err
 		}
 	}
-	text := []byte(i.ServerConfig())
-	if err := a.saveJSON(filepath.Join("wireguard", i.Name+".json"), i); err != nil {
+	undo, err := keepFiles(filepath.Join(a.Paths.State, interfaceRecord(i.Name)), conf, filepath.Join(a.Paths.State, writtenHash(i.Name)))
+	if err != nil {
 		return err
 	}
-	if err := writeFile(conf, text, 0o600); err != nil {
-		return err
+	active := a.systemctl(ctx, "is-active", unit(i.Name)) == "active"
+	restart = restart && active
+	if restart { // before the file changes: stopping runs the PostDown lines in it
+		if _, err := a.run(ctx, time.Minute, "", "stopFailed", "systemctl", "stop", unit(i.Name)); err != nil {
+			return err
+		}
 	}
-	if err := a.saveJSON(written, sum(text)); err != nil {
-		return err
-	}
-	if a.systemctl(ctx, "is-active", unit(i.Name)) != "active" {
+	take := func(ctx context.Context) error {
+		switch {
+		case restart:
+			_, err := a.run(ctx, time.Minute, "", "restartFailed", "systemctl", "start", unit(i.Name))
+			return err
+		case active:
+			return a.syncInterface(ctx, i.Name)
+		}
 		return nil
 	}
-	stripped, err := a.run(ctx, 30*time.Second, "", "syncFailed", "wg-quick", "strip", i.Name)
+	if err = a.saveInterface(i, []byte(config)); err == nil {
+		err = take(ctx)
+	}
+	if err == nil {
+		return nil
+	}
+	// Going back must not stop halfway because the browser went away.
+	back := context.WithoutCancel(ctx)
+	undo()
+	if e := take(back); e != nil {
+		slog.Error("put the WireGuard interface back", "interface", i.Name, "error", e)
+	}
+	// Rules written meanwhile may have read the port that was just taken back.
+	if e := a.refreshFirewall(back); e != nil {
+		slog.Error("refresh the firewall", "error", e)
+	}
+	return err
+}
+
+func (a *Agent) saveInterface(i hostadmin.Interface, config []byte) error {
+	if err := a.saveJSON(interfaceRecord(i.Name), i); err != nil {
+		return err
+	}
+	if err := writeFile(a.confPath(i.Name), config, 0o600); err != nil {
+		return err
+	}
+	return a.saveJSON(writtenHash(i.Name), sum(config))
+}
+
+// syncInterface makes a running interface follow its file.
+func (a *Agent) syncInterface(ctx context.Context, name string) error {
+	stripped, err := a.run(ctx, 30*time.Second, "", "syncFailed", "wg-quick", "strip", name)
 	if err != nil {
 		return err
 	}
 	// Next to the configuration: Ubuntu's AppArmor profile for wg (26.04 and later) lets it read
 	// /etc/wireguard and nothing under /var/lib. The name does not end in .conf, so it is never
 	// taken for an interface.
-	tmp := filepath.Join(a.Paths.WireGuard, "."+i.Name+".sync")
+	tmp := filepath.Join(a.Paths.WireGuard, "."+name+".sync")
 	if err := writeFile(tmp, []byte(stripped), 0o600); err != nil {
 		return err
 	}
 	defer os.Remove(tmp)
-	_, err = a.run(ctx, 30*time.Second, "", "syncFailed", "wg", "syncconf", i.Name, tmp)
+	_, err = a.run(ctx, 30*time.Second, "", "syncFailed", "wg", "syncconf", name, tmp)
 	return err
+}
+
+// keepFiles remembers private files; undo puts them back, or removes the ones that were not there.
+func keepFiles(paths ...string) (undo func(), err error) {
+	old := make([][]byte, len(paths))
+	for n, p := range paths {
+		if old[n], err = os.ReadFile(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return func() {
+		for n, p := range paths {
+			var err error
+			if old[n] == nil {
+				err = removeFile(p)
+			} else {
+				err = writeFile(p, old[n], 0o600)
+			}
+			if err != nil {
+				slog.Error("put a file back", "path", p, "error", err)
+			}
+		}
+	}, nil
 }
 
 const keepBackups = 20
@@ -253,7 +354,9 @@ func (a *Agent) backup(name string, data []byte) error {
 	if err := writeFile(filepath.Join(dir, name+"-"+a.Now().UTC().Format("20060102-150405.000")+".conf"), data, 0o600); err != nil {
 		return err
 	}
-	old, _ := filepath.Glob(filepath.Join(dir, name+"-*.conf"))
+	// The time in full: "wg-*" would also match the backups of an interface called wg-lan.
+	digits := func(n int) string { return strings.Repeat("[0-9]", n) }
+	old, _ := filepath.Glob(filepath.Join(dir, name+"-"+digits(8)+"-"+digits(6)+"."+digits(3)+".conf"))
 	slices.Sort(old)
 	for _, f := range old[:max(0, len(old)-keepBackups)] {
 		os.Remove(f)
@@ -283,6 +386,11 @@ func (a *Agent) createInterface(r *http.Request) (any, error) {
 	i, err := body.Check(ports)
 	if err != nil {
 		return nil, err
+	}
+	for _, network := range []netip.Prefix{i.Address.Masked(), i.Address6.Masked()} {
+		if err := tunnelNetworkFree(i.Name, network); err != nil {
+			return nil, err
+		}
 	}
 	if i.Gateway != nil {
 		// One guard per host: it is a single set of rules for SSH and RDP.
@@ -329,7 +437,7 @@ func (a *Agent) deleteInterface(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	for _, p := range []string{a.confPath(i.Name), filepath.Join(a.wgDir(), i.Name+".json"), filepath.Join(a.wgDir(), i.Name+".written")} {
+	for _, p := range []string{a.confPath(i.Name), filepath.Join(a.Paths.State, interfaceRecord(i.Name)), filepath.Join(a.Paths.State, writtenHash(i.Name))} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -382,6 +490,11 @@ func (a *Agent) updateInterface(r *http.Request) (any, error) {
 		p, err := hostadmin.ParseAddress6(*body.Address6)
 		if err != nil {
 			return nil, err
+		}
+		if p != i.Address6 {
+			if err := tunnelNetworkFree(i.Name, p.Masked()); err != nil {
+				return nil, err
+			}
 		}
 		if err := i.SetAddress6(p); err != nil {
 			return nil, err
@@ -492,26 +605,32 @@ func (a *Agent) addPeer(r *http.Request) (any, error) {
 	if err := a.apply(r.Context(), i); err != nil {
 		return nil, err
 	}
-	answer := a.clientConfig(r.Context(), i, p)
+	answer, err := a.clientConfig(r.Context(), i, p)
+	if err != nil {
+		return nil, err
+	}
 	answer["id"], answer["name"], answer["address"], answer["address6"] = p.ID, p.Name, p.Address.String(), addr6(p.Address6)
 	return answer, nil
 }
 
 // clientConfig is a peer's configuration and, when qrencode is installed, its QR code as SVG. A
 // peer that brought its own key gets a placeholder where the private key goes.
-func (a *Agent) clientConfig(ctx context.Context, i hostadmin.Interface, p hostadmin.Peer) map[string]any {
+func (a *Agent) clientConfig(ctx context.Context, i hostadmin.Interface, p hostadmin.Peer) (map[string]any, error) {
 	private := p.PrivateKey
 	if private == "" {
 		private = "<client private key>"
 	}
-	config := i.ClientConfig(p, private)
+	config, err := i.ClientConfig(p, private)
+	if err != nil {
+		return nil, err
+	}
 	answer := map[string]any{"config": config, "hasKey": p.PrivateKey != ""}
 	if p.PrivateKey != "" && a.Run.Has("qrencode") {
 		if svg, err := a.run(ctx, 10*time.Second, config, "qrFailed", "qrencode", "-t", "SVG", "-o", "-"); err == nil {
 			answer["qr"] = svg
 		}
 	}
-	return answer
+	return answer, nil
 }
 
 func (a *Agent) findPeer(r *http.Request) (hostadmin.Interface, int, error) {
@@ -531,7 +650,10 @@ func (a *Agent) peerConfig(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	answer := a.clientConfig(r.Context(), i, i.Peers[n])
+	answer, err := a.clientConfig(r.Context(), i, i.Peers[n])
+	if err != nil {
+		return nil, err
+	}
 	answer["name"] = i.Peers[n].Name
 	return answer, nil
 }
@@ -550,7 +672,10 @@ func (a *Agent) rotatePeer(r *http.Request) (any, error) {
 	if err := a.apply(r.Context(), i); err != nil {
 		return nil, err
 	}
-	answer := a.clientConfig(r.Context(), i, *p)
+	answer, err := a.clientConfig(r.Context(), i, *p)
+	if err != nil {
+		return nil, err
+	}
 	answer["name"] = p.Name
 	return answer, nil
 }

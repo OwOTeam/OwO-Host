@@ -230,10 +230,10 @@ func TestAGatewayForwardsIPv6(t *testing.T) {
 		t.Fatalf("%s", conf)
 	}
 	sysctl, _ := os.ReadFile(p.Sysctl)
-	if string(sysctl) != "net.ipv4.ip_forward=1\nnet.ipv6.conf.enp3s0.accept_ra=2\nnet.ipv6.conf.all.forwarding=1\n" {
+	if string(sysctl) != "net.ipv4.ip_forward=1\nnet/ipv6/conf/enp3s0/accept_ra=2\nnet.ipv6.conf.all.forwarding=1\n" {
 		t.Fatalf("%s", sysctl)
 	}
-	ra, fwd := slices.Index(f.calls, "sysctl -w net.ipv6.conf.enp3s0.accept_ra=2"), slices.Index(f.calls, "sysctl -w net.ipv6.conf.all.forwarding=1")
+	ra, fwd := slices.Index(f.calls, "sysctl -w net/ipv6/conf/enp3s0/accept_ra=2"), slices.Index(f.calls, "sysctl -w net.ipv6.conf.all.forwarding=1")
 	if ra < 0 || fwd < ra {
 		t.Fatalf("accept_ra before forwarding: %v", f.calls)
 	}

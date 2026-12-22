@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -137,6 +138,10 @@ func (a *Agent) clients(ctx context.Context) []clientView {
 
 // writeClient saves the record and writes the wg-quick file, keeping the old file in the backups.
 func (a *Agent) writeClient(c hostadmin.ClientTunnel) error {
+	config, err := c.Config()
+	if err != nil {
+		return err
+	}
 	if current, err := os.ReadFile(a.confPath(c.Name)); err == nil {
 		if err := a.backup(c.Name, current); err != nil {
 			return err
@@ -145,17 +150,27 @@ func (a *Agent) writeClient(c hostadmin.ClientTunnel) error {
 	if err := a.saveJSON(clientRecord(c.Name), c); err != nil {
 		return err
 	}
-	return writeFile(a.confPath(c.Name), []byte(c.Config()), 0o600)
+	return writeFile(a.confPath(c.Name), []byte(config), 0o600)
 }
 
 func (a *Agent) newClientName(name string) error {
-	if !hostadmin.ValidInterface(name) {
+	if !hostadmin.ValidNewInterface(name) {
 		return hostadmin.Fail(http.StatusBadRequest, "name")
 	}
 	if _, err := os.Stat(a.confPath(name)); err == nil {
 		return hostadmin.Fail(http.StatusConflict, "exists")
 	}
 	return nil
+}
+
+// clientRoutes is everything a tunnel routes to itself once it is up: its own networks and the ones
+// behind the server.
+func clientRoutes(c hostadmin.ClientTunnel) []netip.Prefix {
+	out := slices.Clone(c.Peer.AllowedIPs)
+	for _, a := range c.Addresses {
+		out = append(out, a.Masked())
+	}
+	return out
 }
 
 // createClient makes a tunnel from the form; without a private key it generates one, whose public
@@ -176,6 +191,9 @@ func (a *Agent) createClient(r *http.Request) (any, error) {
 	}
 	c := hostadmin.ClientTunnel{Name: body.Name, Created: a.Now().UTC()}
 	if err := body.Apply(&c); err != nil {
+		return nil, err
+	}
+	if err := routesFree(c.Name, clientRoutes(c), nil); err != nil {
 		return nil, err
 	}
 	if err := a.writeClient(c); err != nil {
@@ -201,6 +219,9 @@ func (a *Agent) importClient(r *http.Request) (any, error) {
 		return nil, err
 	}
 	c.Name, c.Created = body.Name, a.Now().UTC()
+	if err := routesFree(c.Name, clientRoutes(c), nil); err != nil {
+		return nil, err
+	}
 	if err := a.writeClient(c); err != nil {
 		return nil, err
 	}
@@ -243,7 +264,11 @@ func (a *Agent) updateClient(r *http.Request) (any, error) {
 	if body.PublicKey != c.Peer.PublicKey {
 		c.Peer.PresharedKey = "" // it belonged to the old server
 	}
+	had := clientRoutes(c)
 	if err := body.Apply(&c); err != nil {
+		return nil, err
+	}
+	if err := routesFree(c.Name, clientRoutes(c), had); err != nil {
 		return nil, err
 	}
 	if err := a.writeClient(c); err != nil {

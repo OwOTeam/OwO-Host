@@ -44,13 +44,13 @@ func TestAClientFileIsReadAndWrittenBack(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	c.Name = "home"
-	again, err := ParseClientConfig(c.Config())
+	again, err := ParseClientConfig(built(c.Config()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	again.Name = "home"
-	if again.Config() != c.Config() {
-		t.Fatalf("what is written reads back the same:\n%s\n%s", c.Config(), again.Config())
+	if built(again.Config()) != built(c.Config()) {
+		t.Fatalf("what is written reads back the same:\n%s\n%s", built(c.Config()), built(again.Config()))
 	}
 	if c.PublicKey() == "" || c.PublicKey() == testServer {
 		t.Fatal("this host's public key comes from its private key")
@@ -109,7 +109,7 @@ func TestClientSettingsKeepKeysThatAreLeftEmpty(t *testing.T) {
 	if err := s.Apply(&c); err != nil || c.Peer.PresharedKey != testPSK {
 		t.Fatalf("and the preshared key: %v %+v", err, c)
 	}
-	if !strings.Contains(c.Config(), "Endpoint = vpn.example.com:51820\nAllowedIPs = 10.9.0.0/24\n") || strings.Contains(c.Config(), "PersistentKeepalive") {
-		t.Fatal(c.Config())
+	if !strings.Contains(built(c.Config()), "Endpoint = vpn.example.com:51820\nAllowedIPs = 10.9.0.0/24\n") || strings.Contains(built(c.Config()), "PersistentKeepalive") {
+		t.Fatal(built(c.Config()))
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 
 // fake stands in for the system programs: it records each call and answers from tables.
 type fake struct {
+	mu      sync.Mutex // the firewall's timer runs programs too
 	calls   []string
 	inputs  []string
 	answers map[string]string
@@ -28,6 +30,8 @@ type fake struct {
 }
 
 func (f *fake) Run(_ context.Context, input, name string, args ...string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
 	f.calls = append(f.calls, line)
 	f.inputs = append(f.inputs, input)

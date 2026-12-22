@@ -76,7 +76,7 @@ func TestAddressesAndConfigs(t *testing.T) {
 	if i.AddressFree(netip.MustParseAddr("10.8.0.1")) || i.AddressFree(netip.MustParseAddr("10.8.0.7")) || i.AddressFree(netip.MustParseAddr("10.9.0.1")) {
 		t.Fatal("server, broadcast and outside addresses are not free")
 	}
-	server := i.ServerConfig()
+	server := built(i.ServerConfig())
 	if strings.Count(server, "[Peer]") != 4 || strings.Contains(server, "10.8.0.3/32") {
 		t.Fatalf("a disabled peer stays out of the file:\n%s", server)
 	}
@@ -84,7 +84,7 @@ func TestAddressesAndConfigs(t *testing.T) {
 	if err != nil || !ValidKey(priv) || !ValidKey(pub) || priv == pub || !ValidKey(GeneratePresharedKey()) {
 		t.Fatal("keys")
 	}
-	client := i.ClientConfig(i.Peers[0], priv)
+	client := built(i.ClientConfig(i.Peers[0], priv))
 	for _, want := range []string{"PrivateKey = " + priv, "Address = 10.8.0.2/32", "DNS = 1.1.1.1", "PublicKey = " + i.PublicKey, "Endpoint = 203.0.113.5:51820", "AllowedIPs = 0.0.0.0/0"} {
 		if !strings.Contains(client, want) {
 			t.Errorf("client config lacks %q:\n%s", want, client)
@@ -186,7 +186,7 @@ func TestDualStackAddresses(t *testing.T) {
 	if next, _ := i.NextAddress6(); next.String() != "fd42:8::3" || i.AddressFree6(a6) || !i.AddressFree6(netip.MustParseAddr("fd42:8::99")) || i.AddressFree6(netip.MustParseAddr("fd43::5")) {
 		t.Fatal("IPv6 addresses are handed out once, inside the network")
 	}
-	server, client := i.ServerConfig(), i.ClientConfig(i.Peers[0], "priv")
+	server, client := built(i.ServerConfig()), built(i.ClientConfig(i.Peers[0], "priv"))
 	for _, want := range []string{"Address = 10.8.0.1/24, fd42:8::1/64", "AllowedIPs = 10.8.0.2/32, fd42:8::2/128"} {
 		if !strings.Contains(server, want) {
 			t.Errorf("server lacks %q:\n%s", want, server)
@@ -202,7 +202,7 @@ func TestDualStackAddresses(t *testing.T) {
 		t.Fatal(i.Peers[0].Address6, err)
 	}
 	i.SetAddress6(netip.Prefix{})
-	if i.Peers[0].Address6.IsValid() || strings.Contains(i.ServerConfig(), "fd99") {
-		t.Fatal(i.ServerConfig())
+	if i.Peers[0].Address6.IsValid() || strings.Contains(built(i.ServerConfig()), "fd99") {
+		t.Fatal(built(i.ServerConfig()))
 	}
 }

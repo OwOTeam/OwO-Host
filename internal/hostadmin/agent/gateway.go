@@ -30,7 +30,8 @@ func forwardingSettings(i hostadmin.Interface, device string) []string {
 	out := []string{"net.ipv4.ip_forward=1"}
 	if i.Address6.IsValid() {
 		if device != "" {
-			out = append(out, "net.ipv6.conf."+device+".accept_ra=2")
+			// With slashes: sysctl would read the dot in a VLAN device's name, enp3s0.100, as a separator.
+			out = append(out, "net/ipv6/conf/"+device+"/accept_ra=2")
 		}
 		out = append(out, "net.ipv6.conf.all.forwarding=1")
 	}
@@ -127,7 +128,9 @@ type adoption struct {
 	iface   hostadmin.Interface
 	parsed  hostadmin.Config
 	guard   bool     // the old script's guard is installed
-	skipped []string // client files that match no user on the server
+	skipped []string // client files that match no user on the server, or users who lost their address
+	// known is the panel's own record, when its file was edited outside and is adopted again.
+	known *hostadmin.Interface
 }
 
 // readAdoption reads the interface's file and, when the old wireguard-manager.sh set it up, its
@@ -137,8 +140,19 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 	if !hostadmin.ValidInterface(name) {
 		return ad, hostadmin.Fail(http.StatusNotFound, "notFound")
 	}
-	if _, err := os.Stat(filepath.Join(a.wgDir(), name+".json")); err == nil {
-		return ad, hostadmin.Fail(http.StatusConflict, "exists")
+	if _, err := os.Stat(filepath.Join(a.Paths.State, interfaceRecord(name))); err == nil {
+		changed, err := a.changedOutside(name)
+		if err != nil {
+			return ad, err
+		}
+		if !changed {
+			return ad, hostadmin.Fail(http.StatusConflict, "exists")
+		}
+		known, err := a.loadInterface(name)
+		if err != nil {
+			return ad, err
+		}
+		ad.known = &known
 	}
 	text, err := os.ReadFile(a.confPath(name))
 	if err != nil {
@@ -151,6 +165,10 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 	public, ok := hostadmin.PublicKeyOf(c.PrivateKey)
 	if !ok {
 		return ad, &hostadmin.Error{Status: http.StatusConflict, Code: "cannotAdopt", Detail: "PrivateKey"}
+	}
+	if ad.known != nil {
+		ad.iface, ad.skipped = takeBack(*ad.known, c, public, a.Now().UTC())
+		return ad, nil
 	}
 	i := hostadmin.Interface{Name: name, Address: c.Address, Address6: c.Address6, ListenPort: c.ListenPort, PrivateKey: c.PrivateKey, PublicKey: public, Extra: c.Extra, Peers: []hostadmin.Peer{}}
 
@@ -234,19 +252,7 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 		}
 	}
 	slices.Sort(ad.skipped)
-	// Every user needs a unique name; a missing one is made from the key.
-	seen := map[string]bool{}
-	for n := range i.Peers {
-		p := &i.Peers[n]
-		if !hostadmin.ValidLabel(p.Name, 40) {
-			p.Name = "peer-" + strings.NewReplacer("/", "", "+", "").Replace(p.PublicKey)[:8]
-		}
-		base := p.Name
-		for k := 2; seen[p.Name]; k++ {
-			p.Name = fmt.Sprintf("%s-%d", base, k)
-		}
-		seen[p.Name] = true
-	}
+	nameUsers(i.Peers)
 
 	// A gateway: the LAN from the old settings, its gateway from them or else the clients' DNS.
 	if lan, err := netip.ParsePrefix(env["LAN_CIDR"]); err == nil {
@@ -270,7 +276,7 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 	}
 	i.Endpoint, i.DNS, i.Routes = endpoint, nil, nil
 	for _, d := range sample.DNS {
-		if v, err := netip.ParseAddr(d); err == nil {
+		if v, err := netip.ParseAddr(d); err == nil && v.Zone() == "" {
 			i.DNS = append(i.DNS, v)
 		}
 	}
@@ -281,6 +287,58 @@ func (a *Agent) readAdoption(name string) (adoption, error) {
 	}
 	ad.iface = i
 	return ad, nil
+}
+
+// takeBack is what the panel makes of its own interface after someone edited the file. The file says
+// what the interface does and which users are enabled; the record adds what a file does not hold:
+// the users' private keys, the disabled users, the gateway and the client settings. A disabled user
+// whose address someone else has now is left out and named in skipped.
+func takeBack(known hostadmin.Interface, c hostadmin.Config, public string, now time.Time) (i hostadmin.Interface, skipped []string) {
+	i = known
+	i.Address, i.Address6, i.ListenPort, i.Extra = c.Address, c.Address6, c.ListenPort, c.Extra
+	i.PrivateKey, i.PublicKey, i.Peers = c.PrivateKey, public, []hostadmin.Peer{}
+	for _, cp := range c.Peers {
+		p := hostadmin.Peer{ID: rand.Text()[:16], PublicKey: cp.PublicKey, Created: now}
+		if n := slices.IndexFunc(known.Peers, func(p hostadmin.Peer) bool { return p.PublicKey == cp.PublicKey }); n >= 0 {
+			p = known.Peers[n]
+		}
+		if cp.Name != "" {
+			p.Name = cp.Name
+		}
+		p.PresharedKey, p.Address, p.Address6, p.Disabled = cp.PresharedKey, cp.Address, cp.Address6, false
+		i.Peers = append(i.Peers, p)
+	}
+	for _, p := range known.Peers {
+		if !p.Disabled || slices.ContainsFunc(i.Peers, func(q hostadmin.Peer) bool { return q.PublicKey == p.PublicKey }) {
+			continue
+		}
+		if slices.ContainsFunc(i.Peers, func(q hostadmin.Peer) bool {
+			return q.Address == p.Address || p.Address6.IsValid() && q.Address6 == p.Address6
+		}) {
+			skipped = append(skipped, p.Name)
+			continue
+		}
+		i.Peers = append(i.Peers, p)
+	}
+	nameUsers(i.Peers)
+	return i, skipped
+}
+
+// nameUsers gives every user a unique name; a missing one is made from the key.
+func nameUsers(peers []hostadmin.Peer) {
+	seen := map[string]bool{}
+	for n := range peers {
+		p := &peers[n]
+		if !hostadmin.ValidLabel(p.Name, 40) {
+			key := strings.NewReplacer("/", "", "+", "").Replace(p.PublicKey)
+			p.Name = "peer-" + key[:min(8, len(key))]
+		}
+		base := p.Name
+		for k := 2; seen[p.Name]; k++ {
+			p.Name = fmt.Sprintf("%s-%d", base, k)
+		}
+		seen[p.Name] = true
+	}
 }
 
 func (a *Agent) adoptPreview(r *http.Request) (any, error) {
@@ -323,7 +381,11 @@ func (a *Agent) adopt(r *http.Request) (any, error) {
 	if err := i.SetClientSettings(body.Endpoint, body.DNS, body.Routes); err != nil {
 		return nil, err
 	}
-	again, err := hostadmin.ParseConfig(i.ServerConfig())
+	config, err := i.ServerConfig()
+	if err != nil {
+		return nil, err
+	}
+	again, err := hostadmin.ParseConfig(config)
 	if err != nil || !hostadmin.SameEffect(ad.parsed, again) {
 		return nil, hostadmin.Fail(http.StatusInternalServerError, "notEquivalent")
 	}
@@ -332,7 +394,7 @@ func (a *Agent) adopt(r *http.Request) (any, error) {
 		return nil, err
 	}
 	sources := []string{a.Paths.WireGuard}
-	for _, p := range []string{a.Paths.WGClients, a.Paths.GuardFile, a.Paths.GuardUnit} {
+	for _, p := range []string{a.Paths.WGClients, a.Paths.GuardFile, a.Paths.GuardUnit, a.wgDir()} {
 		if _, err := os.Stat(p); err == nil {
 			sources = append(sources, p)
 		}
@@ -341,8 +403,17 @@ func (a *Agent) adopt(r *http.Request) (any, error) {
 		return nil, err
 	}
 	os.Chmod(archive, 0o600)
-	if err := a.apply(r.Context(), i); err != nil {
+	if err := a.replace(r.Context(), i, false); err != nil {
 		return nil, err
+	}
+	if old := ad.known; old != nil && i.Gateway != nil && (old.ListenPort != i.ListenPort || old.Address != i.Address || old.Address6 != i.Address6) {
+		// The guard the panel wrote names the port and networks from before the edit.
+		if old.ListenPort != i.ListenPort {
+			a.closePort(r.Context(), old.ListenPort)
+		}
+		if err := a.setUpGateway(r.Context(), i); err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"name": i.Name, "backup": archive, "peers": len(i.Peers)}, a.refreshFirewall(r.Context())
 }
