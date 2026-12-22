@@ -84,7 +84,7 @@ For x64 systems with systemd such as Debian and Ubuntu. Run the commands below i
 
 ### 1. Prepare
 
-- VMware Workstation installed on the host (it ships `vmrest` and `vmrun`). The panel installs and runs without it too, with its VM pages hidden. The panel never installs Workstation for you: download it from the Broadcom support portal ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)), accept its licence there, install it, then run `sudo owohostctl doctor` to start vmrest.
+- Optional, for managing VMs: VMware Workstation (it ships `vmrest` and `vmrun`). Without it the panel hides its VM pages. You can add it at any time. The panel never installs it for you: download it from the Broadcom support portal ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)), accept its licence there, install it, then run `sudo owohostctl install -vm-dir <VM directory>` (again).
 - An account that can use `sudo`.
 - Decide which user owns the VMs (usually your own) and which directory holds them.
 
@@ -106,7 +106,7 @@ For x64 systems with systemd such as Debian and Ubuntu. Run the commands below i
    sudo ./owohostctl install -vm-user <user who owns the VMs> -vm-dir <VM directory>
    ```
 
-   `-vm-dir` may be repeated. The installer asks which VM to protect (Enter to skip), starts the panel and prints the sign-in address. `owohostctl` is then in `/usr/local/bin`, so later use `sudo owohostctl …`.
+   The panel runs as the `-vm-user` account. `-vm-dir` may be repeated; leave it out without Workstation. With Workstation the installer asks which VM to protect (Enter to skip). It then starts the panel and prints the sign-in address. `owohostctl` is then in `/usr/local/bin`, so later use `sudo owohostctl …`.
 
 #### Option B: deploy from source
 
@@ -117,7 +117,7 @@ scripts/deploy-linux.sh -vm-dir /srv/vms    # first time
 scripts/deploy-linux.sh                     # later updates
 ```
 
-It builds the web pages and both programs (the version is the latest release plus the commit), runs `owohostctl install`, then `owohostctl doctor`. Safe to repeat: configuration and data are kept, a reinstall keeps the previous user and directories, and an old OwO! VM installation is migrated first. Arguments after the script name are passed to `install`.
+It builds the web pages and both programs (the version is the latest release plus the commit), runs `owohostctl install`, then `owohostctl doctor`. Safe to repeat: configuration and data are kept, a reinstall keeps the previous user, directories and autostart choice and restarts a running panel, and an old OwO! VM installation is migrated first. Arguments after the script name are passed to `install`.
 
 ### 3. Set up the vmrest account
 
@@ -165,6 +165,8 @@ sudo owohostctl autostart on|off    start at boot
 sudo owohostctl uninstall [-purge]  uninstall; data is kept unless -purge
 ```
 
+Without `-purge`, uninstalling also keeps `/var/lib/owohost-admin`: the key of the SSH certificate authority and the panel's WireGuard records. `-purge` deletes it for good. Either way `/etc/wireguard` stays, and WireGuard, the firewall and internal DNS keep running as they are set up.
+
 All commands and flags are on the panel's "CLI reference" page or in `owohostctl help`. Stopping, restarting or uninstalling the panel **does not affect running VMs**. Configuration changes apply after a restart, and `config set` offers to restart.
 
 Installed services:
@@ -193,10 +195,10 @@ The service accepts only the panel user and performs only the actions of those p
 
 ### Update and rollback (Linux)
 
-- **In the web page:** choose "Download and update" on the "Software update" page. The panel downloads and verifies, the root helper (`owohost-update.path`) verifies the signature and version again, replaces the panel and `owohostctl`, and restarts the panel; no root password needed. `sudo owohostctl autoapply off` turns the helper off; the page then only downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`; run it in a terminal, then `sudo owohostctl restart`.
+- **In the web page:** choose "Download and update" on the "Software update" page. The panel downloads and verifies, the root helper (`owohost-update.path`) verifies the signature and version again, replaces the panel and `owohostctl`, and restarts the panel; no root password needed. `sudo owohostctl autoapply off` turns the helper off; the page then only downloads and verifies and shows `sudo owohost apply-update -data /var/lib/owohost`; run it in a terminal, then `sudo systemctl restart owohost-admin owohost`.
 - **In a terminal:** `sudo owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
 - **Deployed from source:** pull the new code and run `scripts/deploy-linux.sh` again.
-- **Rollback:** `sudo owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update (`.previous` in `/usr/local/bin`), then `sudo owohostctl restart`; run it again to switch forward.
+- **Rollback:** `sudo owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update (`.previous` in `/usr/local/bin`) and restarts what was running; run it again to switch forward.
 
 How updates are verified is under [Software update](#software-update).
 
@@ -227,8 +229,8 @@ In `/etc/owohost/env`, `OWOHOST_LISTEN` is the address browsers use, `OWOHOST_LA
    sudo bash deploy/install.sh ./owohost <user who owns the VMs> <VM directory>
    ```
 
-   Several directories may be listed. The script can be run again and keeps an existing `/etc/owohost/env`.
-2. Set up the vmrest account, turn on the sign-in service, then start:
+   Several directories may be listed; without VMware Workstation leave them out. The script can be run again: it keeps an existing `/etc/owohost/env` and what you turned off (autostart, passwordless updates), and restarts the services that were running.
+2. Set up the vmrest account (only with Workstation), turn on the sign-in service, then start:
 
    ```sh
    sudo owohostctl admin off        # writes and starts owohost-admin, sign-in only
@@ -330,6 +332,8 @@ owohostctl autostart on|off    start after sign-in; off only disables the schedu
 owohostctl uninstall [-purge]  uninstall; data is kept unless -purge
 ```
 
+Uninstalling also removes the firewall service. If you ever ran `owohostctl admin on`, run it in a terminal opened with "Run as administrator".
+
 All commands and flags are on the panel's "CLI reference" page or in `owohostctl help`. Stopping, restarting or uninstalling the panel **does not affect running VMs**. Configuration changes apply after a restart, and `config set` offers to restart.
 
 ### Host access functions (Windows)
@@ -346,7 +350,7 @@ This installs the `OwOHostAdmin` service. Run it again after upgrading the panel
 
 - **In the web page:** choose "Download and update" on the "Software update" page; the panel downloads and verifies, replaces itself and `owohostctl`, and restarts; the page reloads.
 - **In a terminal:** `owohostctl update` shows the new version and release notes, then downloads, verifies, replaces and restarts after you confirm.
-- **Rollback:** `owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update, then `owohostctl restart`; run it again to switch forward.
+- **Rollback:** `owohostctl rollback` switches the panel and `owohostctl` back to the versions before the update and restarts the panel; run it again to switch forward.
 
 How updates are verified is under [Software update](#software-update).
 
@@ -462,7 +466,7 @@ The panel checks for the programs some pages need. When one is missing, the page
 
 | Component | Used by | When missing |
 |---|---|---|
-| VMware Workstation | Virtual machines, system images, virtual networks, scheduled tasks | These pages leave the sidebar and the overview says so. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl doctor` |
+| VMware Workstation | Virtual machines, system images, virtual networks, scheduled tasks | These pages leave the sidebar and the overview says so. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl install` again |
 | WireGuard (wireguard-tools, iptables, qrencode) | The WireGuard page | The page offers "Install WireGuard" |
 | dnsmasq (dnsmasq-base) | The internal DNS page | The page offers "Install dnsmasq" |
 | nftables | The firewall page (Linux) | The page offers "Install nftables" |
@@ -681,7 +685,7 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 
 | Symptom | Cause and fix |
 |---|---|
-| The sidebar has no "Virtual machines", "System images", "Virtual networks" or "Scheduled tasks" | VMware Workstation is not installed on the host. The overview and Settings → Components say where to get it; after installing, run `owohostctl doctor` |
+| The sidebar has no "Virtual machines", "System images", "Virtual networks" or "Scheduled tasks" | VMware Workstation is not installed on the host. The overview and Settings → Components say where to get it; after installing it, run `owohostctl install` again |
 | The WireGuard, internal DNS or firewall page only says it needs installing | The program it uses is missing. With apt, click "Install", confirm and enter your password again; otherwise run the command shown on the page on the host |
 | "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |

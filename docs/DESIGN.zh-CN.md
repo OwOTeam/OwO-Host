@@ -138,7 +138,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 宿主机上现有的 `owo-vm-production`、`owo-vm-test` 继续负责开机自启。它们显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。从面板开的虚拟机由 owohost-guests 在关机时兜底。
 
-安装脚本可重复执行。回退时换回上一版程序并重启 owohost，虚拟机不受影响。
+安装脚本可重复执行：重新安装会重启正在运行的服务，关掉的开机自启和免密更新仍然关着。更新、升级和回退都先重启 `owohost-admin`、再重启 `owohost`，各自只在原来运行时才重启，因为新面板可能要用旧辅助服务不认识的操作。虚拟机不受影响。
 
 ### 关键取舍
 
@@ -402,9 +402,9 @@ Windows 11 有单独的流程，见[Windows 11 自动安装](#windows-11-自动�
 
 两项都在“设置”页，要“系统”板块的管理权限，修改前要再输一次自己的密码。
 
-监听地址：可同时选 1 到 4 个本机或私有局域网地址（RFC 1918、IPv6 ULA，FR-076）；公网地址和“全部地址”在任何地方都不接受，包括命令行。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owohostctl config set listen` 会直接删掉它）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成，密钥不变。
+监听地址：可同时选 1 到 4 个本机或私有局域网地址（RFC 1918、IPv6 ULA，FR-076）；公网地址和“全部地址”在任何地方都不接受，包括命令行。改之前先试着绑定新地址；选择写入数据目录的 `listen.json`，并记下当时的 `-listen` 值，命令行的值一变它就作废（`owohostctl config set listen|port` 先接过正在使用的地址和端口，只改指定的那一项，再删掉它；试用期内则拒绝，并说明到什么时候）。面板重启到新地址后处于试用期：90 秒内在新地址上登录并点“保留”才生效，否则换回原来的地址再重启。启动时选定的地址已经不在（例如 DHCP 换了地址）就退回 `-listen`。自签证书缺少新地址时重新生成，密钥不变。
 
-vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废。创建后重启 vmrest 才生效：Linux 上只结束 `owohost-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owohostctl` 管理时结束它；其他情况提示手动重启。
+vmrest 账号：可以“创建新账号”或“使用已有账号”。创建时面板在伪终端里运行 `vmrest -C` 并回答提问；`vmrest -C` 总是改写运行者自己的 `vmrest.cfg`（Linux 为 `~/.vmrestCfg`）且不询问，所以已有账号时页面先确认。账号保存到数据目录的 `vmrest.json`（Windows 用 DPAPI 加密，Linux 为 0600），命令行或环境变量里的账号一变它就作废；`owohostctl vmrest-setup` 和 `config set vmrest-user|vmrest-password` 会删掉它，以最后设置的账号为准。创建后重启 vmrest 才生效：Linux 上只结束 `owohost-vmrest.service` 里的进程，由 systemd 拉起；Windows 上只在 vmrest 由 `owohostctl` 管理时结束它；其他情况提示手动重启。
 
 取舍：网页设置的密码只能放在面板数据目录里，不像 `/etc/owohost/env` 那样只有 root 能读；开启网页终端时从终端里也能读到。运行面板的用户本来就能直接控制这些虚拟机。面板自己不存登录密码，登录用这台主机的账户（FR-059）。
 
@@ -1234,7 +1234,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 |组件|检测|用于|安装|
 |---|---|---|---|
-|`vmware`|面板查找 `-vmrest` 指定的程序（Linux `vmrest`，Windows 默认安装路径），每次请求都重查，装好后不用重启面板。只在 `-source vmware` 时报告|虚拟机、系统镜像、虚拟网络、计划任务|从不。给出博通的下载说明，装好后运行 `owohostctl doctor` 启动 vmrest|
+|`vmware`|面板查找 `-vmrest` 指定的程序（Linux `vmrest`，Windows 默认安装路径），每次请求都重查，装好后不用重启面板。只在 `-source vmware` 时报告|虚拟机、系统镜像、虚拟网络、计划任务|从不。给出博通的下载说明，装好后再运行一次 `owohostctl install`|
 |`wireguard`|`wg`、`wg-quick`|WireGuard 页|`wireguard-tools iptables qrencode`|
 |`nftables`|`nft`|防火墙页（Linux）|`nftables`|
 |`smartmontools`|`smartctl`|硬盘健康|`smartmontools`|
@@ -1244,7 +1244,8 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |页面|缺组件的页面只显示标题和安装卡片，不显示其他控件；卡片先说明缺什么，再用字段列表（与 WireGuard 页的接口信息同一样式）写出“用于”和“软件包”；VMware 写成编号步骤，命令用共用的命令样式并附复制按钮；直接打开地址（含虚拟机子页）也一样。能在面板里安装的仍留在侧栏；VMware 和没有 apt 的组件从侧栏隐藏。概览在缺 VMware 时提示并隐藏 VMware 摘要；设置页隐藏 vmrest 账号和虚拟机目录卡片，“组件”卡片列出全部|
 |安装|先确认（列出要装的软件包），再次输入密码（5 分钟），特权服务运行 `apt-get update` 和 `apt-get install -y --no-install-recommends <软件包>`；已装好时不做任何事。Cockpit 的安装用同一个函数。按钮只给“主机访问”板块有管理权限的账户，其他人看到命令|
 |Linux 服务|owohost-vmrest 带 `ConditionFileIsExecutable=/usr/bin/vmrest`，owohost 只 `Wants=` 它；`stop-guests.sh` 找不到 vmrun 时直接退出。服务文件只在 `owohostctl install` 时写入，已装好的机器重新安装一次才换上|
-|体检|`owohostctl doctor` 在没有 Workstation 时报“警告”并给出下载方法，不再检查 vmrest|
+|安装|Workstation 是可选的。没有它时 `owohostctl install` 不问虚拟机目录和要保护的虚拟机，`owohost-guests` 里不写 `RequiresMountsFor`；装上后再运行一次 `install` 会补问|
+|体检|没有 Workstation 时 `owohostctl doctor` 把它列为可选组件，只作提示并说明怎么加上，不检查 vmrest 和虚拟机保护，也不影响总结果|
 
 |接口|作用|
 |---|---|
@@ -1495,12 +1496,12 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 |系统|做法|
 |---|---|
 |Windows|按用户安装在 `%LOCALAPPDATA%\OwOHost`（`bin`、`data`、`logs`、`config.json`），**不需要管理员权限**。一个隐藏的计划任务在该用户登录时运行 `owohostctl run-panel`，它是个很小的守护程序：启动并盯着 `owohost`（和可选的 `vmrest`），崩溃后按 2、4、8…最多 60 秒的间隔重启，输出写入 `logs\owohost.log`（5 MiB 轮转一份）。子进程放进作业对象，守护程序无论怎么结束，子进程都跟着结束，不会留下占着端口的孤儿|
-|Linux|沿用 `deploy/linux` 的三个 systemd 服务。`install` 把内嵌的 `install.sh` 和服务文件释放到临时目录运行，再写 `/etc/owohost/env`；启停走 `systemctl`，日志走 `journalctl`；需要 root|
-|配置|Windows 存 `config.json`，vmrest 密码用 DPAPI 加密（只有同一 Windows 用户能解）另存为 `config.secret`；Linux 改 `/etc/owohost/env`，只动自己管的键，注释和其他键原样保留，文件权限 0600|
-|计划任务|用 XML 定义登录触发器，当前用户创建不需要提升权限；任务带 `-root`，不依赖环境变量|
-|开机自启|`owohostctl autostart on\|off\|status`，安装时默认开启（`-autostart=false` 关闭）。Linux 对 `owohost` 和它依赖的 `owohost-vmrest` 做 `systemctl enable\|disable`，从不碰 `owohost-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
+|Linux|沿用 `deploy/linux` 的 systemd 服务。`install` 把内嵌的 `install.sh` 和服务文件释放到临时目录运行，再写 `/etc/owohost/env`，面板原来在运行就重启它；启停走 `systemctl`，日志走 `journalctl`；需要 root|
+|配置|Windows 存 `config.json`，vmrest 密码用 DPAPI 加密（只有同一 Windows 用户能解）另存为 `config.secret`；Linux 改 `/etc/owohost/env`，只动自己管的键，注释和其他键原样保留，文件权限 0600。值按需加引号，systemd 和 `owohostctl` 读回的内容完全一样；同一个键出现多次时都取最后一个|
+|计划任务|用 XML 定义登录触发器，当前用户创建不需要提升权限；任务带 `-root`，不依赖环境变量。优先级为 5：默认的 7 会让面板和 vmrest 低于正常优先级|
+|开机自启|`owohostctl autostart on\|off\|status`，安装时默认开启（`-autostart=false` 关闭）；重新安装沿用原来的选择，除非写了 `-autostart`。Linux 对 `owohost` 和它依赖的 `owohost-vmrest` 做 `systemctl enable\|disable`，从不碰 `owohost-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
 |状态|Windows 以守护程序的 pid 文件加进程映像名判断是否在运行，不解析本地化的 schtasks 输出；`status` 还会请求面板，说明是否需要登录|
-|更新|`owohost` 在守护程序下自更新后以状态 75 退出，守护程序立即重启它，不再自己拉起新进程（环境变量 `OWOHOST_SUPERVISED=1`）|
+|更新|`owohost` 在守护程序下自更新后以状态 75 退出，守护程序按最短间隔（2 秒）重启它，不再自己拉起新进程（环境变量 `OWOHOST_SUPERVISED=1`）|
 
 安全约束：
 
@@ -1508,6 +1509,8 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 - vmrest 密码不放命令行：从环境变量或交互输入读取，`config` 不显示它。
 - 监听局域网地址、数据来源和端口在写入前先校验；非法值不会写进配置。
 - `uninstall` 默认保留数据；`-purge` 才删密码、记录和备注，并要求确认（脚本里要加 `-yes`）。
+- Linux 上 `-purge` 还删除 `/var/lib/owohost-admin`（SSH 证书颁发机构的密钥、WireGuard 记录），询问前先说明；不带时说明这个目录保留。装着 `owohost-firewall`、`owohost-dns` 时保留其中的 `firewall.nft`、`dns.conf`，因为这两个服务开机要读。`/etc/wireguard` 从不删除。
+- Windows 上 `uninstall` 一并删除 `OwOHostAdmin` 服务和它的程序，带 `-purge` 时连记录一起删。这需要管理员权限；没有时在删除任何东西之前就拒绝。
 
 未做：Windows 系统服务（需要管理员，且服务账户看不到用户会话里的虚拟机）、开机未登录时自启（登录触发器要求有人登录）、从 GitHub 下载并升级 `owohostctl` 自己。
 

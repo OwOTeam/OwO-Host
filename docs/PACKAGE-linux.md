@@ -6,7 +6,7 @@ This is the Linux x64 build, for systemd systems such as Debian and Ubuntu. Run 
 
 ## Install as a system service (recommended)
 
-You need `sudo`. Managing VMs also needs VMware Workstation; without it the panel installs and runs with its VM pages hidden. Download Workstation yourself from the Broadcom support portal and accept its licence there; after installing it, run `sudo owohostctl doctor` to start vmrest.
+You need `sudo`. VMware Workstation is optional and only needed to manage VMs: without it, leave out `-vm-dir` and skip `vmrest-setup`; the VM pages stay hidden. To add it, download it yourself from the Broadcom support portal, accept its licence there, install it and run `sudo owohostctl install -vm-dir <VM directory>` again.
 
 ```sh
 sudo ./owohostctl install -vm-user <user who owns the VMs> -vm-dir <VM directory>
@@ -25,7 +25,7 @@ Sign in with an account on this host, the same username and password as for SSH:
 | `sudo owohostctl config` | Show and change configuration |
 | `sudo owohostctl entry` | Show the sign-in address; `reset` picks a new random entry |
 | `sudo owohostctl update` | Update the panel and `owohostctl` |
-| `sudo owohostctl rollback` | Switch back to the previous program |
+| `sudo owohostctl rollback` | Switch back to the previous program and restart what was running |
 
 To create or register VMs in the panel, also run `sudo owohostctl config set vm-dir <VM directory>`. The "New VM" wizard can then also install Windows 11 by itself, without a TPM; see "Installing Windows 11" in the project README. The panel listens on the LAN address only (Settings can pick up to four LAN addresses, IPv4 or IPv6; never a public one), over HTTPS with a self-signed certificate, so the browser warns the first time. Without the sign-in entry every path returns 404.
 
@@ -40,7 +40,7 @@ Optional functions need preparation on the host:
 | Nodes (linked panels) | Other panels on the LAN use the panel port; discovery uses UDP 8781, allowed automatically when the panel's firewall denies by default |
 | Cockpit shortcut | Appears when Cockpit (port 9090) is installed; otherwise install it from "Settings" or run `sudo apt install --no-install-recommends cockpit cockpit-packagekit cockpit-storaged` |
 
-The `deploy/` directory holds the systemd services and install script used by `owohostctl install`; use it only to install by hand: `sudo bash deploy/install.sh ./owohost <user who owns the VMs> <VM directory>`.
+The `deploy/` directory holds the systemd services and install script used by `owohostctl install`; use it only to install by hand: `sudo bash deploy/install.sh ./owohost <user who owns the VMs> [VM directory]`.
 
 ## Try it without installing
 

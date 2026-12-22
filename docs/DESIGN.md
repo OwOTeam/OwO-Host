@@ -137,7 +137,7 @@ Protected VMs are configured via `-protect <name>`, verified server-side. Force 
 
 Existing `owo-vm-production` and `owo-vm-test` units continue handling boot auto-start. Their `active` state does not prove the VM is running; the panel shows the live state reported by vmrest. VMs started from the panel are caught at host shutdown by `owohost-guests`.
 
-Install scripts are idempotent. Rollback restores the previous binary and restarts `owohost` without affecting running VMs.
+Install scripts are idempotent: a reinstall restarts what was running and keeps autostart and passwordless updates off when they were turned off. Update, upgrade and rollback restart `owohost-admin` first and `owohost` after it, each only if it was running: a new panel may ask for something an old helper does not know. Running VMs are not affected.
 
 ### Key Decisions
 
@@ -402,9 +402,9 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 
 Both live in Settings, require "System" management permission, and require elevation before editing.
 
-Listen address: one to four loopback or private LAN addresses at once (RFC 1918, IPv6 ULA, FR-076); public addresses and wildcard listeners are refused everywhere, the command line included. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen` deletes it directly). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate, with the same key, when missing the new IP.
+Listen address: one to four loopback or private LAN addresses at once (RFC 1918, IPv6 ULA, FR-076); public addresses and wildcard listeners are refused everywhere, the command line included. Attempts binding the new address before saving; persists choice in `listen.json` in the data dir alongside the CLI `-listen` value at the time so changing the CLI flag invalidates it (`owohostctl config set listen|port` first takes over the address and port in force, changes the one named, then deletes the file; while a trial runs it refuses and says until when). After restarting on the new address, the panel enters a trial: sign in on the new address and click "Keep" within 90 seconds, otherwise it reverts to the previous address and restarts. If a saved address is missing at startup (e.g. DHCP lease changed), falls back to `-listen`. Self-signed certs regenerate, with the same key, when missing the new IP.
 
-vmrest account: "Create new account" or "Use existing account." Creation runs `vmrest -C` inside a PTY and answers prompts; because `vmrest -C` always overwrites the caller's `vmrest.cfg` (`~/.vmrestCfg` on Linux) without asking, the UI confirms first when one exists. Credentials are saved in `vmrest.json` in the data dir (DPAPI-encrypted on Windows, 0600 on Linux) and invalidated if CLI flags or env vars change. Taking effect requires restarting vmrest: on Linux, kills only the process in `owohost-vmrest.service` so systemd restarts it; on Windows, kills vmrest only when managed by `owohostctl`; otherwise asks the operator to restart manually.
+vmrest account: "Create new account" or "Use existing account." Creation runs `vmrest -C` inside a PTY and answers prompts; because `vmrest -C` always overwrites the caller's `vmrest.cfg` (`~/.vmrestCfg` on Linux) without asking, the UI confirms first when one exists. Credentials are saved in `vmrest.json` in the data dir (DPAPI-encrypted on Windows, 0600 on Linux) and invalidated if CLI flags or env vars change; `owohostctl vmrest-setup` and `config set vmrest-user|vmrest-password` delete the file, so the account given last applies. Taking effect requires restarting vmrest: on Linux, kills only the process in `owohost-vmrest.service` so systemd restarts it; on Windows, kills vmrest only when managed by `owohostctl`; otherwise asks the operator to restart manually.
 
 Decision: passwords configured via web UI must live in the panel data dir rather than root-only `/etc/owohost/env`, and are readable from the web terminal when enabled — the panel user already has direct control over these VMs. The panel stores no login passwords of its own and authenticates against host OS accounts (FR-059).
 
@@ -1232,7 +1232,7 @@ The performance threshold table keeps one row per metric while a row fits its ca
 
 | Component | Detection | Used by | Install |
 |---|---|---|---|
-| `vmware` | The panel looks for the `-vmrest` program (Linux `vmrest`, Windows default install path) on every request, so Workstation installed later shows without a restart. Reported only with `-source vmware`. | Virtual machines, system images, virtual networks, scheduled tasks | Never. Links to Broadcom's download steps; after installing, run `owohostctl doctor` to start vmrest. |
+| `vmware` | The panel looks for the `-vmrest` program (Linux `vmrest`, Windows default install path) on every request, so Workstation installed later shows without a restart. Reported only with `-source vmware`. | Virtual machines, system images, virtual networks, scheduled tasks | Never. Links to Broadcom's download steps; after installing, run `owohostctl install` again. |
 | `wireguard` | `wg`, `wg-quick` | WireGuard page | `wireguard-tools iptables qrencode` |
 | `nftables` | `nft` | Firewall page (Linux) | `nftables` |
 | `smartmontools` | `smartctl` | Drive health | `smartmontools` |
@@ -1242,7 +1242,8 @@ The performance threshold table keeps one row per metric while a row fits its ca
 | Pages | A page whose component is missing shows only its title and the install card, none of its other controls; the card says what is missing, then lists "Used by" and "Packages" as facts (the style of the WireGuard interface facts), VMware as numbered steps, commands in the shared command style with a copy button; also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
 | Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only accounts with manage rights on Host access get the button; others see the command. |
 | Linux services | `owohost-vmrest` has `ConditionFileIsExecutable=/usr/bin/vmrest`; `owohost` only `Wants=` it; `stop-guests.sh` exits when vmrun is missing. Unit files are written only by `owohostctl install`, so installed hosts need it once more. |
-| Health check | Without Workstation `owohostctl doctor` reports a warning with where to download it and skips vmrest. |
+| Install | Workstation is optional. Without it `owohostctl install` asks for no VM directory and no protected VM, and `owohost-guests` gets no `RequiresMountsFor`. Running `install` again after adding Workstation asks for them. |
+| Health check | Without Workstation `owohostctl doctor` lists it as optional, for information only, says how to add it and skips vmrest and the protection check. The overall result is not affected. |
 
 | Endpoint | Purpose |
 |---|---|
@@ -1493,12 +1494,12 @@ Decision: CLI tool rather than web UI, because management is needed most when th
 | OS | Design |
 |---|---|
 | Windows | Installs per-user under `%LOCALAPPDATA%\OwOHost` (`bin`, `data`, `logs`, `config.json`), **no administrator rights needed**. A hidden scheduled task runs `owohostctl run-panel` at user logon as a lightweight supervisor: launches and watches `owohost` (and optional `vmrest`), restarting on crash with 2, 4, 8… up to 60 s backoff and logging to `logs\owohost.log` (5 MiB rotation, 1 backup). Child processes sit in a Job Object so exiting the supervisor always terminates children without leaving port-holding orphans. |
-| Linux | Uses the three systemd units from `deploy/linux`. `install` extracts embedded `install.sh` and unit files to a temp dir, runs them, writes `/etc/owohost/env`, manages via `systemctl`/`journalctl`; requires root. |
-| Config | Windows stores `config.json` and DPAPI-encrypts vmrest password into `config.secret` (decryptable only by the same Windows user); Linux updates `/etc/owohost/env` preserving comments and foreign keys at mode `0600`. |
-| Scheduled task | Defined via XML logon trigger created by the current user without elevation; task passes `-root` without relying on env vars. |
-| Autostart | `owohostctl autostart on\|off\|status`, enabled by default on install (`-autostart=false` disables). Linux toggles `systemctl enable\|disable` on `owohost` and `owohost-vmrest`, never touching `owohost-guests` (host shutdown hook is independent); Windows enables/disables the logon task (boot triggers need admin, so unattended start requires Windows auto-logon). State read from systemd and task XML `<Enabled>`. |
+| Linux | Uses the systemd units from `deploy/linux`. `install` extracts embedded `install.sh` and unit files to a temp dir, runs them, writes `/etc/owohost/env`, then restarts the panel if it was running; manages via `systemctl`/`journalctl`; requires root. |
+| Config | Windows stores `config.json` and DPAPI-encrypts vmrest password into `config.secret` (decryptable only by the same Windows user); Linux updates `/etc/owohost/env` preserving comments and foreign keys at mode `0600`. Values are quoted so that systemd and `owohostctl` read back the same text; for a repeated key both use the last. |
+| Scheduled task | Defined via XML logon trigger created by the current user without elevation; task passes `-root` without relying on env vars. Priority 5: the default 7 would run the panel and vmrest below normal. |
+| Autostart | `owohostctl autostart on\|off\|status`, enabled by default on install (`-autostart=false` disables); a reinstall keeps the earlier choice unless `-autostart` is given. Linux toggles `systemctl enable\|disable` on `owohost` and `owohost-vmrest`, never touching `owohost-guests` (host shutdown hook is independent); Windows enables/disables the logon task (boot triggers need admin, so unattended start requires Windows auto-logon). State read from systemd and task XML `<Enabled>`. |
 | Status | Windows checks supervisor PID file + process image name instead of parsing localized `schtasks` output; `status` also probes the panel and notes whether sign-in is required. |
-| Update | When supervised, `owohost` exits with code 75 after self-updating so the supervisor restarts it immediately without spawning a detached process (`OWOHOST_SUPERVISED=1`). |
+| Update | When supervised, `owohost` exits with code 75 after self-updating so the supervisor restarts it after its shortest pause (2 s) without spawning a detached process (`OWOHOST_SUPERVISED=1`). |
 
 Security constraints:
 
@@ -1506,6 +1507,8 @@ Security constraints:
 - vmrest password is never passed on the command line: read from env var or interactive prompt, hidden in `config`.
 - Listen LAN address, source and port are validated before writing; invalid values are rejected.
 - `uninstall` keeps data by default; `-purge` removes secrets, logs and notes after confirmation (`-yes` in scripts).
+- On Linux `-purge` also deletes `/var/lib/owohost-admin` (SSH certificate authority key, WireGuard records) and says so before asking; without it the output says the folder stays. `firewall.nft` and `dns.conf` in it stay while `owohost-firewall` and `owohost-dns` are installed, because those services read them at boot. `/etc/wireguard` is never deleted.
+- On Windows `uninstall` also removes the `OwOHostAdmin` service and its program, and with `-purge` its records. That needs administrator rights; without them it refuses before removing anything.
 
 Out of scope: Windows system service (needs admin and service account cannot see user-session VMs), pre-login Windows autostart, self-updating `owohostctl` from GitHub.
 

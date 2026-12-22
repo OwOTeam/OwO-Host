@@ -6,7 +6,7 @@ This is the Windows x64 build, for Windows 10 and 11. Run the commands in PowerS
 
 ## Install to run in the background (recommended)
 
-Managing VMs needs VMware Workstation Pro, downloaded yourself from the Broadcom support portal where you accept its licence; without it the panel still works with its VM pages hidden. No administrator rights are needed; install with the account you normally run VMs with.
+VMware Workstation Pro is optional and only needed to manage VMs: download it yourself from the Broadcom support portal, where you accept its licence. Without it the VM pages stay hidden; after adding it, run the command below again. No administrator rights are needed; install with the account you normally run VMs with.
 
 ```powershell
 .\owohostctl.exe install -source vmware -manage-vmrest
@@ -25,7 +25,8 @@ The installer asks for the vmrest address and a VM to protect; press Enter for t
 | `owohostctl config` | Show and change configuration |
 | `owohostctl entry` | Show the sign-in address; `reset` picks a new random entry |
 | `owohostctl update` | Update the panel and `owohostctl` |
-| `owohostctl rollback` | Switch back to the previous program |
+| `owohostctl rollback` | Switch back to the previous program and restart the panel |
+| `owohostctl uninstall` | Uninstall; add `-purge` to delete the data too. After `admin on`, run it in a terminal opened with "Run as administrator" |
 
 To create or register VMs in the panel, also run `owohostctl config set vm-dir D:\VMs` (use your directory). The "New VM" wizard can then also install Windows 11 by itself, without a TPM; see "Installing Windows 11" in the project README. The panel listens on the LAN address only (Settings can pick up to four LAN addresses, IPv4 or IPv6; never a public one), over HTTPS with a self-signed certificate, so the browser warns the first time; without the sign-in entry every path returns 404; if another computer cannot open it, check Windows Firewall. Pairing with other panels on the LAN ("Nodes") uses the panel port; discovery uses UDP 8781, allow it in Windows Firewall if needed. With an NVIDIA GPU the overview shows video memory. The firewall page needs `owohostctl admin on` run once in a terminal opened with "Run as administrator".
 

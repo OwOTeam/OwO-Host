@@ -84,7 +84,7 @@
 
 ### 1. 准备
 
-- 宿主机上装好 VMware Workstation（自带 `vmrest`、`vmrun`）。没装也能安装面板，只是虚拟机相关页面会隐藏；面板不会替你装 Workstation，请到博通支持门户下载（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)），自己同意许可后安装，再运行 `sudo owohostctl doctor` 启动 vmrest。
+- 可选，管理虚拟机才需要：VMware Workstation（自带 `vmrest`、`vmrun`）。没装时面板隐藏虚拟机相关页面，以后随时可以加上。面板不会替你安装，请到博通支持门户下载（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)），自己同意许可后安装，再（重新）运行 `sudo owohostctl install -vm-dir <虚拟机所在目录>`。
 - 一个能用 `sudo` 的账户。
 - 想好两件事：虚拟机归哪个用户所有（通常就是你自己的用户），以及虚拟机放在哪个目录。
 
@@ -106,7 +106,7 @@
    sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
    ```
 
-   `-vm-dir` 可以写多次。安装过程中会问要保护的虚拟机（可直接回车），最后启动面板并打印登录地址。装好后 `owohostctl` 在 `/usr/local/bin` 里，之后直接用 `sudo owohostctl …`。
+   面板以 `-vm-user` 指定的用户运行。`-vm-dir` 可以写多次，没装 Workstation 就不写。装了 Workstation 时会问要保护的虚拟机（可直接回车）。最后启动面板并打印登录地址。装好后 `owohostctl` 在 `/usr/local/bin` 里，之后直接用 `sudo owohostctl …`。
 
 #### 方式 B：从源码一键部署
 
@@ -117,7 +117,7 @@ scripts/deploy-linux.sh -vm-dir /srv/vms    # 第一次
 scripts/deploy-linux.sh                     # 以后更新
 ```
 
-它依次构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor` 体检。可以反复运行：配置和数据都保留，重新安装沿用上次的用户和目录，OwO! VM 的旧安装会先迁移。脚本后面的参数原样交给 `install`。
+它依次构建网页和两个程序（版本记为最近的发布加提交号），运行 `owohostctl install`，最后运行 `owohostctl doctor` 体检。可以反复运行：配置和数据都保留，重新安装沿用上次的用户、目录和自启设置，并重启正在运行的面板；OwO! VM 的旧安装会先迁移。脚本后面的参数原样交给 `install`。
 
 ### 3. 设置 vmrest 账号
 
@@ -165,6 +165,8 @@ sudo owohostctl autostart on|off    开机自启
 sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
 ```
 
+不带 `-purge` 卸载时，`/var/lib/owohost-admin` 也会保留，里面有 SSH 证书颁发机构的密钥和面板的 WireGuard 记录；带 `-purge` 会永久删除它。两种情况都保留 `/etc/wireguard`，WireGuard、防火墙和内网 DNS 按现有设置继续运行。
+
 完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
 
 安装后有这些服务：
@@ -193,10 +195,10 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 
 ### 更新与回退（Linux）
 
-- **在网页里**：“软件更新”页点“下载并更新”。面板下载并验证，root 辅助服务（`owohost-update.path`）再次验证签名和版本后替换面板和 `owohostctl`，再重启面板，全程不用输 root 密码。关掉这个辅助服务用 `sudo owohostctl autoapply off`，此后页面只下载并验证，再给出 `sudo owohost apply-update -data /var/lib/owohost`，在终端里运行后 `sudo owohostctl restart`。
+- **在网页里**：“软件更新”页点“下载并更新”。面板下载并验证，root 辅助服务（`owohost-update.path`）再次验证签名和版本后替换面板和 `owohostctl`，再重启面板，全程不用输 root 密码。关掉这个辅助服务用 `sudo owohostctl autoapply off`，此后页面只下载并验证，再给出 `sudo owohost apply-update -data /var/lib/owohost`，在终端里运行后，再运行 `sudo systemctl restart owohost-admin owohost`。
 - **在终端里**：`sudo owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
 - **从源码部署的**：拉取新代码后再运行一次 `scripts/deploy-linux.sh`。
-- **回退**：`sudo owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本（`/usr/local/bin` 里的 `.previous`），再 `sudo owohostctl restart`；再运行一次又换回来。
+- **回退**：`sudo owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本（`/usr/local/bin` 里的 `.previous`），并重启正在运行的服务；再运行一次又换回来。
 
 更新的验证过程见[软件更新](#软件更新)。
 
@@ -227,8 +229,8 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
    sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>
    ```
 
-   可以列多个目录。脚本可重复运行，已有的 `/etc/owohost/env` 会保留。
-2. 设置 vmrest 账号，开启登录服务，再启动：
+   可以列多个目录，没装 VMware Workstation 就不写。脚本可重复运行：保留已有的 `/etc/owohost/env` 和你关掉的项目（开机自启、免密更新），并重启正在运行的服务。
+2. 设置 vmrest 账号（装了 Workstation 才需要），开启登录服务，再启动：
 
    ```sh
    sudo owohostctl admin off        # 写入并启动 owohost-admin，只做登录
@@ -330,6 +332,8 @@ owohostctl autostart on|off    登录后自启；off 只是禁用计划任务，
 owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记录、备注一起删
 ```
 
+卸载会一并删除防火墙服务。运行过 `owohostctl admin on` 的，要在“以管理员身份运行”的终端里卸载。
+
 完整的命令和参数见面板里的“命令行手册”页，或 `owohostctl help`。停止、重启、卸载面板**不影响运行中的虚拟机**。改完配置后重启面板才生效，`config set` 会问你要不要现在重启。
 
 ### 主机访问功能（Windows）
@@ -346,7 +350,7 @@ owohostctl admin on
 
 - **在网页里**：“软件更新”页点“下载并更新”，面板下载并验证，替换自己和 `owohostctl`，然后重启，页面自动刷新。
 - **在终端里**：`owohostctl update`，显示新版本和更新说明，确认后下载、验证、替换并重启。
-- **回退**：`owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本，再 `owohostctl restart`；再运行一次又换回来。
+- **回退**：`owohostctl rollback` 把面板和 `owohostctl` 换回更新前的版本，并重启面板；再运行一次又换回来。
 
 更新的验证过程见[软件更新](#软件更新)。
 
@@ -462,7 +466,7 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 
 | 组件 | 用于 | 没有时 |
 |---|---|---|
-| VMware Workstation | 虚拟机、系统镜像、虚拟网络、计划任务 | 这几页从侧栏隐藏，概览给出提示。面板不会替你安装：到博通支持门户下载，自己同意许可后安装，再运行 `owohostctl doctor` |
+| VMware Workstation | 虚拟机、系统镜像、虚拟网络、计划任务 | 这几页从侧栏隐藏，概览给出提示。面板不会替你安装：到博通支持门户下载，自己同意许可后安装，再运行一次 `owohostctl install` |
 | WireGuard（wireguard-tools、iptables、qrencode） | WireGuard 页 | 页面显示“安装 WireGuard” |
 | dnsmasq（dnsmasq-base） | 内网 DNS 页 | 页面显示“安装 dnsmasq” |
 | nftables | 防火墙页（Linux） | 页面显示“安装 nftables” |
@@ -681,7 +685,7 @@ owohost rollback                           换回更新前的程序
 
 | 现象 | 原因与做法 |
 |---|---|
-| 侧栏没有“虚拟机”“系统镜像”“虚拟网络”“计划任务” | 宿主机没装 VMware Workstation。概览和“设置 → 组件”里有下载说明，装好后运行 `owohostctl doctor` |
+| 侧栏没有“虚拟机”“系统镜像”“虚拟网络”“计划任务” | 宿主机没装 VMware Workstation。概览和“设置 → 组件”里有下载说明，装好后再运行一次 `owohostctl install` |
 | WireGuard、内网 DNS、防火墙页面只显示“需要先安装” | 缺少对应的程序；有 apt 时点“安装”，确认并再输一次密码即可，否则复制页面上的命令到宿主机运行 |
 | 页面“尚未配置 VMware 数据源” | 面板启动时没有用 `-source vmware`；装成服务的不会出现 |
 | 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |

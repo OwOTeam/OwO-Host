@@ -6,7 +6,7 @@
 
 ## 安装为系统服务（推荐）
 
-需要 `sudo` 权限。管理虚拟机还要装好 VMware Workstation；没装也能安装和使用面板，虚拟机相关页面会隐藏。Workstation 请自己到博通支持门户下载并同意许可，装好后运行 `sudo owohostctl doctor` 启动 vmrest。
+需要 `sudo` 权限。VMware Workstation 是可选的，管理虚拟机才需要：没装时不写 `-vm-dir`，也不用运行 `vmrest-setup`，虚拟机相关页面会隐藏。需要时自己到博通支持门户下载并同意许可，装好后再运行一次 `sudo owohostctl install -vm-dir <虚拟机所在目录>`。
 
 ```sh
 sudo ./owohostctl install -vm-user <虚拟机所属用户> -vm-dir <虚拟机所在目录>
@@ -25,7 +25,7 @@ sudo owohostctl url               # 打印登录地址（带登录入口）
 | `sudo owohostctl config` | 查看和修改配置 |
 | `sudo owohostctl entry` | 显示登录地址；`reset` 换一个随机入口 |
 | `sudo owohostctl update` | 更新面板和 `owohostctl` |
-| `sudo owohostctl rollback` | 换回更新前的程序 |
+| `sudo owohostctl rollback` | 换回更新前的程序，并重启正在运行的服务 |
 
 要在面板里新建或登记虚拟机，再运行 `sudo owohostctl config set vm-dir <虚拟机所在目录>`。设好后，“新建虚拟机”向导也能自动安装 Windows 11（不带 TPM），见项目 README 的“安装 Windows 11”。面板只监听局域网地址（设置页可选最多 4 个局域网地址，IPv4、IPv6 都行，从不监听公网地址），并使用 HTTPS，证书是自签的，浏览器第一次会警告。不带登录入口打开任何路径都是 404。
 
@@ -38,7 +38,7 @@ sudo owohostctl url               # 打印登录地址（带登录入口）
 | 节点（面板互联） | 局域网里的其他面板走面板端口；自动发现用 UDP 8781，面板的防火墙默认拒绝时会自动放行 |
 | Cockpit 快捷入口 | 装了 Cockpit（9090 端口）就会出现；没装时可在“设置”页一键安装，或运行 `sudo apt install --no-install-recommends cockpit cockpit-packagekit cockpit-storaged` |
 
-`deploy/` 目录是 `owohostctl install` 用的 systemd 服务和安装脚本，只在想手动安装时用：`sudo bash deploy/install.sh ./owohost <虚拟机所属用户> <虚拟机所在目录>`。
+`deploy/` 目录是 `owohostctl install` 用的 systemd 服务和安装脚本，只在想手动安装时用：`sudo bash deploy/install.sh ./owohost <虚拟机所属用户> [虚拟机所在目录]`。
 
 ## 不安装，先看看
 
