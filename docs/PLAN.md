@@ -368,4 +368,4 @@ Design: [DESIGN.md](DESIGN.md#internal-dns-fr-079).
 
 2026-12-22: implemented with unit, helper, API and browser tests; the helper also passed in an isolated network with real dnsmasq and nftables. Open: the acceptance on a test machine described above. Released with v0.14.0; govulncheck and npm audit found no vulnerabilities. A reverse proxy for internal services is a separate requirement, to be designed once this is in use.
 
-2026-12-22, M69: implemented; unit, helper, API and browser tests passed. Open: trying it on a real host.
+2026-12-22, M69: implemented; unit, helper, API and browser tests passed. Open: trying it on a real host. Released with v0.15.0.
