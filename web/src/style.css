@@ -1718,7 +1718,7 @@ main.login {
 }
 
 /* Icon rail: always at tablet widths, and on wider screens when the sidebar is collapsed.
-   The name shows beside the icon on hover or keyboard focus. */
+   The name shows beside the icon on hover or keyboard focus. In a low window the rail scrolls. */
 @media (min-width: 650px) {
   .rail {
     --side: 56px;
@@ -1746,22 +1746,24 @@ main.login {
     align-items: center;
     gap: var(--s2);
     padding-inline: 0;
-    overflow: visible;
+    scrollbar-width: thin;
   }
   .rail .nav-group + .nav-group {
     padding-top: var(--s2);
     border-top: 1px solid var(--line);
   }
   .rail :is(.side a, .side-toggle, .side-more) {
-    position: relative;
     justify-content: center;
     width: 40px;
     padding: var(--s2);
+    outline-offset: -3px; /* inside the icon, or the rail's edge cuts the focus ring */
   }
   .rail :is(.side a, .side-toggle, .side-more) span {
-    position: absolute;
-    left: calc(100% + var(--s3));
-    top: 50%;
+    /* Fixed, so the scrolling rail does not clip it; useRailLabels sets --label-y to the icon's middle.
+       The clamp keeps it whole when the icon is half scrolled away. */
+    position: fixed;
+    left: calc(var(--side) + var(--s1));
+    top: clamp(var(--head) + 1.1em, var(--label-y, 0px), 100vh - 1.1em);
     translate: 0 -50%;
     padding: var(--s1) var(--s3);
     white-space: nowrap;

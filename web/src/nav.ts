@@ -80,3 +80,29 @@ export function useCurrentFirst(nav: RefObject<HTMLElement | null>, changed: str
     return () => watch.disconnect();
   }, [nav, changed]);
 }
+
+/**
+ * Keeps the names beside the icon rail level with their icons. The rail scrolls when the window is low,
+ * which would clip anything inside it, so the names are fixed to the window and need to be told where to go.
+ * Runs when `shown` changes, as the navigation comes and goes with the session.
+ */
+export function useRailLabels(nav: RefObject<HTMLElement | null>, shown: boolean) {
+  useEffect(() => {
+    const rail = nav.current;
+    if (!rail) return;
+    const place = () => {
+      for (const item of rail.querySelectorAll<HTMLElement>("a, button")) {
+        const box = item.getBoundingClientRect();
+        item.style.setProperty("--label-y", `${box.top + box.height / 2}px`);
+      }
+    };
+    const events = ["scroll", "pointerover", "focusin"];
+    events.forEach((name) => rail.addEventListener(name, place, { passive: true }));
+    const watch = new ResizeObserver(place);
+    watch.observe(rail);
+    return () => {
+      events.forEach((name) => rail.removeEventListener(name, place));
+      watch.disconnect();
+    };
+  }, [nav, shown]);
+}

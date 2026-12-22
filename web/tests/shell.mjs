@@ -92,6 +92,53 @@ try {
   await link.focus();
   await opacity("1");
 
+  // Low window: the rail scrolls, so mouse and keyboard reach every icon and button, and each name
+  // still shows whole beside its icon.
+  const railItem = (item) =>
+    item.evaluate(async (el) => {
+      const name = el.querySelector("span");
+      await Promise.all(name.getAnimations().map((a) => a.finished));
+      const icon = el.getBoundingClientRect();
+      const label = name.getBoundingClientRect();
+      const middle = (r) => r.top + r.height / 2;
+      // Names ignore the pointer; let them take it for a moment to see whether anything clips or covers them.
+      name.style.pointerEvents = "auto";
+      const whole = [label.left + 3, label.right - 3].every((x) =>
+        [label.top + 3, label.bottom - 3].every((y) => name.contains(document.elementFromPoint(x, y))));
+      name.style.pointerEvents = "";
+      return {
+        reached: el.contains(document.elementFromPoint(icon.left + icon.width / 2, middle(icon))),
+        level: Math.abs(middle(icon) - middle(label)) <= 1,
+        beside: label.left >= icon.right,
+        whole: whole && getComputedStyle(name).opacity === "1",
+      };
+    });
+  const good = { reached: true, level: true, beside: true, whole: true };
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.getByRole("button", { name: "收起侧栏" }).click();
+  for (const [width, height] of [[1440, 900], [1440, 600], [1023, 600], [768, 600]]) {
+    await page.setViewportSize({ width, height });
+    const items = await page.locator("#side-nav :is(a, button):visible").all();
+    if (height === 600)
+      assert(await page.locator("#side-nav").evaluate((el) => el.scrollHeight > el.clientHeight), "the rail overflows, or this checks nothing");
+    for (const item of items) {
+      await item.hover();
+      assert.deepEqual(await railItem(item), good, `${width}x${height}, mouse on ${await item.innerText()}`);
+    }
+    await page.mouse.move(width / 2, height / 2);
+    await items[0].focus();
+    // Step out and back in, so the browser counts it as keyboard focus.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    for (const item of items) {
+      assert(await item.evaluate((el) => el === document.activeElement), `${width}x${height}: Tab reaches ${await item.innerText()}`);
+      assert.deepEqual(await railItem(item), good, `${width}x${height}, keyboard on ${await item.innerText()}`);
+      await page.keyboard.press("Tab");
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.getByRole("button", { name: "展开侧栏" }).click();
+
   // Overview at 1100px: the four metric cards keep a readable width.
   await page.setViewportSize({ width: 1100, height: 900 });
   await page.goto(base + "/");

@@ -17,6 +17,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 ### Fixed
 
 - Building the web UI from source on Windows no longer fails because `Needs.tsx` and `needs.ts` differ only in case.
+- Collapsed sidebar and tablet widths: when the window is too low for all the icons, the icon rail now scrolls, so the lowest icons and the expand button can be reached. Names still show beside the icons.
 
 ## v0.12.0 — 2026-12-21
 

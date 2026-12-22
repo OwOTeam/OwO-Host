@@ -32,7 +32,7 @@ import { Images } from "./Images";
 import { useManage } from "./manageApi";
 import { missing, useNeeds } from "./needs";
 import { NeedPage } from "./NeedViews";
-import { followLinks, go, useCurrentFirst, usePath, useStartOfPage } from "./nav";
+import { followLinks, go, useCurrentFirst, usePath, useRailLabels, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
 import { Overview } from "./Overview";
@@ -642,6 +642,7 @@ function App() {
   useUsbChanges(shown && (!!session?.user?.super || levelRank[session?.permissions?.monitor ?? "none"] > 0));
   const nav = useRef<HTMLElement>(null);
   useCurrentFirst(nav, `${path} ${visible.length} ${shown}`);
+  useRailLabels(nav, shown);
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];

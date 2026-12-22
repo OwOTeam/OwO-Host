@@ -1405,7 +1405,7 @@ NFR-07 Accessibility: body contrast ≥ 4.5:1; status never color-only; touch ta
 | Width | Navigation |
 |---|---|
 | ≥ 1024 px | 216 px left sidebar flush with top bar, group headings and labels, 32 px items; footer toggle collapses to 56 px icon rail and persists choice |
-| 650–1023 px | 56 px left icon rail; shows labels on hover/focus to the right, dividers between groups |
+| 650–1023 px | 56 px left icon rail; shows labels on hover/focus to the right, dividers between groups. In a low window the rail scrolls (also when collapsed at ≥ 1024 px); labels stay outside it, unclipped |
 | < 650 px | Brand in top bar, horizontally scrollable nav row right underneath, fixed height regardless of page length; active item scrolls first and trailing items display cleanly; breadcrumbs hidden |
 
 Overview metric cards and trend charts auto-flow by content width: ≥ ~240 px per metric card and ≥ ~384 px per chart, fitting as many per row as possible with the last row stretching evenly (metric count varies with GPUs, etc.).
