@@ -3,6 +3,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useElevation } from "./Elevate";
+import { failure } from "./failure";
 import { fmt, t, withNote } from "./i18n";
 import { Notice, PageHeader, TerminalOff } from "./ui";
 import "./terminal.css";
@@ -38,7 +39,6 @@ const openErrors: Record<string, string> = {
   keyMissing: t.termErrKeyMissing,
   hostKeyChanged: t.termErrChanged,
   notFound: t.termErrNotFound,
-  loginRequired: t.sessionExpired,
 };
 const endings: Record<string, string> = {
   exited: t.termEndExited,
@@ -309,8 +309,9 @@ export function Terminal() {
     return c ? c.name : id;
   }
 
-  async function open(chosen = target) {
-    if (!chosen || opening || tabs.length >= MAX_TABS) return;
+  /** replacing: the caller has just closed a tab, which tabs still counts here. */
+  async function open(chosen = target, replacing = false) {
+    if (!chosen || opening || (tabs.length >= MAX_TABS && !replacing)) return;
     setOpening(true);
     setMessage(t.termOpening);
     const box = stage.current?.getBoundingClientRect();
@@ -353,7 +354,7 @@ export function Terminal() {
           continue;
         }
         if (body.error === "tooMany") return setMessage(fmt(t.termErrTooMany, { n: body.max ?? MAX_TABS }));
-        return setMessage(openErrors[body.error] ?? t.apiError);
+        return setMessage(failure(body.error, openErrors));
       }
     } catch {
       setMessage(t.apiError);
@@ -479,7 +480,7 @@ export function Terminal() {
                     type="button"
                     onClick={() => {
                       close(current);
-                      void open(current.target);
+                      void open(current.target, true);
                     }}
                   >
                     {t.termReconnect}

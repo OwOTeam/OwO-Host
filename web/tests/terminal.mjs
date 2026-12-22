@@ -124,6 +124,16 @@ try {
   await status.getByText("已结束 · 程序已退出").waitFor({ timeout: 10000 });
   await status.getByRole("button", { name: "重新连接" }).waitFor();
   await accessible("terminal");
+  // Reconnecting replaces the ended tab, also when no more could be opened.
+  for (let n = 2; n <= 4; n++) {
+    await page.getByRole("button", { name: "新建终端" }).click();
+    await page.getByRole("tab").nth(n - 1).waitFor();
+  }
+  await page.getByRole("tab").first().click();
+  await status.getByRole("button", { name: "重新连接" }).click();
+  await page.locator(".term-bar").getByRole("button", { name: "新建终端", disabled: true }).waitFor();
+  await page.getByRole("tab").nth(3).waitFor();
+  await status.getByText(/已连接 · 本机/).waitFor();
 
   // Keys: generate one, download its private key once, and put it in authorized_keys.
   await nav.getByRole("link", { name: "连接与密钥" }).click();

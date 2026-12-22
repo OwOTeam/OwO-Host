@@ -370,7 +370,12 @@ export function Logs() {
   const [unit, setUnit] = useState("");
   const [text, setText] = useState("");
   const [applied, setApplied] = useState({ priority: "", unit: "", text: "" });
-  useEffect(() => setApplied({ priority: "", unit: "", text: "" }), [kind]);
+  useEffect(() => {
+    setPriority("");
+    setUnit("");
+    setText("");
+    setApplied({ priority: "", unit: "", text: "" });
+  }, [kind]);
   const current = kinds.find((k) => k.id === kind)!;
   const filtered = kind === "system" || kind === "kernel";
   const params = new URLSearchParams({ range });

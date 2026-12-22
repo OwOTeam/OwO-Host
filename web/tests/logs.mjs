@@ -109,6 +109,9 @@ try {
   assert(asked.some((a) => a.startsWith("system?") && a.includes("priority=3") && a.includes("unit=ssh.service") && a.includes("q=fail")), asked.join(" "));
   await tab("内核").click();
   await page.getByText("这段时间没有记录。").waitFor();
+  // The filter belongs to the log it was set for: the fields are empty when the list is unfiltered.
+  assert.equal(await page.getByLabel("级别").inputValue(), "");
+  assert.equal(await page.getByLabel("关键字").inputValue(), "");
   await tab("软件包变更").click();
   await page.getByRole("cell", { name: "libegl1 1.7.0-1+b2" }).waitFor();
   await tab("开机记录").click();
