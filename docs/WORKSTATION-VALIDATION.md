@@ -251,3 +251,11 @@ Ubuntu 26.04, test build v0.17.0-test.2 over v0.16.0.
 - **Firewall**, the helper's code with real nftables in a separate network namespace, IPv4 and IPv6: deny by default kept SSH and the panel open, a change that was not confirmed was taken back in time, rules flushed by the distribution's `nftables.conf` were reported as missing and worked again after loading the panel's file. No reboot.
 - **WireGuard**, in the same way with real tunnels: a gateway whose LAN is on a VLAN adapter, a changed IPv6 network on a running interface, taking over a file edited by hand, and refusing a network the host is on.
 - **VMware**, the panel's VM code with real `vmrun` and `vmware-vdiskmanager` on a blank VM of 4 GB that was not registered: a VM or snapshot with a linked clone is not deleted, even when the clone is not in the list; full clone, grow, defragment, compact; snapshot and revert of a running VM.
+
+On test VMs, the same build and then the repaired programs:
+
+- **Debian 13 without Workstation**, created and started in the panel: installing, signing in, an upgrade and rolling back and forth. A package installation went on while the panel and its helper restarted. After a reboot with the `nftables` service on, the panel's firewall rules were in force. The panel followed a changed address after about a minute, without a restart. A Wake-on-LAN task sent its packet at the planned minute.
+- **A real USB drive** in that VM with FAT, btrfs, LUKS, LVM and swap: mounting and unmounting, a drive in use is not ejected, ejecting.
+- **Windows 11 without Workstation**, installed by the panel's unattended setup: installing, signing in, rolling back, the firewall service with its folder permissions, rules with Chinese comments, a trial taken back, uninstalling. 49 of 54 Go test packages passed. The others hold tests that expect Linux, one that is too tight for a slow machine, and one where Windows reports a closed UDP port as unknown.
+
+Found and repaired: a scripted installation left the new panel stopped; on Windows the first installation could fail while the system scanned the program, `uninstall` could not delete itself, and `rollback` without an earlier version stopped the panel.

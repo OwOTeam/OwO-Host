@@ -398,8 +398,8 @@ The panel manages the host first; VMware Workstation is optional. Two audits of 
 |---|---|---|
 | M72 Hardening | — | Sessions, permissions, the privileged service, firewall, WireGuard, updates, linked clones and long disk work, schedules and alerts, `.vmx` encodings, optional VMware. Unit, race, helper, API and browser tests; then the checks on real hosts below |
 
-2026-12-22: implemented; unit, race, helper, API and browser tests passed on a Linux development machine. Not released. Checked on a real Linux host as well, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#hardening-2026-12-22). Still to do on real systems, on test machines and test VMs only:
+2026-12-22: implemented; unit, race, helper, API and browser tests passed on a Linux development machine. Released with v0.17.0. Checked on a real Linux host, a Debian VM and a Windows 11 VM, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#hardening-2026-12-22). Still to do, on test machines and test VMs only:
 
-- Linux: installing on a host without Workstation; an update during a package installation; firewall rules after a real reboot with the `nftables` service on; USB drives with btrfs and LUKS; a changed DHCP address; a Wake-on-LAN task without Workstation.
-- Windows: folder permissions of the firewall service, rules with Chinese comments, messages on a Chinese system, uninstalling after `admin on`, `.vmx` files in a Chinese encoding.
+- Linux: a new address from the DHCP server itself, and a machine really woken by Wake-on-LAN.
+- Windows: messages on a Chinese system, `.vmx` files in a Chinese encoding, everything about VMs with Workstation installed.
 - VMware: compacting and growing a disk for longer than 10 minutes, reverting a running VM without a false alert.
