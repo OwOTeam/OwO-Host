@@ -51,7 +51,7 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 			result = "saveFailed"
 		}
 		// Every try is journaled: a run of wrong codes is someone guessing.
-		record.Add(journal.Entry{Client: clientAddress(r), User: "peer", Kind: "peer", VM: req.Name, Action: "pairRequest", Detail: req.URL, Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: "peer", Kind: "peer", VM: req.Name, Action: "pairRequest", Detail: peer.Origin(req.URL), Result: result})
 		if result != "ok" {
 			status := http.StatusForbidden
 			if result == "saveFailed" {
@@ -126,7 +126,7 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 		}
 		p, err := store.PairWith(r.Context(), time.Now().UTC(), body.URL, body.Code)
 		code := peerCode(err)
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", VM: p.Name, Action: "pair", Detail: body.URL, Result: resultOf(code)})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", VM: p.Name, Action: "pair", Detail: peer.Origin(body.URL), Result: resultOf(code)})
 		if code != "" {
 			reply(w, peerStatus(code), map[string]string{"error": code})
 			return
@@ -154,12 +154,7 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 			return
 		}
 		if err := gate.Confirm(r.Context(), sessionToken(r), clientAddress(r), body.Password); err != nil {
-			status, code := loginFailure(err)
-			if code == "wrongPassword" {
-				status = http.StatusForbidden // the session itself is fine
-			}
-			record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "login", Action: "confirm", Result: code})
-			reply(w, status, map[string]string{"error": code})
+			passwordRefused(w, r, record, "confirm", err)
 			return
 		}
 		p, err := store.AcceptCertificate(r.Context(), time.Now().UTC(), r.PathValue("id"), body.Fingerprint)

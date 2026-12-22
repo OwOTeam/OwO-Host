@@ -69,7 +69,7 @@ func newPanel(t *testing.T, name string) *panel {
 		}
 	}
 	p.server.StartTLS()
-	p.store, _ = peer.Open(peer.Options{Dir: t.TempDir(), Name: func() string { return name }, URL: p.server.URL, Fingerprint: p.fingerprint(),
+	p.store, _ = peer.Open(peer.Options{Dir: t.TempDir(), Name: func() string { return name }, Self: func() (string, string) { return p.server.URL, p.fingerprint() },
 		Status: func() peer.Status {
 			return peer.Status{Name: name, Version: "test", VMs: []peer.VM{{Name: name + "-vm", Power: "poweredOn"}}, Alerts: []peer.Alert{}, GPUs: []peer.GPU{}}
 		}})
@@ -336,4 +336,28 @@ func TestPollingClosesItsConnections(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("%d connections before five polls, %d after", before, a.open.Load())
+}
+
+// The address "owohostctl url" prints ends in the login entry: pairing works with it, and the secret
+// stays out of the operation history, which more people can read.
+func TestPairingWithAPastedSignInAddress(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","code":"AAAAAAAA"}`)
+	b.do(t, 400, "invalid", "POST", "/api/v1/peers", `{"url":"http://127.0.0.1:1/k3f9x2ab","code":"AAAAAAAA"}`)
+	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
+	b.do(t, 200, "t200", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","code":"`+code+`"}`)
+	if v := onlyPeer(t, b); v.URL != a.server.URL {
+		t.Fatal(v.URL)
+	}
+	recorded := false
+	for _, e := range b.record.Recent("", 50) {
+		if strings.Contains(e.Detail, "k3f9x2ab") {
+			t.Fatal("the entry is in the history:", e.Detail)
+		}
+		recorded = recorded || e.Detail == a.server.URL
+	}
+	if !recorded {
+		t.Fatal("the history does not say which panel")
+	}
 }

@@ -28,6 +28,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"owohost/internal/rescue"
 )
 
 // Status is what a panel tells its peers: a read-only summary.
@@ -124,11 +128,12 @@ var (
 
 // Options are what the store needs from the panel.
 type Options struct {
-	Dir         string
-	Name        func() string // this panel's name
-	URL         string        // the address other panels reach this one at, https://…
-	Fingerprint string        // of this panel's own TLS certificate
-	Status      func() Status
+	Dir  string
+	Name func() string // this panel's name
+	// Self is the address other panels reach this one at, https://…, and the fingerprint of its TLS
+	// certificate. Both may change while the panel runs, and are "" while it is on this machine only.
+	Self   func() (url, fingerprint string)
+	Status func() Status
 }
 
 type Store struct {
@@ -167,16 +172,52 @@ func Open(opt Options) (*Store, error) {
 	if st.Messages != nil {
 		s.msgs = st.Messages
 	}
+	for _, p := range s.list {
+		if p.Status != nil {
+			p.Status.fill()
+		}
+	}
 	return s, err
+}
+
+// fill makes missing lists empty: another version may leave them out, and the page lists them.
+func (s *Status) fill() {
+	if s.GPUs == nil {
+		s.GPUs = []GPU{}
+	}
+	if s.VMs == nil {
+		s.VMs = []VM{}
+	}
+	if s.Alerts == nil {
+		s.Alerts = []Alert{}
+	}
+}
+
+// validName accepts what another panel may call itself: it goes into alerts and the operation history.
+func validName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= 64 && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
+// Origin is the part of a panel's address that calls use, https://host:port. An address copied from
+// the browser also holds the login entry, a secret that is neither needed nor recorded. It is ""
+// for anything but an https address.
+func Origin(address string) string {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return "https://" + u.Host
 }
 
 // Enabled says whether other panels can reach this one: only over HTTPS on a network address.
 func (s *Store) Enabled() bool {
-	return strings.HasPrefix(s.opt.URL, "https://") && s.opt.Fingerprint != ""
+	url, fingerprint := s.opt.Self()
+	return strings.HasPrefix(url, "https://") && fingerprint != ""
 }
 
 func (s *Store) Self() map[string]string {
-	return map[string]string{"name": s.opt.Name(), "url": s.opt.URL, "fingerprint": s.opt.Fingerprint}
+	url, fingerprint := s.opt.Self()
+	return map[string]string{"name": s.opt.Name(), "url": url, "fingerprint": fingerprint}
 }
 
 func (s *Store) save() error {
@@ -254,8 +295,8 @@ type PairReply struct {
 // Accept handles a pairing request from another panel. A code works once; five wrong guesses
 // void it.
 func (s *Store) Accept(now time.Time, req PairRequest) (PairReply, Peer, error) {
-	u, err := url.Parse(req.URL)
-	if req.Name == "" || len(req.Name) > 64 || err != nil || u.Scheme != "https" || u.Host == "" || len(req.Fingerprint) != 64 || len(req.Token) < 32 {
+	address := Origin(req.URL)
+	if !validName(req.Name) || address == "" || len(req.Fingerprint) != 64 || len(req.Token) < 32 {
 		return PairReply{}, Peer{}, ErrInvalid
 	}
 	s.mu.Lock()
@@ -271,11 +312,11 @@ func (s *Store) Accept(now time.Time, req PairRequest) (PairReply, Peer, error) 
 		return PairReply{}, Peer{}, ErrCode
 	}
 	s.code = nil
-	if req.Fingerprint == s.opt.Fingerprint {
+	if _, own := s.opt.Self(); req.Fingerprint == own {
 		return PairReply{}, Peer{}, ErrSelf
 	}
 	token := random(32)
-	p := &Peer{ID: random(6), Name: req.Name, URL: strings.TrimRight(req.URL, "/"), Fingerprint: req.Fingerprint,
+	p := &Peer{ID: random(6), Name: req.Name, URL: address, Fingerprint: req.Fingerprint,
 		TokenIn: hash(token), TokenOut: req.Token, PairedAt: now}
 	s.replace(p)
 	return PairReply{Name: s.opt.Name(), Token: token}, *p, s.save()
@@ -310,6 +351,9 @@ func fingerprint(der []byte) string {
 func client(want identity, seen *identity) *http.Client {
 	return &http.Client{
 		Timeout: 10 * time.Second,
+		// A panel answers itself; one that sends us elsewhere would choose what this host calls,
+		// with our token and past the certificate check.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives: true, // every call has its own client: a kept connection would never be used again
 			TLSClientConfig: &tls.Config{
@@ -335,20 +379,21 @@ func client(want identity, seen *identity) *http.Client {
 
 // PairWith asks the panel at address to pair, with the code its administrator shows.
 func (s *Store) PairWith(ctx context.Context, now time.Time, address, code string) (Peer, error) {
-	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(address), "/"))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || strings.TrimSpace(code) == "" {
+	address = Origin(address)
+	if address == "" || strings.TrimSpace(code) == "" {
 		return Peer{}, ErrInvalid
 	}
+	ownURL, own := s.opt.Self()
 	token := random(32)
-	body, _ := json.Marshal(PairRequest{Code: code, Name: s.opt.Name(), URL: s.opt.URL, Fingerprint: s.opt.Fingerprint, Token: token})
+	body, _ := json.Marshal(PairRequest{Code: code, Name: s.opt.Name(), URL: ownURL, Fingerprint: own, Token: token})
 	var seen identity
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u.String()+"/peer/v1/pair", bytes.NewReader(body))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, address+"/peer/v1/pair", bytes.NewReader(body))
 	res, err := client(identity{}, &seen).Do(req)
 	if err != nil {
 		return Peer{}, fmt.Errorf("%w: %v", ErrUnreached, err)
 	}
 	defer res.Body.Close()
-	if seen.certificate == s.opt.Fingerprint {
+	if seen.certificate == own {
 		return Peer{}, ErrSelf
 	}
 	if res.StatusCode != http.StatusOK {
@@ -359,10 +404,10 @@ func (s *Store) PairWith(ctx context.Context, now time.Time, address, code strin
 		return Peer{}, fmt.Errorf("%w: HTTP %d", ErrRefused, res.StatusCode)
 	}
 	var reply PairReply
-	if json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&reply) != nil || reply.Token == "" || reply.Name == "" {
+	if json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&reply) != nil || reply.Token == "" || !validName(reply.Name) {
 		return Peer{}, ErrRefused
 	}
-	p := &Peer{ID: random(6), Name: reply.Name, URL: u.String(), Fingerprint: seen.certificate, PublicKey: seen.key, TokenIn: hash(token), TokenOut: reply.Token, PairedAt: now, Online: true}
+	p := &Peer{ID: random(6), Name: reply.Name, URL: address, Fingerprint: seen.certificate, PublicKey: seen.key, TokenIn: hash(token), TokenOut: reply.Token, PairedAt: now, Online: true}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replace(p)
@@ -532,7 +577,7 @@ func (s *Store) Poll(ctx context.Context, now time.Time) {
 	}
 	s.mu.Unlock()
 	for _, t := range targets {
-		s.poll(ctx, now, t)
+		rescue.Do("node status", func() { s.poll(ctx, now, t) })
 	}
 }
 
@@ -549,10 +594,12 @@ func (s *Store) poll(ctx context.Context, now time.Time, t Peer) {
 	}
 	switch {
 	case err == nil:
-		p.Status, p.LastSeen, p.Online, p.failures, p.offered = &st, &now, true, 0, ""
-		if st.Name != "" {
-			p.Name = st.Name
+		st.fill()
+		if !validName(st.Name) {
+			st.Name = p.Name
 		}
+		p.Name = st.Name
+		p.Status, p.LastSeen, p.Online, p.failures, p.offered = &st, &now, true, 0, ""
 		if p.Fingerprint != seen.certificate || p.PublicKey != seen.key {
 			p.Fingerprint, p.PublicKey = seen.certificate, seen.key
 			if err := s.save(); err != nil {

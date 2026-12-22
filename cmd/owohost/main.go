@@ -429,9 +429,10 @@ func run() error {
 	}
 	cockpit := &host.Cockpit{Host: address.String()}
 	httpapi.RegisterCockpit(mux, cockpit)
-	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
+	selfURL, fingerprint := "", ""
+	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Self: func() (string, string) { return selfURL, fingerprint }, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
 	if announced != "" && *certFile != "" {
-		peerOptions.URL, peerOptions.Fingerprint = peer.Address(announced, listenPort), certFingerprint(*certFile)
+		selfURL, fingerprint = peer.Address(announced, listenPort), certFingerprint(*certFile)
 	}
 	if peers, err = peer.Open(peerOptions); err != nil {
 		return fmt.Errorf("peers: %w", err)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"owohost/internal/rescue"
 )
 
 // DiscoveryPort is the UDP port panels announce themselves on.
@@ -40,6 +42,7 @@ func NewDiscovery(s *Store) *Discovery { return &Discovery{store: s, found: map[
 // Found lists the panels heard in the last minute that are not paired yet and are not this one.
 func (d *Discovery) Found(now time.Time) []Found {
 	views, _ := d.store.List()
+	_, own := d.store.opt.Self()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := []Found{}
@@ -49,7 +52,7 @@ func (d *Discovery) Found(now time.Time) []Found {
 			continue
 		}
 		paired := slices.ContainsFunc(views, func(v View) bool { return v.Fingerprint == f.Fingerprint })
-		if !paired && f.Fingerprint != d.store.opt.Fingerprint {
+		if !paired && f.Fingerprint != own {
 			out = append(out, f)
 		}
 	}
@@ -60,7 +63,7 @@ func (d *Discovery) Found(now time.Time) []Found {
 // hear records one datagram if it is a well-formed announcement.
 func (d *Discovery) hear(data []byte, now time.Time) {
 	var b Beacon
-	if json.Unmarshal(data, &b) != nil || b.OwOHost != 1 || b.Name == "" || len(b.Name) > 64 ||
+	if json.Unmarshal(data, &b) != nil || b.OwOHost != 1 || !validName(b.Name) ||
 		!strings.HasPrefix(b.URL, "https://") || len(b.URL) > 200 || len(b.Fingerprint) != 64 {
 		return
 	}
@@ -72,10 +75,14 @@ func (d *Discovery) hear(data []byte, now time.Time) {
 }
 
 // Run listens for announcements, and announces this panel every 5 seconds while a pairing code is
-// active. Without a network address it does nothing.
+// active. Until the panel has a network address it waits.
 func (d *Discovery) Run(ctx context.Context) {
-	if !d.store.Enabled() {
-		return
+	for !d.store.Enabled() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
 	}
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: DiscoveryPort})
 	if err != nil {
@@ -92,7 +99,7 @@ func (d *Discovery) Run(ctx context.Context) {
 			if err != nil {
 				return
 			}
-			d.hear(buf[:n], time.Now())
+			rescue.Do("node discovery", func() { d.hear(buf[:n], time.Now()) })
 		}
 	}()
 	target := &net.UDPAddr{IP: net.IPv4bcast, Port: DiscoveryPort}

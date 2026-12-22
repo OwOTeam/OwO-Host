@@ -9,7 +9,7 @@ import (
 // Only well-formed announcements count; this panel and paired panels are not listed; old ones expire.
 func TestDiscoveryListsOnlyNewPanels(t *testing.T) {
 	self := strings.Repeat("a", 64)
-	s, _ := Open(Options{Dir: t.TempDir(), Name: func() string { return "t200" }, URL: "https://192.168.0.15:8780", Fingerprint: self})
+	s, _ := Open(Options{Dir: t.TempDir(), Name: func() string { return "t200" }, Self: func() (string, string) { return "https://192.168.0.15:8780", self }})
 	s.list = append(s.list, &Peer{ID: "p", Name: "paired", Fingerprint: strings.Repeat("c", 64)})
 	d := NewDiscovery(s)
 	now := time.Now()
@@ -33,7 +33,7 @@ func TestDiscoveryListsOnlyNewPanels(t *testing.T) {
 	if !s.Enabled() {
 		t.Fatal("https with a fingerprint is enabled")
 	}
-	off, _ := Open(Options{Dir: t.TempDir(), Name: func() string { return "x" }})
+	off := newStore(t, t.TempDir())
 	if off.Enabled() {
 		t.Fatal("without an address nothing is enabled")
 	}
