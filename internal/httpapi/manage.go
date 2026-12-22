@@ -77,7 +77,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		if !known {
 			status = http.StatusBadGateway
 		}
-		reply(w, status, map[string]string{"error": code})
+		reply(w, status, map[string]string{"error": errorCode(code)})
 	}
 	note := func(r *http.Request, kind string, m inventory.Machine, action, detail, code string) {
 		result := code

@@ -108,6 +108,7 @@ export function NeedBody({ need, onInstalled }: { need: Need; onInstalled?: () =
             <li>{t.needVmwareStep2}</li>
             <li>
               {t.needVmwareStep3}
+              <Command text="owohostctl install" />
               <Command text="owohostctl doctor" />
             </li>
           </ol>

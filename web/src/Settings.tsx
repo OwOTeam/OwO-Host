@@ -34,6 +34,7 @@ export function Settings() {
   const standard = useTier("standard");
   const full = useTier("full");
   const mayManage = useCan("system", "manage");
+  const mayMonitor = useCan("monitor"); // the channels come with the alerts
   useEffect(() => {
     fetch("/api/v1/settings", { signal: AbortSignal.timeout(5000) })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -63,7 +64,7 @@ export function Settings() {
           </div>
         </section>
       )}
-      <AlertChannels view={view} failed={alertsFailed} refresh={refresh} />
+      {mayMonitor && <AlertChannels view={view} failed={alertsFailed} refresh={refresh} />}
       <BuzzerCard />
       <CockpitCard />
       <EmailSettings onChange={() => void refresh()} />

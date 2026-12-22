@@ -52,6 +52,7 @@ export async function call<T = Record<string, never>>(
 
 export const manageMessages: Record<string, string> = {
   invalidSpec: t.mgInvalidSpec,
+  vmrestForbidden: t.opVmrestForbidden,
   invalidName: t.mgInvalidName,
   confirmRequired: t.mgConfirmRequired,
   imageMissing: t.mgImageMissing,

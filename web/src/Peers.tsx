@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Modal } from "./adminUi";
 import { Bar, levelOf } from "./charts";
 import { Confirm } from "./Confirm";
 import { change, json, PasswordDialog, useElevation } from "./Elevate";
@@ -223,14 +224,15 @@ export function Peers() {
       setGiven("");
     }
   }
+  function write(to: Peer) {
+    setText(""); // what was meant for another node stays out of this message
+    setWriting(to);
+  }
   async function sendMessage(e: FormEvent) {
     e.preventDefault();
     if (!writing) return;
     const result = await run(`/api/v1/peers/${writing.id}/messages`, "POST", { text }, fmt(t.prSent, { name: writing.name }));
-    if (result.ok) {
-      setWriting(null);
-      setText("");
-    }
+    if (result.ok) setWriting(null);
   }
 
   const codeShown = code && data?.codeActive ? code : null;
@@ -332,7 +334,7 @@ export function Peers() {
             ) : (
               <div className="pr-grid">
                 {data.peers.map((p) => (
-                  <PeerCard key={p.id} peer={p} onMessage={() => setWriting(p)} onRemove={() => setRemoving(p)} onAccept={() => setAccepting(p)} />
+                  <PeerCard key={p.id} peer={p} onMessage={() => write(p)} onRemove={() => setRemoving(p)} onAccept={() => setAccepting(p)} />
                 ))}
               </div>
             )}
@@ -360,13 +362,12 @@ export function Peers() {
         </>
       )}
       {writing && (
-        <dialog open className="confirm" aria-labelledby={id + "write"}>
+        <Modal title={fmt(t.prWriteTo, { name: writing.name })} onClose={() => setWriting(null)}>
           <form onSubmit={sendMessage}>
-            <h3 id={id + "write"}>{fmt(t.prWriteTo, { name: writing.name })}</h3>
-            <label>
-              {t.prText}
-              <textarea required maxLength={1000} rows={4} value={text} onChange={(e) => setText(e.target.value)} />
-            </label>
+            <div className="field">
+              <label htmlFor={id + "text"}>{t.prText}</label>
+              <textarea id={id + "text"} autoFocus required maxLength={1000} rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
             <div className="buttons">
               <button type="button" onClick={() => setWriting(null)}>
                 {t.cancel}
@@ -376,7 +377,7 @@ export function Peers() {
               </button>
             </div>
           </form>
-        </dialog>
+        </Modal>
       )}
       {removing && (
         <Confirm

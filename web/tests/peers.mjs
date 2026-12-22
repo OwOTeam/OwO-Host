@@ -100,6 +100,11 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
 
   await card.getByRole("button", { name: "留言" }).click();
+  await page.getByLabel("内容").fill("写给别的节点的");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await card.getByRole("button", { name: "留言" }).click();
+  assert.equal(await page.getByLabel("内容").inputValue(), "", "a cancelled message does not stay for the next node");
   await page.getByLabel("内容").fill("收到，谢谢");
   await page.getByRole("button", { name: "发送" }).click();
   await page.getByText("已发给 ubuntu。").waitFor();

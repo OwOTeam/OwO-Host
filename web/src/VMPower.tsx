@@ -42,6 +42,7 @@ const errors: Record<string, string> = {
   stateConflict: t.powerState,
   confirmRequired: t.powerConfirm,
   unsupported: t.powerUnsupported,
+  vmrestForbidden: t.opVmrestForbidden,
 };
 
 export interface PowerTarget {

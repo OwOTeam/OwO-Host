@@ -430,5 +430,5 @@
   "needColPackages": "Packages",
   "needVmwareStep1": "Download it from the Broadcom support portal and accept its licence there.",
   "needVmwareStep2": "Install it on this host.",
-  "needVmwareStep3": "Run this on the host and follow its prompts to start vmrest and set up the account (on Linux, with sudo):"
+  "needVmwareStep3": "Run these on the host, on Linux with sudo. The first asks for the VM folder, the second offers to set up the vmrest account:"
 }

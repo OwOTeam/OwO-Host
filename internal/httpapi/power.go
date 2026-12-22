@@ -51,6 +51,15 @@ func RegisterPower(mux *http.ServeMux, machines *inventory.Monitor, operations *
 			reply(w, status, map[string]string{"result": "ok"})
 			return
 		}
-		reply(w, status, map[string]string{"error": code})
+		reply(w, status, map[string]string{"error": errorCode(code)})
 	})
+}
+
+// errorCode is what the page gets for an operation's code. "forbidden" is the panel's own word for a
+// missing right, so a refusal by vmrest gets another one.
+func errorCode(code string) string {
+	if code == "forbidden" {
+		return "vmrestForbidden"
+	}
+	return code
 }
