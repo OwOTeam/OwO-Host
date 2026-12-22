@@ -392,5 +392,8 @@
   "opDnsSettings": "Change internal DNS",
   "opDnsRecordAdd": "Add DNS record",
   "opDnsRecordChange": "Change DNS record",
-  "opDnsRecordDelete": "Delete DNS record"
+  "opDnsRecordDelete": "Delete DNS record",
+  "opDnsGroupAdd": "Add DNS group",
+  "opDnsGroupChange": "Change DNS group",
+  "opDnsGroupDelete": "Remove DNS group"
 }

@@ -229,6 +229,9 @@ func (a *Agent) Handler() http.Handler {
 	write("POST /v1/dns/records", a.addDNSRecords)
 	write("PUT /v1/dns/records/{name}", a.changeDNSRecord)
 	write("DELETE /v1/dns/records/{name}", a.deleteDNSRecord)
+	write("POST /v1/dns/groups", a.addDNSGroup)
+	write("PUT /v1/dns/groups/{name}", a.changeDNSGroup)
+	write("DELETE /v1/dns/groups/{name}", a.deleteDNSGroup)
 	read("GET /v1/dns/diagnose", a.diagnoseDNS)
 
 	read("GET /v1/accounts", a.accounts)

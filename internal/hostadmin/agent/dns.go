@@ -276,7 +276,11 @@ func (a *Agent) changeRecords(ctx context.Context, change func(*hostadmin.DNS) e
 	if err := change(&d); err != nil {
 		return nil, err
 	}
-	return map[string]string{"result": "ok"}, a.applyDNS(ctx, previous, d)
+	done := map[string]string{"result": "ok"}
+	if d.Config() == previous.Config() { // groups and notes only; the service need not restart
+		return done, a.saveJSON(dnsFile, d)
+	}
+	return done, a.applyDNS(ctx, previous, d)
 }
 
 func (a *Agent) addDNSRecords(r *http.Request) (any, error) {
@@ -297,6 +301,26 @@ func (a *Agent) changeDNSRecord(r *http.Request) (any, error) {
 
 func (a *Agent) deleteDNSRecord(r *http.Request) (any, error) {
 	return a.changeRecords(r.Context(), func(d *hostadmin.DNS) error { return d.Remove(r.PathValue("name")) })
+}
+
+func (a *Agent) addDNSGroup(r *http.Request) (any, error) {
+	var body hostadmin.DNSGroupChange
+	if err := decode(r, &body); err != nil {
+		return nil, err
+	}
+	return a.changeRecords(r.Context(), func(d *hostadmin.DNS) error { return d.AddGroup(body.Name, body.Names) })
+}
+
+func (a *Agent) changeDNSGroup(r *http.Request) (any, error) {
+	var body hostadmin.DNSGroupChange
+	if err := decode(r, &body); err != nil {
+		return nil, err
+	}
+	return a.changeRecords(r.Context(), func(d *hostadmin.DNS) error { return d.ChangeGroup(r.PathValue("name"), body) })
+}
+
+func (a *Agent) deleteDNSGroup(r *http.Request) (any, error) {
+	return a.changeRecords(r.Context(), func(d *hostadmin.DNS) error { return d.RemoveGroup(r.PathValue("name")) })
 }
 
 // applyDNS makes next the DNS in force and saves it. The new configuration is checked before the

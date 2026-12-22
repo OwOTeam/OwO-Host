@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- Internal DNS: sort names into groups. Make a group from existing names, or type a group when adding, changing or importing them. A group can be folded, searched for, renamed, turned on or off as a whole, and dissolved without losing its names.
+
+### Changed
+
+- Internal DNS: changing only notes or groups no longer restarts the DNS service.
+
 ## v0.14.0 — 2026-12-22
 
 ### Added

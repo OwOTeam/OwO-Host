@@ -1334,6 +1334,7 @@ DNS turns a name into an address and knows nothing about ports: `git.home.arpa` 
 | Suffix | One, `home.arpa` by default. Names below it that have no record answer "does not exist" and never leave the host. With a domain of one's own, use a part of it such as `home.example.com`: public names below the suffix can no longer be reached through the tunnel. Changing the suffix renames the records below it. |
 | Upstream | 1–4 IP addresses. Filled in from the interface's current client DNS, for a gateway the router, so everything else resolves as before; otherwise from the host's own name servers. Loopback, unspecified, multicast and this host's own addresses are refused, because they would loop. |
 | Records | Up to 300. Full name (ASCII, unique; a name without a dot gets the suffix), an IPv4 or IPv6 address or both, "also everything below it", comment up to 60 characters, enabled. Loopback, unspecified, multicast and link-local addresses are refused. The record for the exact name wins over the one of a name above it. |
+| Groups | A name of up to 30 characters that a record carries, so a group exists as long as it has records and each record is in one at most. Groups only order the page; answers do not depend on them. A change that leaves `dns.conf` as it was (groups, notes) is saved without restarting the service. |
 | Names outside the suffix | Allowed, as in a hosts file; the page marks them "replaces a public name". The missing address family answers empty instead of the public address, otherwise devices would go to the public server over IPv6. Without "everything below it", names below still go upstream. |
 | Import | Paste hosts lines. The page shows what it will add and leaves out loopback lines, comments and names that already exist. All of them are added or none. |
 | Reachability | A record whose address is outside the interface's client routes is marked "No route"; without a LAN gateway the same goes for LAN addresses other than this host's. |
@@ -1391,17 +1392,21 @@ The panel asks the helper once a minute while DNS is on. After 2 minutes without
 |---|---|
 | `GET /api/v1/admin/dns` | `{"installed","enabled","active","interfaces":[{"name","address","clientDns"}],"suffix","upstreams","records","health"}` |
 | `PUT …/dns` | `{"enabled","interfaces":[{"name","clientDns"}],"suffix","upstreams"}` |
-| `POST …/dns/records` | `{"records":[{"name","address","address6","below","comment","enabled"}]}`, one or an import |
+| `POST …/dns/records` | `{"records":[{"name","address","address6","below","comment","group","enabled"}]}`, one or an import |
 | `PUT`, `DELETE …/dns/records/{name}` | Change or delete one record; its full name identifies it |
+| `POST …/dns/groups` | `{"name","names"}`: a new group made of these records |
+| `PUT`, `DELETE …/dns/groups/{name}` | Change: `name` renames it, `names` lists exactly the records in it, `enabled` turns all of them on or off; what is left out stays. Delete dissolves it and keeps the records |
 | `GET …/dns/diagnose` | `{"checks":[{"id","ok","detail"}],"logs"}`; with `?name=` only `{"lookup":{"name","addresses","source","record"}}`, source `record`, `suffix`, `upstream` or empty |
 
-Turning off takes `{"enabled":false}` alone and keeps the settings. Errors: `notInstalled`, `dnsPortTaken`, `suffix`, `upstream`, `interface`, `name`, `address`, `comment`, `duplicate`, `tooMany`, `notFound`, `dnsFailed`. Journal actions: `dnsSettings`, `dnsRecordAdd`, `dnsRecordChange`, `dnsRecordDelete`, with the names as detail. The helper reports the feature `dns` on Linux at the `full` level.
+Turning off takes `{"enabled":false}` alone and keeps the settings. Errors: `notInstalled`, `dnsPortTaken`, `suffix`, `upstream`, `interface`, `name`, `address`, `comment`, `duplicate`, `tooMany`, `notFound`, `group`, `groupExists`, `groupEmpty`, `groupGone`, `dnsFailed`. Journal actions: `dnsSettings`, `dnsRecordAdd`, `dnsRecordChange`, `dnsRecordDelete`, `dnsGroupAdd`, `dnsGroupChange`, `dnsGroupDelete`, with the names as detail. The helper reports the feature `dns` on Linux at the `full` level.
 
 ### Page
 
 "Internal DNS" (`/dns`) in the "Host access" group, after WireGuard; level Full, shown as "in use" at lower levels once it is on. Without dnsmasq it shows the install card (component `dnsmasq`, package `dnsmasq-base`); without a managed WireGuard interface, a link to the WireGuard page.
 
 The top card shows state, interfaces with their DNS address, suffix and upstream, with "Settings", "Set up devices" (the users to update), "Diagnostics and logs", "Turn off" and a field to look up a name. Below it is the names table: name, address, scope, state, notes, actions; search, "Import hosts" and the page's one solid button, "Add name" (while DNS is off it is "Turn on internal DNS"). Adding, changing, importing and settings open in dialogs; deleting asks first. Narrow screens show the records as cards.
+
+Once a record has a group, the table is split by group, in order of name, with "No group" last; without groups it stays flat. A group's heading looks like the one in the machine list: it folds (remembered in the browser; a search opens what it finds) and has "Edit" (name and members), "Turn all on", "Turn all off" and "Ungroup", which asks first. "New group" picks from the existing records.
 
 ### Verified so far
 

@@ -364,5 +364,8 @@ Design: [DESIGN.md](DESIGN.md#internal-dns-fr-079).
 | Batch | Feature | Content and exit criteria |
 |---|---|---|
 | M68 Internal DNS | FR-079 | dnsmasq component and `owohost-dns` service; settings, records, hosts import, client DNS, reserved firewall inlets per interface with a refresh on WireGuard changes, check and alerts, page. Unit, helper, API and browser tests; on a test machine with default deny: a phone and a computer resolve a single name, a name below another and a public name through the tunnel, the host's LAN and public addresses do not answer on port 53, a broken configuration rolls back, stopping the service raises the alert, and everything still works after a reboot. |
+| M69 DNS groups | FR-079 | A group per record, group endpoints, grouped table with fold, edit, turn all on or off and ungroup; no restart when the answers stay the same. Unit, helper, API and browser tests; on a real host: group existing names, turn a group off and on, and see it on a connected device |
 
 2026-12-22: implemented with unit, helper, API and browser tests; the helper also passed in an isolated network with real dnsmasq and nftables. Open: the acceptance on a test machine described above. Released with v0.14.0; govulncheck and npm audit found no vulnerabilities. A reverse proxy for internal services is a separate requirement, to be designed once this is in use.
+
+2026-12-22, M69: implemented; unit, helper, API and browser tests passed. Open: trying it on a real host.

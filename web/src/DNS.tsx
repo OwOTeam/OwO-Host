@@ -1,28 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { adminChange, adminError, useAdmin, type Load } from "./adminApi";
+import { useAdmin, type Load } from "./adminApi";
 import { AdminState, Modal, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Send } from "./Elevate";
-import { fmt, t, withNote } from "./i18n";
+import { change, dnsError, type Rec } from "./dnsApi";
+import { byGroup, GroupBody, GroupDialog, GroupField } from "./dnsGroups";
+import { fmt, t } from "./i18n";
 import { Clip, CopyButton, Dot, Notice, PageHeader } from "./ui";
 import { Diagnose, Feedback, list, none, type Reload } from "./wgParts";
 import { fullName, parseHosts, type NewRecord } from "./hostsFile";
 import "./admin.css";
 import "./dns.css";
 
-interface Rec {
-  name: string;
-  address?: string;
-  address6?: string;
-  below: boolean;
-  comment: string;
-  enabled: boolean;
-  /** Replaces a public name. */
-  public: boolean;
-  /** Connected devices have no route to one of its addresses. */
-  unreachable: boolean;
-  thisHost: boolean;
-}
 interface View {
   enabled: boolean;
   active: boolean;
@@ -36,14 +25,6 @@ interface Wire {
   interfaces: { name: string; managed: boolean; address?: string; peers: { id?: string; name?: string; publicKey: string; disabled: boolean; hasKey?: boolean }[] }[];
 }
 
-/** Codes that mean something else here than on the other host pages. */
-const messages: Record<string, string> = {
-  notInstalled: t.dnErrNotInstalled,
-  name: t.dnErrName,
-  address: t.dnErrAddress,
-  comment: t.dnErrComment,
-  notFound: t.dnErrNotFound,
-};
 const checkLabels: Record<string, string> = {
   running: t.dnCheckRunning,
   interface: t.dnCheckInterface,
@@ -54,21 +35,9 @@ const checkLabels: Record<string, string> = {
   firewall: t.dnCheckFirewall,
 };
 
-function dnsError(body: { error?: string; detail?: string }) {
-  const own = messages[body.error ?? ""];
-  if (!own) return adminError(body);
-  return body.detail ? withNote(own, body.detail) : own;
-}
-
-async function change(send: Send, path: string, method: string, body: unknown, done = "") {
-  const result = await adminChange(send, "/dns" + path, method, body, done);
-  if (result.message.failed && result.body.error) result.message.text = dnsError(result.body);
-  return result;
-}
-
 const recordPath = (name: string) => "/records/" + encodeURIComponent(name);
 const addresses = (r: { address?: string; address6?: string }) => [r.address, r.address6].filter(Boolean).join(", ");
-const draft = (r: Rec): NewRecord => ({ name: r.name, address: r.address ?? "", address6: r.address6 ?? "", below: r.below, comment: r.comment, enabled: r.enabled });
+const draft = (r: Rec): NewRecord => ({ name: r.name, address: r.address ?? "", address6: r.address6 ?? "", below: r.below, comment: r.comment, group: r.group, enabled: r.enabled });
 
 export function DNS() {
   const load = useAdmin<View>("/dns", 15000);
@@ -381,7 +350,7 @@ function Devices({ view, wire, onClose }: { view: View; wire: Wire | null; onClo
   );
 }
 
-type RecordDialog = { kind: "add" | "import" } | { kind: "edit" | "delete"; record: Rec } | null;
+type RecordDialog = { kind: "add" | "import" | "group" } | { kind: "edit" | "delete"; record: Rec } | null;
 
 function Records({ view, send, reload }: { view: View; send: Send; reload: Reload }) {
   const [query, setQuery] = useState("");
@@ -389,8 +358,10 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
   const [message, setMessage] = useState(none);
   const close = () => setDialog(null);
   const needle = query.trim().toLowerCase();
-  const shown = view.records.filter((r) => [r.name, addresses(r), r.comment].some((s) => s.toLowerCase().includes(needle)));
+  const shown = view.records.filter((r) => [r.name, addresses(r), r.comment, r.group].some((s) => s.toLowerCase().includes(needle)));
   const here = view.records.find((r) => r.enabled && r.thisHost);
+  const groups = byGroup(shown);
+  const names = byGroup(view.records).flatMap((g) => g.name || []);
 
   async function saved(text: string) {
     close();
@@ -402,6 +373,43 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
     setMessage(result.message);
     await reload();
   }
+  const row = (r: Rec) => (
+    <tr key={r.name}>
+      <td data-label={t.dnName} className="row-title">
+        <Clip text={r.name} className="dn-name" />
+      </td>
+      <td data-label={t.dnAddress}>
+        <Clip text={addresses(r)} className="code" />
+      </td>
+      <td data-label={t.dnScope}>{r.below ? t.dnScopeBelow : t.dnScopeOne}</td>
+      <td data-label={t.dnState}>
+        <span className={"pill " + (!r.enabled ? "" : r.unreachable ? "hold" : "on")}>
+          <Dot />
+          {!r.enabled ? t.dnRecordOff : r.unreachable ? t.dnUnreachable : t.dnRecordOn}
+        </span>
+      </td>
+      <td data-label={t.dnNotes}>
+        <Clip text={[r.public && t.dnNotePublic, r.thisHost && t.dnNoteHost, r.comment].filter(Boolean).join(" · ") || "—"} />
+      </td>
+      <td className="dn-actions row-actions">
+        <div>
+          <button type="button" aria-label={fmt(t.dnEditName, { name: r.name })} onClick={() => setDialog({ kind: "edit", record: r })}>
+            {t.dnEdit}
+          </button>
+          <button
+            type="button"
+            aria-label={fmt(r.enabled ? t.dnDisableName : t.dnEnableName, { name: r.name })}
+            onClick={() => void act(r.name, "PUT", { ...draft(r), enabled: !r.enabled }, r.enabled ? t.dnDisabledName : t.dnEnabledName)}
+          >
+            {r.enabled ? t.dnDisable : t.dnEnable}
+          </button>
+          <button type="button" className="caution" aria-label={fmt(t.dnDeleteName, { name: r.name })} onClick={() => setDialog({ kind: "delete", record: r })}>
+            {t.admDelete}
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
   return (
     <section className="card row-cards" aria-labelledby="dn-records">
       <div className="listHead">
@@ -412,6 +420,11 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
           <button type="button" onClick={() => setDialog({ kind: "import" })}>
             {t.dnImport}
           </button>
+          {view.records.length > 0 && (
+            <button type="button" onClick={() => setDialog({ kind: "group" })}>
+              {t.dnGroupNew}
+            </button>
+          )}
           <button type="button" className={view.enabled ? "primary" : undefined} onClick={() => setDialog({ kind: "add" })}>
             {t.dnAdd}
           </button>
@@ -442,45 +455,13 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
               </th>
             </tr>
           </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.name}>
-                <td data-label={t.dnName} className="row-title">
-                  <Clip text={r.name} className="dn-name" />
-                </td>
-                <td data-label={t.dnAddress}>
-                  <Clip text={addresses(r)} className="code" />
-                </td>
-                <td data-label={t.dnScope}>{r.below ? t.dnScopeBelow : t.dnScopeOne}</td>
-                <td data-label={t.dnState}>
-                  <span className={"pill " + (!r.enabled ? "" : r.unreachable ? "hold" : "on")}>
-                    <Dot />
-                    {!r.enabled ? t.dnRecordOff : r.unreachable ? t.dnUnreachable : t.dnRecordOn}
-                  </span>
-                </td>
-                <td data-label={t.dnNotes}>
-                  <Clip text={[r.public && t.dnNotePublic, r.thisHost && t.dnNoteHost, r.comment].filter(Boolean).join(" · ") || "—"} />
-                </td>
-                <td className="dn-actions row-actions">
-                  <div>
-                    <button type="button" aria-label={fmt(t.dnEditName, { name: r.name })} onClick={() => setDialog({ kind: "edit", record: r })}>
-                      {t.dnEdit}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={fmt(r.enabled ? t.dnDisableName : t.dnEnableName, { name: r.name })}
-                      onClick={() => void act(r.name, "PUT", { ...draft(r), enabled: !r.enabled }, r.enabled ? t.dnDisabledName : t.dnEnabledName)}
-                    >
-                      {r.enabled ? t.dnDisable : t.dnEnable}
-                    </button>
-                    <button type="button" className="caution" aria-label={fmt(t.dnDeleteName, { name: r.name })} onClick={() => setDialog({ kind: "delete", record: r })}>
-                      {t.admDelete}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
+          {names.length === 0 ? (
+            <tbody>{shown.map(row)}</tbody>
+          ) : (
+            groups.map((g) => (
+              <GroupBody key={g.name} {...g} all={view.records} searching={needle !== ""} send={send} row={row} onDone={saved} onFailed={(text) => setMessage({ text, failed: true })} />
+            ))
+          )}
         </table>
       )}
       {(here || view.records.some((r) => r.enabled && r.unreachable)) && (
@@ -496,9 +477,10 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
       )}
       <Feedback message={message} />
       {(dialog?.kind === "add" || dialog?.kind === "edit") && (
-        <RecordForm record={dialog.kind === "edit" ? dialog.record : null} suffix={view.suffix} send={send} onClose={close} onSaved={saved} />
+        <RecordForm record={dialog.kind === "edit" ? dialog.record : null} suffix={view.suffix} groups={names} send={send} onClose={close} onSaved={saved} />
       )}
-      {dialog?.kind === "import" && <Import view={view} send={send} onClose={close} onSaved={saved} />}
+      {dialog?.kind === "import" && <Import view={view} groups={names} send={send} onClose={close} onSaved={saved} />}
+      {dialog?.kind === "group" && <GroupDialog all={view.records} send={send} onClose={close} onSaved={saved} />}
       {dialog?.kind === "delete" && (
         <Confirm
           title={fmt(t.dnDeleteTitle, { name: dialog.record.name })}
@@ -517,8 +499,8 @@ function Records({ view, send, reload }: { view: View; send: Send; reload: Reloa
   );
 }
 
-function RecordForm({ record, suffix, send, onClose, onSaved }: { record: Rec | null; suffix: string; send: Send; onClose: () => void; onSaved: (text: string) => Promise<void> }) {
-  const [form, setForm] = useState<NewRecord>(record ? draft(record) : { name: "", address: "", address6: "", below: false, comment: "", enabled: true });
+function RecordForm({ record, suffix, groups, send, onClose, onSaved }: { record: Rec | null; suffix: string; groups: string[]; send: Send; onClose: () => void; onSaved: (text: string) => Promise<void> }) {
+  const [form, setForm] = useState<NewRecord>(record ? draft(record) : { name: "", address: "", address6: "", below: false, comment: "", group: "", enabled: true });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const set = <K extends keyof NewRecord>(key: K, value: NewRecord[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -551,7 +533,8 @@ function RecordForm({ record, suffix, send, onClose, onSaved }: { record: Rec | 
           <label htmlFor="dn-address6">{t.dnIPv6}</label>
           <input id="dn-address6" spellCheck={false} autoCapitalize="off" autoComplete="off" value={form.address6} onChange={(e) => set("address6", e.target.value)} />
         </div>
-        <div className="field wide">
+        <GroupField value={form.group} groups={groups} onChange={(group) => set("group", group)} />
+        <div className="field">
           <label htmlFor="dn-comment">{t.dnComment}</label>
           <input id="dn-comment" maxLength={60} value={form.comment} onChange={(e) => set("comment", e.target.value)} />
         </div>
@@ -574,8 +557,9 @@ function RecordForm({ record, suffix, send, onClose, onSaved }: { record: Rec | 
 }
 
 /** Takes the lines of a hosts file; nothing is added before the list was looked at. */
-function Import({ view, send, onClose, onSaved }: { view: View; send: Send; onClose: () => void; onSaved: (text: string) => Promise<void> }) {
+function Import({ view, groups, send, onClose, onSaved }: { view: View; groups: string[]; send: Send; onClose: () => void; onSaved: (text: string) => Promise<void> }) {
   const [text, setText] = useState("");
+  const [group, setGroup] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
   const { records, skipped } = parseHosts(text, view.suffix, view.records.map((r) => r.name));
@@ -583,7 +567,7 @@ function Import({ view, send, onClose, onSaved }: { view: View; send: Send; onCl
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const result = await change(send, "/records", "POST", { records });
+    const result = await change(send, "/records", "POST", { records: records.map((r) => ({ ...r, group })) });
     setBusy(false);
     if (!result.ok) return setMessage(result.message);
     await onSaved(fmt(t.dnImported, { n: records.length }));
@@ -596,6 +580,7 @@ function Import({ view, send, onClose, onSaved }: { view: View; send: Send; onCl
           <textarea id="dn-hosts" rows={8} spellCheck={false} autoCapitalize="off" value={text} onChange={(e) => setText(e.target.value)} placeholder={"192.168.0.20 nas\n192.168.0.21 git.home.arpa"} aria-describedby="dn-hosts-hint" />
           <small id="dn-hosts-hint">{t.dnImportHint}</small>
         </div>
+        <GroupField value={group} groups={groups} onChange={setGroup} />
         <div className="wide dn-preview" role="status">
           {text.trim() !== "" && <p>{fmt(t.dnImportCount, { n: records.length, skipped: skipped.length })}</p>}
         </div>

@@ -65,7 +65,16 @@ const fake = async (route) => {
   const d = state.dns;
   if (p === "/dns" && !body.enabled) Object.assign(d, { enabled: false, active: false, health: null });
   else if (p === "/dns") Object.assign(d, { enabled: true, active: true, suffix: body.suffix, upstreams: body.upstreams, health: { answers: true, upstream: true }, interfaces: body.interfaces.map((i) => ({ ...i, address: "10.8.0.1" })) });
-  else if (p === "/dns/records") d.records.push(...body.records.map(record));
+  else if (p === "/dns/groups") d.records.forEach((r) => body.names.includes(r.name) && (r.group = body.name));
+  else if (p.startsWith("/dns/groups/")) {
+    const group = decodeURIComponent(p.replace("/dns/groups/", ""));
+    const members = d.records.filter((r) => r.group === group);
+    if (method === "DELETE") members.forEach((r) => (r.group = ""));
+    else if (body.names) {
+      members.forEach((r) => (r.group = ""));
+      d.records.forEach((r) => body.names.includes(r.name) && (r.group = body.name));
+    } else members.forEach((r) => (r.enabled = body.enabled));
+  } else if (p === "/dns/records") d.records.push(...body.records.map(record));
   else {
     const at = d.records.findIndex((r) => r.name === decodeURIComponent(p.replace("/dns/records/", "")));
     if (method === "DELETE") d.records.splice(at, 1);
@@ -194,7 +203,7 @@ try {
   await imp.getByRole("button", { name: "添加 4 条" }).click();
   await toast("已添加 4 条记录");
   const git = sent.at(-1).body.records.find((r) => r.name === "git.home.arpa");
-  assert.deepEqual(git, { name: "git.home.arpa", address: "192.168.0.21", address6: "fd00::21", below: false, comment: "代码仓库", enabled: true });
+  assert.deepEqual(git, { name: "git.home.arpa", address: "192.168.0.21", address6: "fd00::21", below: false, comment: "代码仓库", group: "", enabled: true });
 
   // The table says which names the devices cannot reach and which replace a public one.
   const row = (name) => page.getByRole("row", { name: new RegExp(name) });
@@ -209,6 +218,75 @@ try {
   await page.getByLabel("搜索记录").fill("代码");
   assert.equal(await page.locator(".dn-table tbody tr").count(), 2);
   await page.getByLabel("搜索记录").fill("");
+  assert.equal(await page.locator(".vm-group-head").count(), 0, "without groups the table stays flat");
+
+  // Groups: made from existing records, changed as a whole, folded, searched, and dissolved.
+  await page.getByRole("button", { name: "新建分组" }).click();
+  const make = page.getByRole("dialog", { name: "新建分组" });
+  await make.getByLabel("分组名称").fill("Web/API");
+  const unsent = sent.length;
+  await make.getByRole("button", { name: "新建", exact: true }).click();
+  await make.getByText("请至少选一条记录").waitFor();
+  assert.equal(sent.length, unsent);
+  await make.getByLabel("git.home.arpa").check();
+  await make.getByLabel("gitlab.example.com").check();
+  await make.getByText("已选 2 条").waitFor();
+  assert.equal(await make.getByText("请至少选一条记录").count(), 0, "the message goes once it no longer holds");
+  await accessible("new group window");
+  await shot("group-window");
+  state.fail = { error: "groupExists", detail: "Web/API" };
+  await make.getByRole("button", { name: "新建", exact: true }).click();
+  await make.getByText(/已有同名分组/).waitFor();
+  await make.getByRole("button", { name: "新建", exact: true }).click();
+  await toast("已新建分组“Web/API”");
+  assert.deepEqual(sent.at(-1), { method: "POST", path: "/dns/groups", body: { name: "Web/API", names: ["git.home.arpa", "gitlab.example.com"] } });
+  const heads = page.locator(".vm-group-head strong");
+  assert.deepEqual(await heads.allTextContents(), ["Web/API", "未分组"]);
+  await page.getByRole("button", { name: "编辑 nas.home.arpa" }).click();
+  const into = page.getByRole("dialog", { name: "编辑 nas.home.arpa" });
+  await into.getByLabel("分组（可选）").fill("家里");
+  await into.getByRole("button", { name: "保存" }).click();
+  await toast("已保存 nas.home.arpa");
+  assert.equal(sent.at(-1).body.group, "家里");
+  assert.deepEqual((await heads.allTextContents()).toSorted(), ["Web/API", "家里", "未分组"].toSorted());
+  assert.equal((await heads.allTextContents()).at(-1), "未分组");
+  await accessible("groups");
+  await shot("groups");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shot("groups-390");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.getByRole("button", { name: "停用分组 Web/API 的全部记录" }).click();
+  await toast("已停用“Web/API”的全部记录");
+  assert.deepEqual(sent.at(-1), { method: "PUT", path: "/dns/groups/Web%2FAPI", body: { enabled: false } });
+  assert.equal(await page.getByRole("button", { name: "停用分组 Web/API 的全部记录" }).count(), 0);
+  await page.getByRole("button", { name: "启用分组 Web/API 的全部记录" }).click();
+  await toast("已启用“Web/API”的全部记录");
+
+  await page.getByRole("button", { name: "展开或收起分组 Web/API" }).click();
+  await row("git.home.arpa").waitFor({ state: "detached" });
+  await page.reload();
+  await row("nas.home.arpa").waitFor();
+  assert.equal(await row("git.home.arpa").count(), 0, "a folded group stays folded");
+  await page.getByLabel("搜索记录").fill("web/api");
+  await row("git.home.arpa").waitFor();
+  assert.deepEqual(await heads.allTextContents(), ["Web/API"]);
+  await page.getByLabel("搜索记录").fill("");
+  await page.getByRole("button", { name: "展开或收起分组 Web/API" }).click();
+
+  await page.getByRole("button", { name: "编辑分组 Web/API" }).click();
+  const regroup = page.getByRole("dialog", { name: "编辑分组 Web/API" });
+  await regroup.getByText("现在在“家里”").waitFor();
+  await regroup.getByLabel("分组名称").fill("代码");
+  await regroup.getByLabel("gitlab.example.com").uncheck();
+  await regroup.getByRole("button", { name: "保存" }).click();
+  await toast("已保存分组“代码”");
+  assert.deepEqual(sent.at(-1), { method: "PUT", path: "/dns/groups/Web%2FAPI", body: { name: "代码", names: ["git.home.arpa"] } });
+  await page.getByRole("button", { name: "解散分组 代码" }).click();
+  await page.getByRole("dialog", { name: "解散分组“代码”？" }).getByRole("button", { name: "解散" }).click();
+  await toast("已解散分组“代码”");
+  await row("git.home.arpa").waitFor();
+  assert.deepEqual(await heads.allTextContents(), ["家里", "未分组"]);
 
   await page.getByRole("button", { name: "停用 git.home.arpa" }).click();
   await toast("已停用 git.home.arpa");
@@ -279,7 +357,7 @@ try {
     await en.getByText("nas.home.arpa").first().waitFor();
     assert(await en.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `English overflows at ${width}`);
     if (width > 768) assert.deepEqual(await en.evaluate(wrappedCells), [], `English at ${width}`);
-    const text = (await en.locator("main").innerText()).replaceAll("代码仓库", "");
+    const text = (await en.locator("main").innerText()).replaceAll("代码仓库", "").replaceAll("家里", "");
     assert(!/[\u4e00-\u9fff]/.test(text), text);
   }
   if (process.env.SHOTS) await en.screenshot({ path: path.join(process.env.SHOTS, "english-1440.png"), fullPage: true });

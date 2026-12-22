@@ -27,6 +27,7 @@ type DNSRecord struct {
 	Address6 netip.Addr `json:"address6,omitzero"`
 	Below    bool       `json:"below"` // also every name below it
 	Comment  string     `json:"comment"`
+	Group    string     `json:"group"` // only orders the page; empty for none
 	Enabled  bool       `json:"enabled"`
 }
 
@@ -37,6 +38,7 @@ type NewDNSRecord struct {
 	Address6 string `json:"address6"`
 	Below    bool   `json:"below"`
 	Comment  string `json:"comment"`
+	Group    string `json:"group"`
 	Enabled  bool   `json:"enabled"`
 }
 
@@ -46,6 +48,7 @@ const (
 	maxDNSRecords    = 300
 	maxDNSUpstreams  = 4
 	maxDNSName       = 253
+	maxDNSGroup      = 30
 )
 
 func dnsInvalid(code, detail string) *Error {
@@ -127,7 +130,15 @@ func (n NewDNSRecord) Check(suffix string) (DNSRecord, error) {
 	if utf8.RuneCountInString(r.Comment) > 60 || strings.ContainsFunc(r.Comment, unicode.IsControl) {
 		return DNSRecord{}, dnsInvalid("comment", name)
 	}
+	if r.Group = strings.TrimSpace(n.Group); r.Group != "" && !validDNSGroup(r.Group) {
+		return DNSRecord{}, dnsInvalid("group", n.Group)
+	}
 	return r, nil
+}
+
+// validDNSGroup accepts any short text. "." and ".." would get lost in a request's path.
+func validDNSGroup(name string) bool {
+	return name != "" && name != "." && name != ".." && utf8.RuneCountInString(name) <= maxDNSGroup && !strings.ContainsFunc(name, unicode.IsControl)
 }
 
 // Addresses are the record's one or two addresses.
@@ -195,6 +206,100 @@ func (d *DNS) Remove(name string) error {
 		return Fail(http.StatusNotFound, "notFound")
 	}
 	d.Records = slices.Delete(slices.Clone(d.Records), i, i+1)
+	return nil
+}
+
+// DNSGroupChange changes a group: another name, exactly these records, or all of them on or off.
+// What is left out stays as it is. A group is nothing but the name its records carry.
+type DNSGroupChange struct {
+	Name    string   `json:"name"`
+	Names   []string `json:"names"`
+	Enabled *bool    `json:"enabled"`
+}
+
+func (d DNS) hasGroup(name string) bool {
+	return slices.ContainsFunc(d.Records, func(r DNSRecord) bool { return r.Group == name })
+}
+
+// AddGroup puts the records called names into a new group, out of the ones they were in.
+func (d *DNS) AddGroup(group string, names []string) error {
+	group = strings.TrimSpace(group)
+	if !validDNSGroup(group) {
+		return dnsInvalid("group", group)
+	}
+	if d.hasGroup(group) {
+		return &Error{Status: http.StatusConflict, Code: "groupExists", Detail: group}
+	}
+	return d.fill(group, names)
+}
+
+// fill makes the records called names the only ones in the group.
+func (d *DNS) fill(group string, names []string) error {
+	if len(names) == 0 {
+		return invalid("groupEmpty")
+	}
+	next := slices.Clone(d.Records)
+	for i := range next {
+		if next[i].Group == group {
+			next[i].Group = ""
+		}
+	}
+	for _, name := range names {
+		i := d.index(name)
+		if i < 0 {
+			return &Error{Status: http.StatusNotFound, Code: "notFound", Detail: name}
+		}
+		next[i].Group = group
+	}
+	d.Records = next
+	return nil
+}
+
+// ChangeGroup changes the group and its records, or nothing when any part of it is refused.
+func (d *DNS) ChangeGroup(group string, c DNSGroupChange) error {
+	if group == "" || !d.hasGroup(group) {
+		return Fail(http.StatusNotFound, "groupGone")
+	}
+	next := *d
+	if c.Names != nil {
+		if err := next.fill(group, c.Names); err != nil {
+			return err
+		}
+	}
+	to := group
+	if c.Name = strings.TrimSpace(c.Name); c.Name != "" && c.Name != group {
+		if !validDNSGroup(c.Name) {
+			return dnsInvalid("group", c.Name)
+		}
+		if next.hasGroup(c.Name) {
+			return &Error{Status: http.StatusConflict, Code: "groupExists", Detail: c.Name}
+		}
+		to = c.Name
+	}
+	next.Records = slices.Clone(next.Records)
+	for i := range next.Records {
+		if r := &next.Records[i]; r.Group == group {
+			r.Group = to
+			if c.Enabled != nil {
+				r.Enabled = *c.Enabled
+			}
+		}
+	}
+	*d = next
+	return nil
+}
+
+// RemoveGroup dissolves the group; its records stay.
+func (d *DNS) RemoveGroup(group string) error {
+	if group == "" || !d.hasGroup(group) {
+		return Fail(http.StatusNotFound, "groupGone")
+	}
+	d.Records = slices.Clone(d.Records)
+	for i := range d.Records {
+		if d.Records[i].Group == group {
+			d.Records[i].Group = ""
+		}
+	}
 	return nil
 }
 

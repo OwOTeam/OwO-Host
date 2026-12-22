@@ -6,6 +6,8 @@ export interface NewRecord {
   address6: string;
   below: boolean;
   comment: string;
+  /** Orders the page; empty for none. */
+  group: string;
   enabled: boolean;
 }
 export interface Skipped {
@@ -43,7 +45,7 @@ export function parseHosts(text: string, suffix: string, existing: string[]) {
       else if (isLocal(address, given)) skip("local");
       else if (existing.includes(name) || records.get(name)?.[family]) skip("exists");
       else {
-        const record = records.get(name) ?? { name, address: "", address6: "", below: false, comment: [...rest.join("#").trim()].slice(0, 60).join(""), enabled: true };
+        const record = records.get(name) ?? { name, address: "", address6: "", below: false, comment: [...rest.join("#").trim()].slice(0, 60).join(""), group: "", enabled: true };
         record[family] = address;
         records.set(name, record);
       }

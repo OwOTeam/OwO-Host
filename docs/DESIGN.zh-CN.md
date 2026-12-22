@@ -1337,6 +1337,7 @@ DNS 只把域名变成地址，不管端口：`git.home.arpa` 可以指向 `192.
 |上游|1–4 个 IP 地址。预填接口现在的客户端 DNS（网关接口就是路由器），其他域名的解析结果和以前一样；没有时用宿主机自己的 DNS。拒绝回环、未指定、组播和本机地址，否则会形成循环|
 |记录|最多 300 条。完整域名（ASCII，不重复；不带点的自动补后缀），IPv4、IPv6 地址至少一个，“包含所有子域名”，备注不超过 60 字，启用。拒绝回环、未指定、组播和链路本地地址。精确域名的记录优先于上级域名的记录|
 |后缀以外的域名|和 hosts 一样允许，页面标“替换公网域名”。没填的那种地址回答为空，不返回公网地址，否则设备会经 IPv6 连到公网服务器。没选“包含所有子域名”时，子域名照常问上游|
+|分组|记录上的一个名称，最多 30 字：有记录的分组才存在，一条记录最多属于一个分组。分组只用来整理页面，不影响解析。改动后 `dns.conf` 不变的（分组、备注），只保存，不重启服务|
 |导入|粘贴 hosts 内容。页面先列出要添加的，略过回环行、注释和已有的域名。要么全部加入，要么都不加|
 |能否访问|记录的地址不在接口的客户端路由里时，标“连不到”；接口没有启用局域网网关时，除本机外的局域网地址也这样标|
 |面板自己的域名|面板拒绝不认识的域名，所以指向本机的记录会给出 `sudo owohostctl config host add <域名>`|
@@ -1393,17 +1394,21 @@ DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应�
 |---|---|
 |`GET /api/v1/admin/dns`|`{"installed","enabled","active","interfaces":[{"name","address","clientDns"}],"suffix","upstreams","records","health"}`|
 |`PUT …/dns`|`{"enabled","interfaces":[{"name","clientDns"}],"suffix","upstreams"}`|
-|`POST …/dns/records`|`{"records":[{"name","address","address6","below","comment","enabled"}]}`，添加一条或导入多条|
+|`POST …/dns/records`|`{"records":[{"name","address","address6","below","comment","group","enabled"}]}`，添加一条或导入多条|
 |`PUT`、`DELETE …/dns/records/{name}`|修改、删除一条记录，以完整域名标识|
+|`POST …/dns/groups`|`{"name","names"}`：用这些记录新建分组|
+|`PUT`、`DELETE …/dns/groups/{name}`|修改：`name` 改名，`names` 列出组内的全部记录，`enabled` 整组启用或停用；没写的不变。删除即解散，记录保留|
 |`GET …/dns/diagnose`|`{"checks":[{"id","ok","detail"}],"logs"}`；带 `?name=` 时只返回 `{"lookup":{"name","addresses","source","record"}}`，来源为 `record`、`suffix`、`upstream` 或空|
 
-停用只需 `{"enabled":false}`，设置会保留。错误代码：`notInstalled`、`dnsPortTaken`、`suffix`、`upstream`、`interface`、`name`、`address`、`comment`、`duplicate`、`tooMany`、`notFound`、`dnsFailed`。操作记录：`dnsSettings`、`dnsRecordAdd`、`dnsRecordChange`、`dnsRecordDelete`，详情为域名。特权服务在 Linux 的 `full` 档返回功能 `dns`。
+停用只需 `{"enabled":false}`，设置会保留。错误代码：`notInstalled`、`dnsPortTaken`、`suffix`、`upstream`、`interface`、`name`、`address`、`comment`、`duplicate`、`tooMany`、`notFound`、`group`、`groupExists`、`groupEmpty`、`groupGone`、`dnsFailed`。操作记录：`dnsSettings`、`dnsRecordAdd`、`dnsRecordChange`、`dnsRecordDelete`、`dnsGroupAdd`、`dnsGroupChange`、`dnsGroupDelete`，详情为域名。特权服务在 Linux 的 `full` 档返回功能 `dns`。
 
 ### 页面
 
 “内网 DNS”（`/dns`）放在“主机访问”分组，排在 WireGuard 后面；属于完整等级，启用后低等级也显示并标“使用中”。没有 dnsmasq 时显示安装卡片（组件 `dnsmasq`，软件包 `dnsmasq-base`）；没有面板管理的 WireGuard 接口时，给出 WireGuard 页的链接。
 
 顶部卡片显示状态、接口及其 DNS 地址、后缀和上游，带“设置”“设置设备”（需要更新配置的用户）“诊断与日志”“停用”，以及查询域名的输入框。下面是记录表：域名、地址、范围、状态、说明、操作；有搜索、“导入 hosts”和页面唯一的实心按钮“添加记录”（停用时是“启用内网 DNS”）。添加、修改、导入和设置在对话框里完成，删除先确认。窄屏上每条记录变成一张卡片。
+
+有记录设了分组后，表格按分组排列，按名称排序，“未分组”在最后；没有分组时保持平铺。组头和虚拟机列表的一样：可以折叠（浏览器会记住，搜索时自动展开），带“编辑”（名称和成员）“全部启用”“全部停用”和要先确认的“解散”。“新建分组”从已有记录里挑选。
 
 ### 已验证
 

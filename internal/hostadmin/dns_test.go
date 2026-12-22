@@ -88,6 +88,7 @@ func TestDNSRecordsAreChecked(t *testing.T) {
 		"address": {{Name: "a"}, {Name: "a", Address: "127.0.0.1"}, {Name: "a", Address: "0.0.0.0"}, {Name: "a", Address: "fd00::1"}, {Name: "a", Address6: "10.0.0.1"}, {Name: "a", Address6: "fe80::1"},
 			{Name: "a", Address: "255.255.255.255"}, {Name: "a", Address: "224.0.0.1"}, {Name: "a", Address6: "::ffff:10.0.0.1"}},
 		"comment": {{Name: "a", Address: "10.0.0.1", Comment: strings.Repeat("字", 61)}},
+		"group":   {{Name: "a", Address: "10.0.0.1", Group: strings.Repeat("组", 31)}, {Name: "a", Address: "10.0.0.1", Group: "a\nb"}, {Name: "a", Address: "10.0.0.1", Group: ".."}},
 	} {
 		for _, n := range list {
 			if _, err := n.Check(DefaultDNSSuffix); AsError(err) == nil || AsError(err).Code != want {
@@ -160,4 +161,47 @@ func TestClientDNSBringsItsRoute(t *testing.T) {
 	if !i.Reaches(nas, own) || i.Reaches(netip.MustParseAddr("172.16.0.1"), own) {
 		t.Fatal("a gateway reaches what is routed")
 	}
+}
+
+func TestDNSGroups(t *testing.T) {
+	d := testDNS(t, NewDNSRecord{Name: "a", Address: "10.0.0.1", Group: " 家里 "}, NewDNSRecord{Name: "b", Address: "10.0.0.2"}, NewDNSRecord{Name: "c", Address: "10.0.0.3"})
+	config := d.Config()
+	groups := func() string {
+		var out []string
+		for _, r := range d.Records {
+			out = append(out, r.Group)
+		}
+		return strings.Join(out, ",")
+	}
+	expect := func(want, code string, err error) {
+		t.Helper()
+		got := ""
+		if e := AsError(err); e != nil {
+			got = e.Code
+		}
+		if got != code || groups() != want {
+			t.Fatalf("groups %q error %q, want %q %q", groups(), got, want, code)
+		}
+	}
+	expect("家里,,", "", nil)
+	expect("家里,,", "groupExists", d.AddGroup("家里", []string{"b.home.arpa"}))
+	expect("家里,,", "groupEmpty", d.AddGroup("开发", nil))
+	expect("家里,,", "group", d.AddGroup(" ", []string{"b.home.arpa"}))
+	expect("家里,,", "notFound", d.AddGroup("开发", []string{"b.home.arpa", "x.home.arpa"}))
+	expect("家里,开发,开发", "", d.AddGroup("开发", []string{"b.home.arpa", "c.home.arpa"}))
+	// A new name and other records at once; what is refused changes nothing.
+	expect("家里,开发,开发", "groupExists", d.ChangeGroup("开发", DNSGroupChange{Name: "家里", Names: []string{"b.home.arpa"}}))
+	expect("家里,开发,开发", "groupEmpty", d.ChangeGroup("开发", DNSGroupChange{Names: []string{}}))
+	expect("家里,开发,开发", "groupGone", d.ChangeGroup("", DNSGroupChange{Name: "x"}))
+	expect("家里,Web/API,", "", d.ChangeGroup("开发", DNSGroupChange{Name: "Web/API", Names: []string{"b.home.arpa"}}))
+	if d.Config() != config {
+		t.Fatal("groups do not reach the DNS configuration")
+	}
+	off := false
+	expect("家里,Web/API,", "", d.ChangeGroup("Web/API", DNSGroupChange{Enabled: &off}))
+	if !d.Records[0].Enabled || d.Records[1].Enabled || !d.Records[2].Enabled {
+		t.Fatalf("only the group is turned off: %+v", d.Records)
+	}
+	expect("家里,,", "", d.RemoveGroup("Web/API"))
+	expect("家里,,", "groupGone", d.RemoveGroup("Web/API"))
 }

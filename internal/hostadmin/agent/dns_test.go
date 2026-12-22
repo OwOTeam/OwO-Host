@@ -305,12 +305,47 @@ func TestDNSAnswersAreRead(t *testing.T) {
 
 // The records file keeps its shape: a change here breaks hosts that already have one.
 func TestDNSFileFormat(t *testing.T) {
-	raw := `{"enabled":true,"interfaces":["wg0"],"suffix":"home.arpa","upstreams":["192.168.0.1"],"records":[{"name":"git.home.arpa","address":"192.168.0.21","below":false,"comment":"","enabled":true}]}`
+	raw := `{"enabled":true,"interfaces":["wg0"],"suffix":"home.arpa","upstreams":["192.168.0.1"],"records":[{"name":"git.home.arpa","address":"192.168.0.21","below":false,"comment":"","group":"","enabled":true}]}`
 	var d hostadmin.DNS
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := json.Marshal(d); string(out) != raw {
 		t.Fatalf("%s", out)
+	}
+	// v0.14.0 wrote no groups.
+	var old hostadmin.DNS
+	if err := json.Unmarshal([]byte(strings.Replace(raw, `"group":"",`, "", 1)), &old); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := json.Marshal(old); string(out) != raw {
+		t.Fatalf("%s", out)
+	}
+}
+
+func TestDNSGroupsLeaveTheServiceAlone(t *testing.T) {
+	a, f, _ := newDNSAgent(t)
+	call(t, a, "PUT", "/v1/dns", dnsOn)
+	call(t, a, "POST", "/v1/dns/records", `{"records":[{"name":"git","address":"192.168.0.21","enabled":true},{"name":"nas","address":"192.168.0.20","enabled":true}]}`)
+	f.calls = nil
+	if code, answer := call(t, a, "POST", "/v1/dns/groups", `{"name":"Web/API","names":["git.home.arpa"]}`); code != 200 || f.ran("systemctl restart "+dnsUnit) {
+		t.Fatalf("%d %v %v", code, answer, f.calls)
+	}
+	_, view := call(t, a, "GET", "/v1/dns", "")
+	if r := view["records"].([]any); r[0].(map[string]any)["group"] != "Web/API" || r[1].(map[string]any)["group"] != "" {
+		t.Fatalf("%v", r)
+	}
+	// Turning the group off changes what is answered, so the service has to know. A slash in the name is part of it.
+	if code, answer := call(t, a, "PUT", "/v1/dns/groups/Web%2FAPI", `{"enabled":false}`); code != 200 || !f.ran("systemctl restart "+dnsUnit) {
+		t.Fatalf("%d %v %v", code, answer, f.calls)
+	}
+	if d, _ := a.loadDNS(); d.Records[0].Enabled || !d.Records[1].Enabled {
+		t.Fatalf("%+v", d.Records)
+	}
+	if code, answer := call(t, a, "DELETE", "/v1/dns/groups/Web%2FAPI", ""); code != 200 {
+		t.Fatalf("%d %v", code, answer)
+	}
+	if d, _ := a.loadDNS(); len(d.Records) != 2 || d.Records[0].Group != "" {
+		t.Fatalf("%+v", d.Records)
 	}
 }

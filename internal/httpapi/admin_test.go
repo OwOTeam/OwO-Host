@@ -115,8 +115,9 @@ func TestAdminForwardsChangesOnlyAfterTheSecondPassword(t *testing.T) {
 	// The journal names the DNS records, also those of an import, and a new name once.
 	call("POST", "/api/v1/admin/dns/records", `{"records":[{"name":"git","address":"192.168.0.21"},{"name":"nas","address":"192.168.0.20"}]}`)
 	call("PUT", "/api/v1/admin/dns/records/git.home.arpa", `{"name":"git.home.arpa","address":"192.168.0.22"}`)
-	names, _ := json.Marshal(record.Recent("", 2))
-	if !strings.Contains(string(names), `"action":"dnsRecordAdd","detail":"git nas","result":"ok"`) || !strings.Contains(string(names), `"action":"dnsRecordChange","detail":"git.home.arpa","result":"ok"`) {
+	call("PUT", "/api/v1/admin/dns/groups/Web%2FAPI", `{"name":"Services","names":["git.home.arpa"]}`)
+	names, _ := json.Marshal(record.Recent("", 3))
+	if !strings.Contains(string(names), `"action":"dnsGroupChange","detail":"Web/API Services","result":"ok"`) || !strings.Contains(string(names), `"action":"dnsRecordAdd","detail":"git nas","result":"ok"`) || !strings.Contains(string(names), `"action":"dnsRecordChange","detail":"git.home.arpa","result":"ok"`) {
 		t.Fatalf("%s", names)
 	}
 	entries, _ := json.Marshal(record.Recent("", 10))

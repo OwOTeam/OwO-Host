@@ -392,5 +392,8 @@
   "opDnsSettings": "修改内网 DNS",
   "opDnsRecordAdd": "添加 DNS 记录",
   "opDnsRecordChange": "修改 DNS 记录",
-  "opDnsRecordDelete": "删除 DNS 记录"
+  "opDnsRecordDelete": "删除 DNS 记录",
+  "opDnsGroupAdd": "新建 DNS 分组",
+  "opDnsGroupChange": "修改 DNS 分组",
+  "opDnsGroupDelete": "解散 DNS 分组"
 }

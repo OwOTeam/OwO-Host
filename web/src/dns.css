@@ -142,3 +142,38 @@
 .dn-import .dn-skipped code {
   color: var(--muted);
 }
+/* Groups look like those of the machines (.vm-group in style.css). As cards, the heading is a bar. */
+@container (max-width: 70rem) {
+  .dn-table.dn-table tr.vm-group-head {
+    display: block;
+    padding: 0;
+  }
+  .dn-table tr.vm-group-head > th {
+    display: block;
+  }
+}
+/* On a narrow page the group's actions get a line of their own. */
+@container (max-width: 40rem) {
+  .dn-table .vm-group-tools {
+    flex-wrap: wrap;
+    width: 100%;
+    margin: 0 0 var(--s2);
+  }
+}
+@container (max-width: 30rem) {
+  .dn-table tr.vm-group-head > th {
+    padding-inline: var(--s3);
+  }
+}
+.dn-members > div {
+  display: grid;
+  gap: var(--s1);
+  max-height: 16rem;
+  overflow: auto;
+}
+.dn-members label {
+  overflow-wrap: anywhere;
+}
+.dn-members small {
+  color: var(--muted);
+}
