@@ -46,6 +46,7 @@
   "listenPortInvalid": "端口要在 1024 到 65535 之间。",
   "listenLoopback": "仅本机",
   "listenOther": "当前",
+  "listenWaiting": "{addresses} 现在打不开：可能网络没连上，或端口被别的程序占用。面板会一直重试，能用时自动切过去。想固定用当前地址，点“更改”。",
   "listenChange": "更改",
   "listenConfirmTitle": "改到 {address}？",
   "listenConfirmBody": "面板会重启，改用新地址和端口，所有人都要重新登录；换了地址还会重新生成证书，浏览器会提示证书不受信任。要在 {n} 秒内从新地址登录并点“保留”，这样才证明新地址能访问到；否则自动换回现在的。面板管理防火墙时，试用期间新旧端口都放行。",

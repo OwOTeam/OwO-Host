@@ -34,6 +34,7 @@ func TestOnlyLoopbackAndLANAddresses(t *testing.T) {
 // auto is the LAN IPv4 address the default route uses; public and IPv6 addresses never.
 func TestAutoIsTheLANIPv4Address(t *testing.T) {
 	lan, lan2, lan6, pub4 := Address{IP: "192.168.1.10"}, Address{IP: "10.0.0.2"}, Address{IP: "fd00::10"}, Address{IP: "203.0.113.7", Public: true}
+	vmnet, vpn := Address{IP: "172.16.5.1", Virtual: true}, Address{IP: "10.8.0.2", Virtual: true}
 	cases := []struct {
 		found  []Address
 		route4 string
@@ -41,11 +42,15 @@ func TestAutoIsTheLANIPv4Address(t *testing.T) {
 	}{
 		{[]Address{{IP: loopback}, pub4, lan2, lan}, "192.168.1.10", "192.168.1.10"},
 		{[]Address{{IP: loopback}, pub4, lan2, lan}, "203.0.113.7", "10.0.0.2"},
+		{[]Address{{IP: loopback}, vmnet, lan2, lan}, "", "10.0.0.2"},
+		{[]Address{{IP: loopback}, vpn, vmnet, lan}, "10.8.0.2", "192.168.1.10"}, // a VPN takes the default route
+		{[]Address{{IP: loopback}, vmnet, vpn}, "10.8.0.2", "10.8.0.2"},
+		{[]Address{{IP: loopback}, vmnet}, "", "172.16.5.1"},
 		{[]Address{{IP: loopback}, lan6}, "", loopback},
 		{[]Address{{IP: loopback}}, "", loopback},
 	}
 	for _, c := range cases {
-		if got := pick(c.found, c.route4); got != c.want {
+		if got := pick(c.found, c.route4).IP; got != c.want {
 			t.Errorf("%v: %s, want %s", c.found, got, c.want)
 		}
 	}
@@ -72,13 +77,7 @@ func TestSeveralAddressesAreChosenTogether(t *testing.T) {
 	if _, err := s.Try("192.168.1.10,fd00::7", 0, "auto", 8780, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Effective("auto", 8780, time.Now(), nil); got != "192.168.1.10,fd00::7" {
-		t.Fatal(got)
-	}
-	// One that cannot be used now sends all of them back to the command line.
-	busy := func(a string, _ int) bool { return a != "fd00::7" }
-	s.Try("192.168.1.10,fd00::7", 0, "10.0.0.1", 8780, time.Now())
-	if got, _ := s.Effective("10.0.0.1", 8780, time.Now(), busy); got != "10.0.0.1" {
+	if got, _ := s.Effective("auto", 8780, time.Now()); got != "192.168.1.10,fd00::7" {
 		t.Fatal(got)
 	}
 	// A choice file written by hand with a public address is ignored.
@@ -97,7 +96,7 @@ func TestAutoPicksAnAllowedAddress(t *testing.T) {
 func TestTrialIsKeptOrTakenBack(t *testing.T) {
 	s := Open(t.TempDir())
 	now := time.Now()
-	effective := func(at time.Time) string { a, _ := s.Effective("127.0.0.1", 8780, at, nil); return a }
+	effective := func(at time.Time) string { a, _ := s.Effective("127.0.0.1", 8780, at); return a }
 
 	if _, err := s.Try("192.168.1.10", 0, "127.0.0.1", 8780, now); err != nil {
 		t.Fatal(err)
@@ -127,23 +126,20 @@ func TestTrialIsKeptOrTakenBack(t *testing.T) {
 	}
 }
 
-func TestTheCommandLineWinsAndUnusableChoicesFallBack(t *testing.T) {
+func TestTheCommandLineWins(t *testing.T) {
 	s := Open(t.TempDir())
 	now := time.Now()
 	s.Try("192.168.1.10", 0, "127.0.0.1", 8780, now)
 	s.Confirm()
-	if got, _ := s.Effective("10.0.0.1", 8780, now, nil); got != "10.0.0.1" {
+	if got, _ := s.Effective("10.0.0.1", 8780, now); got != "10.0.0.1" {
 		t.Fatal("a changed -listen wins over an older choice", got)
-	}
-	if got, _ := s.Effective("127.0.0.1", 8780, now, func(string, int) bool { return false }); got != "127.0.0.1" {
-		t.Fatal("an address this host no longer has falls back", got)
 	}
 }
 
 func TestAPortIsTriedKeptAndTakenBackLikeAnAddress(t *testing.T) {
 	s := Open(t.TempDir())
 	now := time.Now()
-	at := func(when time.Time, port int) (string, int) { return s.Effective("192.168.1.10", port, when, nil) }
+	at := func(when time.Time, port int) (string, int) { return s.Effective("192.168.1.10", port, when) }
 	s.Try("192.168.1.10", 9443, "192.168.1.10", 8780, now)
 	if a, p := at(now, 8780); a != "192.168.1.10" || p != 9443 {
 		t.Fatal("the trial port is used", a, p)
@@ -163,7 +159,7 @@ func TestAPortIsTriedKeptAndTakenBackLikeAnAddress(t *testing.T) {
 	}
 	// A choice saved before ports could be picked still counts.
 	os.WriteFile(s.path, []byte(`{"address":"192.168.1.10","base":"auto"}`), 0o600)
-	if a, p := s.Effective("auto", 8780, now, nil); a != "192.168.1.10" || p != 8780 {
+	if a, p := s.Effective("auto", 8780, now); a != "192.168.1.10" || p != 8780 {
 		t.Fatal("old choice", a, p)
 	}
 }

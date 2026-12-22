@@ -75,7 +75,12 @@ type Address struct {
 	Interface string `json:"interface"` // "" for the loopback
 	// Public addresses can be reached from the internet unless a firewall stops it.
 	Public bool `json:"public,omitempty"`
+	// Virtual ones belong to a network inside this host: no other computer reaches them.
+	Virtual bool `json:"-"`
 }
+
+// LAN reports whether other computers can reach the address.
+func (a Address) LAN() bool { return !a.Virtual && !net.ParseIP(a.IP).IsLoopback() }
 
 // HostAddresses lists the LAN and public addresses of the interfaces that are up. IPv6 addresses
 // that come and go (temporary or deprecated ones) are left out.
@@ -99,7 +104,7 @@ func HostAddresses() []Address {
 			if !ok || !n.IP.IsGlobalUnicast() || unstable[n.IP.String()] {
 				continue
 			}
-			out = append(out, Address{n.IP.String(), i.Name, !n.IP.IsPrivate()})
+			out = append(out, Address{IP: n.IP.String(), Interface: i.Name, Public: !n.IP.IsPrivate(), Virtual: virtual(i.Name)})
 		}
 	}
 	return out
@@ -125,33 +130,38 @@ func routeSource(network, target string) string {
 	return ""
 }
 
-// pick is what "auto" chooses among found: the LAN IPv4 address the default route sends from, else
-// the first LAN IPv4 address, else the loopback. IPv6 is never chosen by itself.
-func pick(found []Address, route4 string) string {
-	first := ""
+// pick is what "auto" chooses among found: a LAN IPv4 address, first one on a network card, then one
+// of a network inside this host such as VMware's; of either kind the one the default route sends
+// from, else the first. Without any it is the loopback. IPv6 is never chosen by itself.
+func pick(found []Address, route4 string) Address {
+	best, rank := Address{IP: loopback}, 0
 	for _, a := range found {
 		ip := net.ParseIP(a.IP)
-		if a.IP == loopback || a.Public || ip == nil || ip.To4() == nil || !ip.IsPrivate() {
+		if a.Public || ip == nil || ip.To4() == nil || !ip.IsPrivate() {
 			continue
 		}
+		r := 1
+		if !a.Virtual {
+			r += 2
+		}
 		if a.IP == route4 {
-			return a.IP
+			r++
 		}
-		if first == "" {
-			first = a.IP
+		if r > rank {
+			best, rank = a, r
 		}
 	}
-	if first != "" {
-		return first
-	}
-	return loopback
+	return best
 }
 
 // RouteSource4 is the address the IPv4 default route sends from; "" without one.
 func RouteSource4() string { return routeSource("udp4", "192.0.2.1:9") }
 
-// Default is what "auto" stands for.
-func Default() string { return pick(Candidates(), RouteSource4()) }
+// Automatic is the address "auto" stands for now.
+func Automatic() Address { return pick(Candidates(), RouteSource4()) }
+
+// Default is Automatic's IP address.
+func Default() string { return Automatic().IP }
 
 // Choice is the addresses picked on the settings page, kept in the data directory.
 type Choice struct {
@@ -250,22 +260,31 @@ func (s Store) Revert() error {
 	return s.save(Choice{Address: c.RevertTo, Port: c.RevertPort, Base: c.Base, BasePort: c.BasePort})
 }
 
-// Effective is the listen value and port the panel uses for the command line's -listen and -port,
-// with "auto" resolved. A choice made under other values, or one whose trial ran out, does not
-// count. usable says whether a chosen address and port can be used now; a choice with an address
-// that cannot falls back to the command line.
-func (s Store) Effective(listen string, port int, now time.Time, usable func(string, int) bool) (string, int) {
-	if c := s.Load(); c != nil && c.madeUnder(listen, port) {
-		address, chosen := c.Address, c.Port
-		if c.Pending() && now.After(c.ConfirmBy) {
-			address, chosen = c.RevertTo, c.RevertPort
-		}
-		if chosen == 0 {
-			chosen = port
-		}
-		if address != "" && Check(address) == nil && !slices.ContainsFunc(Split(address), func(a string) bool { return usable != nil && !usable(a, chosen) }) {
-			return Join(Split(address)), chosen
-		}
+// Chosen is the settings page's addresses and port, when a choice applies under the command line's
+// -listen and -port. One made under other values, or whose trial ran out, does not.
+func (s Store) Chosen(listen string, port int, now time.Time) (addresses []string, chosen int, ok bool) {
+	c := s.Load()
+	if c == nil || !c.madeUnder(listen, port) {
+		return nil, 0, false
+	}
+	value, chosen := c.Address, c.Port
+	if c.Pending() && now.After(c.ConfirmBy) {
+		value, chosen = c.RevertTo, c.RevertPort
+	}
+	if value == "" || Check(value) != nil {
+		return nil, 0, false
+	}
+	if chosen == 0 {
+		chosen = port
+	}
+	return Split(value), chosen, true
+}
+
+// Effective is the listen value and port the panel should use: the settings page's choice, else
+// the command line's with "auto" resolved.
+func (s Store) Effective(listen string, port int, now time.Time) (string, int) {
+	if addresses, chosen, ok := s.Chosen(listen, port, now); ok {
+		return Join(addresses), chosen
 	}
 	if listen == Auto {
 		return Default(), port

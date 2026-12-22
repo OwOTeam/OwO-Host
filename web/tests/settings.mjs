@@ -5,14 +5,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { loadAxe } from "./axe.mjs";
 import { fillLogin, signInHelper } from "./signin.mjs";
 
-const require = createRequire(import.meta.url);
 const bin = (name) => fileURLToPath(new URL("../../bin/" + name, import.meta.url)) + (process.platform === "win32" ? ".exe" : "");
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 const lan = Object.values(networkInterfaces())
@@ -73,7 +72,7 @@ try {
         await page.setViewportSize({ width, height: 900 });
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label + " overflow " + width);
       }
-      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      await loadAxe(page);
       const result = await page.evaluate(() =>
         window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }),
       );
@@ -188,7 +187,18 @@ try {
   const journal = await page.evaluate(async () => (await fetch("/api/v1/operations?limit=200")).text());
   assert(journal.includes('"action":"listen"') && journal.includes('"action":"vmrest"') && journal.includes(":8823"), journal);
   assert(!journal.includes("Probe-pw1x"), "no password in the journal");
-  console.log("Settings: vmrest account, listen address and port trials, keep, revert and axe passed");
+  // A chosen address that is missing, such as one of a network that is down: the card says so, and
+  // staying on the current one can be chosen.
+  await page.route("**/api/v1/settings/listen", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), waiting: ["192.0.2.10"] } });
+  });
+  await page.reload();
+  await listen.getByText("192.0.2.10 现在打不开").waitFor();
+  assert(await listen.getByRole("button", { name: "更改" }).isEnabled(), "the current address can be kept for good");
+  await accessible("waiting for an address");
+
+  console.log("Settings: vmrest account, listen address and port trials, keep, revert, missing address and axe passed");
 } finally {
   stopping = true;
   await browser.close();

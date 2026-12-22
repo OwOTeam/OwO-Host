@@ -13,7 +13,7 @@ const CockpitPort = 9090
 // Cockpit finds the Cockpit web console on this host, so the panel can link to it instead of
 // doing package updates and the like itself. It only checks that the port answers.
 type Cockpit struct {
-	Host string // the address browsers reach this host at
+	Host func() string // the address browsers reach this host at; "" for none
 	Dial func(address string) bool
 
 	mu      sync.Mutex
@@ -33,7 +33,8 @@ func dialable(address string) bool {
 // URL is the console's address, or "" when nothing answers. The answer is kept for 15 seconds,
 // so a fresh install shows up soon.
 func (c *Cockpit) URL() string {
-	if c.Host == "" {
+	here := c.Host()
+	if here == "" {
 		return ""
 	}
 	c.mu.Lock()
@@ -43,10 +44,10 @@ func (c *Cockpit) URL() string {
 		if dial == nil {
 			dial = dialable
 		}
-		c.up, c.checked = dial(net.JoinHostPort(c.Host, strconv.Itoa(CockpitPort))), time.Now()
+		c.up, c.checked = dial(net.JoinHostPort(here, strconv.Itoa(CockpitPort))), time.Now()
 	}
 	if !c.up {
 		return ""
 	}
-	return "https://" + net.JoinHostPort(c.Host, strconv.Itoa(CockpitPort)) + "/"
+	return "https://" + net.JoinHostPort(here, strconv.Itoa(CockpitPort)) + "/"
 }

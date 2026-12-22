@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Confirm } from "./Confirm";
 import { useElevation } from "./Elevate";
 import { notify } from "./toast";
+import { Notice } from "./ui";
 import { fmt, t } from "./i18n";
 
 interface Address {
@@ -11,6 +12,8 @@ interface Address {
 interface ListenInfo {
   current: string[];
   port: number;
+  /** Addresses the panel should use but cannot open yet, such as one of a network that is down. */
+  waiting: string[];
   options: Address[];
   max: number;
   pending: { seconds: number } | null;
@@ -112,7 +115,7 @@ export function ListenCard() {
   const portBad = !Number.isInteger(portNumber) || (portNumber !== info.port && (portNumber < 1024 || portNumber > 65535));
   // The current addresses may have been set on the command line and not be among the choices.
   const options = [...info.current.filter((ip) => !info.options.some((a) => a.ip === ip)).map((ip) => ({ ip, interface: t.listenOther })), ...info.options];
-  const unchanged = chosen.length === info.current.length && chosen.every((ip) => info.current.includes(ip)) && portNumber === info.port;
+  const unchanged = chosen.length === info.current.length && chosen.every((ip) => info.current.includes(ip)) && portNumber === info.port && info.waiting.length === 0;
   // Keep the order of the list, so the first ticked address is the one links use.
   const toggle = (ip: string, on: boolean) => setChosen(options.map((a) => a.ip).filter((a) => (a === ip ? on : chosen.includes(a))));
 
@@ -136,6 +139,7 @@ export function ListenCard() {
       </div>
       <div className="card-body">
         <p>{fmt(t.listenHint, { n: info.max })}</p>
+        {info.waiting.length > 0 && <Notice>{fmt(t.listenWaiting, { addresses: info.waiting.join(t.listSeparator) })}</Notice>}
         <fieldset className="listen-addresses" disabled={!!moved}>
           <legend>{fmt(t.listenChosen, { n: chosen.length, max: info.max })}</legend>
           <div className="listen-list">

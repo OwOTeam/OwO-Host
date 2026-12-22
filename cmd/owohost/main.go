@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,11 +52,13 @@ import (
 	"owohost/web"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
+
+// pages are the paths of the web page. The login entry may not take one of their names.
+var pages = []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/vms/{id}/console", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/dns", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"}
 
 // list collects a repeatable flag.
 type list []string
@@ -162,7 +165,14 @@ func run() error {
 	if (*certFile == "") != (*keyFile == "") {
 		return errors.New("tls-cert and tls-key go together")
 	}
-	ownCert := *certFile != ""
+	var ownCert *tls.Certificate
+	if *certFile != "" {
+		pair, err := tls.LoadX509KeyPair(*certFile, *keyFile)
+		if err != nil {
+			return err
+		}
+		ownCert = &pair
+	}
 	helper := hostadmin.NewClient(*adminSocket)
 	policy, err := access.Open(*dataDir)
 	if err != nil {
@@ -175,36 +185,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("login entry: %w", err)
 	}
-	// The settings page may have picked another address and port; ones that cannot be used fall back.
+	// The settings page may have picked another address and port.
 	choices := netcfg.Open(*dataDir)
-	chosen, listenPort := choices.Effective(listenOption, int(*port), time.Now(), func(ip string, p int) bool {
-		probe, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(p)))
-		if err == nil {
-			probe.Close()
-		}
-		return err == nil
-	})
-	addresses := netcfg.Split(chosen)
-	// The first address makes the panel's links; peers get a LAN one when there is one.
-	address, announced := net.ParseIP(addresses[0]), ""
-	hosts := []string{"localhost", "127.0.0.1", "::1"}
-	for _, a := range addresses {
-		hosts = append(hosts, a)
-		if ip := net.ParseIP(a); !ip.IsLoopback() && (announced == "" || ip.IsPrivate() && !net.ParseIP(announced).IsPrivate()) {
-			announced = a
-		}
+	lines := &listening{
+		option: listenOption, port: int(*port), names: lowerNames(names), dataDir: *dataDir, own: ownCert,
+		automatic: netcfg.Automatic, present: netcfg.HostAddresses,
 	}
-	for _, name := range names {
-		hosts = append(hosts, strings.ToLower(name))
-	}
-	if announced != "" {
-		if *certFile == "" {
-			var err error
-			if *certFile, *keyFile, err = selfSigned(*dataDir, hosts); err != nil {
-				return err
-			}
-		}
-	}
+	lines.chosen, lines.chosenPort, _ = choices.Chosen(listenOption, int(*port), time.Now())
 
 	var reader inventory.Reader
 	var client *vmware.Client
@@ -358,7 +345,7 @@ func run() error {
 	}
 	httpapi.RegisterGuide(mux, guides)
 	system := &httpapi.System{
-		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Address: chosen, Port: listenPort, TLS: ownCert,
+		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Listening: lines.state, TLS: ownCert != nil,
 		Entry: door, Helper: helper,
 		Restart: restartPanel, Account: account, EnvUser: envUser, EnvPass: envPassword,
 		ProgramEnv: shell.Env(), RestartVMRest: vmrestaccount.Restart,
@@ -427,13 +414,9 @@ func run() error {
 		}
 		return hostIdentity.Name
 	}
-	cockpit := &host.Cockpit{Host: address.String()}
+	cockpit := &host.Cockpit{Host: lines.first}
 	httpapi.RegisterCockpit(mux, cockpit)
-	selfURL, fingerprint := "", ""
-	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Self: func() (string, string) { return selfURL, fingerprint }, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
-	if announced != "" && *certFile != "" {
-		selfURL, fingerprint = peer.Address(announced, listenPort), certFingerprint(*certFile)
-	}
+	peerOptions := peer.Options{Dir: *dataDir, Name: panelName, Self: lines.self, Status: peerStatus(panelName, hostMonitor, m, alerts, cockpit)}
 	if peers, err = peer.Open(peerOptions); err != nil {
 		return fmt.Errorf("peers: %w", err)
 	}
@@ -442,28 +425,21 @@ func run() error {
 	go found.Run(ctx)
 	httpapi.RegisterPeers(mux, gate, peers, found, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
-	for _, path := range []string{"/vms", "/vms/{id}", "/vms/{id}/edit", "/vms/{id}/console", "/images", "/networks", "/devices", "/lighting", "/cleanup", "/schedules", "/logs", "/peers", "/backups", "/operations", "/alerts", "/settings", "/cli", "/terminal", "/connections", "/update", "/accounts", "/ssh-certs", "/wireguard", "/dns", "/firewall", "/forwards", "/ddns", "/health", "/processes", "/access"} {
+	for _, path := range pages {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })
 	}
 	mux.Handle("GET /", http.FileServerFS(files))
-	// An address that cannot be opened (a public IPv6 address the router took back) does not keep
-	// the panel off the others.
-	var listeners []net.Listener
-	for _, a := range addresses {
-		ln, e := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(listenPort)))
-		if e != nil {
-			if len(addresses) == 1 {
-				return e
-			}
-			slog.Error("cannot listen on this address", "address", a, "error", e)
-			continue
+	srv := newServer(ctx, httpapi.SecureHosts(mux, gate, policy, door, lines.knows, record), lines.certificate)
+	lines.serve = func(ln net.Listener, secure bool) error {
+		if secure {
+			return srv.ServeTLS(ln, "", "")
 		}
-		listeners = append(listeners, ln)
+		return srv.Serve(ln)
 	}
-	if len(listeners) == 0 {
-		return errors.New("none of the listen addresses can be used")
+	if err := lines.check(time.Now()); err != nil {
+		return err
 	}
-	srv := http.Server{Handler: httpapi.Secure(mux, gate, policy, door, hosts, record), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	go lines.keep(ctx)
 	go deviceMonitor.Run(ctx)
 	go hostMonitor.Run(ctx)
 	go m.Run(ctx)
@@ -478,29 +454,14 @@ func run() error {
 		go terminals.Run(ctx)
 	}
 	go dns.Run(ctx)
-	done := make(chan error, len(listeners))
-	for _, ln := range listeners {
-		go func() {
-			if *certFile != "" {
-				done <- srv.ServeTLS(ln, *certFile, *keyFile)
-				return
-			}
-			done <- srv.Serve(ln)
-		}()
-		slog.Info("dashboard ready", "address", ln.Addr().String(), "source", *source, "tls", *certFile != "")
-	}
 	select {
-	case e := <-done:
-		return e
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		return srv.Shutdown(shutdown)
+		finish(srv, 3*time.Second)
+		return nil
 	case <-restart:
-		// Free the port first, then start the program that was just installed.
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		srv.Shutdown(shutdown)
+		// End the streams and free the port first, then start the program that was just installed.
+		stop()
+		finish(srv, 3*time.Second)
 		forwards.Close() // relaunch may replace this process, so nothing deferred would run
 		slog.Info("restarting after update")
 		if os.Getenv("OWOHOST_SUPERVISED") == "1" {

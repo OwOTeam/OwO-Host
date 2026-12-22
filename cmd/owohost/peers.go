@@ -1,11 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/pem"
-	"os"
-
 	"owohost/internal/alert"
 	"owohost/internal/host"
 	"owohost/internal/inventory"
@@ -13,20 +8,6 @@ import (
 	"owohost/internal/peer"
 	"owohost/internal/update"
 )
-
-// certFingerprint is the SHA-256 of the first certificate in a PEM file, as other panels see it.
-func certFingerprint(file string) string {
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return ""
-	}
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return ""
-	}
-	sum := sha256.Sum256(block.Bytes)
-	return hex.EncodeToString(sum[:])
-}
 
 // peerStatus is the read-only summary this panel gives its peers.
 func peerStatus(name func() string, hosts *monitor.Monitor, machines *inventory.Monitor, alerts *alert.Manager, cockpit *host.Cockpit) func() peer.Status {

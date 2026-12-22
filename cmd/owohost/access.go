@@ -37,7 +37,7 @@ func forgetOldPassword(dir string) {
 // name, keeps the key: paired panels recognise this one by it.
 func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error) {
 	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	// Reused while it names every host; a new listen address needs a new certificate.
+	// Reused while it names every host and is far from expiring.
 	if covers(certFile, keyFile, hosts) {
 		return certFile, keyFile, nil
 	}
@@ -51,11 +51,12 @@ func selfSigned(dir string, hosts []string) (certFile, keyFile string, err error
 	}
 	template := x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "OwO! Host"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().AddDate(0, 0, 825),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		// Anyone who finds the port sees the certificate: it does not say what runs here.
+		Subject:     pkix.Name{CommonName: "localhost"},
+		NotBefore:   time.Now().Add(-time.Hour),
+		NotAfter:    time.Now().AddDate(0, 0, 825),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	for _, host := range hosts {
 		if ip := net.ParseIP(host); ip != nil {
@@ -98,7 +99,11 @@ func panelKey(file string) (*ecdsa.PrivateKey, error) {
 	return key, os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }
 
-// covers reports whether the certificate is there, with its key, and names every host.
+// renewBefore is how long before its end a certificate is replaced. Browsers refuse an expired one.
+const renewBefore = 30 * 24 * time.Hour
+
+// covers reports whether the certificate is there, with its key, names every host and stays valid
+// for a while.
 func covers(certFile, keyFile string, hosts []string) bool {
 	if _, err := os.Stat(keyFile); err != nil {
 		return false
@@ -112,5 +117,5 @@ func covers(certFile, keyFile string, hosts []string) bool {
 		return false
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
-	return err == nil && !slices.ContainsFunc(hosts, func(h string) bool { return cert.VerifyHostname(h) != nil })
+	return err == nil && time.Until(cert.NotAfter) > renewBefore && !slices.ContainsFunc(hosts, func(h string) bool { return cert.VerifyHostname(h) != nil })
 }

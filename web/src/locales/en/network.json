@@ -46,6 +46,7 @@
   "listenPortInvalid": "The port must be between 1024 and 65535.",
   "listenLoopback": "Localhost only",
   "listenOther": "Current",
+  "listenWaiting": "{addresses} cannot be opened right now: the network may be down, or another program holds the port. The panel keeps trying and moves there by itself. To stay on the current address, select \"Change\".",
   "listenChange": "Change",
   "listenConfirmTitle": "Change to {address}?",
   "listenConfirmBody": "The panel restarts on the new address and port and everyone signs in again. A new address also gets a new certificate, so the browser warns that it is not trusted. Sign in at the new address and select \"Keep\" within {n} seconds to prove it is reachable; otherwise the current one is restored. If the panel manages the firewall, both ports stay open during the trial.",

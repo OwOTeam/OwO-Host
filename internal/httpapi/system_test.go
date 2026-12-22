@@ -81,7 +81,10 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	}))
 	vmrestRestarts := 0
 	system := &System{
-		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", BasePort: 47999, Address: "127.0.0.1", Port: 47999,
+		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", BasePort: 47999,
+		Listening: func() Listening {
+			return Listening{Addresses: []string{"127.0.0.1"}, Waiting: []string{}, Port: 47999, WaitingPort: 47999}
+		},
 		Entry: entry.Off(), Helper: hostadmin.NewClient(socket),
 		Restart: func() { restarts <- struct{}{} },
 		VMRest:  client, Account: vmrestaccount.Open(data), Program: self, ProgramEnv: append(os.Environ(), "FAKE_VMREST_OUT="+out),

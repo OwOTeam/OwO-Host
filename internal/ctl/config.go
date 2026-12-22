@@ -100,7 +100,7 @@ func (c Config) Validate() error {
 // page's choice.
 func (c Config) listening() (string, int) {
 	if c.DataDir != "" {
-		return netcfg.Open(c.DataDir).Effective(c.Listen, c.Port, time.Now(), nil)
+		return netcfg.Open(c.DataDir).Effective(c.Listen, c.Port, time.Now())
 	}
 	if c.Listen == netcfg.Auto {
 		return netcfg.Default(), c.Port

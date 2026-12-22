@@ -31,10 +31,10 @@ type System struct {
 	Helper   *hostadmin.Client // keeps the panel's ports open in the firewall it manages
 	Listen   string            // the -listen option
 	BasePort int               // the -port option
-	Address  string            // where the panel listens now: one address or several, comma-separated
-	Port     int
-	TLS      bool   // the administrator gave a certificate, so even the loopback serves HTTPS
-	Restart  func() // restarts the panel after a change; called once the reply has been sent
+	// Listening is where the panel listens now; it changes while the panel runs.
+	Listening func() Listening
+	TLS       bool   // the administrator gave a certificate, so even the loopback serves HTTPS
+	Restart   func() // restarts the panel after a change; called once the reply has been sent
 
 	VMRest        *vmware.Client // nil unless the source is vmware
 	Account       vmrestaccount.Store
@@ -47,19 +47,31 @@ type System struct {
 	ports sync.Mutex // one message about the ports at a time, in order
 }
 
+// Listening is the addresses the panel answers on, and the ones it should but cannot open yet.
+type Listening struct {
+	Addresses   []string
+	Port        int
+	Waiting     []string
+	WaitingPort int
+}
+
+func (l Listening) String() string {
+	return netcfg.Join(l.Addresses) + " :" + strconv.Itoa(l.Port)
+}
+
 // ScheduleRevert takes a choice on trial back when its time runs out, then restarts. Until then
 // the firewall keeps the port to go back to open too.
 func (s *System) ScheduleRevert() {
-	c := s.Choices.Load()
+	c, now := s.Choices.Load(), s.Listening()
 	if c == nil || !c.Pending() || c.Base != s.Listen {
-		go s.keepOpen(s.Port) // the helper may be busy, and the panel starts meanwhile
+		go s.keepOpen(now.Port, now.WaitingPort, s.BasePort) // the helper may be busy, and the panel starts meanwhile
 		return
 	}
 	back := c.RevertPort
 	if back == 0 {
 		back = s.BasePort
 	}
-	go s.keepOpen(s.Port, back)
+	go s.keepOpen(now.Port, now.WaitingPort, s.BasePort, back)
 	time.AfterFunc(time.Until(c.ConfirmBy), func() {
 		if now := s.Choices.Load(); now == nil || !now.Pending() {
 			return // confirmed meanwhile
@@ -83,12 +95,18 @@ func (s *System) restartSoon() {
 	time.AfterFunc(time.Second, s.Restart)
 }
 
-// keepOpen tells the helper which ports the panel needs; without the helper, or on a firewall the
+// keepOpen tells the helper which ports the panel needs. The -port one is always among them: the panel
+// goes back to it when the chosen address disappears. Without the helper, or on a firewall the
 // panel does not manage, there is nothing to open.
-func (s *System) keepOpen(ports ...int) {
+func (s *System) keepOpen(needed ...int) {
 	s.ports.Lock()
 	defer s.ports.Unlock()
-	ports = slices.Compact(ports)
+	var ports []int
+	for _, p := range needed {
+		if !slices.Contains(ports, p) {
+			ports = append(ports, p)
+		}
+	}
 	body, _ := json.Marshal(map[string][]int{"ports": ports})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -97,13 +115,14 @@ func (s *System) keepOpen(ports ...int) {
 	}
 }
 
-// url is where a browser reaches the panel at address and port, through the login entry.
-func (s *System) url(address string, port int) string {
+// url is where a browser reaches the panel at the first of addresses, through the login entry. One
+// LAN address among them makes all of them HTTPS.
+func (s *System) url(addresses []string, port int) string {
 	scheme := "http"
-	if ip := net.ParseIP(address); s.TLS || (ip != nil && !ip.IsLoopback()) {
+	if s.TLS || !all(addresses, func(a string) bool { return net.ParseIP(a).IsLoopback() }) {
 		scheme = "https"
 	}
-	u := scheme + "://" + net.JoinHostPort(address, strconv.Itoa(port))
+	u := scheme + "://" + net.JoinHostPort(addresses[0], strconv.Itoa(port))
 	if p := s.Entry.Path(); p != "" {
 		u += "/" + p
 	}
@@ -125,7 +144,8 @@ func RegisterSystem(mux *http.ServeMux, s *System) {
 
 func (s *System) registerListen(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/settings/listen", func(w http.ResponseWriter, r *http.Request) {
-		answer := map[string]any{"schemaVersion": 1, "current": netcfg.Split(s.Address), "port": s.Port, "options": netcfg.Candidates(), "max": netcfg.MaxAddresses, "pending": nil}
+		now := s.Listening()
+		answer := map[string]any{"schemaVersion": 1, "current": now.Addresses, "port": now.Port, "waiting": now.Waiting, "options": netcfg.Candidates(), "max": netcfg.MaxAddresses, "pending": nil}
 		if c := s.Choices.Load(); c != nil && c.Pending() && c.Base == s.Listen {
 			answer["pending"] = map[string]any{"seconds": max(0, int(time.Until(c.ConfirmBy)/time.Second))}
 		}
@@ -143,14 +163,15 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			return
 		}
 		address := netcfg.Join(netcfg.Split(strings.Join(body.Addresses, ",")))
+		now := s.Listening()
 		if address == "" {
-			address = s.Address
+			address = netcfg.Join(now.Addresses)
 		}
 		if body.Port == 0 {
-			body.Port = s.Port
+			body.Port = now.Port
 		}
 		// Each address must be one the page offers, or one the panel already listens on.
-		current, candidates := netcfg.Split(s.Address), netcfg.Candidates()
+		current, candidates := now.Addresses, netcfg.Candidates()
 		offered := func(a string) bool {
 			return netcfg.Allowed(a) && (slices.Contains(current, a) || slices.ContainsFunc(candidates, func(c netcfg.Address) bool { return c.IP == a }))
 		}
@@ -159,18 +180,18 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			return
 		}
 		// The panel runs as an ordinary user, which may not open the low ports.
-		if body.Port != s.Port && (body.Port < MinPort || body.Port > 65535) {
+		if body.Port != now.Port && (body.Port < MinPort || body.Port > 65535) {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "port"})
 			return
 		}
-		if address == s.Address && body.Port == s.Port {
+		if address == netcfg.Join(current) && body.Port == now.Port && len(now.Waiting) == 0 {
 			reply(w, http.StatusConflict, map[string]string{"error": "unchanged"})
 			return
 		}
 		// Make sure the addresses and port are free before giving up the current ones. The ones
 		// the panel holds now are free once it restarts.
 		for _, a := range netcfg.Split(address) {
-			if slices.Contains(current, a) && body.Port == s.Port {
+			if slices.Contains(current, a) && body.Port == now.Port {
 				continue
 			}
 			probe, err := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(body.Port)))
@@ -181,7 +202,6 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			}
 			probe.Close()
 		}
-		first := netcfg.Split(address)[0]
 		port := body.Port
 		if port == s.BasePort {
 			port = 0 // the command line's own port
@@ -193,8 +213,8 @@ func (s *System) registerListen(mux *http.ServeMux) {
 		}
 		where := address + " :" + strconv.Itoa(body.Port)
 		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: where, Result: "trying"})
-		s.keepOpen(s.Port, body.Port)
-		reply(w, http.StatusOK, map[string]any{"url": s.url(first, body.Port), "seconds": int(netcfg.ConfirmWithin / time.Second)})
+		s.keepOpen(now.Port, body.Port)
+		reply(w, http.StatusOK, map[string]any{"url": s.url(netcfg.Split(address), body.Port), "seconds": int(netcfg.ConfirmWithin / time.Second)})
 		s.restartSoon()
 	})
 	// A request that gets here came in on the new address, which is the proof that it works.
@@ -204,8 +224,8 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address + " :" + strconv.Itoa(s.Port), Result: "ok"})
-		s.keepOpen(s.Port)
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Listening().String(), Result: "ok"})
+		s.keepOpen(s.Listening().Port, s.BasePort)
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 	mux.HandleFunc("POST /api/v1/settings/listen/revert", func(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +234,7 @@ func (s *System) registerListen(mux *http.ServeMux) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
 			return
 		}
-		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Address + " :" + strconv.Itoa(s.Port), Result: "reverted"})
+		s.Record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", Action: "listen", Detail: s.Listening().String(), Result: "reverted"})
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		s.restartSoon()
 	})
