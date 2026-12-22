@@ -14,7 +14,7 @@ Every user-visible change has to land in several places. Keep them consistent; s
 | `docs/WORKSTATION-VALIDATION.md`, `docs/WORKSTATION-VALIDATION.zh-CN.md` | Maintainers | Real Workstation validation results | After testing on a real host |
 | `internal/manual/manual.go`, `internal/i18n/locales/*.json` | CLI and the CLI reference page | Every `owohostctl`/`owohost` command and `config set` key (English source in Go; translations in `internal/i18n/locales/`) | Commands or keys change (tests enforce it) |
 | `web/src/locales/{en,zh-CN}/`, `web/src/locales/index.ts` | UI | Modular UI strings per feature; `en` defines keys enforced by `types.ts` | UI text changes or new language added |
-| GitHub Wiki (`OwOTeam/OwO-Host.wiki.git`) | Users, operators, developers | 26 detailed pages, see below | Anything that changes what a wiki page says |
+| GitHub Wiki (`OwOTeam/OwO-Host.wiki.git`) | Users, operators, developers | 28 detailed pages, see below | Anything that changes what a wiki page says |
 | `.claude/skills/owo-host-release/SKILL.md`, `scripts/release.py` | Maintainers and agents | The release steps | The release process changes; README "For publishers" follows |
 | `docs/images/` | README and wiki | Screenshots (mock data only) | UI changes visibly |
 | `promo/README.md` | Whoever makes the promo video | Steps of the video pipeline in `promo/source` (mock-panel capture, Edge or CosyVoice narration, timeline, music, render); generated media is git-ignored | The pipeline changes. Work on the `promo-video` branch, then merge into `main` |
@@ -30,7 +30,7 @@ The user explicitly asked that deployment be written **per operating system, nev
 - `_Sidebar.md` (grouped: 开始 / 使用 / 运维与安全 / 开发者) and `_Footer.md` must list new pages.
 - Images: link the main repo's raw files, `https://raw.githubusercontent.com/OwOTeam/OwO-Host/main/docs/images/<file>.png` (they must be pushed to `main` first).
 - Mermaid code blocks render.
-- Page list: Home, 功能总览, 不安装试用, Linux-部署, Windows-部署, 首次配置, 界面导览, 虚拟机管理, 宿主机监控, 主机访问, 告警与通知, 网页终端, owohostctl-命令参考, 面板程序参数, 常见问题, 安全模型, 加固清单, 备份与恢复, 升级回退与迁移, 日志与审计, 架构, 目录结构, HTTP-API, 开发环境与测试, 打包与发布, 贡献指南.
+- Page list: Home, 功能总览, 不安装试用, Linux-部署, Windows-部署, 首次配置, 界面导览, 虚拟机管理, 宿主机监控, 主机访问, 告警与通知, 节点, 灯光, 网页终端, owohostctl-命令参考, 面板程序参数, 常见问题, 安全模型, 加固清单, 备份与恢复, 升级回退与迁移, 日志与审计, 架构, 目录结构, HTTP-API, 开发环境与测试, 打包与发布, 贡献指南.
 - Workflow: `git clone` into a scratch directory, edit, run a link/anchor check (script below), commit, push, then open one or two pages in a browser to confirm rendering.
 
 ```python

@@ -395,8 +395,8 @@ Windows 11 有单独的流程，见[Windows 11 自动安装](#windows-11-自动�
 |`POST`、`GET /api/v1/vms/{id}/clone`|`{"name","linked","snapshot"}` 返回 202；`GET` 返回最近一次克隆的进度|
 |`POST /api/v1/vms/register`|`{"path"}`|
 |`POST /api/v1/vms/{id}/config`|新增更改 `rename`（`name`）、`option`（`slot` 为选项、`type` 为值）、`nicModel`、`nicVMnet`、`nicMAC`；`addDisk` 可带 `type` 总线。`GET` 多返回 `options`、`optionTable`、`buses`、`nicModels`|
-|`POST /api/v1/vms/{id}/maintenance`|`{"action":"upgrade"|"installTools"|"defragment"|"shrink","confirm"}`|
-|`GET /api/v1/networks`、`PUT`、`DELETE /api/v1/networks/{vmnet}/forwards/{tcp|udp}/{port}`|虚拟网络与端口转发；`PUT` 请求体 `{"guestIp","guestPort","desc"}`|
+|`POST /api/v1/vms/{id}/maintenance`|`{"action":"upgrade"\|"installTools"\|"defragment"\|"shrink","confirm"}`|
+|`GET /api/v1/networks`、`PUT`、`DELETE /api/v1/networks/{vmnet}/forwards/{tcp\|udp}/{port}`|虚拟网络与端口转发；`PUT` 请求体 `{"guestIp","guestPort","desc"}`|
 
 ### 监听地址与 vmrest 账号
 
@@ -559,7 +559,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET /api/v1/admin/wireguard`|是否安装、版本、接口、用户和运行状态|
 |`POST /api/v1/admin/components/wireguard/install`|安装（FR-075 的组件安装，动作 `componentInstall`）|
 |`POST …/wireguard/interfaces`、`DELETE …/interfaces/{接口}`|`{"name","address","listenPort","endpoint","dns","routes","gateway"}`；`gateway` 为 `{"lanCidr","lanGateway","guardPorts"}`，可省略|
-|`POST …/interfaces/{接口}/service`|`{"action":"start"|"stop"|"restart"|"enable"|"disable"}`|
+|`POST …/interfaces/{接口}/service`|`{"action":"start"\|"stop"\|"restart"\|"enable"\|"disable"}`|
 |`POST …/interfaces/{接口}/peers`|`{"name","address?","publicKey?"}`，返回用户和一次性的 `config`|
 |`PUT`、`DELETE …/interfaces/{接口}/peers/{id}`|`{"disabled"}`；删除|
 |`POST …/peers/{id}/config`、`…/peers/{id}/rotate`|下载配置（附二维码 SVG）；轮换密钥。都算修改，要再次输入密码并记录|
@@ -568,10 +568,10 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET …/interfaces/{接口}/diagnose`、`POST …/repair`|诊断与日志；修复|
 |`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式）、组、sshd 状态|
 |`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome"}`|
-|`PUT …/users/{名称}/ssh`|`{"mode":"system"|"deny"|"key"|"password"|"any"|"both"}`|
+|`PUT …/users/{名称}/ssh`|`{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both"}`|
 |`PUT …/users/{名称}/password`|`{"password"}`|
 |`GET`、`PUT …/users/{名称}/keys`|公钥文件原文和每把公钥的类型、指纹、备注；`{"keys":"文件全文"}`|
-|`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true|false}`|
+|`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true\|false}`|
 |`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
 |`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销|
 
@@ -617,7 +617,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |接口|作用|
 |---|---|
 |`GET /api/v1/admin/firewall`|后端、是否可用、其他防火墙、已确认的规则、试用中的规则和剩余秒数、保留规则|
-|`PUT /api/v1/admin/firewall`|`{"defaultInbound":"accept"|"drop","rules":[{"id","action":"allow"|"deny","protocol":"tcp"|"udp"|"any","ports","source","comment","enabled"}]}`，返回试用秒数|
+|`PUT /api/v1/admin/firewall`|`{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`，返回试用秒数|
 |`POST …/firewall/confirm`、`…/firewall/revert`|保留；恢复|
 
 `GET /api/v1/admin` 多返回 `features`：Linux 为 WireGuard、账户、证书、防火墙，Windows 只有防火墙。侧栏“主机访问”按它显示页面，新增“防火墙”（`/firewall`）。
@@ -772,7 +772,7 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 |`GET /api/v1/vms/usage`、`GET /api/v1/vms/{id}/usage`|全部虚拟机的最新值；一台的 5 分钟趋势|
 |`GET /api/v1/host/drives`、`GET /api/v1/host/processes`|硬盘健康；CPU 和内存最高的进程|
 |`GET /api/v1/admin/events`、`GET /api/v1/admin/services`|系统错误；服务列表|
-|`POST /api/v1/admin/services/{名称}`、`GET …/logs`|`{"action":"start"|"stop"|"restart"}`，要再次输入密码；最近 100 行日志|
+|`POST /api/v1/admin/services/{名称}`、`GET …/logs`|`{"action":"start"\|"stop"\|"restart"}`，要再次输入密码；最近 100 行日志|
 |`POST /api/v1/groups`、`PUT`、`DELETE /api/v1/groups/{id}`|`{"name"}`|
 |`PUT /api/v1/vms/{id}/group`|`{"group":"分类 ID"}`，空为未分类|
 
@@ -1302,7 +1302,7 @@ WireGuard IPv6（双栈，IPv4 仍必填）：
 |连接|`systemctl start`。全局隧道（`AllowedIPs` 含 `0.0.0.0/0` 或 `::/0`）先确认：外网流量都走隧道（局域网访问面板不受影响，wg-quick 保留主路由表的局域网路由），外网连进来的连接（本机的 WireGuard 服务端、端口转发）回程也进隧道，动态域名会报告隧道出口地址。随后最多等 20 秒握手（`wg show <名称> latest-handshakes`），没有配置保活时临时发保活包；等不到就停掉隧道并返回 `noHandshake`；停不掉时返回 `noHandshakeStillUp`，并给出要在主机上运行的命令。分流隧道直接连接，不确认也不等待。全局隧道设为开机自启前也要确认。|
 |手工配置|没有 `ListenPort`、只有一个 `[Peer]` 且带 `Endpoint` 的文件列在客户端一侧，不当作服务端接口。可以连接、断开和设置开机自启；接管时按导入的规则解析，所以带脚本行的文件不能接管，列表会说明原因。|
 |状态|已连接（3 分钟内握过手）、等待握手、未连接；最近握手和从本机看的流量。诊断：在运行、服务器地址能解析、最近握过手、设了 DNS 时有 `resolvconf`；附最近 80 行日志。隧道设了 DNS 而没有 `resolvconf`（wg-quick 需要它）时页面提示。|
-|接口|`POST …/wireguard/clients`（设置）和 `…/clients/import` `{"name","config"}` 返回 `{"name","publicKey"}`；`PUT`、`DELETE …/clients/{name}`；`POST …/clients/{name}/service` `{"action":"start"|"stop"|"enable"|"disable"}`；`POST …/clients/{name}/adopt`；`GET …/clients/{name}/diagnose`。`GET /api/v1/admin/wireguard` 增加 `clients` 和 `resolvconf`。写操作要提权，操作记录只记名称。|
+|接口|`POST …/wireguard/clients`（设置）和 `…/clients/import` `{"name","config"}` 返回 `{"name","publicKey"}`；`PUT`、`DELETE …/clients/{name}`；`POST …/clients/{name}/service` `{"action":"start"\|"stop"\|"enable"\|"disable"}`；`POST …/clients/{name}/adopt`；`GET …/clients/{name}/diagnose`。`GET /api/v1/admin/wireguard` 增加 `clients` 和 `resolvconf`。写操作要提权，操作记录只记名称。|
 |页面|卡片上方是两个带数量的页签。客户端页签最上面是默认折叠的“添加客户端隧道”卡片：“导入配置文件”在标题下展开表单（选文件或粘贴），“手动填写”打开窗口。每条隧道一张卡片，和服务端接口一样：名称、状态和开机自启；连接或断开；服务器、隧道地址、走隧道的网段（全局隧道标“全部流量”）、DNS、最近握手、流量、本机公钥；然后是修改设置、诊断、开机自启和删除（要输入名称）。每个页签只有一个实心按钮，就是添加用的那个：服务端是“新建并启动”，客户端是“导入”（展开时出现）。卡片上的“启动”“连接”“添加用户”“接管这个接口”都是描边按钮；弹窗里保留各自的实心按钮。|
 
 不包括：一个客户端配置里多个 `[Peer]`、`Table`/`FwMark` 策略路由、全局隧道连着时保持外网入站连接可用。
@@ -1496,7 +1496,7 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 |Linux|沿用 `deploy/linux` 的三个 systemd 服务。`install` 把内嵌的 `install.sh` 和服务文件释放到临时目录运行，再写 `/etc/owohost/env`；启停走 `systemctl`，日志走 `journalctl`；需要 root|
 |配置|Windows 存 `config.json`，vmrest 密码用 DPAPI 加密（只有同一 Windows 用户能解）另存为 `config.secret`；Linux 改 `/etc/owohost/env`，只动自己管的键，注释和其他键原样保留，文件权限 0600|
 |计划任务|用 XML 定义登录触发器，当前用户创建不需要提升权限；任务带 `-root`，不依赖环境变量|
-|开机自启|`owohostctl autostart on|off|status`，安装时默认开启（`-autostart=false` 关闭）。Linux 对 `owohost` 和它依赖的 `owohost-vmrest` 做 `systemctl enable|disable`，从不碰 `owohost-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
+|开机自启|`owohostctl autostart on\|off\|status`，安装时默认开启（`-autostart=false` 关闭）。Linux 对 `owohost` 和它依赖的 `owohost-vmrest` 做 `systemctl enable\|disable`，从不碰 `owohost-guests`（关机时关闭虚拟机的钩子与自启开关无关）；Windows 启用或禁用登录任务，没有管理员权限就没有开机触发器，所以“开机”实际是“登录后”，要无人值守需为账户设置自动登录。状态读自 systemd 和任务定义里的 `<Enabled>`|
 |状态|Windows 以守护程序的 pid 文件加进程映像名判断是否在运行，不解析本地化的 schtasks 输出；`status` 还会请求面板，说明是否需要登录|
 |更新|`owohost` 在守护程序下自更新后以状态 75 退出，守护程序立即重启它，不再自己拉起新进程（环境变量 `OWOHOST_SUPERVISED=1`）|
 
@@ -1523,7 +1523,8 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 |---|---|---|---|
 |虚拟机意外停止|上一轮在运行，这一轮不在运行，且 10 分钟内没有从本面板成功执行过电源操作|受保护的虚拟机为严重，其他为警告|回到运行中|
 |读不到清单|vmrest 离线、证书、认证、请求失败、响应无法识别，持续满 2 分钟|严重|清单恢复读取|
-|磁盘将满|卷已用 ≥ 90%|警告|降到 85% 以下（避免在 90% 上下来回报）|
+|磁盘将满|卷已用达到阈值，默认 90%|自己设，默认警告|降到阈值以下 5 个百分点（避免来回报）|
+|性能阈值|指标持续达到阈值满所设时间，见下文|自己设|百分比降到阈值以下 5 个百分点，其他降到阈值的 90% 以下；规则关闭或虚拟机停止时也解除|
 |反复登录失败|10 分钟内输错或被限速 ≥ 5 次，列出来源地址|警告|30 分钟内没有新的失败|
 |有新版本|检测到可安装的新版本，每个版本只提示一次|提示|已更新|
 
@@ -1544,9 +1545,20 @@ Windows 11 的安装程序要求 TPM 2.0。Workstation 只能在界面里、并�
 - “发送测试”只在设置了密码后提供，因为它会让服务器向外发请求；
 - 邮件见下一节：webhook 的地址在环境里，邮件的账号在页面里设置，两者的存放方式不同。
 
+### 性能阈值
+
+在“告警”页的卡片里，每项指标一条规则：是否启用、数值、持续时间（0–3600 秒）、级别。默认只启用宿主机的磁盘规则，所以升级后不会多出告警。
+
+|范围|指标|
+|---|---|
+|宿主机|CPU、内存、任一挂载卷（百分比）；最忙网卡的上行、下行（MiB/s）|
+|每台虚拟机|CPU、内存（百分比）；文件占用（GiB）；上行、下行（每秒包数，VMware 只提供这个单位）|
+
+`GET`、`PUT /api/v1/alerts/thresholds` 读取和整体替换（`{"schemaVersion","host","vms"}`，每条规则 `{"enabled","value","duration","severity"}`），保存在 `thresholds.json`。读取要“系统”板块的查看权限，修改要管理权限，并写入操作记录。
+
 ### 邮件（SMTP）
 
-在“告警”页的“邮件通知（SMTP）”里设置，不需要改文件或环境变量：
+在“设置”页的“邮件通知（SMTP）”里设置，不需要改文件或环境变量：
 
 |项|说明|
 |---|---|

@@ -39,7 +39,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once |
 | System images | `/images` | Install ISOs in one directory: upload, view, delete, use them when creating or editing VMs |
 | Virtual networks | `/networks` | VMware virtual networks (VMnet) and NAT port forwarding; on Linux vmrest cannot change port forwarding |
-| Alerts | `/alerts` | Current alerts, notification channel status, history; send a test message |
+| Alerts | `/alerts` | Current alerts, notification channel status, history; send a test message; performance thresholds for the host and each VM |
 | Operation history | `/operations` | Who did what and when: power actions (blocked ones included), sign-ins, setting changes, USB connect and remove, updates, newest first |
 | Software update | `/update` | Check GitHub for a new version, read the release notes, update in one click |
 | Host accounts | `/accounts` | Linux only: create and delete users and groups, change group members; per user, whether and how they may sign in over SSH |
@@ -531,12 +531,17 @@ The panel checks every 5 seconds and notifies **only when a state changes** (onc
 |---|---|---|
 | VM stopped unexpectedly | A running VM stopped and this panel did no power action on it in the last 10 minutes | Critical for protected VMs, otherwise warning |
 | Cannot read the VM inventory | vmrest offline, authentication failure and so on, for 2 minutes | Critical |
-| Disk almost full | A volume over 90% used (cleared below 85%) | Warning |
+| Disk almost full | A volume reached its threshold, 90% by default (cleared 5 points below) | Warning unless changed |
+| Performance threshold exceeded | A reading of the host or a VM stayed at its threshold; off by default, see below | As set |
+| Drive failing, damaged or too hot | SMART predicts a failure, counts errors, or the temperature is over its limit | Critical when a failure is predicted, otherwise warning |
+| Node unreachable | A paired panel has not answered for about 90 seconds | Warning |
 | Internal DNS does not answer | Turned on, and no answer for 2 minutes; a warning when only the upstream servers fail | Critical |
 | Repeated sign-in failures | 5 or more wrong passwords within 10 minutes | Warning |
 | New version | Once per version | Info |
 
 Shutting a VM down by hand in Workstation also raises "stopped unexpectedly", because the panel only knows whether it did it itself.
+
+**Performance thresholds:** the "Performance thresholds" card on the "Alerts" page sets limits for the host (CPU, memory, any mounted volume, upload and download of the busiest network card) and for each VM (CPU, memory, disk space used, network packets per second). Each has a value, how long it must last (up to 3600 seconds) and a severity. Only the host's disk limit is on to begin with. Changing them needs "Manage" on the system section.
 
 **Webhook notifications:** a channel is `format=address`, added on the host:
 
@@ -557,7 +562,7 @@ owohostctl restart
 
 After restarting, open the "Alerts" page and choose **Send test** to confirm delivery. Robot addresses contain a key; they never appear on command lines, pages or logs, and pages show only the format and host name.
 
-**Email notifications:** set up under "Email notifications (SMTP)" at the bottom of the "Alerts" page.
+**Email notifications:** set up under "Email notifications (SMTP)" at the bottom of the "Settings" page.
 
 1. Pick your provider (QQ, 163, Gmail, Outlook, Alibaba Mail); server, port and encryption are filled in.
 2. Enter the username and the **password or app password**. QQ and 163 need the authorization code from the mailbox settings, Gmail an app password.
@@ -618,7 +623,14 @@ Turn checks off with `owohostctl config set update-check off`; the panel then ne
 | `notices.json` | Which notices also go to alert channels (USB connect and remove) |
 | `listen.json` | Listen address and port picked on "Settings" |
 | `operations.jsonl` | Operation history; over 1 MiB it moves to `operations.1.jsonl` |
-| `notes.json` | VM notes |
+| `notes.json`, `groups.json`, `places.json` | VM notes, VM groups, where new VMs go |
+| `title.json` | Panel title |
+| `vmrest.json` | vmrest account set on "Settings" (encrypted on Windows) |
+| `thresholds.json` | Performance alert thresholds |
+| `forwards.json`, `forward-stats.json` | Port forwards and their counters |
+| `ddns.json` | Cloudflare token and records |
+| `connections.json`, `known_hosts`, `keys/` | Saved SSH connections, confirmed host keys, key pairs |
+| `images/` | System images, unless another folder is set |
 | `rgb.json` | Per-device lighting settings and alert link |
 | `buzzer.json` | Buzzer alert settings |
 | `schedules.json` | Scheduled tasks |
@@ -644,7 +656,7 @@ owohost rollback                                switch back to the previous prog
 |---|---|---|
 | `-source` | `none` | `none`, `mock` or `vmware` |
 | `-endpoint` | empty | vmrest address; with `mock` it is `http://127.0.0.1:8698` |
-| `-listen` | `auto` | `auto` or one IP; a non-local address uses HTTPS |
+| `-listen` | `auto` | `auto`, or up to four addresses of this machine or the LAN separated by commas, never a public one; a non-local address uses HTTPS |
 | `-port` | `8780` | Port |
 | `-data` | `owohost` in the user configuration directory | Data directory |
 | `-tls-cert`, `-tls-key` | empty | Your certificate and key, given together |

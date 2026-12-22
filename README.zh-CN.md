@@ -39,7 +39,7 @@
 | 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器 |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
 | 虚拟网络 | `/networks` | VMware 的虚拟网络（VMnet）和 NAT 端口转发；Linux 上 vmrest 不能修改端口转发 |
-| 告警 | `/alerts` | 当前告警、通知渠道状态、历史；可发送测试消息 |
+| 告警 | `/alerts` | 当前告警、通知渠道状态、历史；给宿主机和每台虚拟机设性能阈值；可发送测试消息 |
 | 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 | 主机账户 | `/accounts` | 仅 Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
@@ -531,12 +531,17 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 |---|---|---|
 | 虚拟机意外停止 | 在运行的虚拟机停了，而且 10 分钟内没有从本面板做过电源操作 | 受保护的虚拟机为严重，其他为警告 |
 | 读不到虚拟机清单 | vmrest 离线、认证失败等，持续 2 分钟 | 严重 |
-| 磁盘将满 | 某个卷已用 90% 以上（降到 85% 以下才算恢复） | 警告 |
+| 磁盘将满 | 某个卷达到阈值，默认 90%（降到阈值以下 5 个百分点才算恢复） | 默认警告 |
+| 性能指标超过阈值 | 宿主机或某台虚拟机的指标持续达到你设的阈值；默认关闭，见下文 | 自己设 |
+| 硬盘可能损坏、有损坏迹象或过热 | SMART 预报故障、错误计数异常，或温度超过上限 | 预报故障为严重，其他为警告 |
+| 节点失联 | 配对的面板约 90 秒没有应答 | 警告 |
 | 内网 DNS 没有应答 | 已启用，且连续 2 分钟没有应答；只有上游服务器不通时为警告 | 严重 |
 | 反复登录失败 | 10 分钟内输错密码 5 次以上 | 警告 |
 | 有新版本 | 每个版本提示一次 | 提示 |
 
 从 Workstation 里手动关掉虚拟机也会触发“意外停止”，因为面板只能分辨是不是自己做的。
+
+**性能阈值：** 在“告警”页的“性能指标告警阈值”里，可以给宿主机（CPU、内存、任一挂载卷、最忙网卡的上行和下行）和每台虚拟机（CPU、内存、磁盘占用、每秒网络包数）设阈值。每项可设数值、要持续多久（最多 3600 秒）和级别。一开始只启用宿主机的磁盘阈值。修改要“系统”板块的管理权限。
 
 **Webhook 通知：** 渠道写成 `格式=地址`，在宿主机上添加：
 
@@ -557,7 +562,7 @@ owohostctl restart
 
 重启后打开“告警”页，点**发送测试**确认能收到。机器人地址里带着密钥，不会出现在命令行、页面或日志里，页面上只显示格式和主机名。
 
-**邮件通知：** 在“告警”页下方的“邮件通知（SMTP）”里配置。
+**邮件通知：** 在“设置”页底部的“邮件通知（SMTP）”里配置。
 
 1. 在“常用邮箱”里选你的邮箱（QQ、163、Gmail、Outlook、阿里企业邮箱），服务器、端口和加密方式会自动填好。
 2. 填用户名和**密码或授权码**。QQ、163 要用邮箱设置里生成的“授权码”，Gmail 要用“应用专用密码”。
@@ -618,7 +623,14 @@ Linux（以 Debian 13 为例）：
 | `notices.json` | 哪些通知也发到告警渠道（USB 接入和移除） |
 | `listen.json` | “设置”页选的监听地址和端口 |
 | `operations.jsonl` | 操作记录，超过 1 MiB 转存为 `operations.1.jsonl` |
-| `notes.json` | 虚拟机备注 |
+| `notes.json`、`groups.json`、`places.json` | 虚拟机备注、分类、新虚拟机存放位置 |
+| `title.json` | 面板标题 |
+| `vmrest.json` | “设置”页填的 vmrest 账号（Windows 上加密） |
+| `thresholds.json` | 性能告警阈值 |
+| `forwards.json`、`forward-stats.json` | 端口转发及其计数 |
+| `ddns.json` | Cloudflare 令牌和记录 |
+| `connections.json`、`known_hosts`、`keys/` | 保存的 SSH 连接、已确认的主机密钥、密钥对 |
+| `images/` | 系统镜像，没有另设目录时 |
 | `rgb.json` | 灯光页保存的每台设备的设置和告警联动 |
 | `buzzer.json` | 蜂鸣器告警的设置 |
 | `schedules.json` | 计划任务 |
@@ -644,7 +656,7 @@ owohost rollback                           换回更新前的程序
 |---|---|---|
 | `-source` | `none` | `none`、`mock` 或 `vmware` |
 | `-endpoint` | 空 | vmrest 地址；`mock` 时默认 `http://127.0.0.1:8698` |
-| `-listen` | `auto` | `auto` 或一个具体 IP；非本机地址启用 HTTPS |
+| `-listen` | `auto` | `auto`，或最多 4 个本机、局域网地址（逗号分隔），不能是公网地址；非本机地址启用 HTTPS |
 | `-port` | `8780` | 端口 |
 | `-data` | 用户配置目录下的 `owohost` | 数据目录 |
 | `-tls-cert`、`-tls-key` | 空 | 自己的证书和私钥，两者一起给 |
@@ -660,7 +672,7 @@ owohost rollback                           换回更新前的程序
 | `-openrgb` | `127.0.0.1:6742` | OpenRGB 服务端地址（灯光页，实验性）；`mock` 用替身设备 |
 | `-admin-socket` | `/run/owohost-admin/agent.sock` | 特权服务的套接字（Linux 上也负责核对登录密码） |
 
-环境变量：`OWOHOST_VMREST_USER`、`OWOHOST_VMREST_PASSWORD`（vmrest 账号）、`OWOHOST_ALERT_WEBHOOKS`（告警渠道，多个用空格分隔）。
+环境变量：`OWOHOST_VMREST_USER`、`OWOHOST_VMREST_PASSWORD`（vmrest 账号）、`OWOHOST_ALERT_WEBHOOKS`（告警渠道，多个用空格分隔）、`OWOHOST_LANG`（告警和邮件的语言）。
 
 ### 常见问题（两个系统通用）
 
@@ -714,7 +726,7 @@ npm --prefix web run build
 | 测试 | 需要的服务 |
 |---|---|
 | `web/tests/overview.mjs` | `node web/tests/devpanel.mjs 8780 none` 启动的面板（没有 VMware 数据源） |
-| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
+| `web/tests/browser.mjs`、`vm-network.mjs`、`devices.mjs`、`shell.mjs`、`update.mjs`、`cli.mjs`、`lighting.mjs`、`i18n.mjs` | `node web/tests/devpanel.mjs` 启动的面板（cycle 模拟器）在 8780 |
 | `web/tests/power.mjs`、`ops.mjs`、`alerts.mjs`、`manage.mjs`、`console.mjs`、`layout.mjs`、`usage.mjs`、`health.mjs`、`reach.mjs`、`access.mjs`、`entry.mjs`、`usb.mjs` | 自己启动和停止面板和模拟器，需要先构建 `bin/owohost` 和 `bin/mock-vmrest` |
 | `web/tests/ranking.mjs` | `devpanel.mjs` 启动的面板；清单和占用由页面内的替身代替 |
 | `web/tests/schedules.mjs` | `devpanel.mjs` 启动的面板；接口由页面内的替身代替，不会开关虚拟机或发送唤醒包 |
@@ -750,6 +762,12 @@ node web/tests/ops.mjs
 打包：`python scripts/package_release.py`，需要 Python 3.12+、Go 和 npm；在目标系统上用 `python scripts/check_release.py <压缩包路径>` 验收。结果见[验收记录](docs/PLAN.zh-CN.md)，真实 VMware 的覆盖范围见[真机验收清单](docs/WORKSTATION-VALIDATION.zh-CN.md)。
 
 宣传视频：制作脚本在 `promo/`，步骤见 [promo/README.md](promo/README.md)。脚本在 `promo-video` 分支上修改，再合并到 `main`。
+
+### 添加语言
+
+1. **网页：** 把 `web/src/locales/en/` 复制成以语言标签命名的文件夹（例如 `de`），翻译 JSON 里的值，把 `index.ts` 改成 `zh-CN/index.ts` 的样子，再在 `web/src/locales/index.ts` 里加一行。缺键时类型检查会报错。
+2. **Go（命令行、接口提示、告警）：** 新建 `internal/i18n/locales/<标签>.json`，写“英文原文 → 译文”。`go test ./internal/i18n` 会列出缺的条目，并检查格式占位符。
+3. 新文字：代码里写英文（Go 用 `i18n.T`、`i18n.M`、`i18n.Errorf`，网页在 `locales/en` 加键），再补上译文。
 
 ### 给发布者
 

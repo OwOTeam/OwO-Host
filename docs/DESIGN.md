@@ -395,8 +395,8 @@ Decision: do not import copies to avoid duplicate private keys and drift. Users 
 | `POST`, `GET /api/v1/vms/{id}/clone` | `{"name","linked","snapshot"}` returns 202; `GET` returns progress of latest clone |
 | `POST /api/v1/vms/register` | `{"path"}` |
 | `POST /api/v1/vms/{id}/config` | Adds ops `rename` (`name`), `option` (`slot` as option, `type` as value), `nicModel`, `nicVMnet`, `nicMAC`; `addDisk` accepts `type` bus. `GET` also returns `options`, `optionTable`, `buses`, `nicModels` |
-| `POST /api/v1/vms/{id}/maintenance` | `{"action":"upgrade"|"installTools"|"defragment"|"shrink","confirm"}` |
-| `GET /api/v1/networks`, `PUT`, `DELETE /api/v1/networks/{vmnet}/forwards/{tcp|udp}/{port}` | Virtual networks and port forwarding; `PUT` body `{"guestIp","guestPort","desc"}` |
+| `POST /api/v1/vms/{id}/maintenance` | `{"action":"upgrade"\|"installTools"\|"defragment"\|"shrink","confirm"}` |
+| `GET /api/v1/networks`, `PUT`, `DELETE /api/v1/networks/{vmnet}/forwards/{tcp\|udp}/{port}` | Virtual networks and port forwarding; `PUT` body `{"guestIp","guestPort","desc"}` |
 
 ### Listen Address and vmrest Account
 
@@ -558,7 +558,7 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `GET /api/v1/admin/wireguard` | Installed status, version, interfaces, peers and runtime state |
 | `POST /api/v1/admin/components/wireguard/install` | Install (the FR-075 component install, action `componentInstall`) |
 | `POST …/wireguard/interfaces`, `DELETE …/interfaces/{iface}` | `{"name","address","listenPort","endpoint","dns","routes","gateway"}`; optional `gateway` `{"lanCidr","lanGateway","guardPorts"}` |
-| `POST …/interfaces/{iface}/service` | `{"action":"start"|"stop"|"restart"|"enable"|"disable"}` |
+| `POST …/interfaces/{iface}/service` | `{"action":"start"\|"stop"\|"restart"\|"enable"\|"disable"}` |
 | `POST …/interfaces/{iface}/peers` | `{"name","address?","publicKey?"}`, returns peer and one-time `config` |
 | `PUT`, `DELETE …/interfaces/{iface}/peers/{id}` | `{"disabled"}`; delete |
 | `POST …/peers/{id}/config`, `…/peers/{id}/rotate` | Download config (with SVG QR); rotate keys. Both count as modifications requiring elevation and audit |
@@ -567,10 +567,10 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `GET`, `POST …/interfaces/{iface}/diagnose`, `POST …/repair` | Diagnostics and logs; repair |
 | `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode), groups, sshd state |
 | `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh"}`; `{"removeHome"}` |
-| `PUT …/users/{name}/ssh` | `{"mode":"system"|"deny"|"key"|"password"|"any"|"both"}` |
+| `PUT …/users/{name}/ssh` | `{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both"}` |
 | `PUT …/users/{name}/password` | `{"password"}` |
 | `GET`, `PUT …/users/{name}/keys` | Raw keys file and per-key type, fingerprint and comment; `{"keys":"full file"}` |
-| `POST …/accounts/groups`, `DELETE …/groups/{name}`, `POST …/groups/{name}/members` | `{"name"}`; `{"user","member":true|false}` |
+| `POST …/accounts/groups`, `DELETE …/groups/{name}`, `POST …/groups/{name}/members` | `{"name"}`; `{"user","member":true\|false}` |
 | `GET`, `POST /api/v1/admin/certs` | CA and cert list; issue `{"user","days","passphrase"}` returning one-time `privateKey`, `publicKey`, `certificate` |
 | `POST …/certs/ca`, `POST …/certs/{serial}/revoke` | Create CA; revoke |
 
@@ -616,7 +616,7 @@ All require sign-in and "Host access" permission; edit, confirm and revert requi
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/v1/admin/firewall` | Backend, availability, other active firewalls, confirmed rules, trial rules with remaining seconds, reserved rules |
-| `PUT /api/v1/admin/firewall` | `{"defaultInbound":"accept"|"drop","rules":[{"id","action":"allow"|"deny","protocol":"tcp"|"udp"|"any","ports","source","comment","enabled"}]}`, returns trial seconds |
+| `PUT /api/v1/admin/firewall` | `{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`, returns trial seconds |
 | `POST …/firewall/confirm`, `…/firewall/revert` | Keep; revert |
 `GET /api/v1/admin` also returns `features`: WireGuard, Accounts, Certificates and Firewall on Linux; Firewall only on Windows. The "Host access" sidebar group renders pages accordingly, adding "Firewall" (`/firewall`).
 
@@ -770,7 +770,7 @@ All require sign-in.
 | `GET /api/v1/vms/usage`, `GET /api/v1/vms/{id}/usage` | Latest metrics for all VMs; 5-minute trend for one VM |
 | `GET /api/v1/host/drives`, `GET /api/v1/host/processes` | Drive health; top CPU and memory processes |
 | `GET /api/v1/admin/events`, `GET /api/v1/admin/services` | System errors; service list |
-| `POST /api/v1/admin/services/{name}`, `GET …/logs` | `{"action":"start"|"stop"|"restart"}` (requires elevation); last 100 log lines |
+| `POST /api/v1/admin/services/{name}`, `GET …/logs` | `{"action":"start"\|"stop"\|"restart"}` (requires elevation); last 100 log lines |
 | `POST /api/v1/groups`, `PUT`, `DELETE /api/v1/groups/{id}` | `{"name"}` |
 | `PUT /api/v1/vms/{id}/group` | `{"group":"category id"}`, empty for Uncategorized |
 
@@ -1300,7 +1300,7 @@ WireGuard IPv6 (dual stack; IPv4 stays required):
 | Connecting | `systemctl start`. A full tunnel (`AllowedIPs` with `0.0.0.0/0` or `::/0`) asks first: all internet traffic goes through it (LAN access to the panel stays, wg-quick keeps the main table's LAN routes), replies to inbound internet connections (this host's WireGuard server, port forwards) go into it, dynamic DNS reports the exit address. It then waits up to 20 s for a handshake (`wg show <name> latest-handshakes`), sending a keepalive meanwhile if none is configured; without one it stops the tunnel and answers `noHandshake`, or `noHandshakeStillUp` with the command to run when stopping fails. Split tunnels connect without asking or waiting. Autostart of a full tunnel asks first too. |
 | Hand-written files | A file with no `ListenPort`, one `[Peer]` and an `Endpoint` is listed as a client, not a server interface. It can connect, disconnect and autostart; taking it over parses it like an import, so a file with script lines cannot be taken over and the list says why. |
 | Status | Connected (handshake in the last 3 minutes), waiting for handshake, not connected; latest handshake and traffic seen from this host. Diagnose: running, server name resolves, recent handshake, `resolvconf` present when DNS is set; last 80 log lines. The page warns when a tunnel sets DNS and `resolvconf` is missing (wg-quick needs it). |
-| Endpoints | `POST …/wireguard/clients` (settings) and `…/clients/import` `{"name","config"}` return `{"name","publicKey"}`; `PUT`, `DELETE …/clients/{name}`; `POST …/clients/{name}/service` `{"action":"start"|"stop"|"enable"|"disable"}`; `POST …/clients/{name}/adopt`; `GET …/clients/{name}/diagnose`. `GET /api/v1/admin/wireguard` adds `clients` and `resolvconf`. Writes need elevation and are journaled by name only. |
+| Endpoints | `POST …/wireguard/clients` (settings) and `…/clients/import` `{"name","config"}` return `{"name","publicKey"}`; `PUT`, `DELETE …/clients/{name}`; `POST …/clients/{name}/service` `{"action":"start"\|"stop"\|"enable"\|"disable"}`; `POST …/clients/{name}/adopt`; `GET …/clients/{name}/diagnose`. `GET /api/v1/admin/wireguard` adds `clients` and `resolvconf`. Writes need elevation and are journaled by name only. |
 | Page | Two tabs with counts above the cards. The client tab starts with a folded "Add a client tunnel" card: "Import a file" unfolds a form below the heading (file or paste), "Fill in" opens a window. Each tunnel is a card like a server interface: name, state and autostart; connect or disconnect; server, addresses, routed networks ("All traffic" for a full tunnel), DNS, latest handshake, traffic, this host's public key; then change, diagnose, autostart and delete (typing the name). Each tab has one solid button, the one that adds: "Create and start" on the server side, "Import" on the client side (shown while unfolded). Start, Connect, Add user and Take over on the cards are outlined; dialogs keep their own solid button. |
 
 Not included: several peers in one client file, `Table`/`FwMark` policy routing, keeping inbound internet connections working beside a full tunnel.
@@ -1494,7 +1494,7 @@ Decision: CLI tool rather than web UI, because management is needed most when th
 | Linux | Uses the three systemd units from `deploy/linux`. `install` extracts embedded `install.sh` and unit files to a temp dir, runs them, writes `/etc/owohost/env`, manages via `systemctl`/`journalctl`; requires root. |
 | Config | Windows stores `config.json` and DPAPI-encrypts vmrest password into `config.secret` (decryptable only by the same Windows user); Linux updates `/etc/owohost/env` preserving comments and foreign keys at mode `0600`. |
 | Scheduled task | Defined via XML logon trigger created by the current user without elevation; task passes `-root` without relying on env vars. |
-| Autostart | `owohostctl autostart on|off|status`, enabled by default on install (`-autostart=false` disables). Linux toggles `systemctl enable|disable` on `owohost` and `owohost-vmrest`, never touching `owohost-guests` (host shutdown hook is independent); Windows enables/disables the logon task (boot triggers need admin, so unattended start requires Windows auto-logon). State read from systemd and task XML `<Enabled>`. |
+| Autostart | `owohostctl autostart on\|off\|status`, enabled by default on install (`-autostart=false` disables). Linux toggles `systemctl enable\|disable` on `owohost` and `owohost-vmrest`, never touching `owohost-guests` (host shutdown hook is independent); Windows enables/disables the logon task (boot triggers need admin, so unattended start requires Windows auto-logon). State read from systemd and task XML `<Enabled>`. |
 | Status | Windows checks supervisor PID file + process image name instead of parsing localized `schtasks` output; `status` also probes the panel and notes whether sign-in is required. |
 | Update | When supervised, `owohost` exits with code 75 after self-updating so the supervisor restarts it immediately without spawning a detached process (`OWOHOST_SUPERVISED=1`). |
 
@@ -1521,7 +1521,8 @@ Rules evaluate every 5 s (aligned with inventory) and fire only on raise and res
 |---|---|---|---|
 | Unexpected VM stop | Running last round, not running now, and no successful power action from this panel within 10 min | Critical for protected VMs, Warning otherwise | Back to running |
 | Inventory unreadable | vmrest offline, cert, auth, request or parse error for 2 continuous minutes | Critical | Inventory readable again |
-| Drive almost full | Volume used ≥ 90% | Warning | Drops below 85% (hysteresis) |
+| Drive almost full | Volume used ≥ its threshold, 90% by default | As set, Warning by default | Drops 5 points below the threshold |
+| Performance threshold | A reading stays at or above its threshold for the set time, see below | As set | Percentages 5 points below, others below 90% of the threshold; also when turned off or the VM stops |
 | Repeated login failures | ≥ 5 wrong passwords or rate-limits in 10 min, listing source IPs | Warning | No new failures for 30 min |
 | New version | Installable newer release detected, once per version | Info | Updated |
 
@@ -1542,9 +1543,20 @@ Security (webhook URLs embed secrets):
 - "Send test" is restricted to authenticated admins since it makes the server issue outbound requests.
 - Email differs from webhooks: webhook URLs live in env vars while SMTP settings live in the panel UI.
 
+### Performance Thresholds
+
+The card on the Alerts page sets one rule per reading: on or off, value, duration (0–3600 s) and severity. Only the host's disk rule is on by default, so an upgrade raises no new alerts.
+
+| Scope | Readings |
+|---|---|
+| Host | CPU, memory and any mounted volume in percent; upload and download of the busiest network card in MiB/s |
+| Each VM | CPU and memory in percent; space of its files in GiB; upload and download in packets per second, the only unit VMware counts |
+
+`GET` and `PUT /api/v1/alerts/thresholds` read and replace the whole document (`{"schemaVersion","host","vms"}`, each rule `{"enabled","value","duration","severity"}`), stored in `thresholds.json`. Reading needs "View" and changing "Manage" on the system section; changes go to the operation history.
+
 ### Email (SMTP)
 
-Configured in "Email notifications (SMTP)" on Alerts without editing files or env vars:
+Configured in "Email notifications (SMTP)" on Settings without editing files or env vars:
 
 | Item | Notes |
 |---|---|

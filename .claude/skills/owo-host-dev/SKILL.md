@@ -12,7 +12,7 @@ Distilled from earlier sessions in this repo. Read the part you need; the refere
 - Programs: `cmd/owohost` (panel; web UI embedded from `web/dist` via `web/embed.go`), `cmd/owohostctl` (install/manage; embeds `deploy/linux`), `cmd/mock-vmrest`, `cmd/release-sign`. Go module `owohost`.
 - Layers: domain packages in `internal/` stay free of third-party deps; VMware protocol only in `internal/vmware`; HTTP in `internal/httpapi` (one `Secure` middleware: Host allow-list, login, cross-origin); root/admin work only through `owohost admin-agent` (`internal/hostadmin/agent`, proxied by `adminRoutes` in `internal/httpapi/admin.go`); service management in `internal/ctl` (systemd + Windows logon task).
 - Authoritative docs: `docs/DESIGN.md` (FR-###/NFR-## requirements; new features get a requirement there), `docs/PLAN.md` (milestones `Mnn`, acceptance), `docs/CHANGELOG.md` (`## 未发布`). Find the next free FR/M number with `grep -o 'FR-[0-9]*' docs/DESIGN.md | sort -V | tail -1` instead of reading the whole file.
-- Wiki: 26 Chinese pages in `OwOTeam/OwO-Host.wiki.git` covering use, ops, security, architecture, API, testing. Often the fastest way to learn a subsystem is the matching wiki page (架构, 目录结构, HTTP-API, 安全模型).
+- Wiki: 28 Chinese pages in `OwOTeam/OwO-Host.wiki.git` covering use, ops, security, architecture, API, testing. Often the fastest way to learn a subsystem is the matching wiki page (架构, 目录结构, HTTP-API, 安全模型).
 
 ## Before you edit: the checkout is shared
 
