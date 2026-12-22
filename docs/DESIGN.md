@@ -2,7 +2,7 @@
 
 English · [简体中文](DESIGN.zh-CN.md)
 
-OwO! Host runs on Windows or Linux x64 hosts. Users inspect the machine from a browser. VMware is an optional data source; host monitoring works independently when VMware is not installed.
+OwO! Host runs on Windows or Linux x64 hosts. Users look after the machine from a browser. The panel is for the host first; with VMware Workstation installed it manages the VMs too. Without Workstation everything but the VM pages works.
 
 ## Rename to OwO! Host (FR-050)
 
@@ -198,7 +198,7 @@ Status: FR-020–024 implemented. Signed update and rollback verified on Windows
 
 ### Operation History
 
-Fields: timestamp, source IP, VM name, action, result. Result reuses power error codes (`ok` on success); blocked actions record too, providing the sole audit trail for attempted production shutdowns. Sign-ins log success, wrong password and rate-limited, the last once per lockout. Fields are cut at 1000 characters; the page also reads the file from before the last rotation. Never logs passwords, sessions or vmrest credentials.
+Fields: timestamp, source IP, account, VM name, action, result. Scheduled runs show "Scheduled task" and requests from a paired panel "Paired panel" as the account. The words for actions and results are in `web/src/operationLabels.ts` and the pages' own error texts; `labels_test.go` collects every code the server writes and fails when one has no words. Result reuses power error codes (`ok` on success); blocked actions record too, providing the sole audit trail for attempted production shutdowns. Sign-ins log success, wrong password and rate-limited, the last once per lockout. Fields are cut at 1000 characters; the page also reads the file from before the last rotation. Never logs passwords, sessions or vmrest credentials.
 
 Appended to `operations.jsonl` in the data dir, keeping the last 500 entries in memory. Rotates to `operations.1.jsonl` above 1 MiB (one backup kept). Without a writable data dir, keeps in memory and logs a warning. `GET /api/v1/operations?vm={id}&limit=100` requires sign-in.
 
@@ -868,7 +868,7 @@ Super administrators (FR-059) manage permission groups at `/access`, stored in `
 
 Terminal, Connections & Keys, and Access control are restricted to super administrators.
 
-**Enforcement.** `httpapi/permissions.go` maps route patterns to area/level using `http.ServeMux` specificity rules; unregistered routes default to super-admin-only so new endpoints can never leak accidentally. Middleware checks permissions after session validation and returns 403 `forbidden` when insufficient. `permissions_test.go` verifies every route's requirement. In the UI, `/api/v1/session` returns area levels so nav hides inaccessible pages and direct visits explain lack of permission. Inventory `canOperate`/`canNote` and host-access `features` are computed per user.
+**Enforcement.** `httpapi/permissions.go` maps route patterns to area/level using `http.ServeMux` specificity rules; unregistered routes default to super-admin-only so new endpoints can never leak accidentally. Middleware checks permissions after session validation and returns 403 `forbidden` when insufficient. `permissions_test.go` verifies every route's requirement. In the UI, `/api/v1/session` returns area levels so nav hides inaccessible pages and direct visits explain lack of permission. Buttons that need Manage (new and registered VMs, edit, snapshots, clone, delete, images, scheduled tasks) are shown only with it. A refused change says whether the right is missing, the session has ended or the panel cannot be reached (`failure.ts`). Inventory `canOperate`/`canNote` and host-access `features` are computed per user.
 
 **Edits.** Saving groups requires elevation, logs group count to operation history, and immediately re-validates all active sessions so removed users sign out at once. Names 1–40 unique chars; max 50 groups, 200 members per group; member names reject control chars and `:/\,`. Account suggestions come from `/v1/auth/directory` on Linux or manual input on Windows.
 
@@ -1077,9 +1077,10 @@ Linux only.
 | Item | Rule |
 |---|---|
 | Timing | Host local timezone, `"HH:MM"` plus weekdays. Checked every 20 s, looking at every minute since the last check, so a late check misses nothing. After a gap of more than 5 minutes (the host slept, or its clock jumped) and while the panel was stopped, missed runs are not caught up. Once per local date and time: a time that comes twice when the clocks go back runs the first time only, and one that is skipped when they go forward runs in the next valid minute. |
+| Without VMware | The page stays: it offers Wake-on-LAN only. Existing VM tasks are listed and can be paused or deleted, not changed or resumed. |
 | VMs | Uses the same `power.Service` as UI buttons (per-VM concurrency lock, state checks). Protected VMs: power on needs no confirmation; scheduled interrupting actions require typing the VM name when creating/editing the task and reuse it at runtime. Each task runs on its own; tasks of the same VM follow each other. A task that is due before the VMs have been read for the first time waits up to a minute for that. |
 | Wake-on-LAN | Broadcasts magic packet (6 × `0xFF` + 16 × MAC) to `255.255.255.255:9` without root. Single broadcast domain only. |
-| Permission | "Virtual machines" area: View lists tasks; create, edit, delete and Wake Now require Manage plus elevation. |
+| Permission | "Virtual machines" area: View lists tasks; create, edit, delete and Wake Now require Manage plus elevation, and without Manage their buttons are not shown. Waking a device uses the same area, also without VMware. |
 | Audit | Create/edit/delete write operation history (category `schedule`); each execution logs under user `schedule` (`power` for VM, `wol` for wake) and updates task's last run time and result. |
 | Storage | `schedules.json` (data dir, `0600`) |
 
@@ -1240,14 +1241,15 @@ The performance threshold table keeps one row per metric while a row fits its ca
 
 | Component | Detection | Used by | Install |
 |---|---|---|---|
-| `vmware` | The panel looks for the `-vmrest` program (Linux `vmrest`, Windows default install path) on every request, so Workstation installed later shows without a restart. Reported only with `-source vmware`. | Virtual machines, system images, virtual networks, scheduled tasks | Never. Links to Broadcom's download steps; after installing, run `owohostctl install` again. |
+| `vmware` | The panel looks for the `-vmrest` program (Linux `vmrest`, Windows default install path) on every request, so Workstation installed later shows without a restart. Reported only with `-source vmware`. | Virtual machines, system images, virtual networks | Never. Links to Broadcom's download steps; after installing, run `owohostctl install` again. |
 | `wireguard` | `wg`, `wg-quick` | WireGuard page | `wireguard-tools iptables qrencode` |
 | `nftables` | `nft` | Firewall page (Linux) | `nftables` |
 | `smartmontools` | `smartctl` | Drive health | `smartmontools` |
 
 | Topic | Rule |
 |---|---|
-| Pages | A page whose component is missing shows only its title and the install card, none of its other controls; the card says what is missing, then lists "Used by" and "Packages" as facts (the style of the WireGuard interface facts), VMware as numbered steps, commands in the shared command style with a copy button; also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview says so and hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
+| Pages | A page whose component is missing shows only its title and the install card, none of its other controls; the card says what is missing, then lists "Used by" and "Packages" as facts (the style of the WireGuard interface facts), VMware as numbered steps, commands in the shared command style with a copy button; also when opened directly (VM sub-pages included). Pages installable from the panel stay in the sidebar; VMware and components without apt leave it. Without VMware the overview hides the VMware summary; Settings hides the vmrest account and VM folder cards and lists everything under "Components". |
+| VMware reminder | VMware is optional, so "not installed" is neutral under "Components". The overview's notice has an "Ignore" button, kept per account (FR-078); "Components" then says the reminder is off and can turn it back on. Finding Workstation installed clears the choice for every account, so a later removal is reported again. |
 | Install | Confirm first (listing the packages), then elevation (5 minutes); the helper runs `apt-get update` and `apt-get install -y --no-install-recommends <packages>`, and does nothing when already installed. Cockpit's install uses the same function. Only one package job runs at a time; another gets 409 `packagesBusy`. Each `apt-get` runs in a systemd unit of its own (`owohost-apt-<command>`, via `systemd-run`) without a time limit, so restarting or updating the helper never cuts dpkg off; after 15 minutes, or when the helper stops, the request answers `packagesBusy` and the job goes on. Without `systemd-run`, `apt-get` runs directly. Only accounts with manage rights on Host access get the button; others see the command. |
 | Linux services | `owohost-vmrest` has `ConditionFileIsExecutable=/usr/bin/vmrest`; `owohost` only `Wants=` it; `stop-guests.sh` exits when vmrun is missing. Unit files are written only by `owohostctl install`, so installed hosts need it once more. |
 | Install | Workstation is optional. Without it `owohostctl install` asks for no VM directory and no protected VM, and `owohost-guests` gets no `RequiresMountsFor`. Running `install` again after adding Workstation asks for them. |
@@ -1333,11 +1335,11 @@ Code says `tier` (`basic`, `standard`, `full`) to keep it apart from the permiss
 | Choosing | Each level lists what it offers and what it cannot do, without demo accounts. Functions the account may not use or the host does not have are left out, and so is a level that would add nothing. |
 | Pages above the level | Opened directly, they first explain their use, what can go wrong and how to undo it, then offer "show this page only" (for as long as the panel stays open) or a change of level. The foot of the sidebar says how many functions are not shown. |
 | Functions in use | Schedules, WireGuard, firewall, port forwarding and dynamic DNS with something set up also show at lower levels, tagged "in use" and view only, so nobody misses that they are active. |
-| Tour | A light and a pointer glide to the real place in the UI, with a card beside it. The tour only turns pages and never clicks or submits; it covers only what the account may use and the host has. Arrow keys move between steps, Escape skips; with reduced motion it jumps instead of gliding. |
+| Tour | A light and a pointer glide to the real place in the UI, with a card beside it. The tour only turns pages and never clicks or submits; it covers only what the account may use and the host has; without VMware the texts speak of the host alone. Arrow keys move between steps, Escape skips; with reduced motion it jumps instead of gliding. |
 | Afterwards | Checks the VM connection, alert channels, protection of important VMs and updates, then asks whether to go on. The advanced tour shows every page for its duration; the account's level stays. |
 | When it opens | At most once per sign-in while `done` is false, and not during a listen-address trial. Skipping the level step uses Standard and counts as done; so does skipping the tour. |
-| Storage | `guide.json` in the data dir (0600): `{"schemaVersion":1,"accounts":{"<user>":{"tier","done"}}}`. When it is first created, accounts with a successful sign-in in the journal and users in permission groups are recorded as Full and done; later accounts start as Standard and not done. |
-| Endpoints | `GET`, `PUT /api/v1/guide`, `{"schemaVersion":1,"tier","done"}`, only for the signed-in account itself; any signed-in account may use it, writes are cross-site protected, need no elevation and are not journaled. Errors `invalid`, `saveFailed`. |
+| Storage | `guide.json` in the data dir (0600): `{"schemaVersion":1,"accounts":{"<user>":{"tier","done","ignoreVmware"}}}`; `ignoreVmware` (FR-075) is left out when false. When it is first created, accounts with a successful sign-in in the journal and users in permission groups are recorded as Full and done; later accounts start as Standard and not done. |
+| Endpoints | `GET`, `PUT /api/v1/guide`, `{"schemaVersion":1,"tier","done","ignoreVmware"}`; `PUT` changes only the fields it is sent. Only for the signed-in account itself; any signed-in account may use it, writes are cross-site protected, need no elevation and are not journaled. Errors `invalid`, `saveFailed`. |
 
 ## Internal DNS (FR-079)
 
@@ -1639,6 +1641,7 @@ After submission, the status dot shows "Powering on / Shutting down / Restarting
 
 ### Other UI Rules
 
+- A page that throws shows its title, a short message and "Reload" in the page area (`Boundary.tsx`); navigation and the other pages stay usable.
 - VM inventory counts appear on filter tabs (All, Running, Powered off, Suspended / Paused), with no separate summary cards.
 - VM details uses two columns on wide screens (usage and network left; config, high-risk actions and note right) and one column on narrow screens with config first.
 - Overview "Needs attention" renders only when anomalies exist: CPU or RAM ≥ 90%, volume ≥ 90%, no connected NIC, VMware data issue.

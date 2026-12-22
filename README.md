@@ -2,10 +2,10 @@
 
 English · [简体中文](README.zh-CN.md)
 
-A management panel installed on the host (formerly OwO! VM). From a browser you can see the machine's CPU, memory, disks, network adapters and hardware, manage VMware Workstation virtual machines, manage host access (WireGuard, internal DNS, accounts, SSH certificates, firewall, port forwarding and dynamic DNS), see who did what, and let it update itself from GitHub. Source code: <https://github.com/OwOTeam/OwO-Host>, open source under AGPL-3.0, see [License](#license).
+A management panel for a host and its virtual machines (formerly OwO! VM), installed on the host. From a browser you can see the machine's CPU, memory, disks, network adapters and hardware, manage host access (WireGuard, internal DNS, accounts, SSH certificates, firewall, port forwarding and dynamic DNS), manage virtual machines when VMware Workstation is installed, see who did what, and let it update itself from GitHub. Source code: <https://github.com/OwOTeam/OwO-Host>, open source under AGPL-3.0, see [License](#license).
 
 - Runs on Linux or Windows x64 as a single program with the web pages built in; no Node.js or Go needed.
-- Works without VMware too: host monitoring stands on its own.
+- VMware Workstation is optional: without it only the VM pages are hidden, everything else works.
 - Listens on the machine's LAN address and requires HTTPS there; it can listen on several LAN addresses, IPv4 and IPv6, at once. It never listens on a public address: the panel is for the LAN only. Open the sign-in entry first, then sign in with an account on the host.
 - Running VMs are not affected when the panel or vmrest stops or is upgraded.
 - The interface is available in English and Simplified Chinese, see [Language](#language).
@@ -36,11 +36,11 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Virtual machines | `/vms` | Inventory, power state, search, filters, sorting, notes; one common power button per row; "New VM" opens the wizard at `/vms/new`, which can also install Windows 11 without a TPM |
 | VM details | `/vms/<id>` | Properties, power actions, CPU usage, network, hardware, snapshots, note, this VM's operation history, delete; "Edit settings" opens `/vms/<id>/edit` |
 | Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, change the resolution, full screen |
-| Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once |
+| Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once. Without VMware Workstation it only wakes machines |
 | System images | `/images` | Install ISOs in one directory: upload, view, delete, use them when creating or editing VMs |
 | Virtual networks | `/networks` | VMware virtual networks (VMnet) and NAT port forwarding; on Linux vmrest cannot change port forwarding |
 | Alerts | `/alerts` | Current alerts, notification channel status, history; send a test message; performance thresholds for the host and each VM |
-| Operation history | `/operations` | Who did what and when: power actions (blocked ones included), sign-ins, setting changes, USB connect and remove, updates, newest first |
+| Operation history | `/operations` | Who did what and when: power actions (blocked ones included), sign-ins, setting changes, USB connect and remove, updates, newest first, with the account and its address |
 | Software update | `/update` | Check GitHub for a new version, read the release notes, update in one click |
 | Host accounts | `/accounts` | Linux only: create and delete users and groups, change group members; per user, whether and how they may sign in over SSH |
 | SSH certificates | `/ssh-certs` | Linux only: create a user CA, issue certificates (the private key is exported only with a passphrase), revoke |
@@ -262,7 +262,7 @@ For Windows 10 and 11 x64. Run the commands below in PowerShell.
 
 ### 1. Prepare
 
-- VMware Workstation Pro installed (it ships `vmrest.exe` and `vmrun.exe`). Without it the panel still works, with its VM pages hidden; download Workstation yourself from the Broadcom support portal and accept its licence there ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)).
+- Optional, for virtual machines: VMware Workstation Pro (it ships `vmrest.exe` and `vmrun.exe`). Without it the VM pages are hidden and everything else works; download Workstation yourself from the Broadcom support portal and accept its licence there ([how to download](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)).
 - A regular user is enough; no administrator rights. Install with the Windows account you normally run VMs with.
 
 ### 2. Install
@@ -469,7 +469,7 @@ The panel checks for the programs some pages need. When one is missing, the page
 
 | Component | Used by | When missing |
 |---|---|---|
-| VMware Workstation | Virtual machines, system images, virtual networks, scheduled tasks | These pages leave the sidebar and the overview says so. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl install` again |
+| VMware Workstation (optional) | Virtual machines, system images, virtual networks | These pages leave the sidebar and the overview says so; "Ignore" there turns the reminder off for your account, "Remind me again" in Settings → Components turns it back on. Scheduled tasks then only wake machines; tasks for VMs can be paused or deleted. The panel never installs it: download it from the Broadcom support portal, accept its licence there, install it, then run `owohostctl install` again |
 | WireGuard (wireguard-tools, iptables, qrencode) | The WireGuard page | The page offers "Install WireGuard" |
 | dnsmasq (dnsmasq-base) | The internal DNS page | The page offers "Install dnsmasq" |
 | nftables | The firewall page (Linux) | The page offers "Install nftables" |
@@ -689,7 +689,7 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 
 | Symptom | Cause and fix |
 |---|---|
-| The sidebar has no "Virtual machines", "System images", "Virtual networks" or "Scheduled tasks" | VMware Workstation is not installed on the host. The overview and Settings → Components say where to get it; after installing it, run `owohostctl install` again |
+| The sidebar has no "Virtual machines", "System images" or "Virtual networks" | VMware Workstation is not installed on the host. Settings → Components says where to get it; after installing it, run `owohostctl install` again |
 | The WireGuard, internal DNS or firewall page only says it needs installing | The program it uses is missing. With apt, click "Install", confirm and enter your password again; otherwise run the command shown on the page on the host |
 | "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |

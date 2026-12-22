@@ -2,10 +2,10 @@
 
 [English](README.md) · 简体中文
 
-装在宿主机上的管理面板（原名 OwO! VM）。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和硬件，管理 VMware Workstation 虚拟机，管理主机访问（WireGuard、内网 DNS、账户、SSH 证书、防火墙、端口转发和动态域名），记录谁做过什么操作，并能从 GitHub 更新自己。源代码：<https://github.com/OwOTeam/OwO-Host>，以 AGPL-3.0 开源，见[许可](#许可)。
+管理宿主机和虚拟机的面板（原名 OwO! VM），装在宿主机上。用浏览器查看这台机器的 CPU、内存、磁盘、网卡和硬件，管理主机访问（WireGuard、内网 DNS、账户、SSH 证书、防火墙、端口转发和动态域名），装有 VMware Workstation 时还能管理虚拟机，记录谁做过什么操作，并能从 GitHub 更新自己。源代码：<https://github.com/OwOTeam/OwO-Host>，以 AGPL-3.0 开源，见[许可](#许可)。
 
 - 运行在 Linux 或 Windows x64 上，单个程序，网页已内嵌，不需要另装 Node.js 或 Go。
-- 没有 VMware 也能用：宿主机监控独立工作。
+- VMware Workstation 可装可不装：没装时只隐藏虚拟机相关页面，其他功能照常使用。
 - 默认监听本机的局域网地址，强制使用 HTTPS；可以同时监听多个局域网地址，IPv4、IPv6 都行。面板只给局域网用，永远不监听公网地址。先打开登录入口，再用这台主机的账户登录。
 - 面板或 vmrest 停止、升级时，运行中的虚拟机不受影响。
 - 界面支持英语和简体中文，见[语言](#语言)。
@@ -36,11 +36,11 @@
 | 虚拟机 | `/vms` | 清单、电源状态、搜索、筛选、排序、备注；每行一个常用电源按钮；“新建虚拟机”进入向导 `/vms/new`，也能自动安装不带 TPM 的 Windows 11 |
 | 虚拟机详情 | `/vms/<id>` | 属性、电源操作、CPU 占用、网络、硬件配置、快照、备注、这台虚拟机的操作记录、删除；“编辑配置”进入 `/vms/<id>/edit` |
 | 控制台 | `/vms/<id>/console` | 在浏览器里看到并操作运行中虚拟机的画面，可发送 Ctrl+Alt+Del、缩放、改分辨率、全屏 |
-| 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器 |
+| 计划任务 | `/schedules` | 按每周几和时间自动开关虚拟机；按时间或立即发送网络唤醒包叫醒局域网里的其他机器。没装 VMware Workstation 时只用来唤醒 |
 | 系统镜像 | `/images` | 统一目录里的安装 ISO：上传、查看、删除，新建和改配置时选用 |
 | 虚拟网络 | `/networks` | VMware 的虚拟网络（VMnet）和 NAT 端口转发；Linux 上 vmrest 不能修改端口转发 |
 | 告警 | `/alerts` | 当前告警、通知渠道状态、历史；给宿主机和每台虚拟机设性能阈值；可发送测试消息 |
-| 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序 |
+| 操作记录 | `/operations` | 谁在什么时候做了什么：电源操作（包括被拦截的）、登录成败、设置改动、USB 接入和移除、更新，按时间倒序，写明账户和来源地址 |
 | 软件更新 | `/update` | 检测 GitHub 上的新版本，查看更新说明，一键更新 |
 | 主机账户 | `/accounts` | 仅 Linux：新建、删除用户和用户组，调整组成员；逐个用户设置能否 SSH 登录、用密钥还是密码 |
 | SSH 证书 | `/ssh-certs` | 仅 Linux：建用户 CA，为用户签发证书，私钥必须设密码才导出；吊销 |
@@ -262,7 +262,7 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 
 ### 1. 准备
 
-- 装好 VMware Workstation Pro（自带 `vmrest.exe`、`vmrun.exe`）。没装时面板也能用，只是虚拟机相关页面会隐藏；Workstation 要自己到博通支持门户下载并同意许可（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)）。
+- 可选，管理虚拟机时才需要：VMware Workstation Pro（自带 `vmrest.exe`、`vmrun.exe`）。没装时只隐藏虚拟机相关页面，其他功能照常使用；Workstation 要自己到博通支持门户下载并同意许可（[下载说明](https://knowledge.broadcom.com/external/article/344595/downloading-vmware-workstation-pro.html)）。
 - 普通用户即可，不需要管理员权限。用你平时运行虚拟机的那个 Windows 账户安装。
 
 ### 2. 安装
@@ -469,7 +469,7 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 
 | 组件 | 用于 | 没有时 |
 |---|---|---|
-| VMware Workstation | 虚拟机、系统镜像、虚拟网络、计划任务 | 这几页从侧栏隐藏，概览给出提示。面板不会替你安装：到博通支持门户下载，自己同意许可后安装，再运行一次 `owohostctl install` |
+| VMware Workstation（可选） | 虚拟机、系统镜像、虚拟网络 | 这几页从侧栏隐藏，概览给出提示；点提示里的“忽略”，当前账户就不再提醒，在“设置 → 组件”里点“恢复提醒”可以找回。这时计划任务只能唤醒设备，已有的虚拟机任务可以暂停或删除。面板不会替你安装：到博通支持门户下载，自己同意许可后安装，再运行一次 `owohostctl install` |
 | WireGuard（wireguard-tools、iptables、qrencode） | WireGuard 页 | 页面显示“安装 WireGuard” |
 | dnsmasq（dnsmasq-base） | 内网 DNS 页 | 页面显示“安装 dnsmasq” |
 | nftables | 防火墙页（Linux） | 页面显示“安装 nftables” |
@@ -689,7 +689,7 @@ owohost rollback                           换回更新前的程序
 
 | 现象 | 原因与做法 |
 |---|---|
-| 侧栏没有“虚拟机”“系统镜像”“虚拟网络”“计划任务” | 宿主机没装 VMware Workstation。概览和“设置 → 组件”里有下载说明，装好后再运行一次 `owohostctl install` |
+| 侧栏没有“虚拟机”“系统镜像”“虚拟网络” | 宿主机没装 VMware Workstation。“设置 → 组件”里有下载说明，装好后再运行一次 `owohostctl install` |
 | WireGuard、内网 DNS、防火墙页面只显示“需要先安装” | 缺少对应的程序；有 apt 时点“安装”，确认并再输一次密码即可，否则复制页面上的命令到宿主机运行 |
 | 页面“尚未配置 VMware 数据源” | 面板启动时没有用 `-source vmware`；装成服务的不会出现 |
 | 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
