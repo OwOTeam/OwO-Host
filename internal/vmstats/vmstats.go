@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"owohost/internal/rescue"
 )
 
 const (
@@ -361,7 +363,7 @@ func (s *Sampler) Run(ctx context.Context) {
 	go func() {
 		for ctx.Err() == nil {
 			pause := spaceInterval
-			if s.Measure(); len(s.machines()) == 0 {
+			if rescue.Do("machine sizes", s.Measure); len(s.machines()) == 0 {
 				pause = interval // the inventory has not been read yet
 			}
 			select {
@@ -371,7 +373,7 @@ func (s *Sampler) Run(ctx context.Context) {
 		}
 	}()
 	for ctx.Err() == nil {
-		s.Sample(ctx, time.Now())
+		rescue.Do("machine monitor", func() { s.Sample(ctx, time.Now()) })
 		select {
 		case <-ctx.Done():
 			return

@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"owohost/internal/host"
+	"owohost/internal/rescue"
 	"sync"
 	"time"
 )
@@ -52,7 +53,7 @@ func every(ctx context.Context, period time.Duration, sample func()) {
 	ticker := time.NewTicker(period)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		sample()
+		rescue.Do("host monitor", sample)
 		select {
 		case <-ctx.Done():
 			return

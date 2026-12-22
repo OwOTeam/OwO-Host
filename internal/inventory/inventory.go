@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"owohost/internal/rescue"
 )
 
 // Machine is one registered virtual machine. Name is what Workstation shows (its displayName);
@@ -55,7 +57,7 @@ func (m *Monitor) Run(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		m.Refresh(ctx)
+		rescue.Do("machine list", func() { m.Refresh(ctx) })
 		select {
 		case <-ctx.Done():
 			return

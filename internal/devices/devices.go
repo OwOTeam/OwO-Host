@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"owohost/internal/rescue"
 )
 
 type Device struct {
@@ -180,7 +182,11 @@ func (m *Monitor) watch(ctx context.Context, bus string, read reader, period, li
 	for ctx.Err() == nil {
 		scan, cancel := context.WithTimeout(ctx, limit)
 		done := make(chan result, 1)
-		go func() { rows, err := read(scan, bus); done <- result{rows, err} }()
+		go func() {
+			r := result{err: errors.New("the scan failed")}
+			rescue.Do("devices "+bus, func() { r.rows, r.err = read(scan, bus) })
+			done <- r
+		}()
 		select {
 		case r := <-done:
 			m.publish(bus, r.rows, r.err)

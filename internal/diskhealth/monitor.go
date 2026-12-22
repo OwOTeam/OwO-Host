@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"owohost/internal/rescue"
 )
 
 const (
@@ -69,10 +71,12 @@ func (m *Monitor) Refresh(ctx context.Context) bool {
 
 func (m *Monitor) Run(ctx context.Context) {
 	for ctx.Err() == nil {
-		pause := interval
-		if !m.Refresh(ctx) {
-			pause = retry
-		}
+		pause := retry
+		rescue.Do("drive health", func() {
+			if m.Refresh(ctx) {
+				pause = interval
+			}
+		})
 		select {
 		case <-ctx.Done():
 		case <-time.After(pause):
