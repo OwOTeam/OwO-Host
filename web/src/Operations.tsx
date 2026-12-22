@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
-import { labels } from "./VMPower";
 import { t, locale } from "./i18n";
-import { manageMessages } from "./manageApi";
-import { adminMessages } from "./adminApi";
-import { ddnsMessages } from "./DDNS";
-import { forwardMessages } from "./Forwards";
+import { actionLabels, ownResults, resultLabels } from "./operationLabels";
 import { Dot, Notice, PageHeader } from "./ui";
 
 export interface Entry {
   at: string;
   client: string;
+  user?: string;
   kind: string;
   vmId?: string;
   vm?: string;
@@ -17,171 +14,54 @@ export interface Entry {
   detail?: string;
   result: string;
 }
-const terminalActions: Record<string, string> = {
-  open: t.opTermOpen,
-  close: t.opTermClose,
-  saveConnection: t.opSaveConnection,
-  deleteConnection: t.opDeleteConnection,
-  generate: t.opKeyGenerate,
-  delete: t.opKeyDelete,
-  authorize: t.opKeyAuthorize,
-  unauthorize: t.opKeyUnauthorize,
-  download: t.opKeyDownload,
-};
-const adminActions: Record<string, string> = {
-  wgInstall: t.opWgInstall, // journaled before components installed through one route
-  componentInstall: t.opComponentInstall,
-  usbMount: t.opUsbMount,
-  usbUnmount: t.opUsbUnmount,
-  usbEject: t.opUsbEject,
-  wgCreate: t.opWgCreate,
-  wgDelete: t.opWgDelete,
-  wgService: t.opWgService,
-  wgPeerAdd: t.opWgPeerAdd,
-  wgPeerChange: t.opWgPeerChange,
-  wgPeerDelete: t.opWgPeerDelete,
-  wgPeerExport: t.opWgPeerExport,
-  wgPeerRotate: t.opWgPeerRotate,
-  wgSettings: t.opWgSettings,
-  wgAdopt: t.opWgAdopt,
-  wgRepair: t.opWgRepair,
-  wgClientCreate: t.opWgClientCreate,
-  wgClientImport: t.opWgClientImport,
-  wgClientChange: t.opWgClientChange,
-  wgClientDelete: t.opWgClientDelete,
-  wgClientService: t.opWgClientService,
-  wgClientAdopt: t.opWgClientAdopt,
-  dnsSettings: t.opDnsSettings,
-  dnsRecordAdd: t.opDnsRecordAdd,
-  dnsRecordChange: t.opDnsRecordChange,
-  dnsRecordDelete: t.opDnsRecordDelete,
-  dnsGroupAdd: t.opDnsGroupAdd,
-  dnsGroupChange: t.opDnsGroupChange,
-  dnsGroupDelete: t.opDnsGroupDelete,
-  fwChange: t.opFwChange,
-  fwConfirm: t.opFwConfirm,
-  fwRevert: t.opFwRevert,
-  userCreate: t.opUserCreate,
-  userDelete: t.opUserDelete,
-  userSSH: t.opUserSSH,
-  userPassword: t.opUserPassword,
-  userKeys: t.opUserKeys,
-  groupCreate: t.opGroupCreate,
-  groupDelete: t.opGroupDelete,
-  groupMember: t.opGroupMember,
-  caCreate: t.opCaCreate,
-  certIssue: t.opCertIssue,
-  certRevoke: t.opCertRevoke,
-  service: t.opService,
-};
-const forwardActions: Record<string, string> = {
-  add: t.opForwardAdd,
-  delete: t.opForwardDelete,
-  enable: t.opForwardEnable,
-  disable: t.opForwardDisable,
-};
-const groupActions: Record<string, string> = {
-  create: t.opGroupNew,
-  rename: t.opGroupRename,
-  delete: t.opGroupRemove,
-  move: t.opGroupMove,
-};
-const ddnsActions: Record<string, string> = {
-  token: t.opDdnsToken,
-  forgetToken: t.opDdnsForget,
-  interval: t.opDdnsInterval,
-  add: t.opDdnsAdd,
-  delete: t.opDdnsDelete,
-  enable: t.opDdnsEnable,
-  disable: t.opDdnsDisable,
-  update: t.opDdnsUpdate,
-};
-const deviceActions: Record<string, string> = {
-  usbAdded: t.opUsbAdded,
-  usbRemoved: t.opUsbRemoved,
-};
-/** What a journal entry's action reads as. Delete means a VM or an image, depending on the kind. */
+// Settings entries that name what was set; the detail of the others is not worth showing.
+const settingsDetail = ["listen", "places", "title"];
+/** What a journal entry's action reads as. */
 function actionLabel(e: Entry) {
-  if (e.kind === "admin" || e.kind === "forward" || e.kind === "ddns" || e.kind === "group" || e.kind === "device") {
-    const actions = { admin: adminActions, forward: forwardActions, ddns: ddnsActions, group: groupActions, device: deviceActions }[e.kind];
-    const label = actions[e.action ?? ""] ?? e.action ?? "";
-    return e.detail ? label + " · " + e.detail : label;
-  }
-  if (e.kind === "login") return e.action === "elevate" ? t.opElevate : t.opLogin;
-  if (e.kind === "terminal" || e.kind === "keys") {
-    const label = terminalActions[e.action ?? ""] ?? e.action ?? "";
-    // A closed terminal's detail is how long it ran.
-    return e.detail ? label + " · " + e.detail : label;
-  }
-  if (e.kind === "update") return t.opUpdate;
-  if (e.kind === "settings") {
-    const label = e.action === "test" ? t.opTestMail : e.action === "password" ? t.opPassword : e.action === "listen" ? t.opListen : e.action === "vmrest" ? t.opVMRest : e.action === "places" ? t.opPlaces : e.action === "title" ? t.opTitle : e.action === "notices" ? t.opNotices : t.opSettings;
-    return (e.action === "listen" || e.action === "places" || e.action === "title") && e.detail ? label + " · " + e.detail : label;
-  }
-  const manage: Record<string, string> = {
-    create: t.opCreate,
-    config: t.opConfig,
-    snapshot: t.opSnapshot,
-    revert: t.opRevert,
-    deleteSnapshot: t.opDeleteSnapshot,
-    upload: t.opUpload,
-    clone: t.opClone,
-    console: t.opConsole,
-    consoleClose: t.opConsoleClose,
-    register: t.opRegister,
-    upgrade: t.opUpgrade,
-    installTools: t.opInstallTools,
-    defragment: t.opDefragment,
-    shrink: t.opShrink,
-    setForward: t.opSetForward,
-    deleteForward: t.opDeleteForward,
-    delete: e.kind === "image" ? t.opImageDelete : t.opVMDelete,
-  };
-  const label = manage[e.action ?? ""] ?? labels[e.action as keyof typeof labels] ?? e.action;
-  return e.detail ? label + " · " + e.detail : label;
+  const label = actionLabels[e.kind]?.[e.action ?? ""] ?? e.action ?? "";
+  return e.detail && (e.kind !== "settings" || settingsDetail.includes(e.action ?? "")) ? label + " · " + e.detail : label;
 }
-const results: Record<string, string> = {
-  ...adminMessages,
-  ...manageMessages,
-  ok: t.opOk,
-  confirmRequired: t.opBlocked,
-  wrongPassword: t.opWrongPassword,
-  locked: t.opLocked,
-  busy: t.powerBusy,
-  stateConflict: t.powerState,
-  unsupported: t.powerUnsupported,
-  invalid: t.opSettingsInvalid,
-  tooShort: t.opTooShort,
-  samePassword: t.opSamePassword,
-  saveFailed: t.opSaveFailed,
-  trying: t.opTrying,
-  notConfirmed: t.opNotConfirmed,
-  reverted: t.opReverted,
-  unauthorized: t.opAuthFailed,
-  offline: t.opUnreachable,
-  exited: t.termEndExited,
-  idle: t.termEndIdle,
-  signedOut: t.termEndSignedOut,
-  closed: t.termEndClosed,
-  disconnected: t.opDisconnected,
-  consoleEnded: t.consoleEnded,
-  consoleOff: t.consoleNotEnabled,
-  notRunning: t.consoleNotRunning,
-  notAttached: t.opNotAttached,
-  shutdown: t.opPanelStopped,
-  unknownHost: t.opUnknownHost,
-  hostKeyChanged: t.opHostKeyChanged,
-  authFailed: t.opAuthFailed,
-  unreachable: t.opUnreachable,
-  failed: t.opFailed,
-};
-/** The same code can mean different things, so these two kinds bring their own words. */
-function resultLabel(e: Entry) {
-  const own = e.kind === "forward" ? forwardMessages : e.kind === "ddns" ? ddnsMessages : {};
-  return own[e.result] ?? results[e.result] ?? t.opFailed + " · " + e.result;
-}
+const resultLabel = (e: Entry) => ownResults[e.kind]?.[e.result] ?? resultLabels[e.result] ?? t.opFailed + " · " + e.result;
+
 /** Settings entries name their target by code; older journals hold the words themselves. */
-const settingsTargets: Record<string, string> = { notices: t.opNotices, email: t.opMailTarget, access: t.accessTitle };
+const settingsTargets: Record<string, string> = { "": t.opUpdateTarget, notices: t.opNotices, email: t.opMailTarget, access: t.accessTitle, thresholds: t.thTitle };
+function targetLabel(e: Entry) {
+  const name = e.vm ?? "";
+  switch (e.kind) {
+    case "login":
+      return t.opLogin;
+    case "update":
+      return t.opUpdateTarget + " " + name;
+    case "keys":
+      return t.opKeys;
+    case "network":
+      return t.opNetwork + " " + name;
+    case "admin":
+      return t.opAdmin;
+    case "forward":
+      return t.opForward + " " + name;
+    case "ddns":
+      return name || t.ddns;
+    case "schedule":
+      return t.schedules;
+    case "buzzer":
+      return t.opBuzzer;
+    case "rgb":
+      return name || t.lighting;
+    case "peer":
+      return name || t.peers;
+    case "settings":
+      return settingsTargets[name] ?? name;
+    default:
+      return name;
+  }
+}
+/** Who did it: an account, the schedule, a paired panel, or nobody for the panel's own work. */
+function userLabel(e: Entry) {
+  if (e.user === "schedule" && !e.client) return t.opScheduler;
+  if (e.user === "peer" && e.kind === "peer") return t.opPeerPanel;
+  return e.user || "—";
+}
 
 const when = new Intl.DateTimeFormat(locale, {
   month: "2-digit",
@@ -247,6 +127,7 @@ export function OperationTable({
           {showTarget && <th scope="col">{t.opTarget}</th>}
           <th scope="col">{t.opAction}</th>
           <th scope="col">{t.opResult}</th>
+          <th scope="col">{t.opUser}</th>
           <th scope="col">{t.opClient}</th>
         </tr>
       </thead>
@@ -256,11 +137,7 @@ export function OperationTable({
             <td data-label={t.opTime}>
               <time dateTime={e.at}>{when.format(new Date(e.at))}</time>
             </td>
-            {showTarget && (
-              <td data-label={t.opTarget}>
-                {e.kind === "login" ? t.opLogin : e.kind === "update" ? t.opUpdateTarget + " " + e.vm : e.kind === "keys" ? t.opKeys : e.kind === "network" ? t.opNetwork + " " + e.vm : e.kind === "admin" ? t.opAdmin : e.kind === "forward" ? t.opForward + " " + e.vm : e.kind === "ddns" ? e.vm || t.ddns : e.kind === "settings" ? (settingsTargets[e.vm ?? ""] ?? e.vm) : e.vm}
-              </td>
-            )}
+            {showTarget && <td data-label={t.opTarget}>{targetLabel(e)}</td>}
             <td data-label={t.opAction}>
               {actionLabel(e)}
             </td>
@@ -270,7 +147,8 @@ export function OperationTable({
                 {resultLabel(e)}
               </span>
             </td>
-            <td data-label={t.opClient}>{e.client || (e.kind === "ddns" ? t.opPanel : e.kind === "device" ? t.opHost : "—")}</td>
+            <td data-label={t.opUser}>{userLabel(e)}</td>
+            <td data-label={t.opClient}>{e.client || (e.kind === "device" ? t.opHost : t.opPanel)}</td>
           </tr>
         ))}
       </tbody>

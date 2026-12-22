@@ -111,7 +111,34 @@ try {
   await table.getByText("密码错误").waitFor();
   assert.equal(await table.getByText("登录", { exact: true }).count() >= 2, true);
   assert(!(await table.innerText()).includes(password), "the journal must not show the password");
+  // Who did it: the account, as the server journals it.
+  assert.equal(await table.locator("tr", { hasText: "名称不一致，已拦截" }).first().locator("[data-label='用户']").innerText(), "admin");
   await accessible("operations");
+
+  // Every kind has words, also for what the schedule, a paired panel and the panel itself did.
+  const entries = [
+    { kind: "schedule", action: "delete", detail: "夜间", user: "admin", client: "127.0.0.1", result: "ok" },
+    { kind: "power", vm: "build", action: "shutdown", user: "schedule", client: "", result: "busy" },
+    { kind: "peer", vm: "debian", action: "pairRequest", user: "peer", client: "192.0.2.1", result: "wrongCode" },
+    { kind: "settings", vm: "thresholds", action: "thresholds", user: "admin", client: "127.0.0.1", result: "ok" },
+    { kind: "login", action: "confirm", user: "admin", client: "127.0.0.1", result: "ok" },
+    { kind: "admin", action: "backupDelete", user: "admin", client: "127.0.0.1", result: "kept" },
+    { kind: "device", vm: "USB Disk", action: "usbAdded", client: "", result: "ok" },
+  ].map((e, i) => ({ at: `2026-12-18T00:18:0${i}Z`, ...e }));
+  await page.route("**/api/v1/operations", (route) => route.fulfill({ json: { schemaVersion: 1, entries } }));
+  await page.reload();
+  await table.getByText("删除计划任务 · 夜间").waitFor();
+  const lines = await table.locator("tbody tr").evaluateAll((list) => list.map((tr) => [...tr.cells].slice(1).map((c) => c.innerText.trim()).join(" | ")));
+  assert.deepEqual(lines, [
+    "计划任务 | 删除计划任务 · 夜间 | 成功 | admin | 127.0.0.1",
+    "build | 正常关机 | 这台虚拟机正在执行其他操作 | 计划任务 | 面板",
+    "debian | 收到配对请求 | 配对码不对或已过期。请在对方面板重新生成。 | 配对的面板 | 192.0.2.1",
+    "性能指标告警阈值 | 修改设置 | 成功 | admin | 127.0.0.1",
+    "登录 | 输入密码确认 | 成功 | admin | 127.0.0.1",
+    "主机访问 | 删除备份 | 这个备份要保留，不能删除。 | admin | 127.0.0.1",
+    "USB Disk | USB 接入 | 成功 | — | 主机",
+  ]);
+  await page.unroute("**/api/v1/operations");
 
   // Detail page, note and per-VM records.
   await page.goto(base + "/vms/vm-01");
@@ -148,7 +175,44 @@ try {
   await page.getByRole("link", { name: /返回虚拟机清单/ }).waitFor();
   await accessible("missing");
 
-  console.log("Journal, search, filter, sort, notes, detail page and axe checks passed");
+  // An account that may operate machines sorts them into categories, and is not offered what needs
+  // the right to manage them.
+  await page.evaluate(async (password) => {
+    const send = (path, method, body) => fetch("/api/v1/" + path, { method, body: JSON.stringify(body) });
+    await send("elevate", "POST", { password });
+    const saved = await send("access", "PUT", { groups: [{ name: "ops", permissions: { monitor: "view", vms: "operate", access: "none", system: "none" }, users: ["viewer"], systemGroups: [] }] });
+    if (!saved.ok) throw Error(await saved.text());
+  }, password);
+  const manager = page.getByRole("link", { name: "新建虚拟机" });
+  await page.goto(base + "/vms");
+  await manager.waitFor();
+  const viewer = await (await browser.newContext({ locale: "zh-CN" })).newPage();
+  await viewer.goto(base + "/vms");
+  await fillLogin(viewer, password, "viewer");
+  await viewer.getByRole("button", { name: "登录" }).click();
+  await viewer.locator(".user-menu summary", { hasText: "viewer" }).waitFor();
+  await viewer.evaluate(() => fetch("/api/v1/guide", { method: "PUT", body: JSON.stringify({ tier: "full", done: true }) }));
+  await viewer.reload();
+  await viewer.getByRole("button", { name: "新建分类" }).click();
+  await viewer.getByRole("dialog").getByRole("textbox").fill("实验");
+  await viewer.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await viewer.getByText("实验", { exact: true }).first().waitFor();
+  for (const name of ["新建虚拟机", "登记已有虚拟机"]) assert.equal(await viewer.getByText(name, { exact: true }).count(), 0, name);
+  await viewer.locator(".vm-more").first().click();
+  const items = await viewer.getByRole("menuitem").allInnerTexts();
+  assert(items.includes("控制台") && !items.some((i) => ["快照", "克隆", "修改配置"].includes(i)), String(items));
+  await viewer.goto(base + "/vms/vm-01");
+  await viewer.getByRole("button", { name: "正常关机" }).waitFor();
+  assert.equal(await viewer.locator("#snapshots").count(), 0);
+  await viewer.goto(base + "/images");
+  await viewer.getByRole("heading", { level: 1, name: "系统镜像" }).waitFor();
+  assert.equal(await viewer.locator(".dropzone").count(), 0);
+  for (const to of ["/vms/new", "/vms/vm-01/edit"]) {
+    await viewer.goto(base + to);
+    await viewer.getByText("你的账户没有这个页面的权限").waitFor();
+  }
+
+  console.log("Journal, search, filter, sort, notes, detail page, words for every kind, rights and axe checks passed");
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());
