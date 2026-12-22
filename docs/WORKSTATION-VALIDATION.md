@@ -191,3 +191,13 @@ v0.12.0 (FR-077, M66) on `ubuntu.owoserver.com` (Ubuntu 26.04.1, the development
 |---|---|
 | Client tunnels | Accepted by the user on both hosts. |
 | Not recorded | Which tunnels were used (split or full), and the outcome of each step listed for M66 in [PLAN.md](PLAN.md#wireguard-client-tunnels). |
+
+## Levels and New-User Guide (2026-12-22, Real Host)
+
+v0.13.0 (FR-078, M67) on `ubuntu.owoserver.com` (Ubuntu 26.04.1, the development host).
+
+| Item | Result |
+|---|---|
+| Update in the panel | Updated to v0.13.0 from the panel: the signature was accepted, the panel started normally afterwards, and the installed program matches the release. |
+| Levels and new-user guide | Accepted by the user. |
+| Not recorded | The outcome of each step listed for M67 in [PLAN.md](PLAN.md#levels-and-new-user-guide), and whether T200 was checked too. |
