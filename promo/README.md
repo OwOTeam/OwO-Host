@@ -1,6 +1,6 @@
 # 宣传视频制作脚本
 
-OwO! Host 的竖屏宣传视频，有中文和英文两版（1080×1920，小红书和 TikTok 用）。画面全部来自模拟面板和示例数据，不出现真实主机的名称、地址和硬件。
+OwO! Host 的竖屏宣传视频，有中文、英文和小红书三版（1080×1920）。小红书不许出现站外信息，所以那一版没有仓库地址、网址和能扫的二维码；发布文案在 [post-xhs.md](post-xhs.md)。画面全部来自模拟面板和示例数据，不出现真实主机的名称、地址和硬件。
 
 成品不进仓库：视频、封面、字幕、音频和截图都由下面的步骤重新生成，`.gitignore` 已排除。
 
@@ -19,7 +19,7 @@ OwO! Host 的竖屏宣传视频，有中文和英文两版（1080×1920，小红
 
 ## 步骤
 
-以下命令都在 `promo/source` 里运行。默认做中文版；做英文版时先运行 `export PROMO_LANG=en`，再执行同样的步骤。两种语言的截图、音频和时间轴分开存放。
+以下命令都在 `promo/source` 里运行。默认做中文版；做英文版时先运行 `export PROMO_LANG=en`，做小红书版时先运行 `export PROMO_LANG=xhs`，再执行同样的步骤。各版的截图、音频和时间轴分开存放。
 
 1. **截图**。先启动模拟面板，看到 `ready on 8790` 后再截图（端口 8790 和 8791）：
 
@@ -56,7 +56,7 @@ OwO! Host 的竖屏宣传视频，有中文和英文两版（1080×1920，小红
    ```sh
    node render.mjs stills 20 60        # 可选：先看几帧，写入 frames/
    node render.mjs video video-only.mp4
-   ./mux.sh ../owo-host-promo-zh.mp4   # 响度统一到 -14 LUFS；英文版写 owo-host-promo-en.mp4
+   ./mux.sh ../owo-host-promo-zh.mp4   # 响度统一到 -14 LUFS；另外两版把 zh 换成 en 或 xhs
    node cover.mjs ..                   # 小红书和 TikTok 封面、SRT 字幕
    ```
 
@@ -68,6 +68,7 @@ OwO! Host 的竖屏宣传视频，有中文和英文两版（1080×1920，小红
 | `panel.mjs`、`demo-logon.go.txt` | 启动模拟面板（steady 场景）；Windows 上截图用的演示账户 |
 | `capture.mjs` | 截取面板画面；主机、硬盘、WireGuard 等页面换成示例数据 |
 | `narration-zh.json`、`narration-en.json` | 配音文案，编号对应画面 |
+| `narration-xhs.json` | 小红书版和中文版不同的配音文案，其余沿用中文版 |
 | `text.js` | 画面和封面上的全部文字，以及各语言的出现时间和高亮位置 |
 | `tts_edge.py`、`tts_a.py` | Edge 配音；CosyVoice2 配音（逐个短句生成，再按标点补停顿） |
 | `voiced.py` | 检查音频里有多少是正常人声，排查噪声 |
@@ -78,4 +79,4 @@ OwO! Host 的竖屏宣传视频，有中文和英文两版（1080×1920，小红
 | `mux.sh` | 合并画面和声音 |
 | `cover.html`、`cover.mjs` | 封面和 SRT 字幕 |
 
-改字幕或标题：改 `text.js`；改配音文案：改 `narration-<语言>.json`，然后从第 2 步重做。换音色或文案后，检查 `text.js` 里的 `cues` 是否还跟得上语音。
+改字幕或标题：改 `text.js`（小红书版沿用中文版，只改 `TEXT.xhs` 里的几项）；改配音文案：改 `narration-<语言>.json`，然后从第 2 步重做。换音色或文案后，检查 `text.js` 里的 `cues` 是否还跟得上语音。

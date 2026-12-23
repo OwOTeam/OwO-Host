@@ -66,7 +66,7 @@ body{font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;color:#0f172a;-web
 #cta{left:0;top:0;width:1080px;height:1920px}
 #clogo{position:absolute;left:420px;top:330px;width:240px;height:240px}
 #cname{position:absolute;left:0;right:0;top:600px;text-align:center;font-size:110px;font-weight:900}
-#csearch{position:absolute;left:110px;right:110px;top:800px;height:150px;background:#fff;border-radius:999px;box-shadow:0 20px 50px rgba(15,23,42,.14);display:flex;align-items:center;gap:26px;padding:0 50px;font-size:60px;font-weight:900}
+#csearch{position:absolute;left:110px;right:110px;top:800px;height:150px;background:#fff;border-radius:999px;box-shadow:0 20px 50px rgba(15,23,42,.14);display:flex;align-items:center;justify-content:center;gap:26px;padding:0 50px;font-size:60px;font-weight:900}
 #csearch svg{width:70px;height:70px;flex:none}
 #curl{position:absolute;left:0;right:0;top:1000px;text-align:center;font-size:40px;font-weight:700;color:#334155;font-family:"Noto Sans Mono CJK SC","Cascadia Mono",Consolas,"Noto Sans SC",monospace}
 #cmeta{position:absolute;left:0;right:0;top:1075px;text-align:center;font-size:38px;font-weight:700;color:#64748b}
@@ -102,7 +102,7 @@ body{font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;color:#0f172a;-web
 </div>
 
 <!-- browser window with camera -->
-<div id="window" class="abs"><div id="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><div id="url">https://192.168.1.10:8780</div></div>
+<div id="window" class="abs"><div id="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i><div id="url"></div></div>
   <div id="cam"></div></div><div id="tag" class="abs" data-t="linuxOnly"></div>
 
 <!-- S7 checklist -->
@@ -121,10 +121,10 @@ body{font-family:"Noto Sans CJK SC","Noto Sans SC",sans-serif;color:#0f172a;-web
 <div id="cta" class="abs">
   <img id="clogo" data-shot="logo.svg">
   <div id="cname">OwO! Host</div>
-  <div id="csearch"><svg viewBox="0 0 24 24" fill="#0f172a"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg><span data-t="search"></span></div>
-  <div id="curl">github.com/OwOTeam/OwO-Host</div>
+  <div id="csearch"><svg viewBox="0 0 24 24" fill="#0f172a" data-t="searchIcon"></svg><span data-t="search"></span></div>
+  <div id="curl" data-t="where"></div>
   <div id="cmeta" data-t="meta"></div>
-  <div id="star"><svg viewBox="0 0 24 24" fill="#facc15"><path d="M12 2l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.6 5.6 21.2l1.6-7.1L1.8 9.3 9 8.6z"/></svg>Star</div>
+  <div id="star"><svg viewBox="0 0 24 24" fill="#facc15"><path d="M12 2l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.6 5.6 21.2l1.6-7.1L1.8 9.3 9 8.6z"/></svg><span data-t="star"></span></div>
 </div>
 
 <div id="subtitle" class="abs"><span id="subtext"></span></div>
@@ -207,7 +207,7 @@ function keyAt(keys, f) {
 
 const termScripts = {
   stop: [[0.3, "$ ", "sudo owohostctl stop"], [1.6, "$ ", "vmrun list"], [2.2, "", "Total running VMs: 1\n/srv/vm/Atlas Linux.vmx"]],
-  install: [[0.3, "$ ", "sudo ./owohostctl install \\\n    -vm-user dev -vm-dir /srv/vm"], [2.3, "", T.termNote], [2.9, "$ ", "sudo owohostctl url"], [3.8, "url", "https://192.168.1.10:8780/k3f9x2ab"]],
+  install: [[0.3, "$ ", "sudo ./owohostctl install \\\n    -vm-user dev -vm-dir /srv/vm"], [2.3, "", T.termNote], ...(T.panelUrl ? [[2.9, "$ ", "sudo owohostctl url"], [3.8, "url", T.panelUrl + "/k3f9x2ab"]] : [])],
 };
 function termHTML(lines, t) {
   let html = "";
@@ -292,7 +292,7 @@ window.render = function (t) {
       set($(`hl${s.id}-${j}`), fade(t, a, b + 0.01, 0.2), `scale(${1 + 0.06 * (1 - ease(lin(t, a, a + 0.3)))})`);
     });
   });
-  if (cur.kind === "shot") $("url").textContent = "https://192.168.1.10:8780" + (cur.url === "/" ? "" : cur.url);
+  if (cur.kind === "shot") $("url").textContent = T.panelUrl ? T.panelUrl + (cur.url === "/" ? "" : cur.url) : "OwO! Host";
 
   // 14 checklist
   const c = S("14"), lc = t - c.start;

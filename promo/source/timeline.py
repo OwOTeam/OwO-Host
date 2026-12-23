@@ -1,6 +1,6 @@
 # Turns the voice clips into 48 kHz mono WAVs trimmed of silence (audio/<lang>/vo48), then sets each segment's
 # length: lead-in, the line, then time to look at the screen. Writes timeline-<lang>.json and .js.
-# usage: python3 timeline.py [voice_dir]   (default audio/<lang>/vo; PROMO_LANG picks zh or en; one <id>.wav or <id>.mp3 per line, ids 01–19)
+# usage: python3 timeline.py [voice_dir]   (default audio/<lang>/vo; PROMO_LANG picks zh, en or xhs; one <id>.wav or <id>.mp3 per line, ids 01–19)
 import glob, json, os, subprocess, sys, wave
 FF = os.environ.get("FFMPEG", "ffmpeg")
 lang = os.environ.get("PROMO_LANG", "zh")

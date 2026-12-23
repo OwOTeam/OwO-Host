@@ -1,13 +1,15 @@
 // Every word the video and covers show, per language. `cues` are seconds into a segment, matched to the voice:
 // browser = the cards give way to the browser button (02), tags = the three pills (03), checks = the checklist (14).
 // `tap` is the centre of the power button in the phone screenshot. A segment may also override the camera `keys` or highlights `hl` set in comp.html, for layouts that differ by language.
+const githubMark = '<path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/>';
 window.TEXT = {
   zh: {
     cues: { browser: 3.0, tags: [1.75, 2.9, 3.6], checks: [0.4, 2.5, 4.5, 6.4] },
     tap: [279.5, 773], badge: "✓ 已开机", pain: ["远程桌面", "走去书房", "按电源键"], browser: "打开浏览器就行",
     about: "装在宿主机上的管理面板", tags: ["开源免费", "单个程序", "Linux / Windows"], linuxOnly: "仅 Linux",
     checks: ["只在局域网监听，不碰公网", "全程 HTTPS", "用这台主机的账户登录", "每一步操作都有记录"],
-    termNote: "# 装成系统服务，开机自启", search: "GitHub 搜 OwO-Host", meta: "AGPL-3.0 开源 · 中文 / English 界面",
+    termNote: "# 装成系统服务，开机自启", panelUrl: "https://192.168.1.10:8780",
+    search: "GitHub 搜 OwO-Host", searchIcon: githubMark, where: "github.com/OwOTeam/OwO-Host", star: "Star", meta: "AGPL-3.0 开源 · 中文 / English 界面",
     cover: { badge: "开源 · 免费", title: "躺床上，<br>管好<em>家里的虚拟机</em>", sub: "一个浏览器标签，管宿主机和 VMware 虚拟机" },
     segs: {
       "01": { head: "躺床上，<br>给书房的<em>虚拟机</em>开个机", sub: "躺在床上，给书房电脑里的虚拟机开个机。" },
@@ -36,7 +38,8 @@ window.TEXT = {
     tap: [263.5, 772.5], badge: "✓ Powered on", pain: ["Remote desktop", "Walk to the PC", "Press the button"], browser: "Open a browser",
     about: "A web panel for the host and its VMs", tags: ["Free", "Open source", "Linux / Windows"], linuxOnly: "Linux only",
     checks: ["Listens on the LAN only", "HTTPS all the way", "Sign in with a host account", "Every action is logged"],
-    termNote: "# runs as a service, starts at boot", search: "OwO-Host on GitHub", meta: "AGPL-3.0 · English / 中文",
+    termNote: "# runs as a service, starts at boot", panelUrl: "https://192.168.1.10:8780",
+    search: "OwO-Host on GitHub", searchIcon: githubMark, where: "github.com/OwOTeam/OwO-Host", star: "Star", meta: "AGPL-3.0 · English / 中文",
     cover: { badge: "Free · Open source", title: "Run your VMs<br><em>from your bed</em>", sub: "Your host and VMs, in one browser tab" },
     segs: {
       "01": { head: "Start a <em>VM</em><br>from your bed", sub: "Start a virtual machine on the PC in your study, without leaving your bed." },
@@ -61,11 +64,17 @@ window.TEXT = {
     },
   },
 };
+// Xiaohongshu: the Chinese version without anything that leads off the site. No panelUrl: the address bar shows the name only.
+TEXT.xhs = {
+  ...TEXT.zh, panelUrl: "", search: "有问题，评论区见", where: "免费 · Linux / Windows", star: "收藏",
+  searchIcon: '<path d="M4 3h16a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 20 17h-8l-5.5 4.5V17H4a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 4 3z"/>',
+  segs: { ...TEXT.zh.segs, "19": { sub: "记住这个名字：OwO! Host。觉得有用，就点个收藏吧。" } },
+};
 /** The page's language (?lang=), its words, and the elements that take their text or screenshot from it. */
 window.LANG = new URLSearchParams(location.search).get("lang") || "zh";
 window.T = TEXT[LANG];
 window.fillPage = () => {
-  document.documentElement.lang = LANG === "zh" ? "zh-CN" : LANG;
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
   for (const el of document.querySelectorAll("[data-t]")) el.innerHTML = el.dataset.t.split(".").reduce((o, k) => o[k], T);
   for (const el of document.querySelectorAll("img[data-shot]")) el.src = `shots/${LANG}/${el.dataset.shot}`;
 };

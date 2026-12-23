@@ -1,12 +1,15 @@
 // Captures every panel screen the promo needs from the steady mock panel on 8790. Anything that
 // would show this machine (host metrics, drives, NICs) or needs the root helper is faked per page.
-// usage: node capture.mjs [names…]   → shots/<lang>/   (PROMO_LANG picks zh or en)
+// usage: node capture.mjs [names…]   → shots/<lang>/   (PROMO_LANG picks zh, en or xhs)
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dir, lang, launch, repo } from "./common.mjs";
 const T = (zh, en) => (lang === "en" ? en : zh);
+// Xiaohongshu rejects anything that leads off the site: no repository links, domain or scannable QR code there.
+const offsite = lang !== "xhs";
+const endpoint = offsite ? "vpn.example.com" : "家里的公网地址";
 const base = "http://127.0.0.1:8790";
 const out = `${dir}shots/${lang}/`;
 mkdirSync(out, { recursive: true });
@@ -60,7 +63,7 @@ const drives = {
 };
 
 const key = () => randomBytes(32).toString("base64");
-const peerConf = (address) => `[Interface]\nPrivateKey = ${key()}\nAddress = ${address}/32\nDNS = 192.168.1.1\n\n[Peer]\nPublicKey = ${key()}\nEndpoint = vpn.example.com:51820\nAllowedIPs = 10.66.66.0/24, 192.168.1.0/24\nPersistentKeepalive = 25\n`;
+const peerConf = (address) => `[Interface]\nPrivateKey = ${key()}\nAddress = ${address}/32\nDNS = 192.168.1.1\n\n[Peer]\nPublicKey = ${key()}\nEndpoint = ${endpoint}:51820\nAllowedIPs = 10.66.66.0/24, 192.168.1.0/24\nPersistentKeepalive = 25\n`;
 // Without qrencode (Windows), QRCODE_FROM names a project folder that has the npm package qrcode installed.
 const qr = (text) => process.env.QRCODE_FROM
   ? createRequire(process.env.QRCODE_FROM + "/package.json")("qrcode").toString(text, { type: "svg", margin: 2 })
@@ -73,7 +76,7 @@ const peers = [
   { id: "P2", name: T("平板", "Tablet"), publicKey: key(), address: "10.66.66.4", disabled: false, hasKey: true, lastHandshake: null, received: 0, sent: 0 },
 ];
 const wgInterface = {
-  name: "home", managed: true, active: true, address: "10.66.66.1/24", listenPort: 51820, endpoint: "vpn.example.com", dns: ["192.168.1.1"],
+  name: "home", managed: true, active: true, address: "10.66.66.1/24", listenPort: 51820, endpoint, dns: ["192.168.1.1"],
   routes: ["10.66.66.0/24", "192.168.1.0/24"], publicKey: key(), extra: [], gateway: { lanCidr: "192.168.1.0/24", lanGateway: "192.168.1.1", guardPorts: [22, 3389] }, peers,
 };
 const firewall = {
@@ -209,7 +212,7 @@ async function installFakes(ctx, browser) {
   await ctx.route("**/api/v1/host/drives", (r) => json(r, drives));
   await ctx.route("**/api/v1/settings/listen", (r) => json(r, { schemaVersion: 1, current: ["192.168.1.10"], max: 4, options: [{ ip: "127.0.0.1", interface: "" }, { ip: "192.168.1.10", interface: "eth0" }], pending: null, port: 8780 }));
   await ctx.route("**/api/v1/components", (r) => json(r, { schemaVersion: 1, components: ["vmware", "wireguard", "nftables", "smartmontools"].map((id) => ({ id, installed: true, canInstall: false, packages: [] })) }));
-  await ctx.route("**/api/v1/wireguard/endpoints", (r) => json(r, { schemaVersion: 1, default: "vpn.example.com", choices: [{ address: "203.0.113.7", public: true, router: true }, { address: "192.168.1.10", public: false, interface: "eth0" }] }));
+  await ctx.route("**/api/v1/wireguard/endpoints", (r) => json(r, { schemaVersion: 1, default: endpoint, choices: [{ address: "203.0.113.7", public: true, router: true }, { address: "192.168.1.10", public: false, interface: "eth0" }] }));
   await ctx.route(/\/api\/v1\/schedules(\/|$|\?)/, (r) => json(r, { schemaVersion: 1, tasks }));
   await ctx.route(/\/api\/v1\/forwards(\?|$)/, (r) => json(r, forwards));
   await ctx.route("**/api/v1/vms/usage", (r) => json(r, { schemaVersion: 1, machines: [{ id: "vm-01", memoryLimit: 8 * GiB, point: usage.points.at(-1), space: usage.space }, { id: "vm-02", memoryLimit: 16 * GiB, point: null, space: null }, { id: "vm-03", memoryLimit: 4 * GiB, point: null, space: null }] }));
@@ -242,6 +245,11 @@ async function context({ mobile = false, dark = false, signedIn = true } = {}) {
   const ctx = await browser.newContext({
     locale: T("zh-CN", "en-US"), colorScheme: dark ? "dark" : "light", deviceScaleFactor: mobile ? 3 : 2,
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile,
+  });
+  if (!offsite) await ctx.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('a[href*="github.com"] { visibility: hidden } .wg-qr { filter: blur(7px) }');
+    document.adoptedStyleSheets = [sheet];
   });
   if (signedIn) await ctx.addCookies([{ name: cname, value: cvalue, url: base }]);
   await installFakes(ctx, browser);

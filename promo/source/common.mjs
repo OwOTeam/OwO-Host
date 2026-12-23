@@ -1,4 +1,4 @@
-// Shared by the scripts here: the language (PROMO_LANG, zh or en), file paths and the browser.
+// Shared by the scripts here: the version (PROMO_LANG: zh, en, or xhs for Xiaohongshu), file paths and the browser.
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 export const lang = process.env.PROMO_LANG || "zh";

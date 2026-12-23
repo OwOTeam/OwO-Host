@@ -1,5 +1,5 @@
 # An original background track, synthesised from scratch, then mixed under the voice-over.
-# usage: python bgm.py   (PROMO_LANG picks zh or en; reads timeline-<lang>.json and audio/<lang>/vo48, writes audio/<lang>/{bgm,voice,mix}.wav)
+# usage: python bgm.py   (PROMO_LANG picks zh, en or xhs; reads timeline-<lang>.json and audio/<lang>/vo48, writes audio/<lang>/{bgm,voice,mix}.wav)
 import json, os, struct, wave, numpy as np
 lang = os.environ.get("PROMO_LANG", "zh")
 tl = json.load(open(f"timeline-{lang}.json")); out = f"audio/{lang}"; vo_dir = f"{out}/vo48"
