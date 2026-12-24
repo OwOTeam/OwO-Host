@@ -17,6 +17,8 @@ export interface GuideState {
   done: boolean;
   /** The account does not want to hear that VMware is not installed. */
   ignoreVmware?: boolean;
+  /** The account knows the interface styles, from the guide or the notice after the update. */
+  lookSeen?: boolean;
 }
 
 /** The account's level and guide progress, or null when the panel does not answer. */

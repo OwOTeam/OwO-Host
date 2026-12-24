@@ -40,7 +40,22 @@ await withPanel(
       }
     };
 
-    // The first step spells out every level; Standard is chosen until told otherwise.
+    // The first step: how the panel looks. A click applies at once, and the choice stays.
+    const welcome = page.getByRole("dialog", { name: "欢迎使用 OwO! Host" });
+    await welcome.waitFor();
+    const root = (key) => page.evaluate((name) => document.documentElement.dataset[name], key);
+    assert(await welcome.getByRole("radio", { name: "经典" }).isChecked());
+    await welcome.getByRole("radio", { name: "玻璃" }).check();
+    assert.equal(await root("interface"), "glass");
+    await welcome.getByLabel("外观").selectOption("dark");
+    assert.equal(await root("theme"), "dark");
+    await welcome.getByLabel("外观").selectOption("system");
+    await welcome.getByLabel("语言").waitFor();
+    await accessible(page, "guide-welcome");
+    await welcome.getByRole("radio", { name: "经典" }).check();
+    await welcome.getByRole("button", { name: "下一步" }).click();
+
+    // The next one spells out every level; Standard is chosen until told otherwise.
     await choose.waitFor();
     assert.equal(await choose.getByRole("radio").count(), 3);
     assert(await choose.getByRole("radio", { name: "标准" }).isChecked());
@@ -64,7 +79,7 @@ await withPanel(
     const more = await walk("tour-advanced");
     for (const title of ["新建虚拟机从这里开始", "让虚拟机按时开关", "大改之前先拍快照", "查看进程和服务", "把端口转给另一台设备", "分配别人的权限", "需要时再打开"]) assert(more.includes(title), `${title}: ${more}`);
     assert.deepEqual(writes.filter((w) => w !== "PUT /api/v1/guide"), [], "nor does the advanced one");
-    assert.deepEqual(await profile(), { schemaVersion: 1, tier: "basic", done: true, ignoreVmware: false });
+    assert.deepEqual(await profile(), { schemaVersion: 1, tier: "basic", done: true, ignoreVmware: false, lookSeen: true });
     assert.deepEqual(await links(), basic);
 
     // Basic keeps to looking and clean power actions.
@@ -131,6 +146,7 @@ await withPanel(
     await nav.getByRole("link", { name: "计划任务" }).waitFor();
     await page.locator(".user-menu summary").click();
     await page.getByRole("button", { name: "新手引导" }).click();
+    await welcome.getByRole("button", { name: "下一步" }).click();
     await choose.getByText("适合第一次管理主机的人：看状态和告警。").waitFor();
     await choose.getByText("定时唤醒设备").waitFor();
     for (const gone of ["定时开关虚拟机，唤醒设备", "新建、修改、快照、强制关机、删除"]) assert.equal(await choose.getByText(gone).count(), 0, gone);
@@ -139,6 +155,26 @@ await withPanel(
     assert(host.includes("按时唤醒设备") && !host.some((title) => title.includes("虚拟机")), String(host));
     await summary.getByRole("button", { name: "开始使用" }).click();
     await page.unroute("**/api/v1/components");
+
+    // An account from before the interface styles hears about them once, on any browser, and can try them there.
+    await page.evaluate(() => fetch("/api/v1/guide", { method: "PUT", body: JSON.stringify({ lookSeen: false }) }));
+    await page.goto(base + "/");
+    const news = page.getByRole("dialog", { name: "界面全面更新了" });
+    await news.waitFor();
+    await news.getByText("以后随时可以在右上角用户菜单的“界面”里切换").waitFor();
+    await news.getByRole("radio", { name: "玻璃" }).check();
+    assert.equal(await root("interface"), "glass");
+    await accessible(page, "look-news");
+    await news.getByRole("radio", { name: "经典" }).check();
+    assert.equal(await root("interface"), "classic");
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/guide") && r.request().method() === "PUT");
+    await news.getByRole("button", { name: "知道了" }).click();
+    assert((await saved).ok());
+    assert.equal((await profile()).lookSeen, true);
+    await page.reload();
+    await page.locator("main#overview").waitFor();
+    await page.waitForTimeout(1000);
+    assert.equal(await page.getByRole("dialog").count(), 0, "the notice comes once");
 
     // An ordinary account is offered only what its permissions reach; skipping leaves it at Standard.
     await page.evaluate(async (password) => {
@@ -151,6 +187,8 @@ await withPanel(
     await viewer.goto(base + "/");
     await fillLogin(viewer, password, "viewer");
     await viewer.getByRole("button", { name: "登录" }).click();
+    const greeting = viewer.getByRole("dialog", { name: "欢迎使用 OwO! Host" });
+    await greeting.getByRole("button", { name: "下一步" }).click();
     const asked = viewer.getByRole("dialog", { name: "选择适合你的等级" });
     await asked.waitFor();
     assert.equal(await asked.getByText("决定谁能登录、能用哪些功能").count(), 0);
@@ -163,6 +201,7 @@ await withPanel(
     assert.equal(await viewer.getByRole("dialog").count(), 0, "the guide comes once");
     await viewer.locator(".user-menu summary").click();
     await viewer.getByRole("button", { name: "新手引导" }).click();
+    await greeting.getByRole("button", { name: "下一步" }).click();
     await asked.getByRole("button", { name: "下一步" }).click();
     const step = viewer.locator("dialog.tour");
     for (let i = 0; i < 3; i++) {

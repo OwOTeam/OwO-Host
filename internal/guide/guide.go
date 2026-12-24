@@ -32,6 +32,8 @@ type Profile struct {
 	Done bool   `json:"done"` // the guide was finished or skipped
 	// IgnoreVMware turns off the reminder that VMware Workstation is not installed.
 	IgnoreVMware bool `json:"ignoreVmware,omitempty"`
+	// LookSeen: the account knows the interface styles, from the guide or the notice after an update.
+	LookSeen bool `json:"lookSeen,omitempty"`
 }
 
 // Change is what a request sets of a profile; what it leaves out stays.
@@ -39,6 +41,7 @@ type Change struct {
 	Tier         *string `json:"tier"`
 	Done         *bool   `json:"done"`
 	IgnoreVMware *bool   `json:"ignoreVmware"`
+	LookSeen     *bool   `json:"lookSeen"`
 }
 
 type file struct {
@@ -114,6 +117,9 @@ func (s *Store) Change(account string, c Change) (Profile, error) {
 	}
 	if c.IgnoreVMware != nil {
 		p.IgnoreVMware = *c.IgnoreVMware
+	}
+	if c.LookSeen != nil {
+		p.LookSeen = *c.LookSeen
 	}
 	next := maps.Clone(s.accounts)
 	next[account] = p

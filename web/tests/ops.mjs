@@ -191,7 +191,7 @@ try {
   await fillLogin(viewer, password, "viewer");
   await viewer.getByRole("button", { name: "登录" }).click();
   await viewer.locator(".user-menu summary", { hasText: "viewer" }).waitFor();
-  await viewer.evaluate(() => fetch("/api/v1/guide", { method: "PUT", body: JSON.stringify({ tier: "full", done: true }) }));
+  await viewer.evaluate(() => fetch("/api/v1/guide", { method: "PUT", body: JSON.stringify({ tier: "full", done: true, lookSeen: true }) }));
   await viewer.reload();
   await viewer.getByRole("button", { name: "新建分类" }).click();
   await viewer.getByRole("dialog").getByRole("textbox").fill("实验");

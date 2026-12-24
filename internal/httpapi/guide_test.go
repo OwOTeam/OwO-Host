@@ -75,4 +75,10 @@ func TestEachAccountKeepsItsOwnTier(t *testing.T) {
 	expect(alice, 200, `"tier":"basic"`, "GET", "")
 	expect(bob, 200, `"ignoreVmware":false`, "GET", "")
 	expect(alice, 200, `"ignoreVmware":false`, "PUT", `{"ignoreVmware":false}`)
+
+	// So is the notice about the interface styles, which accounts from before them still get.
+	expect(alice, 200, `"lookSeen":false`, "GET", "")
+	expect(alice, 200, `"lookSeen":true`, "PUT", `{"lookSeen":true}`)
+	expect(alice, 200, `"lookSeen":true`, "PUT", `{"tier":"basic"}`)
+	expect(bob, 200, `"lookSeen":false`, "GET", "")
 }

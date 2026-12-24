@@ -121,7 +121,7 @@
   "tourMail": "Let the panel tell you",
   "tourMailBody": "Enter a mailbox and alerts come by email, so you need not watch this page.",
   "tourMenu": "Change it whenever you like",
-  "tourMenuBody": "Switch your level or open this guide again from this menu.",
+  "tourMenuBody": "Switch your level, the appearance and the interface style, or open this guide again from this menu.",
   "tourSnapshots": "Take a snapshot before big changes",
   "tourSnapshotsBody": "If a change goes wrong, you can return to the snapshot. Anything done since is lost, and a snapshot is no backup.",
   "tourServices": "Processes and services",
@@ -202,5 +202,16 @@
   "gateBackupsFix": "It cannot be recovered. The backup needed for the current rollback is never deleted.",
   "gateVmEditUse": "Create a virtual machine, or change its processors, memory, disks and network.",
   "gateVmEditRisk": "With a wrong setting, the machine may not start.",
-  "gateVmEditFix": "Put the earlier setting back."
+  "gateVmEditFix": "Put the earlier setting back.",
+  "welcomeTitle": "Welcome to OwO! Host",
+  "welcomeIntro": "Only a few steps, and you can skip them at any time. First pick the look you like; it applies at once.",
+  "lookClassicWhat": "Flat, with the sidebar at the edge and clear lines.",
+  "lookGlassWhat": "A translucent sidebar and top bar that float above the page.",
+  "lookLater": "Both do the same. You can switch at any time under \"Interface style\" in the user menu at the top right.",
+  "lookNewsTitle": "The panel has a new design",
+  "lookNewsIntro": "This update redesigns the whole panel. Its functions, your data and your settings are the same.",
+  "lookNewsOverview": "The overview shows the host first, then the virtual machines, and keeps received and sent traffic apart.",
+  "lookNewsSettings": "Settings has parts: Panel, Notifications, Virtual machines, Components and Danger zone.",
+  "lookNewsSide": "The sidebar has new groups; click a heading to fold one.",
+  "lookNewsDone": "Got it"
 }

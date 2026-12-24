@@ -453,7 +453,7 @@ On "Host accounts" and "SSH certificates", changes to an account that can use su
 
 ### Levels and the new-user guide
 
-The first time an account signs in, the guide opens: choose a level, follow the animated tour of the key functions, then go on to the advanced ones if you like. It can be skipped at any point; skipping the level step uses Standard.
+The first time an account signs in, the guide opens: choose the language, the appearance and the interface style, choose a level, follow the animated tour of the key functions, then go on to the advanced ones if you like. It can be skipped at any point; skipping before the tour uses Standard. Accounts from before v0.18.0 see a notice about the new design once instead, where both interface styles can be tried.
 
 | Level | For | Shows |
 |---|---|---|
@@ -628,7 +628,7 @@ Turn checks off with `owohostctl config set update-check off`; the panel then ne
 | `cert.pem`, `key.pem` | Generated self-signed certificate |
 | `entry.json` | Sign-in entry and the cookie signing key |
 | `access.json` | Permission groups |
-| `guide.json` | Each account's level, and whether it has been through the guide |
+| `guide.json` | Each account's level, and whether it has seen the guide and the notice about the new design |
 | `notices.json` | Which notices also go to alert channels (USB connect and remove) |
 | `listen.json` | Listen address and port picked on "Settings" |
 | `operations.jsonl` | Operation history; over 1 MiB it moves to `operations.1.jsonl` |

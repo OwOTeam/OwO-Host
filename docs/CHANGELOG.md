@@ -8,10 +8,12 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 - A second interface style, Glass: the sidebar and the top bar float above the page. Switch between Classic and Glass in the user menu; the browser remembers it. Classic stays the default. Glass turns solid when the system asks for less transparency or scrolling is slow.
 - The sidebar's groups can be folded, and stay folded.
+- After the update every account sees once what the new design changed and can try both interface styles right there. The new-user guide now starts with the language, the appearance and the interface style.
 
 ### Changed
 
 - Overview: the host comes first, then the virtual machines. The five figures fit one row on wide screens, the charts and the network card sit side by side, and storage shows the share in use.
+- Overview: the network figure shows received and sent on a line each, with an arrow and a colour of their own; the charts below use the same colours.
 - Overview: a physical network card is chosen first, instead of whichever adapter sorts first (often Docker's). The list separates physical adapters from the others.
 - Settings has five parts: Panel, Notifications, Virtual machines, Components and Danger zone. Each has its own address; what you typed stays when you change parts.
 - Sidebar: Overview and Alerts at the top, then Host, Virtualization, Network, Accounts and security, and System.

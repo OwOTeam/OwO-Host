@@ -50,6 +50,7 @@ import { store, stored } from "./storage";
 import { applyInterface, applyTheme, interfaces, savedInterface, savedTheme, themes, watchGlass, type Interface, type Theme } from "./appearance";
 import { GatePage, GuideSummary, TierDialog, ViewOnly, type Reach } from "./Guide";
 import { reaches, readGuide, saveGuide, tierNames, TierContext, useInUse, type GuideState, type Tier } from "./tiers";
+import { LookNews, WelcomeDialog } from "./Look";
 import { advancedSteps, mainSteps, someMachine, Tour } from "./Tour";
 import { useUsbChanges } from "./usbChanges";
 import "./style.css";
@@ -547,7 +548,7 @@ function App() {
         const asked = saves.current;
         const state = await readGuide();
         // What was chosen here meanwhile is newer than the answer. Without one, nothing is hidden.
-        if (asked === saves.current) setGuide((last) => state ?? last ?? { tier: "full", done: true });
+        if (asked === saves.current) setGuide((last) => state ?? last ?? { tier: "full", done: true, lookSeen: true });
       }
       setSession(next);
     } catch {
@@ -603,8 +604,8 @@ function App() {
   const available = pages.filter((page) => permitted(page) && (!("manage" in page) || !!manage) && (!("feature" in page) || features.includes(page.feature)) && offered(page));
   const shown = !locked && !!session;
 
-  // The guide: choosing a level, the tour of its pages, how things stand, and the advanced tour.
-  const [phase, setPhase] = useState<"tier" | "choose" | "tour" | "summary" | "advanced" | null>(null);
+  // The guide: how the panel looks, choosing a level, the tour of its pages, how things stand, and the advanced tour.
+  const [phase, setPhase] = useState<"news" | "welcome" | "tier" | "choose" | "tour" | "summary" | "advanced" | null>(null);
   const [wanted, setWanted] = useState<Tier | null>(null); // the level a page suggested
   const [machine, setMachine] = useState<string>();
   const [trial, setTrial] = useState<boolean | null>(null);
@@ -647,6 +648,7 @@ function App() {
     setPhase("tier");
   };
   // Once per sign-in, for an account that has not been through it, and never over a listen trial.
+  // An account from before the interface styles hears about them instead.
   useEffect(() => {
     if (!shown) {
       asked.current = false;
@@ -654,17 +656,25 @@ function App() {
       setTrial(null);
       setPeeks([]);
       setGuide(null);
-    } else if (guide && !guide.done && trial === false && !asked.current) {
+    } else if (guide && !(guide.done && guide.lookSeen) && trial === false && !asked.current) {
       asked.current = true;
-      setPhase("choose");
+      setPhase(guide.done ? "news" : "welcome");
     }
   }, [shown, guide, trial]);
   useEffect(() => {
     if (phase === "tour") void someMachine().then(setMachine);
   }, [phase]);
   const more = guide ? advancedSteps(reach, guide.tier, machine) : [];
+  /** Skipping before the tour keeps the level a new account starts with. */
+  function skipGuide() {
+    if (guide && !guide.done) {
+      void keep({ done: true, lookSeen: true });
+      notify(fmt(t.tierDefaulted, { name: tierNames[guide.tier] }));
+    }
+    setPhase(null);
+  }
   function endTour(skipped: boolean) {
-    if (guide && !guide.done) void keep({ done: true });
+    if (guide && !guide.done) void keep({ done: true, lookSeen: true });
     if (skipped) notify(t.tourSkipped);
     setPhase(skipped || phase === "advanced" ? null : "summary");
   }
@@ -740,7 +750,7 @@ function App() {
               onTier={() => chooseTier()}
               onGuide={() => {
                 setWanted(null);
-                setPhase("choose");
+                setPhase("welcome");
               }}
               onLogout={() => void logout()}
             />
@@ -847,20 +857,30 @@ function App() {
           </div>
         </div>
       </div>
+      {phase === "news" && (
+        <LookNews
+          look={look}
+          onLook={setLook}
+          onGuide={() => {
+            void keep({ lookSeen: true });
+            setPhase("choose");
+          }}
+          onClose={() => {
+            void keep({ lookSeen: true });
+            setPhase(null);
+          }}
+        />
+      )}
+      {guide && phase === "welcome" && (
+        <WelcomeDialog first={!guide.done} theme={theme} onTheme={setTheme} look={look} onLook={setLook} onNext={() => setPhase("choose")} onSkip={skipGuide} />
+      )}
       {guide && (phase === "tier" || phase === "choose") && (
         <TierDialog
           key={phase}
           tier={wanted ?? guide.tier}
           reach={reach}
           first={phase === "choose"}
-          onClose={() => {
-            // Skipping the first step keeps the level a new account starts with.
-            if (phase === "choose" && !guide.done) {
-              void keep({ done: true });
-              notify(fmt(t.tierDefaulted, { name: tierNames[guide.tier] }));
-            }
-            setPhase(null);
-          }}
+          onClose={() => (phase === "choose" ? skipGuide() : setPhase(null))}
           onDone={(next) => {
             void keep({ tier: next });
             if (phase === "tier") notify(fmt(t.tierSaved, { name: tierNames[next] }));

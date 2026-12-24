@@ -9,11 +9,11 @@ import (
 	"owohost/internal/guide"
 )
 
-// RegisterGuide serves the signed-in account's own tier, guide progress and ignored VMware reminder.
+// RegisterGuide serves the signed-in account's own tier, guide progress and the notices it has put away.
 // No account reads or changes another's, so there is no name in the request.
 func RegisterGuide(mux *http.ServeMux, store *guide.Store) {
 	answer := func(w http.ResponseWriter, p guide.Profile) {
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tier": p.Tier, "done": p.Done, "ignoreVmware": p.IgnoreVMware})
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tier": p.Tier, "done": p.Done, "ignoreVmware": p.IgnoreVMware, "lookSeen": p.LookSeen})
 	}
 	mux.HandleFunc("GET /api/v1/guide", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, store.Get(userName(r)))

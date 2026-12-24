@@ -14,7 +14,7 @@ export const admin = "admin";
  */
 export function settle(dir) {
   writeFileSync(path.join(dir, "entry.json"), '{"path":""}');
-  const seen = { tier: "full", done: true };
+  const seen = { tier: "full", done: true, lookSeen: true };
   writeFileSync(path.join(dir, "guide.json"), JSON.stringify({ schemaVersion: 1, accounts: { admin: seen, viewer: seen } }));
 }
 

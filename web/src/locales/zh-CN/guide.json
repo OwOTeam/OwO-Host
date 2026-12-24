@@ -121,7 +121,7 @@
   "tourMail": "让面板主动通知你",
   "tourMailBody": "填好邮箱后，出现告警会给你发邮件，不用一直盯着页面。",
   "tourMenu": "随时可以改",
-  "tourMenuBody": "在这个菜单里切换等级，或重新打开新手引导。",
+  "tourMenuBody": "在这个菜单里切换等级、外观和界面，或重新打开新手引导。",
   "tourSnapshots": "大改之前先拍快照",
   "tourSnapshotsBody": "改坏了可以恢复到拍快照时的状态。之后的改动会丢失，快照也不能代替备份。",
   "tourServices": "查看进程和服务",
@@ -202,5 +202,16 @@
   "gateBackupsFix": "不能恢复。当前回滚要用的备份不会被删除。",
   "gateVmEditUse": "新建虚拟机，或修改它的处理器、内存、磁盘和网络。",
   "gateVmEditRisk": "配置改错，虚拟机可能无法启动。",
-  "gateVmEditFix": "改回原来的配置。"
+  "gateVmEditFix": "改回原来的配置。",
+  "welcomeTitle": "欢迎使用 OwO! Host",
+  "welcomeIntro": "只有几步，随时可以跳过。先选你喜欢的样子，点一下马上生效。",
+  "lookClassicWhat": "平面样式，侧栏贴边，线条分明。",
+  "lookGlassWhat": "侧栏和顶栏半透明，浮在页面上。",
+  "lookLater": "两套界面功能相同。以后随时可以在右上角用户菜单的“界面”里切换。",
+  "lookNewsTitle": "界面全面更新了",
+  "lookNewsIntro": "这次更新重新设计了整个面板，功能、数据和设置都没有变。",
+  "lookNewsOverview": "概览先显示宿主机，再显示虚拟机；网络分开显示接收和发送。",
+  "lookNewsSettings": "设置分成了面板、通知、虚拟机、组件和危险区域。",
+  "lookNewsSide": "侧栏重新分组，点分组标题可以折叠。",
+  "lookNewsDone": "知道了"
 }
