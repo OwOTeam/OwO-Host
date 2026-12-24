@@ -412,4 +412,4 @@ Design: [DESIGN.md](DESIGN.md#web-frontend).
 |---|---|---|
 | M73 Interface styles | FR-082 | Classic and Glass on the same pages, switched in the user menu; overview, settings and sidebar reorganised; quieter colours. Go, API and browser tests in both styles and themes; then a look in Safari, on a phone and with a screen reader |
 
-2026-12-25: implemented; Go and browser tests, widths and axe passed in both styles, light and dark, with Chrome on a Linux development machine. Released with v0.18.0. Still to do: Safari, a real phone, a screen reader, a Windows host, and new screenshots for the README.
+2026-12-25: implemented; Go and browser tests, widths and axe passed in both styles, light and dark, with Chrome on a Linux development machine. Released with v0.18.0. Still to do: Safari, a real phone, a screen reader and a Windows host.
