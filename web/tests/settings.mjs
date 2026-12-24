@@ -111,6 +111,15 @@ try {
   await page.waitForFunction(() => document.title === "设置 · OwO! Host");
   assert.equal(await page.locator(".brand .panel-name").count(), 0);
 
+  // Changing parts keeps what was typed; the address names the part.
+  await titleField.fill("draft");
+  await page.getByRole("link", { name: "危险区域" }).click();
+  await page.waitForURL(local + "/settings?part=danger");
+  await titleField.waitFor({ state: "hidden" });
+  await page.goBack();
+  assert.equal(await titleField.inputValue(), "draft");
+  await page.getByRole("link", { name: "危险区域" }).click();
+
   // vmrest account: the rules are checked while typing, saving asks for the password again.
   const vmrest = page.locator("section", { has: page.getByRole("heading", { name: "vmrest 账号" }) });
   await vmrest.getByText("8 到 12 位").waitFor();
@@ -140,7 +149,7 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
   await listen.getByRole("link", { name: moved }).waitFor();
 
-  await up(page, moved + "/settings");
+  await up(page, moved + "/settings?part=danger");
   await signIn();
   const trial = page.locator(".trial");
   await trial.getByText(new RegExp("正在试用 " + lan.replace(/\./g, "\\.") + ":8822")).waitFor();
@@ -158,10 +167,10 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "更改" }).click();
   await elevate();
   await listen.getByRole("link", { name: local }).waitFor();
-  await up(page, local + "/settings");
+  await up(page, local + "/settings?part=danger");
   await signIn();
   await trial.getByRole("button", { name: "换回原来的" }).click();
-  await up(page, moved + "/settings");
+  await up(page, moved + "/settings?part=danger");
   await signIn();
   assert.equal(await trial.count(), 0);
 
@@ -175,11 +184,11 @@ try {
   await elevate();
   const movedPort = moved.replace(":8822", ":8823");
   await listen.getByRole("link", { name: movedPort }).waitFor();
-  await up(page, movedPort + "/settings");
+  await up(page, movedPort + "/settings?part=danger");
   await signIn();
   await trial.getByText(`正在试用 ${lan}:8823`).waitFor();
   await trial.getByRole("button", { name: "换回原来的" }).click();
-  await up(page, moved + "/settings");
+  await up(page, moved + "/settings?part=danger");
   await signIn();
   assert.equal(await trial.count(), 0);
   assert.equal(await listen.getByLabel("端口").inputValue(), "8822");

@@ -116,7 +116,7 @@ await withPanel(8826, async ({ page, base, password }) => {
   assert.equal(await page.locator(".toast").getByText("DataTraveler").count(), 0);
 
   // The alert channels can also hear about it: off until ticked.
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=notices");
   const tick = page.getByLabel("USB 设备接入或移除时，也发到告警渠道");
   assert.equal(await tick.isChecked(), false);
   await tick.check();

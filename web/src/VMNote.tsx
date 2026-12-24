@@ -59,7 +59,6 @@ export function VMNote({
           <div className="note-actions">
             <button
               type="button"
-              className="primary"
               disabled={busy || draft === null}
               onClick={() => void save()}
             >

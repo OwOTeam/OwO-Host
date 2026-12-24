@@ -1,0 +1,55 @@
+/* Settings: the parts on the left, the chosen one beside them; above it when narrow. */
+.set-columns {
+  display: grid;
+  gap: var(--s5) var(--s8);
+}
+.set-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-width: 0;
+}
+.set-part[hidden] {
+  display: none;
+}
+.set-part > .notice {
+  margin: 0;
+}
+.set-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 2px var(--s1);
+}
+.set-nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: var(--s1) var(--s3);
+  color: var(--side-text);
+  border-radius: var(--small);
+  text-decoration: none;
+}
+.set-nav a:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.set-nav a[aria-current="page"] {
+  color: var(--text);
+  background: var(--pick);
+  font-weight: 650;
+}
+@container stage (min-width: 56rem) {
+  .set-columns {
+    grid-template-columns: 11rem minmax(0, 60rem);
+  }
+  .set-nav {
+    flex-flow: column nowrap;
+  }
+}
+@media (forced-colors: active) {
+  .set-nav a[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

@@ -13,6 +13,8 @@ const paths = {
   copy: "M9 9h10v11H9zM5 15V4h10",
   journal: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h4",
   disc: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+  cleanup: "M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13M10 11v5.5M14 11v5.5",
+  tasks: "M4 6l1.5 1.5L8.5 4.5M12 6.5h8M4 13l1.5 1.5L8.5 11.5M12 13.5h8M12 20h8M5 20h2",
   update: "M12 4v11M7 10l5 5 5-5M5 20h14",
   bell: "M6 17h12l-1.5-2V10a4.5 4.5 0 0 0-9 0v5zM10 20a2 2 0 0 0 4 0",
   devices: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",

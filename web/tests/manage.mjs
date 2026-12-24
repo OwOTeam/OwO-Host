@@ -548,7 +548,7 @@ try {
   assert.equal(await nat.getByText("192.168.80.21:81").count(), 0);
 
   // Settings: each disk has a folder; a folder off the disk is refused, a good one is kept.
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=vms");
   const card = page.locator("section", { has: page.getByRole("heading", { name: "虚拟机存放位置" }) });
   const row = card.locator("li", { has: page.locator("strong", { hasText: main.volume }) }).first();
   const field = row.getByRole("textbox");

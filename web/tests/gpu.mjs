@@ -28,13 +28,13 @@ try {
   );
   await page.route(/\/api\/v1\/cockpit$/, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ schemaVersion: 1, url: "https://192.168.0.15:9090/" }) }));
   await page.goto(base + "/");
-  await page.getByRole("heading", { name: "显存 · NVIDIA GeForce RTX 5070 Ti" }).first().waitFor();
+  await page.getByRole("heading", { name: "显存 · RTX 5070 Ti" }).first().waitFor();
   await page.getByText("已用 2.2 GiB / 16 GiB · 负载 3.0% · 40 °C · 39 W").waitFor();
   await page.getByText("已用 7.8 GiB / 8 GiB").waitFor();
-  // Storage reads like CPU and memory: what is used, then what is left.
+  // Storage reads like CPU and memory: the share in use, then what is left.
   const storage = page.locator(".meters > div", { hasText: "存储" });
-  assert.equal((await storage.locator("strong").textContent()).trim(), "198 GiB");
-  await storage.getByText("/ · 已用 89.6% · 可用 23 GiB / 221 GiB").waitFor();
+  assert.equal((await storage.locator("strong").textContent()).trim(), "89.6%");
+  await storage.getByText("/ · 可用 23 GiB / 221 GiB").waitFor();
   await page.getByText("Radeon RX 6600 的显存已用 97.5%").waitFor();
   assert.equal(await page.getByRole("heading", { name: /^显存 · / }).count(), 4, "a meter and a trend per card");
   assert.equal(await page.getByRole("link", { name: "打开 Cockpit" }).getAttribute("href"), "https://192.168.0.15:9090/");

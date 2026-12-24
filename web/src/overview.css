@@ -141,3 +141,44 @@
   align-items: center;
   gap: var(--s3);
 }
+/* The host's curves and the network side by side when there is room; both cards end level. */
+.ov-trends {
+  display: grid;
+  gap: var(--s5);
+}
+@container stage (min-width: 66rem) {
+  .ov-trends {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-trends .panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .ov-trends .charts {
+    display: flex;
+    flex: 1;
+    flex-flow: column nowrap;
+  }
+  /* .charts.fill sets a width to grow from; in a column it would be a height. */
+  .ov-trends .panel .charts > .trend {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .ov-trends .plot {
+    position: relative;
+    flex: 1 0 96px;
+    height: auto;
+  }
+  /* Out of the flow beside the axis, or its own proportions would set the height. */
+  .ov-trends .plot > svg {
+    position: absolute;
+    right: 0;
+    width: calc(100% - 4.5rem - var(--s2));
+  }
+  /* Five figures fit one row. */
+  .overview .meters.fill > div {
+    flex-basis: 12rem;
+    padding-inline: var(--s5);
+  }
+}

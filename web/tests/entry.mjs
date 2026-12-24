@@ -44,7 +44,7 @@ try {
   await page.getByRole("button", { name: "登录" }).click();
   await page.locator("main#overview").waitFor();
 
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=danger");
   const card = page.getByRole("region", { name: "登录入口" });
   await card.getByText(base + "/first-door-1").waitFor();
   const field = card.getByLabel("新入口");

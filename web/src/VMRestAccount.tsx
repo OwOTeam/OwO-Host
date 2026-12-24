@@ -132,7 +132,7 @@ export function VMRestAccountCard() {
           </small>
         </div>
         <div className="buttons wide">
-          <button className="primary" disabled={!ready || busy}>
+          <button disabled={!ready || busy}>
             {busy && <span className="spinner" aria-hidden="true" />}
             {action === "create" ? t.vmrestCreateButton : t.vmrestUseButton}
           </button>

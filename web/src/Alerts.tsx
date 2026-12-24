@@ -85,6 +85,9 @@ export function Alerts() {
       <PageHeader title={t.alerts}>
         <small>{t.alertsHint}</small>
       </PageHeader>
+      <p className="meta">
+        <a href="/settings?part=notices">{t.alertsGoSettings}</a>
+      </p>
       {failed && !view && <Notice role="status">{t.alertLoadFailed}</Notice>}
       <section className="card" aria-labelledby="active-title">
         <div className="listHead">
@@ -114,10 +117,6 @@ export function Alerts() {
           </ul>
         )}
       </section>
-
-      <p>
-        <a href="/settings">{t.alertsGoSettings}</a>
-      </p>
 
       {maySystem && <AlertThresholds onSaved={() => void refresh()} />}
 

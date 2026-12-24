@@ -46,12 +46,15 @@ import { fmt, language, languages, setLanguage, t, type Language } from "./i18n"
 import { notify, Toasts } from "./toast";
 import { Notice } from "./ui";
 import { SessionContext } from "./session";
+import { store, stored } from "./storage";
+import { applyInterface, applyTheme, interfaces, savedInterface, savedTheme, themes, watchGlass, type Interface, type Theme } from "./appearance";
 import { GatePage, GuideSummary, TierDialog, ViewOnly, type Reach } from "./Guide";
 import { reaches, readGuide, saveGuide, tierNames, TierContext, useInUse, type GuideState, type Tier } from "./tiers";
 import { advancedSteps, mainSteps, someMachine, Tour } from "./Tour";
 import { useUsbChanges } from "./usbChanges";
 import "./style.css";
 import "./toast.css";
+import "./glass.css";
 
 /** The project on GitHub, linked from the header. */
 const repository = "https://github.com/OwOTeam/OwO-Host";
@@ -61,7 +64,7 @@ const Terminal = lazy(() => import("./Terminal").then((m) => ({ default: m.Termi
 
 const pages = [
   {
-    group: t.navMonitor,
+    group: "common",
     icon: "overview",
     path: "/",
     tier: "basic",
@@ -72,18 +75,7 @@ const pages = [
     Page: Overview,
   },
   {
-    group: t.navMonitor,
-    icon: "devices",
-    path: "/devices",
-    tier: "basic",
-    section: "monitor",
-    title: t.devices,
-    skip: t.skipDevices,
-    target: "#devices",
-    Page: Devices,
-  },
-  {
-    group: t.navMonitor,
+    group: "common",
     icon: "bell",
     path: "/alerts",
     tier: "basic",
@@ -94,7 +86,18 @@ const pages = [
     Page: Alerts,
   },
   {
-    group: t.navMonitor,
+    group: "host",
+    icon: "devices",
+    path: "/devices",
+    tier: "basic",
+    section: "monitor",
+    title: t.devices,
+    skip: t.skipDevices,
+    target: "#devices",
+    Page: Devices,
+  },
+  {
+    group: "host",
     icon: "health",
     path: "/health",
     tier: "basic",
@@ -105,7 +108,7 @@ const pages = [
     Page: Health,
   },
   {
-    group: t.navMonitor,
+    group: "host",
     icon: "processes",
     path: "/processes",
     tier: "standard",
@@ -116,7 +119,7 @@ const pages = [
     Page: Processes,
   },
   {
-    group: t.navMonitor,
+    group: "host",
     icon: "journal",
     path: "/logs",
     tier: "standard",
@@ -128,7 +131,30 @@ const pages = [
     feature: "logs",
   },
   {
-    group: t.navVirtual,
+    group: "host",
+    icon: "cleanup",
+    path: "/cleanup",
+    tier: "standard",
+    section: "access",
+    title: t.cleanup,
+    skip: t.skipCleanup,
+    target: "#cleanup",
+    Page: Cleanup,
+    feature: "cleanup",
+  },
+  {
+    group: "host",
+    icon: "light",
+    path: "/lighting",
+    tier: "standard",
+    section: "monitor",
+    title: t.lighting,
+    skip: t.skipLighting,
+    target: "#lighting",
+    Page: Lighting,
+  },
+  {
+    group: "virtual",
     icon: "vms",
     path: "/vms",
     tier: "basic",
@@ -140,7 +166,7 @@ const pages = [
     needs: "vmware",
   },
   {
-    group: t.navVirtual,
+    group: "virtual",
     icon: "disc",
     path: "/images",
     tier: "standard",
@@ -153,7 +179,7 @@ const pages = [
     needs: "vmware",
   },
   {
-    group: t.navVirtual,
+    group: "virtual",
     icon: "network",
     path: "/networks",
     tier: "full",
@@ -166,7 +192,7 @@ const pages = [
     needs: "vmware",
   },
   {
-    group: t.navVirtual,
+    group: "virtual",
     icon: "clock",
     path: "/schedules",
     tier: "standard",
@@ -177,8 +203,8 @@ const pages = [
     Page: Schedules,
   },
   {
-    group: t.navVirtual,
-    icon: "journal",
+    group: "virtual",
+    icon: "tasks",
     path: "/operations",
     tier: "basic",
     section: "vms",
@@ -188,31 +214,7 @@ const pages = [
     Page: Operations,
   },
   {
-    group: t.navAccess,
-    icon: "users",
-    path: "/accounts",
-    tier: "full",
-    section: "access",
-    title: t.accounts,
-    skip: t.skipAccounts,
-    target: "#accounts",
-    Page: Accounts,
-    feature: "accounts",
-  },
-  {
-    group: t.navAccess,
-    icon: "certificate",
-    path: "/ssh-certs",
-    tier: "full",
-    section: "access",
-    title: t.sshCerts,
-    skip: t.skipSSHCerts,
-    target: "#ssh-certs",
-    Page: SSHCerts,
-    feature: "certs",
-  },
-  {
-    group: t.navAccess,
+    group: "network",
     icon: "shield",
     path: "/wireguard",
     tier: "full",
@@ -225,7 +227,7 @@ const pages = [
     needs: "wireguard",
   },
   {
-    group: t.navAccess,
+    group: "network",
     icon: "names",
     path: "/dns",
     tier: "full",
@@ -238,7 +240,7 @@ const pages = [
     needs: "dnsmasq",
   },
   {
-    group: t.navAccess,
+    group: "network",
     icon: "firewall",
     path: "/firewall",
     tier: "full",
@@ -251,7 +253,7 @@ const pages = [
     needs: "nftables",
   },
   {
-    group: t.navAccess,
+    group: "network",
     icon: "forward",
     path: "/forwards",
     tier: "full",
@@ -262,7 +264,7 @@ const pages = [
     Page: Forwards,
   },
   {
-    group: t.navAccess,
+    group: "network",
     icon: "globe",
     path: "/ddns",
     tier: "full",
@@ -273,52 +275,42 @@ const pages = [
     Page: DDNS,
   },
   {
-    group: t.navSystem,
-    icon: "nodes",
-    path: "/peers",
-    tier: "standard",
-    section: "system",
-    title: t.peers,
-    skip: t.skipPeers,
-    target: "#peers",
-    Page: Peers,
-  },
-  {
-    group: t.navSystem,
-    icon: "light",
-    path: "/lighting",
-    tier: "standard",
-    section: "monitor",
-    title: t.lighting,
-    skip: t.skipLighting,
-    target: "#lighting",
-    Page: Lighting,
-  },
-  {
-    group: t.navSystem,
-    icon: "disc",
-    path: "/cleanup",
-    tier: "standard",
+    group: "accounts",
+    icon: "users",
+    path: "/accounts",
+    tier: "full",
     section: "access",
-    title: t.cleanup,
-    skip: t.skipCleanup,
-    target: "#cleanup",
-    Page: Cleanup,
-    feature: "cleanup",
+    title: t.accounts,
+    skip: t.skipAccounts,
+    target: "#accounts",
+    Page: Accounts,
+    feature: "accounts",
   },
   {
-    group: t.navSystem,
-    icon: "settings",
-    path: "/settings",
-    tier: "basic",
-    section: "system",
-    title: t.settings,
-    skip: t.skipSettings,
-    target: "#settings",
-    Page: Settings,
+    group: "accounts",
+    icon: "certificate",
+    path: "/ssh-certs",
+    tier: "full",
+    section: "access",
+    title: t.sshCerts,
+    skip: t.skipSSHCerts,
+    target: "#ssh-certs",
+    Page: SSHCerts,
+    feature: "certs",
   },
   {
-    group: t.navSystem,
+    group: "accounts",
+    icon: "lock",
+    path: "/access",
+    tier: "full",
+    section: "super",
+    title: t.accessTitle,
+    skip: t.skipAccess,
+    target: "#access",
+    Page: Access,
+  },
+  {
+    group: "accounts",
     icon: "terminal",
     path: "/terminal",
     tier: "full",
@@ -330,7 +322,7 @@ const pages = [
     feature: "terminal",
   },
   {
-    group: t.navSystem,
+    group: "accounts",
     icon: "key",
     path: "/connections",
     tier: "full",
@@ -342,28 +334,29 @@ const pages = [
     feature: "terminal",
   },
   {
-    group: t.navSystem,
-    icon: "lock",
-    path: "/access",
-    tier: "full",
-    section: "super",
-    title: t.accessTitle,
-    skip: t.skipAccess,
-    target: "#access",
-    Page: Access,
+    group: "system",
+    icon: "settings",
+    path: "/settings",
+    tier: "basic",
+    section: "system",
+    title: t.settings,
+    skip: t.skipSettings,
+    target: "#settings",
+    Page: Settings,
   },
   {
-    group: t.navSystem,
-    icon: "book",
-    path: "/cli",
+    group: "system",
+    icon: "nodes",
+    path: "/peers",
     tier: "standard",
-    title: t.cli,
-    skip: t.skipCli,
-    target: "#cli",
-    Page: CLIGuide,
+    section: "system",
+    title: t.peers,
+    skip: t.skipPeers,
+    target: "#peers",
+    Page: Peers,
   },
   {
-    group: t.navSystem,
+    group: "system",
     icon: "folder",
     path: "/backups",
     tier: "standard",
@@ -375,7 +368,7 @@ const pages = [
     feature: "backups",
   },
   {
-    group: t.navSystem,
+    group: "system",
     icon: "update",
     path: "/update",
     tier: "basic",
@@ -385,30 +378,26 @@ const pages = [
     target: "#update",
     Page: Update,
   },
+  {
+    group: "system",
+    icon: "book",
+    path: "/cli",
+    tier: "standard",
+    title: t.cli,
+    skip: t.skipCli,
+    target: "#cli",
+    Page: CLIGuide,
+  },
 ] as const;
-const groups = [t.navMonitor, t.navVirtual, t.navAccess, t.navSystem];
-const themes = ["system", "light", "dark"] as const;
-type Theme = (typeof themes)[number];
-
-function savedTheme(): Theme {
-  const value = stored("owo-theme");
-  return themes.find((name) => name === value) ?? "system";
-}
-
-function stored(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function store(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* Storage is optional. */
-  }
-}
+/** The navigation's parts. What is needed most often comes first and has no heading. */
+const groups = [
+  { id: "common", title: "" },
+  { id: "host", title: t.navHost },
+  { id: "virtual", title: t.navVirtual },
+  { id: "network", title: t.navNetwork },
+  { id: "accounts", title: t.navAccounts },
+  { id: "system", title: t.navSystem },
+] as const;
 
 /** Whether the panel offers the terminal, connections and keys (started with -terminal). */
 function useTerminalEnabled(enabled: boolean) {
@@ -439,6 +428,8 @@ function useMatch(query: string) {
 function UserMenu({
   theme,
   onTheme,
+  look,
+  onLook,
   user,
   tier,
   onTier,
@@ -447,6 +438,8 @@ function UserMenu({
 }: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  look: Interface;
+  onLook: (look: Interface) => void;
   user: string | null;
   tier: Tier;
   onTier: () => void;
@@ -481,6 +474,16 @@ function UserMenu({
             {themes.map((v) => (
               <option key={v} value={v}>
                 {t[v]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.look}
+          <select value={look} onChange={(e) => onLook(e.target.value as Interface)}>
+            {interfaces.map((v) => (
+              <option key={v} value={v}>
+                {v === "glass" ? t.lookGlass : t.lookClassic}
               </option>
             ))}
           </select>
@@ -564,13 +567,17 @@ function App() {
   }
   const panelTitle = usePanelTitle();
   const [theme, setTheme] = useState(savedTheme);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    store("owo-theme", theme);
-  }, [theme]);
+  useEffect(() => applyTheme(theme), [theme]);
+  const [look, setLook] = useState(savedInterface);
+  useEffect(() => applyInterface(look), [look]);
+  useEffect(watchGlass, []);
   const [collapsed, setCollapsed] = useState(() => stored("owo-side") === "collapsed");
   useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
   const rail = useMatch(railWidths) || collapsed;
+  // Groups fold only where their headings show: not in the icon rail or the phone's row.
+  const [folded, setFolded] = useState(() => (stored("owo-nav-folded") ?? "").split(",").filter(Boolean));
+  useEffect(() => store("owo-nav-folded", folded.join(",")), [folded]);
+  const foldable = useMatch("(min-width: 1024px)") && !collapsed;
   useEffect(() => {
     if (!detailId && !editId && !consoleId) setPageTitle(creating ? t.newVM : current.title);
   }, [current, detailId, editId, consoleId, creating]);
@@ -695,7 +702,7 @@ function App() {
           {shown && sub && (
             <nav className="crumbs" aria-label={t.breadcrumb}>
               <ol>
-                <li>{current.group}</li>
+                <li>{groups.find((group) => group.id === current.group)?.title}</li>
                 <li>
                   <a href={current.path}>{current.title}</a>
                 </li>
@@ -709,6 +716,7 @@ function App() {
                 className={"update-chip alert-chip" + (firing.some((a) => a.severity === "critical") ? " critical" : "")}
                 href="/alerts"
               >
+                <Icon name="alert" />
                 {fmt(t.alertChip, { n: firing.length })}
               </a>
             )}
@@ -725,6 +733,8 @@ function App() {
             <UserMenu
               theme={theme}
               onTheme={setTheme}
+              look={look}
+              onLook={setLook}
               user={session?.user?.name ?? null}
               tier={guide?.tier ?? "full"}
               onTier={() => chooseTier()}
@@ -739,13 +749,26 @@ function App() {
         <div className={"body" + (shown ? "" : " locked") + (rail ? " rail" : "")}>
           {shown && (
             <nav className="side" id="side-nav" aria-label={t.navigation} ref={nav}>
-              {groups.map((group) => {
-                const items = visible.filter((page) => page.group === group);
+              {groups.map(({ id, title }) => {
+                const items = visible.filter((page) => page.group === id);
+                if (!items.length) return null;
+                const closed = foldable && folded.includes(id);
                 return (
-                  items.length > 0 && (
-                    <div className="nav-group" key={group}>
-                      <p className="nav-title">{group}</p>
-                      {items.map((page) => (
+                  <div className="nav-group" key={id}>
+                    {title && (
+                      <button
+                        type="button"
+                        className="nav-title"
+                        aria-expanded={!closed}
+                        onClick={() => setFolded(closed ? folded.filter((other) => other !== id) : [...folded, id])}
+                      >
+                        {title}
+                        <Icon name="chevron" />
+                      </button>
+                    )}
+                    {items
+                      .filter((page) => !closed || page === current)
+                      .map((page) => (
                         <a key={page.path} href={page.path} aria-current={page === current ? "page" : undefined}>
                           <Icon name={page.icon} />
                           <span>
@@ -754,8 +777,7 @@ function App() {
                           </span>
                         </a>
                       ))}
-                    </div>
-                  )
+                  </div>
                 );
               })}
               {hidden > 0 && (

@@ -177,7 +177,7 @@
   width: 100%;
   height: auto;
   padding: var(--s3);
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--small);
 }
@@ -239,8 +239,8 @@
   border-color: transparent;
 }
 .wg-traffic .wg-up {
-  color: light-dark(#6b3fa0, #d7b8ff);
-  background: light-dark(#f3ecfb, #33264a);
+  color: var(--vm);
+  background: var(--vm-bg);
 }
 .wg-traffic .wg-down {
   color: var(--primary);
@@ -263,9 +263,8 @@
 }
 .wg-tabs button[aria-selected="true"] {
   position: relative;
-  color: var(--primary);
-  background: var(--accent-bg);
-  border-color: var(--primary);
+  background: var(--pick);
+  border-color: var(--line-strong);
   font-weight: 600;
 }
 .wg-count {

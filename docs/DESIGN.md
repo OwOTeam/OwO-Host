@@ -53,7 +53,7 @@ The service entry reads configuration, registers modules and handles shutdown. S
 
 ## UI and Non-Functional Constraints
 
-The home page shows host status and the sidebar switches to the VM list. Narrow screens move navigation to the top. Desktop uses tables and mobile wraps cleanly; blue-and-white theme, dark mode follows system while keeping blue accents; semantic tokens govern surfaces, text, borders, spacing, states and focus. Read-only statuses pair text with color, and updates never steal focus.
+The home page shows host status and the sidebar switches to the VM list. Narrow screens move navigation to the top. Desktop uses tables and mobile wraps cleanly; blue-and-white theme, dark mode follows system while keeping blue accents; a second interface style can be chosen (FR-082); semantic tokens govern surfaces, text, borders, spacing, states and focus. Read-only statuses pair text with color, and updates never steal focus.
 
 NFR-01 Portability is verified by dual-platform builds and standalone runs; NFR-02 Reliability by bounded timeouts, limited concurrency and recovery; NFR-03 Usability across 320–1440 px, long paths, light/dark themes, keyboard and WCAG AA; NFR-04 Security by loopback defaults and keeping credentials out of web pages and logs.
 
@@ -583,7 +583,7 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 
 ### Pages
 
-New sidebar group "Host access": Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals. Accounts that can use sudo show a field for their current password in each of these dialogs and on the certificate form; others do not.
+Sidebar pages (grouped under "Network" and "Accounts and security" since FR-082): Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals. Accounts that can use sudo show a field for their current password in each of these dialogs and on the certificate form; others do not.
 
 ## v0.8: Firewall
 
@@ -625,7 +625,7 @@ All require sign-in and "Host access" permission; edit, confirm and revert requi
 | `GET /api/v1/admin/firewall` | Backend, availability, other active firewalls, confirmed rules, trial rules with remaining seconds, reserved rules |
 | `PUT /api/v1/admin/firewall` | `{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`, returns trial seconds |
 | `POST …/firewall/confirm`, `…/firewall/revert` | Keep; revert |
-`GET /api/v1/admin` also returns `features`: WireGuard, Accounts, Certificates and Firewall on Linux; Firewall only on Windows. The "Host access" sidebar group renders pages accordingly, adding "Firewall" (`/firewall`).
+`GET /api/v1/admin` also returns `features`: WireGuard, Accounts, Certificates and Firewall on Linux; Firewall only on Windows. The sidebar shows the pages accordingly, adding "Firewall" (`/firewall`).
 
 ## v0.9: Port Forwarding and Dynamic DNS
 
@@ -636,7 +636,7 @@ Status: implemented; Go and browser tests pass; real packet forwarding verified 
 | 047 | Port forwarding: forward a host TCP or UDP port to another LAN device's port. Probes both ends before adding; list shows listener state, forward state and active connections, expanding to cumulative traffic, live rate and per-connection list | forward, httpapi, Forwards | Real-socket unit tests, API tests, browser tests, network namespace tests |
 | 048 | Dynamic DNS: automatically updates Cloudflare A or AAAA records when the host's public IP changes | ddns, cloudflare, httpapi, DDNS | Mock Cloudflare unit tests, API tests, browser tests |
 
-Both pages sit under "Host access," work on both Windows and Linux, and do not require `owohost-admin`. Modifications require elevation and are recorded in operation history.
+Both pages sit in the "Network" group, work on both Windows and Linux, and do not require `owohost-admin`. Modifications require elevation and are recorded in operation history.
 
 ### Port Forwarding
 
@@ -1437,7 +1437,7 @@ Turning off takes `{"enabled":false}` alone and keeps the settings. Errors: `not
 
 ### Page
 
-"Internal DNS" (`/dns`) in the "Host access" group, after WireGuard; level Full, shown as "in use" at lower levels once it is on. Without dnsmasq it shows the install card (component `dnsmasq`, package `dnsmasq-base`); without a managed WireGuard interface, a link to the WireGuard page.
+"Internal DNS" (`/dns`) in the "Network" group, after WireGuard; level Full, shown as "in use" at lower levels once it is on. Without dnsmasq it shows the install card (component `dnsmasq`, package `dnsmasq-base`); without a managed WireGuard interface, a link to the WireGuard page.
 
 The top card shows state, interfaces with their DNS address, suffix and upstream, with "Settings", "Set up devices" (the users to update), "Diagnostics and logs", "Turn off" and a field to look up a name. Below it is the names table: name, address, scope, state, notes, actions; search, "Import hosts" and the page's one solid button, "Add name" (while DNS is off it is "Turn on internal DNS"). Adding, changing, importing and settings open in dialogs; deleting asks first. Narrow screens show the records as cards.
 
@@ -1592,13 +1592,14 @@ Manage channels with `owohostctl config alert list|add|rm` (validating format an
 
 ## Web Frontend
 
-Status: implemented. Browser tests and axe pass in light and dark themes. Inspired by aaPanel's left nav and metric cards and Proxmox VE's compact tables and status dots; enterprise console look: flush sidebar, solid surfaces separated by hairlines and surface layers, color reserved for actions and anomalies. Keeps existing pages, APIs and flows intact.
+Status: implemented. Browser tests and axe pass in light and dark themes. Inspired by aaPanel's left nav and metric cards and Proxmox VE's compact tables and status dots; enterprise console look: flush sidebar, solid surfaces separated by hairlines and surface layers, color reserved for actions and anomalies. This is the Classic interface; Glass (FR-082) changes values and the shell, not the pages. Keeps existing pages, APIs and flows intact.
 
 | FR | Deliverable and acceptance | Module | Verification |
 |---|---|---|---|
 | 016 | Shared shell: top bar (brand, sub-page breadcrumbs, notices, user menu), flush collapsible grouped sidebar, content area; shared by all pages and sign-in. In-app links navigate without full reload; history and open-in-new-tab work normally | web/main, nav, style | Zero horizontal overflow across 5 widths, keyboard accessible, nav never obscures headings; `layout.mjs` verifies geometry, mobile nav height/scroll position and SPA navigation |
 | 017 | Light, dark and system themes share one set of semantic tokens; live-tracks OS theme changes | web/style | Dual-theme axe checks |
-| 018 | Overview puts Needs attention and VM state before the four host metrics and usage bars; VM list uses status dots and counted filter tabs, VM name links to details, row chevron expands inline with power above and network below | Overview, Inventory | Existing and extended browser tests |
+| 018 | Overview puts Needs attention first, then the host (metrics, trends beside the network card, storage), then VM state and ranking; VM list uses status dots and counted filter tabs, VM name links to details, row chevron expands inline with power above and network below | Overview, Inventory | Existing and extended browser tests |
+| 082 | Two interface styles, Classic (default) and Glass, switched in the user menu without a reload, on the sign-in page too; same pages, features and routes in both. Sidebar groups fold; settings are split into parts | appearance, glass.css, theme.js, main, Settings, settings.css | `appearance.mjs`: switching, before the first paint, solid fallback, folding, widths and axe in both styles and themes; `layout.mjs` and `layout.mjs glass` |
 
 NFR-07 Accessibility: body contrast ≥ 4.5:1; status never color-only; touch targets ≥ 44 px (coarse pointer) for buttons, inputs and nav items; mouse targets 36 px for buttons/inputs, 32 px for sidebar/table row buttons, with pseudo-elements expanding smaller icon buttons; visible focus never hidden behind sticky top bar; supports 200% zoom and 320 px width; honors reduced transparency, increased contrast and reduced motion preferences.
 
@@ -1612,7 +1613,7 @@ NFR-07 Accessibility: body contrast ≥ 4.5:1; status never color-only; touch ta
 
 Overview metric cards and trend charts auto-flow by content width: ≥ ~240 px per metric card and ≥ ~384 px per chart, fitting as many per row as possible with the last row stretching evenly (metric count varies with GPUs, etc.).
 
-Groups: Monitor (Overview, Devices, Alerts), Virtualization (Virtual machines, System images, Operation history), System (Software update). Top bar, sidebar and content all follow theme: light sidebar in light theme, dark-blue sidebar in dark theme. Top bar is 56 px sticky: brand (`web/src/logo.svg`, also favicon), breadcrumbs, alert/update chips, GitHub repo link (`OwOTeam/OwO-Host`, icon-only below 650 px with sr-only label) and user menu.
+Groups: Overview and Alerts at the top without a heading, then Host, Virtualization, Network, Accounts and security, System (`groups` and `pages` in `main.tsx`). From 1024 px a heading folds its group (`owo-nav-folded` in the browser; all open at first); the open page stays visible, and the icon rail and the phone row always show every page. Top bar, sidebar and content all follow theme: light sidebar in light theme, dark-blue sidebar in dark theme. Top bar is 56 px sticky: brand (`web/src/logo.svg`, also favicon), breadcrumbs, alert/update chips, GitHub repo link (`OwOTeam/OwO-Host`, icon-only below 650 px with sr-only label) and user menu.
 
 ### Panel Title (FR-051)
 
@@ -1626,7 +1627,11 @@ When managing multiple hosts, browser tabs all read "OwO! Host." "Panel title" a
 
 Stored in `title.json` in data dir. `GET /api/v1/title` is public so the sign-in page identifies the host (Settings warns against secrets); `PUT /api/v1/title` (`{"title"}`) requires auth and CSRF, logs to operation history, and needs no elevation (display label only). Other open tabs pick up changes within 15 s on session poll. Breadcrumbs appear only on sub-pages (new, details, edit). User menu holds appearance, language, level, new-user guide (FR-078) and sign-out, closing on selection, Escape or outside click. Max content width 1600 px.
 
-The four Overview metrics sit in one card divided by hairlines, flowing into 4, 2 or 1 columns by content width (≥ ~240 px each).
+The four Overview metrics sit in one card divided by hairlines, flowing into rows by content width (≥ ~240 px each; ~192 px from 66 rem, so that five fit one row). From 66 rem the five-minute trends and the network card sit side by side at the same height. Storage shows the share in use like the others.
+
+The network metric and the network card below show the same adapter, chosen in the network card. The choice is remembered in the browser (`owo-overview-interface`); while that adapter is away the default stands in (a connected network card with an address, then any connected adapter with one), and it returns when the adapter does. `virtual` in the interfaces of `GET /api/v1/host` marks adapters of VMware, Docker, bridges and VPNs (`netcfg.Virtual`); the list shows them in a group of their own.
+
+Settings has five parts: Panel, Notifications, Virtual machines, Components, Danger zone. `/settings?part=notices` opens one; parts not shown stay mounted, so typed input survives. Without a part, Panel opens.
 
 Spacing ownership: `main` owns padding, centering and 20 px vertical gaps between sections; sections have zero outer margin; helper subtitles and connection badges sit 8 px below headings; connection and power badges sit immediately right of titles. All styles bundle into one sheet, so page CSS selectors prefix with a page/component class while shared primitives (buttons, fields, rows, cards) live once in `style.css`.
 
@@ -1661,7 +1666,11 @@ Typography: five scale steps (`--fs-s` 12 px, `--fs` 14 px body, `--fs-m` 16 px 
 
 Cards: single style with header row (title plus optional action or sample time) and body, undecorated titles. Stats use body text color (status numbers use status color); brand primary reserved for links, primary buttons and active states.
 
-Surfaces: top bar, sidebar, cards and modals are all solid (no frosted glass, gradients or glow). Cards use 1 px borders with no shadows; shadows appear only on floating menus, modals, toasts and the sticky edit-apply bar. Increased-contrast mode darkens borders. Radii: 6 px controls, 8 px cards, 12 px modals.
+Colour budget: selected items and normal states are neutral (`--pick`, `--muted`), one solid blue button per page (`--action`), orange for what needs attention, red for errors and deletion.
+
+Interface styles (FR-082): `data-interface` on `<html>` is `classic` or `glass`, stored as `owo-interface` in the browser and set by `public/theme.js` before the first paint. `style.css` is Classic; `glass.css` only gives the same variables other values and lets the shell float, every rule starting with `:root[data-interface="glass"]`. Page styles use variables only, so new pages work in both. Glass is for the sidebar, top bar, user menu and toasts; cards, tables, charts and modals stay solid. It turns solid with reduced transparency, forced colours, or `data-glass="off"`, which `appearance.ts` sets when scrolling drops frames.
+
+Surfaces in Classic: top bar, sidebar, cards and modals are all solid (no frosted glass, gradients or glow). Cards use 1 px borders with no shadows; shadows appear only on floating menus, modals, toasts and the sticky edit-apply bar. Increased-contrast mode darkens borders. Radii: 6 px controls, 8 px cards, 12 px modals.
 
 Statuses: dotted statuses use plain text with color only on the dot; powered off is a hollow ring so color is never the sole cue. Dotless badges (such as alert severity) keep tinted backgrounds.
 

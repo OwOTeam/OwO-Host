@@ -222,5 +222,6 @@
   "ckNoHelper": "Installing in the background needs the privileged service: run sudo owohostctl admin on on the host.",
   "ckNoApt": "This host has no apt. Install Cockpit the way your distribution does.",
   "ckConfirmTitle": "Install Cockpit?",
-  "ckConfirmBody": "The privileged service runs apt-get update, installs cockpit, cockpit-packagekit and cockpit-storaged (without recommended packages, to avoid pulling in NetworkManager, which could take over the network setup), then enables cockpit.socket. Cockpit serves a web console on port 9090 where you sign in with an account on this host. Installation takes a few minutes and does not affect VMs."
+  "ckConfirmBody": "The privileged service runs apt-get update, installs cockpit, cockpit-packagekit and cockpit-storaged (without recommended packages, to avoid pulling in NetworkManager, which could take over the network setup), then enables cockpit.socket. Cockpit serves a web console on port 9090 where you sign in with an account on this host. Installation takes a few minutes and does not affect VMs.",
+  "hlNeedsHelper": "System errors show here once host access management, described above, is on."
 }

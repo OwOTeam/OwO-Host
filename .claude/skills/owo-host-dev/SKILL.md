@@ -47,8 +47,8 @@ Read `references/change-recipes.md` for the step lists. The short version:
 
 ## UI conventions the user has asked for
 
-- Enterprise and flat: no glassmorphism, glow or floating sidebar; separation by thin lines and background layers. Sidebar follows the theme (light theme → light sidebar, otherwise dark), compact 32 px rows.
-- One solid primary button per page; row actions are outlined. Status as dot + text; colour is for anomalies, not decoration. Thresholds amber 75 %, red 90 %.
+- Two interface styles share every page: Classic (default, `style.css`) and Glass (`glass.css`, values and shell only; the user asked for both). Page CSS uses variables only; check both, in light and dark (`appearance.mjs`, `layout.mjs glass`). The rest of this line is Classic. Enterprise and flat: no glassmorphism, glow or floating sidebar; separation by thin lines and background layers. Sidebar follows the theme (light theme → light sidebar, otherwise dark), compact 32 px rows.
+- One solid primary button per page; row actions are outlined. Status as dot + text; colour is for anomalies, not decoration: selected and normal are neutral, alerts orange. Thresholds amber 75 %, red 90 %.
 - Tables: one fact per column on wide screens, every cell one line with the full text on hover/focus (`Clip` in `web/src/ui.tsx`; `web/tests/oneline.mjs` enforces it; mark prose tables `table.prose`). Narrow widths switch to cards via container queries.
 - Details, configs, QR codes and diagnostics open in modals (`Modal`, `OnceResult` in `web/src/adminUi.tsx`); destructive actions confirm first (`Confirm.tsx`). Results appear as toasts (`toast.tsx`; success 5 s, failure 10 s).
 - Shared pieces: `ui.tsx` (`PageHeader`, `Notice`, `Dot`, `Clip`, `CopyButton`), `adminUi.tsx` (`AdminState`, `HelperMissing`, `Modal`, `OnceResult`), `Elevate.tsx` (`useElevation`; `PasswordDialog` for actions that ask for the password every time), tokens in `style.css`. VM-scoped visuals use the purple accent, host ones blue.

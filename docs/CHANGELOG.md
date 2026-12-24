@@ -2,6 +2,26 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- A second interface style, Glass: the sidebar and the top bar float above the page. Switch between Classic and Glass in the user menu; the browser remembers it. Classic stays the default. Glass turns solid when the system asks for less transparency or scrolling is slow.
+- The sidebar's groups can be folded, and stay folded.
+
+### Changed
+
+- Overview: the host comes first, then the virtual machines. The five figures fit one row on wide screens, the charts and the network card sit side by side, and storage shows the share in use.
+- Overview: a physical network card is chosen first, instead of whichever adapter sorts first (often Docker's). The list separates physical adapters from the others.
+- Settings has five parts: Panel, Notifications, Virtual machines, Components and Danger zone. Each has its own address; what you typed stays when you change parts.
+- Sidebar: Overview and Alerts at the top, then Host, Virtualization, Network, Accounts and security, and System.
+- Quieter colours: selected items are grey instead of blue, normal states are not green, alerts are orange. The dark appearance is lighter, and scrollbars follow it.
+- System health gives the instructions for turning on host access once instead of twice.
+
+### Fixed
+
+- Overview: the chosen network adapter stays chosen after you open another page or reload, so the network figure at the top keeps showing it instead of jumping back to the first adapter. The choice is remembered in the browser.
+
 ## v0.17.0 — 2026-12-23
 
 ### Added

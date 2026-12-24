@@ -177,8 +177,8 @@ try {
   const list = page.locator("section.card", { has: page.locator("#channels-title") });
   const systemOnly = (route) => session(route, { monitor: "none", vms: "none", access: "none", system: "view" });
   await page.route("**/api/v1/session", systemOnly);
-  await page.goto(base + "/settings");
-  await page.locator("#terminal-title").waitFor();
+  await page.goto(base + "/settings?part=notices");
+  await page.locator("#mail-title").waitFor();
   assert.equal(await list.count(), 0);
   await page.unroute("**/api/v1/session", systemOnly);
   // When they cannot be read, the page says so, not that there is no channel.

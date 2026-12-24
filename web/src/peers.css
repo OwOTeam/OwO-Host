@@ -97,7 +97,7 @@ code.pr-code-inline {
 }
 .pr-title {
   margin: var(--s4) 0 var(--s2);
-  font-size: var(--fs-l, 1.1rem);
+  font-size: var(--fs-l);
 }
 .pr-grid {
   display: flex;

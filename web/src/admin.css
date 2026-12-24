@@ -32,8 +32,8 @@
 }
 .adm-badge {
   margin-left: var(--s2);
-  background: var(--accent-bg);
-  color: var(--primary);
+  background: var(--surface-2);
+  color: var(--muted);
 }
 .adm-sub {
   display: block;

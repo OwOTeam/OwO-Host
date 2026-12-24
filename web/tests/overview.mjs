@@ -66,6 +66,53 @@ try {
       [],
     );
   }
+  // The network meter and the network panel show the same adapter, and the choice outlives leaving
+  // the page and reloading. While the chosen adapter is away, the default stands in for it.
+  {
+    const page = await (await signedIn(browser)).newPage();
+    const link = (name, virtual = false) => ({ name, up: true, loopback: false, virtual, addresses: ["192.0.2.1/24"] });
+    // A network card comes before Docker's bridge, which sorts first.
+    let interfaces = [link("docker0", true), link("eth0"), link("eth1")];
+    await page.route(/\/api\/v1\/host(\/events)?$/, (route) => {
+      const now = Date.now();
+      const body = JSON.stringify({
+        schemaVersion: 1,
+        host: { name: "dev", os: "linux", arch: "amd64", cores: 4, boot: Math.floor(now / 1000) - 600 },
+        history: [{ at: new Date(now).toISOString(), cpu: 5, memory: null, rates: { eth0: { rx: 1024, tx: 2048 }, eth1: { rx: 5120, tx: 7168 } } }],
+        interfaces,
+        storage: null,
+      });
+      return route.request().url().endsWith("/events")
+        ? route.fulfill({ contentType: "text/event-stream", body: "data: " + body + "\n\n" })
+        : route.fulfill({ contentType: "application/json", body });
+    });
+    const shows = async (name, rx, tx) => {
+      const meter = page.locator(".meters > div", { hasText: "网络" });
+      await meter.getByText(`${name} · 接收 · 发送 ${tx}`, { exact: true }).waitFor();
+      assert.equal(await meter.locator("strong").innerText(), rx);
+      assert.equal(await page.getByLabel("网卡").inputValue(), name);
+      assert.deepEqual(await page.locator(".trend-head h3 strong").allInnerTexts(), [rx, tx]);
+    };
+    await page.goto(base);
+    await shows("eth0", "1 KiB/s", "2 KiB/s");
+    assert.deepEqual(
+      await page.getByLabel("网卡").locator("optgroup").evaluateAll((all) => all.map((g) => [g.label, [...g.children].map((o) => o.value)])),
+      [["物理网卡", ["eth0", "eth1"]], ["虚拟与其他", ["docker0"]]],
+    );
+    await page.getByLabel("网卡").selectOption("eth1");
+    await shows("eth1", "5 KiB/s", "7 KiB/s");
+    await page.getByRole("link", { name: "设备", exact: true }).click();
+    await page.getByLabel("网卡").waitFor({ state: "detached" });
+    await page.goBack();
+    await shows("eth1", "5 KiB/s", "7 KiB/s");
+    interfaces = [link("eth0")];
+    await page.reload();
+    await shows("eth0", "1 KiB/s", "2 KiB/s");
+    interfaces = [link("eth0"), link("eth1")];
+    await page.reload();
+    await shows("eth1", "5 KiB/s", "7 KiB/s");
+    await page.close();
+  }
   await page.getByRole("link", { name: "虚拟机", exact: true }).click();
   await page
     .getByRole("status")

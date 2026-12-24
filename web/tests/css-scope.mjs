@@ -6,13 +6,26 @@ import { readdirSync, readFileSync } from "node:fs";
 const dir = new URL("../src/", import.meta.url);
 const sheets = readdirSync(dir).filter((name) => name.endsWith(".css"));
 
+/** Parts of a selector between any of the marks, leaving what stands in parentheses, as in :is(.a, .b), whole. */
+function split(text, marks) {
+  const parts = [""];
+  let depth = 0;
+  for (const c of text) {
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (!depth && marks.includes(c)) parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts;
+}
+
 /** Classes in the first compound of every selector, per stylesheet. */
 function leadingClasses(css) {
   const found = new Set();
   css = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, selectors] of css.matchAll(/([^{}@;]+)\{/g)) {
-    for (const selector of selectors.split(",")) {
-      const first = selector.trim().split(/[\s>+~]/)[0];
+    for (const selector of split(selectors, ",")) {
+      const first = split(selector.trim(), " >+~\n")[0];
       for (const [, name] of first.matchAll(/\.([\w-]+)/g)) found.add(name);
     }
   }

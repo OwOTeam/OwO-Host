@@ -103,20 +103,24 @@ const problems: Record<string, string> = {
   hot: t.hlHot,
 };
 
+const helperCodes = ["agentOff", "agentOld"];
+
 export function Health() {
+  const drives = usePoll<Drives>("/api/v1/host/drives", 15000);
+  // Both cards need the privileged helper; one of them explains how to turn it on.
+  const told = drives.data && !drives.data.disks.length ? drives.data.code : "";
   return (
     <main id="health" tabIndex={-1}>
       <PageHeader title={t.health}>
         <ScopeTag scope="host" />
       </PageHeader>
-      <DriveCards />
-      <SystemErrors />
+      <DriveCards {...drives} />
+      <SystemErrors told={told} />
     </main>
   );
 }
 
-function DriveCards() {
-  const { data, failed } = usePoll<Drives>("/api/v1/host/drives", 15000);
+function DriveCards({ data, failed }: { data: Drives | null; failed: boolean }) {
   const smartctl = missing(useNeeds(), "smartmontools");
   return (
     <section className="card" aria-labelledby="drives-title">
@@ -373,7 +377,7 @@ function DriveDetails({ drive: d, onClose }: { drive: Drive; onClose: () => void
   );
 }
 
-function SystemErrors() {
+function SystemErrors({ told }: { told: string }) {
   const [data, setData] = useState<Events | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(true);
@@ -410,8 +414,12 @@ function SystemErrors() {
         </span>
       </div>
       {code && !data ? (
-        code === "agentOff" || code === "agentOld" ? (
-          <HelperMissing code={code} />
+        helperCodes.includes(code) ? (
+          told === code ? (
+            <p className="empty">{t.hlNeedsHelper}</p>
+          ) : (
+            <HelperMissing code={code} />
+          )
         ) : (
           <div className="card-body">
             <Notice>{code === "noJournal" ? t.hlNoJournal : t.hlEventsFailed}</Notice>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AlertChannels } from "./AlertChannels";
 import { BuzzerCard } from "./Buzzer";
 import { CockpitCard } from "./CockpitCard";
@@ -12,9 +12,10 @@ import { Notice, PageHeader } from "./ui";
 import { setPanelTitle, titleMax, usePanelTitle } from "./panelTitle";
 import { PlacesCard } from "./places";
 import { VMRestAccountCard } from "./VMRestAccount";
+import { useQuery } from "./nav";
 import { missing, useNeeds } from "./needs";
 import { NeedsCard } from "./NeedViews";
-import "./guide.css";
+import "./settings.css";
 import { useCan } from "./session";
 import { tierNames, useTier } from "./tiers";
 import { Outcome, type Report } from "./toast";
@@ -23,7 +24,20 @@ interface SettingsInfo {
   terminal: boolean;
 }
 
-/** The panel itself, then where alerts are sent. */
+const partIds = ["panel", "notices", "vms", "components", "danger"] as const;
+type Part = (typeof partIds)[number];
+const partNames: Record<Part, string> = {
+  panel: t.setPartPanel,
+  notices: t.setPartNotices,
+  vms: t.setPartVMs,
+  components: t.setPartComponents,
+  danger: t.setDangerTitle,
+};
+
+/**
+ * One part at a time, named in the address (/settings?part=notices). Parts that are not shown stay
+ * in the page, so changing between them loses nothing that was typed.
+ */
 export function Settings() {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [failed, setFailed] = useState(false);
@@ -40,45 +54,80 @@ export function Settings() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setInfo, () => setFailed(true));
   }, []);
+  const parts = partIds.filter((part) => (part !== "vms" || (vmware && standard)) && (part !== "danger" || full || mayManage));
+  const asked = useQuery("part");
+  const open = parts.find((part) => part === asked) ?? "panel";
+  const part = (id: Part, children: ReactNode) => (
+    <div className="set-part" hidden={open !== id}>
+      {children}
+    </div>
+  );
   return (
     <main id="settings" tabIndex={-1}>
       <PageHeader title={t.settings} />
       {failed && !info && <Notice role="status">{t.apiError}</Notice>}
-      <PanelTitleCard />
-      {vmware && standard && <PlacesCard />}
-      <NeedsCard />
-      {info && (
-        <section className="card" aria-labelledby="terminal-title">
-          <div className="listHead">
-            <h2 id="terminal-title">{t.setTerminalTitle}</h2>
-          </div>
-          <div className="card-body">
-            {info.terminal ? (
-              <p>{t.setTerminalOn}</p>
-            ) : (
-              <>
-                <p>{t.termDisabled}</p>
-                <code className="command">owohostctl config set terminal on</code>
-              </>
+      <div className="set-columns">
+        <nav className="set-nav" aria-label={t.setParts}>
+          {parts.map((id) => (
+            <a key={id} href={"/settings" + (id === "panel" ? "" : "?part=" + id)} aria-current={id === open ? "page" : undefined}>
+              {partNames[id]}
+            </a>
+          ))}
+        </nav>
+        {part(
+          "panel",
+          <>
+            <PanelTitleCard />
+            {info && (
+              <section className="card" aria-labelledby="terminal-title">
+                <div className="listHead">
+                  <h2 id="terminal-title">{t.setTerminalTitle}</h2>
+                </div>
+                <div className="card-body">
+                  {info.terminal ? (
+                    <p>{t.setTerminalOn}</p>
+                  ) : (
+                    <>
+                      <p>{t.termDisabled}</p>
+                      <code className="command">owohostctl config set terminal on</code>
+                    </>
+                  )}
+                </div>
+              </section>
             )}
-          </div>
-        </section>
-      )}
-      {mayMonitor && <AlertChannels view={view} failed={alertsFailed} refresh={refresh} />}
-      <BuzzerCard />
-      <CockpitCard />
-      <EmailSettings onChange={() => void refresh()} />
-      {full ? (
-        <div className="set-danger">
-          <h2>{t.setDangerTitle}</h2>
-          <p>{vmware ? t.setDangerBody : t.setDangerBodyHost}</p>
-          <EntryCard />
-          <ListenCard />
-          {vmware && <VMRestAccountCard />}
-        </div>
-      ) : (
-        mayManage && <p className="result">{fmt(vmware ? t.setDangerHidden : t.setDangerHiddenHost, { name: tierNames.full })}</p>
-      )}
+          </>,
+        )}
+        {part(
+          "notices",
+          <>
+            {mayMonitor && <AlertChannels view={view} failed={alertsFailed} refresh={refresh} />}
+            <EmailSettings onChange={() => void refresh()} />
+            <BuzzerCard />
+          </>,
+        )}
+        {vmware && standard && part("vms", <PlacesCard />)}
+        {part(
+          "components",
+          <>
+            <NeedsCard />
+            <CockpitCard />
+          </>,
+        )}
+        {parts.includes("danger") &&
+          part(
+            "danger",
+            full ? (
+              <>
+                <Notice>{vmware ? t.setDangerBody : t.setDangerBodyHost}</Notice>
+                <EntryCard />
+                <ListenCard />
+                {vmware && <VMRestAccountCard />}
+              </>
+            ) : (
+              <p className="result">{fmt(vmware ? t.setDangerHidden : t.setDangerHiddenHost, { name: tierNames.full })}</p>
+            ),
+          )}
+      </div>
     </main>
   );
 }

@@ -15,7 +15,7 @@
   gap: var(--s3);
   margin-bottom: var(--s3);
   padding: var(--s3);
-  background: #111;
+  background: var(--lamp-bg);
   border-radius: var(--small);
 }
 .rgb-preview .rgb-zone {
@@ -23,7 +23,7 @@
   gap: var(--s1);
 }
 .rgb-preview .rgb-zone-name {
-  color: #bbb;
+  color: var(--lamp-text);
   font-size: var(--fs-s);
 }
 .rgb-preview .rgb-leds {
@@ -39,7 +39,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+  box-shadow: inset 0 0 0 1px var(--lamp-edge);
 }
 .rgb-preview .rgb-led.gap {
   box-shadow: none;

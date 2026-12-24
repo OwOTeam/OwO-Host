@@ -104,7 +104,7 @@ export function VMClone({ vm, stale, canCreate, bare = false }: { vm: Machine; s
             </label>
           </fieldset>
           <div className="buttons">
-            <button className="primary">
+            <button>
               {running && <span className="spinner" aria-hidden="true" />}
               {t.cloneStart}
             </button>

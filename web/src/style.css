@@ -1,40 +1,50 @@
-/* Tokens: one place for light and dark values. */
+/* Tokens: one place for light and dark values. These are the classic interface; glass.css sets the
+   same names for the glass one, so pages are written once. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f4f6f9, #0b121c);
-  --surface: light-dark(#fff, #121c2a);
-  --surface-2: light-dark(#f8f9fb, #162233);
-  --text: light-dark(#0f1c2e, #e8eef7);
-  --muted: light-dark(#52637a, #a3b3c8);
-  --line: light-dark(#e3e8ef, #223046);
+  --bg: light-dark(#f4f6f9, #171c25);
+  --surface: light-dark(#fff, #1f2631);
+  --surface-2: light-dark(#f8f9fb, #262e3b);
+  --text: light-dark(#0f1c2e, #eef1f6);
+  --muted: light-dark(#52637a, #b1bccc);
+  --line: light-dark(#e3e8ef, #333d4c);
   /* Edges of fields, which must stand out by themselves; buttons have their label and take a quieter one. */
-  --line-strong: light-dark(#7f95ab, #6b819a);
-  --line-button: light-dark(#c3ccd8, #3d4f69);
+  --line-strong: light-dark(#7f95ab, #8493a8);
+  --line-button: light-dark(#c3ccd8, #4a5669);
   /* The empty part of a bar. */
-  --track: light-dark(#e8ecf2, #25344a);
-  /* The sidebar follows the theme: light beside light pages, deep navy beside dark ones. */
-  --side-bg: light-dark(#fbfcfd, #0d1623);
-  --side-text: light-dark(#33465d, #b0c0d0);
+  --track: light-dark(#e8ecf2, #38435a);
+  /* The sidebar follows the theme: light beside light pages, a deep slate beside dark ones. */
+  --side-bg: light-dark(#fbfcfd, #1b212b);
+  --side-text: light-dark(#33465d, #c3ccd9);
   --hover: light-dark(rgb(20 40 63 / 0.06), rgb(255 255 255 / 0.08));
+  /* What is picked in a list, a tab or the navigation: neutral, so colour keeps its meaning. */
+  --pick: light-dark(rgb(20 40 63 / 0.09), rgb(255 255 255 / 0.12));
+  /* Links, focus and the host's curves; --action fills the one main button. */
   --primary: light-dark(#164bb6, #a6c4ff);
-  --on-primary: light-dark(#fff, #0b1c3a);
-  --accent-bg: light-dark(#e9f0fe, #1d3050);
+  --action: light-dark(#164bb6, #2f6be0);
+  --on-primary: #fff;
+  --button: var(--surface);
+  --button-hover: var(--surface-2);
+  --accent-bg: light-dark(#e9f0fe, #28395a);
   --good: light-dark(#12664b, #92dfbe);
-  --good-bg: light-dark(#e4f5ee, #1d3d37);
   --warn: light-dark(#8a4a00, #f9c586);
-  --warn-bg: light-dark(#fff6e8, #2a2318);
-  --warn-line: light-dark(#f0d9b5, #54432a);
+  --warn-bg: light-dark(#fff6e8, #372c1f);
+  --warn-line: light-dark(#f0d9b5, #5f4c30);
   /* A reading that is getting high: brighter than --warn, which reads as brown on white. */
   --alert: light-dark(#c2410c, #ffa35c);
   --alert-bg: light-dark(#ffece0, #4a2a17);
   --danger: light-dark(#a3231c, #ffaba5);
   /* Around a virtual machine's picture, which brings its own colours: the same on both themes. */
   --screen-bg: #000;
+  /* Around the lamps of the lighting page, which show true colours only on something dark. */
+  --lamp-bg: light-dark(#1f2630, #11151c);
+  --lamp-text: #c3ccd9;
+  --lamp-edge: rgb(255 255 255 / 0.15);
   /* Terminal: background, text and the 16 ANSI colours, readable on either theme. */
-  --term-bg: light-dark(#fbfcfe, #0b1320);
+  --term-bg: light-dark(#fbfcfe, #161b24);
   --term-fg: light-dark(#14283f, #dbe6f5);
   --term-selection: light-dark(rgb(22 75 182 / 0.22), rgb(166 196 255 / 0.3));
-  --ansi-0: light-dark(#1f2d3d, #3a4a5e);
+  --ansi-0: light-dark(#1f2d3d, #4a5a70);
   --ansi-1: light-dark(#b42318, #ff7b72);
   --ansi-2: light-dark(#18794e, #7ee2a8);
   --ansi-3: light-dark(#8a5a00, #f2cc60);
@@ -50,10 +60,13 @@
   --ansi-13: light-dark(#a142c7, #e2c5ff);
   --ansi-14: light-dark(#1b7c83, #b3f0f4);
   --ansi-15: light-dark(#14283f, #ffffff);
-  --danger-bg: light-dark(#fdeceb, #46231f);
+  --danger-bg: light-dark(#fdeceb, #46292a);
   --on-danger: light-dark(#fff, #3a0b08);
   /* Virtual machines' own figures; the host's keep the brand colour. */
   --vm: light-dark(#6d3fc4, #cbb2ff);
+  --vm-bg: light-dark(#f3ecfb, #3a2f52);
+  /* Behind a QR code, which scanners want on white in both themes. */
+  --paper: #fff;
   --scrim: rgb(0 0 0 / 0.45);
   /* Only what floats above the page casts a shadow. */
   --shadow: 0 8px 24px light-dark(rgb(15 30 55 / 0.12), rgb(0 0 0 / 0.45));
@@ -66,9 +79,13 @@
   --s8: 32px;
   --s12: 48px;
   --label: 24px;
+  --fine: 3px; /* bars and swatches */
+  --tag: 6px;
   --small: 6px;
+  --round: 6px; /* buttons */
   --r: 8px;
   --large: 12px;
+  --pill: 999px;
   /* Five type sizes: auxiliary, body, card title, page title, statistic. */
   --fs-s: 0.75rem;
   --fs: 0.875rem;
@@ -113,9 +130,13 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  scrollbar-color: var(--line-strong) transparent;
   font: var(--fs)/1.57 var(--body);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--primary);
 }
 :focus-visible {
   outline: 3px solid var(--primary);
@@ -162,7 +183,7 @@ code {
   width: 8px;
   height: 8px;
   flex-shrink: 0;
-  border-radius: 100%;
+  border-radius: 50%;
   background: currentColor;
 }
 /* One line of text; the full text shows in .clip-tip when it does not fit (ui.tsx Clip). */
@@ -266,9 +287,12 @@ code {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.ok,
 .on {
   color: var(--good);
+}
+/* All is well: nothing to look at, so no colour. */
+.ok {
+  color: var(--muted);
 }
 .warn {
   color: var(--warn);
@@ -460,10 +484,32 @@ code {
   flex-direction: column;
   gap: 2px;
 }
+/* A group's heading folds it; the page that is open stays in view. */
 .nav-title {
-  padding: 0 var(--s2) var(--s1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 24px;
+  padding: 0 var(--s2);
   color: var(--muted);
   font-size: var(--fs-s);
+  font-weight: 400;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: var(--small);
+}
+.nav-title:hover:enabled {
+  color: var(--text);
+  background: var(--hover);
+}
+.nav-title .icon {
+  width: 12px;
+  height: 12px;
+}
+.nav-title[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
 }
 .side a {
   display: flex;
@@ -480,9 +526,12 @@ code {
   background: var(--hover);
 }
 .side a[aria-current="page"] {
-  background: var(--accent-bg);
-  color: var(--primary);
+  background: var(--pick);
+  color: var(--text);
   font-weight: 650;
+}
+.side a[aria-current="page"] .icon {
+  color: var(--primary);
 }
 .side a small {
   margin-left: var(--s2);
@@ -504,6 +553,7 @@ code {
   text-align: start;
   background: none;
   border: 0;
+  border-radius: var(--small);
 }
 .side-more + .side-toggle {
   margin-top: 0;
@@ -599,15 +649,15 @@ button {
   font: inherit;
   font-weight: 500;
   color: var(--text);
-  background: var(--surface);
+  background: var(--button);
   border: 1px solid var(--line-button);
-  border-radius: var(--small);
+  border-radius: var(--round);
   padding: var(--s1) var(--s3);
   min-height: var(--control);
   cursor: pointer;
 }
 button:hover:enabled {
-  background: var(--surface-2);
+  background: var(--button-hover);
   border-color: var(--line-strong);
 }
 button:disabled,
@@ -619,12 +669,12 @@ button[aria-disabled="true"] {
 button.primary {
   font-weight: 600;
   color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 button.primary:hover:enabled {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
   filter: brightness(1.1);
 }
 button.primary:disabled {
@@ -682,24 +732,24 @@ button:active:enabled,
   padding: var(--s1) var(--s3);
   font-weight: 500;
   color: var(--text);
-  background: var(--surface);
+  background: var(--button);
   border: 1px solid var(--line-button);
-  border-radius: var(--small);
+  border-radius: var(--round);
   text-decoration: none;
 }
 .button:hover {
-  background: var(--surface-2);
+  background: var(--button-hover);
   border-color: var(--line-strong);
 }
 .button.primary {
   font-weight: 600;
   color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 .button.primary:hover {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
   filter: brightness(1.1);
 }
 /* Short outcome line under a form or action. */
@@ -742,6 +792,7 @@ button.copy {
   button.copy,
   .vm-toggle,
   .side a,
+  .nav-title,
   .side-toggle,
   .side-more,
   .update-chip {
@@ -773,7 +824,7 @@ button.copy {
   min-height: var(--label);
   padding: 0 var(--s2);
   border: 1px solid transparent;
-  border-radius: var(--small);
+  border-radius: var(--tag);
   font-size: var(--fs-s);
   font-weight: 600;
   line-height: 1.4;
@@ -818,11 +869,6 @@ button.copy {
   background: var(--surface-2);
   color: var(--muted);
   border-color: var(--line);
-}
-.pill.on {
-  background: var(--good-bg);
-  color: var(--good);
-  border-color: transparent;
 }
 .pill.hold {
   background: var(--warn-bg);
@@ -1064,7 +1110,7 @@ td.actions .result.warn {
 .vm-toggle .icon {
   width: 14px;
   height: 14px;
-  transition: transform 0.2s;
+  transition: transform var(--fast) var(--ease);
 }
 .vm-toggle[aria-expanded="true"] .icon {
   transform: rotate(90deg);
@@ -1183,7 +1229,7 @@ dialog.confirm .buttons {
   margin-right: var(--s2);
   border: 2px solid var(--line-strong);
   border-top-color: var(--primary);
-  border-radius: 100%;
+  border-radius: 50%;
   vertical-align: -2px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1205,16 +1251,15 @@ dialog.confirm .buttons {
   font-weight: 400;
 }
 .segments button:first-child {
-  border-radius: var(--small) 0 0 var(--small);
+  border-radius: var(--round) 0 0 var(--round);
   margin-left: 0;
 }
 .segments button:last-child {
-  border-radius: 0 var(--small) var(--small) 0;
+  border-radius: 0 var(--round) var(--round) 0;
 }
 .segments button[aria-pressed="true"] {
-  color: var(--primary);
-  background: var(--accent-bg);
-  border-color: var(--primary);
+  background: var(--pick);
+  border-color: var(--line-strong);
   font-weight: 600;
   position: relative;
 }
@@ -1244,13 +1289,10 @@ dialog.confirm .buttons {
 .state-tabs button[aria-pressed="true"] {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--primary);
+  border-bottom-color: var(--text);
 }
 .state-tabs b {
   font-weight: 600;
-}
-.state-tabs button[aria-pressed="true"] b {
-  color: var(--primary);
 }
 .note-line {
   margin-top: var(--s1);
@@ -1386,9 +1428,9 @@ table.ops td:first-child {
   align-items: center;
   min-height: 40px;
   padding-inline: var(--s4);
-  border: 1px solid var(--primary);
-  border-radius: 100px;
-  background: var(--accent-bg);
+  border: 1px solid var(--line-button);
+  border-radius: var(--pill);
+  background: var(--surface);
   color: var(--primary);
   font-size: var(--fs);
   font-weight: 600;
@@ -1398,8 +1440,13 @@ table.ops td:first-child {
 .update-chip:hover {
   filter: brightness(1.05);
 }
-.alert-chip.critical {
-  border-color: var(--danger);
+.update-chip.alert-chip {
+  gap: var(--s2);
+  border-color: transparent;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.update-chip.alert-chip.critical {
   background: var(--danger-bg);
   color: var(--danger);
 }
@@ -1509,8 +1556,8 @@ table.ops td:first-child {
   margin: 0;
   padding: 1px var(--s1);
   color: var(--text);
-  background: var(--accent-bg);
-  border-radius: 4px;
+  background: var(--pick);
+  border-radius: var(--s1);
   font-size: 0.85em;
 }
 .markdown pre {
@@ -1713,7 +1760,6 @@ main.login {
   :root {
     --side: 56px;
   }
-  .nav-title,
   .brand small:not(.panel-name),
   .brand-name {
     position: absolute;
@@ -1745,11 +1791,7 @@ main.login {
     overflow: hidden;
   }
   .rail .nav-title {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
+    display: none;
   }
   .rail .side {
     z-index: 4;
@@ -1813,6 +1855,9 @@ main.login {
     overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+  .nav-title {
+    display: none;
   }
   .nav-group {
     flex-direction: row;
@@ -2266,4 +2311,24 @@ tr.vm-group-head > th {
 .entry-address code {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* With the system's own colours, fills disappear: draw again what only a fill showed. */
+@media (forced-colors: active) {
+  .pill,
+  .badge {
+    border: 1px solid CanvasText;
+  }
+  .dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .pill:not(.on, .hold, .bad) > .dot {
+    background: none;
+  }
+  .side a[aria-current="page"],
+  button:is([aria-pressed="true"], [aria-selected="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

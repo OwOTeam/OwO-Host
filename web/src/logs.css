@@ -15,8 +15,9 @@
   white-space: nowrap;
 }
 .lg-card .lg-tabs button[aria-selected="true"] {
-  color: var(--primary);
-  box-shadow: inset 0 -3px 0 var(--primary);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--text);
 }
 .lg-card .lg-filters {
   display: flex;
@@ -118,7 +119,7 @@
   height: 50%;
   min-width: 3px;
   background: var(--primary);
-  border-radius: 3px;
+  border-radius: var(--fine);
 }
 .lg-card .lg-tl-bar.open,
 .lg-card .lg-tl-bar.over {
@@ -147,9 +148,9 @@
   right: var(--s1);
   padding: 0 var(--s1);
   color: var(--text);
-  font-size: var(--fs-xs, 11px);
+  font-size: var(--fs-s);
   background: var(--surface);
-  border-radius: 3px;
+  border-radius: var(--fine);
   transform: translateY(-50%);
 }
 .lg-card .lg-tl-more {

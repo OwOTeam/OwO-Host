@@ -146,15 +146,6 @@ div.guide-foot[class] {
   border: 0;
 }
 
-.set-danger {
-  margin-top: var(--s8);
-  padding-top: var(--s4);
-  border-top: 1px solid var(--danger);
-}
-.set-danger > h2 {
-  color: var(--danger);
-}
-
 /* The tour covers the window; the light's own shadow dims everything around it. */
 dialog.tour {
   width: 100vw;

@@ -163,7 +163,7 @@ export function GuideSummary({ reach, more, onMore, onClose }: { reach: Reach; m
   }
   if (alerts && reach.can("system", "manage")) {
     const n = alerts.channels?.length ?? 0; // null without any
-    checks.push({ title: t.guideCheckAlerts, ok: n > 0, text: n > 0 ? fmt(t.guideCheckAlertsOk, { n }) : t.guideCheckAlertsOff, go: n > 0 ? undefined : "/settings" });
+    checks.push({ title: t.guideCheckAlerts, ok: n > 0, text: n > 0 ? fmt(t.guideCheckAlertsOk, { n }) : t.guideCheckAlertsOff, go: n > 0 ? undefined : "/settings?part=notices" });
   }
   if (reach.super && snapshot && snapshot.vms.length > 0) {
     const n = snapshot.vms.filter((vm) => vm.protected).length;

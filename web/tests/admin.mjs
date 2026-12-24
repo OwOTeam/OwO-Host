@@ -210,10 +210,10 @@ try {
     await page.setViewportSize({ width: 1280, height: 900 });
   };
 
-  // Navigation: a group of its own with the three pages.
+  // Navigation: the three pages, in their groups.
   const nav = page.getByRole("navigation", { name: "导航" });
   for (const name of ["主机账户", "SSH 证书", "WireGuard"]) await nav.getByRole("link", { name }).waitFor();
-  await page.getByText("主机访问", { exact: true }).waitFor();
+  for (const name of ["网络", "账户与安全"]) await page.getByRole("button", { name, exact: true }).waitFor();
 
   // Accounts: the panel's own user cannot be changed; a new user goes through the password prompt.
   const users = page.locator("section", { has: page.getByRole("heading", { name: "用户", exact: true }) });

@@ -1,0 +1,226 @@
+/* The glass interface: the same pages and class names as style.css with other values, and the shell
+   floating above the page. Glass is only for what floats (sidebar, top bar, menus, messages); cards,
+   tables and charts stay solid. Every rule starts at the root, so none reaches the classic one. */
+:root[data-interface="glass"] {
+  --bg: light-dark(#f6f7fa, #22252e);
+  --surface: light-dark(#fff, #2f323b);
+  --surface-2: light-dark(#f5f5f7, #363a44);
+  --text: light-dark(#1d1d1f, #f5f5f7);
+  --muted: light-dark(#5a5a60, #bcbfc9);
+  --line: light-dark(#e3e3e8, #42454f);
+  --line-strong: light-dark(#86868b, #9094a0);
+  --line-button: transparent;
+  --track: light-dark(#e6e6eb, #4a4e5a);
+  --knob: light-dark(#fff, #656975); /* the chosen part of a switch */
+  --side-text: var(--text);
+  --hover: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07));
+  --pick: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.12));
+  --primary: light-dark(#0a5bd0, #8cc4ff);
+  --action: #1e6ef4;
+  --button: light-dark(#ebebef, #434651);
+  --button-hover: light-dark(#e0e0e6, #4e525e);
+  --accent-bg: light-dark(#edf3fd, #273a53);
+  --good: light-dark(#0b6b2e, #86dc9b);
+  --warn: light-dark(#9a4200, #ffb77d);
+  --warn-bg: light-dark(#fdf1e7, #453526);
+  --warn-line: transparent;
+  --alert: light-dark(#c55300, #f0934a);
+  --alert-bg: light-dark(#fdf1e7, #453526);
+  --danger: light-dark(#b81226, #ff9a9c);
+  --danger-bg: light-dark(#fdeeee, #4a2d31);
+  --on-danger: light-dark(#fff, #2b0507);
+  --vm-bg: light-dark(#f3ecfb, #41385a);
+  --term-bg: light-dark(#fbfcfe, #1e2027);
+  --scrim: light-dark(rgb(20 24 36 / 0.3), rgb(8 10 16 / 0.5));
+  --shadow: 0 16px 48px light-dark(rgb(20 24 36 / 0.18), rgb(0 0 0 / 0.45));
+  --ambient: radial-gradient(70% 60% at 0 0, light-dark(#e3ecfb, #344768), transparent);
+  /* Dark enough, or light enough, that text stays readable whatever scrolls behind it. */
+  --glass: light-dark(rgb(250 250 252 / 0.86), rgb(47 50 60 / 0.86));
+  --glass-fx: blur(24px) saturate(1.4);
+  --rim: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.2)),
+    0 0 0 0.5px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.14)),
+    0 2px 12px light-dark(rgb(20 24 36 / 0.1), rgb(0 0 0 / 0.24));
+  --small: 10px;
+  --round: var(--pill);
+  --r: 18px;
+  --large: 26px;
+  /* The shell keeps this far from the window's edges. The top bar's height counts both gaps. */
+  --inset: 8px;
+  --bar: 52px;
+  --head: calc(var(--bar) + 2 * var(--inset));
+}
+/* Solid where the system asks for it or blurring is too slow here (appearance.ts). */
+:root[data-interface="glass"][data-glass="off"] {
+  --glass: light-dark(#fafafc, #2f323c);
+  --glass-fx: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-interface="glass"] {
+    --glass: light-dark(#fafafc, #2f323c);
+    --glass-fx: none;
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-interface="glass"] {
+    --muted: light-dark(#3f3f44, #dfe0e6);
+    --line: light-dark(#a6a6ad, #777a86);
+    --line-button: light-dark(#6c6c70, #b9bcc7);
+    --pick: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.22));
+  }
+}
+:root[data-interface="glass"] body {
+  background: var(--ambient) fixed, var(--bg);
+}
+
+/* Shell: the bar and the sidebar float, the page scrolls past behind them. */
+:root[data-interface="glass"] .top {
+  top: var(--inset);
+  height: var(--bar);
+  margin: var(--inset) var(--s4) var(--inset) calc(var(--side) + 2 * var(--inset) + var(--s1));
+  padding: 0 var(--s2) 0 var(--s5);
+  background: none;
+  border: 0;
+}
+/* The glass is a layer of its own. On the bar itself it would become the backdrop of the menu that
+   opens from it, and on the sidebar it would hold back the names beside the icon rail. */
+:root[data-interface="glass"] :is(.top, .body:not(.locked))::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--glass);
+  border-radius: var(--pill);
+  box-shadow: var(--rim);
+  -webkit-backdrop-filter: var(--glass-fx);
+  backdrop-filter: var(--glass-fx);
+}
+/* The page fades out before it reaches the window's edge above the bar. */
+:root[data-interface="glass"] .app::before {
+  content: "";
+  position: fixed;
+  z-index: 4;
+  inset: 0 0 auto;
+  height: calc(var(--head) + var(--s2));
+  background: var(--ambient) 0 0 / 100vw 100vh, var(--bg);
+  -webkit-mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
+  pointer-events: none;
+}
+:root[data-interface="glass"] .top.locked {
+  margin-left: var(--s4);
+}
+:root[data-interface="glass"] .crumbs ol {
+  padding-left: 0;
+  border: 0;
+}
+@media (min-width: 1024px) {
+  :root[data-interface="glass"] {
+    --side: 232px;
+  }
+  :root[data-interface="glass"] .rail {
+    --side: 56px;
+  }
+}
+@media (min-width: 650px) {
+  /* The brand belongs to the sidebar, which reaches to the top of the window. */
+  :root[data-interface="glass"] .top:not(.locked) .brand-mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(-1 * (var(--side) + var(--inset) + var(--s1)));
+    background: none;
+    border: 0;
+  }
+  :root[data-interface="glass"] .body:not(.locked) {
+    grid-template-columns: calc(var(--side) + var(--inset)) minmax(0, 1fr);
+  }
+  :root[data-interface="glass"] .body:not(.locked)::before {
+    position: fixed;
+    z-index: 4;
+    inset: var(--inset) auto var(--inset) var(--inset);
+    width: var(--side);
+    border-radius: var(--large);
+  }
+  :root[data-interface="glass"] .side {
+    position: fixed;
+    z-index: 4;
+    inset: calc(var(--inset) + var(--bar)) auto var(--inset) var(--inset);
+    width: var(--side);
+    height: auto;
+    padding-top: var(--s1);
+    background: none;
+    border: 0;
+    border-radius: 0 0 var(--large) var(--large);
+  }
+  :root[data-interface="glass"] .body:not(.locked) .stage {
+    grid-column: 2;
+  }
+  :root[data-interface="glass"] .rail :is(.side a, .side-toggle, .side-more) span {
+    left: calc(var(--side) + var(--inset) + var(--s1));
+  }
+}
+/* Phone: the bar and the row of pages under it, both across the window. */
+@media (max-width: 649px) {
+  :root[data-interface="glass"] .top {
+    height: auto;
+    min-height: var(--bar);
+    margin: var(--inset);
+    padding: var(--s1) var(--s3);
+  }
+  :root[data-interface="glass"] .top::before {
+    border-radius: var(--large);
+  }
+  :root[data-interface="glass"] .body:not(.locked)::before {
+    content: none;
+  }
+  :root[data-interface="glass"] .side {
+    margin-inline: var(--inset);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--pill);
+  }
+}
+
+/* What opens above the page */
+:root[data-interface="glass"] :is(.user-menu .menu, .toast) {
+  background: var(--glass);
+  border-color: transparent;
+  border-radius: var(--r);
+  box-shadow: var(--rim), var(--shadow);
+  -webkit-backdrop-filter: var(--glass-fx);
+  backdrop-filter: var(--glass-fx);
+}
+:root[data-interface="glass"] .user-menu .menu {
+  padding: var(--s4);
+}
+
+/* Controls */
+:root[data-interface="glass"] :is(button, .button):is(:hover, :disabled):not(.primary, .danger) {
+  border-color: var(--line-button);
+}
+:root[data-interface="glass"] .segments {
+  padding: 2px;
+  background: var(--button);
+  border-radius: var(--pill);
+}
+:root[data-interface="glass"] .segments button {
+  margin: 0;
+  background: none;
+  border-color: transparent;
+  border-radius: var(--pill);
+}
+:root[data-interface="glass"] .segments button[aria-pressed="true"] {
+  background: var(--knob);
+}
+:root[data-interface="glass"] :is(.repo-link, .user-menu summary) {
+  border-radius: var(--pill);
+}
+/* On the sidebar's glass a bordered menu would be a second frame. */
+:root[data-interface="glass"] .rail .nav-group + .nav-group {
+  border-color: var(--track);
+}
+@media (forced-colors: active) {
+  :root[data-interface="glass"] :is(.top, .body:not(.locked))::before {
+    border: 1px solid CanvasText;
+  }
+}

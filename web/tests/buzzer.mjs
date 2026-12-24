@@ -30,7 +30,7 @@ try {
     settings = JSON.parse(req.postData());
     return ok(settings);
   });
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=notices");
   const card = page.locator("main .bz-card");
   await card.getByRole("heading", { name: "蜂鸣器告警" }).waitFor();
 

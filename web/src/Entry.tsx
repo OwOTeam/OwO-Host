@@ -85,7 +85,7 @@ export function EntryCard() {
             <button type="button" onClick={() => setDraft(randomEntry())}>
               {t.entryRandom}
             </button>
-            <button type="submit" className="primary" disabled={!next || bad || next === path}>
+            <button type="submit" disabled={!next || bad || next === path}>
               {t.entrySave}
             </button>
           </div>

@@ -103,8 +103,8 @@
 }
 .term-keys button[aria-pressed="true"] {
   color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 @media (pointer: coarse), (max-width: 649px) {
   .term-keys {

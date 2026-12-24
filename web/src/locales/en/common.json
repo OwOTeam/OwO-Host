@@ -46,7 +46,6 @@
   "navigation": "Page navigation",
   "collapseSidebar": "Collapse sidebar",
   "expandSidebar": "Expand sidebar",
-  "navMonitor": "Monitoring",
   "navVirtual": "Virtualization",
   "live": "Live",
   "collecting": "Collecting",
@@ -195,7 +194,6 @@
   "famOther": "Other",
   "networks": "Virtual networks",
   "skipNetworks": "Skip to virtual networks",
-  "navAccess": "Host access",
   "skipAccounts": "Skip to host accounts",
   "skipSSHCerts": "Skip to SSH certificates",
   "skipWireGuard": "Skip to WireGuard",
@@ -228,5 +226,14 @@
   "mailPresetAliyun": "Alibaba Mail for business",
   "listSeparator": ", ",
   "withNote": "{text} ({note})",
-  "labelValue": "{label}: {value}"
+  "labelValue": "{label}: {value}",
+  "navHost": "Host",
+  "navNetwork": "Network",
+  "navAccounts": "Accounts & security",
+  "look": "Interface style",
+  "lookClassic": "Classic",
+  "lookGlass": "Glass",
+  "nicPhysical": "Network cards",
+  "nicVirtual": "Virtual and other",
+  "storageDetail": "{path} · {free} of {total} available"
 }

@@ -26,7 +26,7 @@ const main: Offer[] = [
   { tier: "standard", page: "/schedules", targets: ["#schedules section.card:has(form)"], title: t.tourSchedules, body: t.tourSchedulesBody, when: (r) => r.can("vms", "manage") && !!r.title("/vms") },
   { tier: "standard", page: "/schedules", targets: ["#schedules section.card:has(form)"], title: t.tourSchedulesHost, body: t.tourSchedulesHostBody, when: (r) => r.can("vms", "manage") && !r.title("/vms") },
   { tier: "basic", page: "/operations", targets: ["#operations section.card"], title: t.tourOperations, body: t.tourOperationsBody },
-  { tier: "basic", page: "/settings", targets: ["#settings section.mail"], title: t.tourMail, body: t.tourMailBody, when: (r) => r.can("system", "manage") },
+  { tier: "basic", page: "/settings", path: "/settings?part=notices", targets: ["#settings section.mail"], title: t.tourMail, body: t.tourMailBody, when: (r) => r.can("system", "manage") },
 ];
 const advanced: Offer[] = [
   { tier: "standard", page: "/processes", targets: ["#processes section.card"], title: t.tourServices, body: t.tourServicesBody },
@@ -149,7 +149,7 @@ export function Tour({ label, steps: given, onDone, onSkip }: { label: string; s
   useEffect(() => {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const path = step.path ?? step.page;
-    const link = location.pathname === path ? null : document.querySelector(`#side-nav a[href="${step.page}"]`);
+    const link = location.pathname === path.split("?")[0] ? null : document.querySelector(`#side-nav a[href="${step.page}"]`);
     let opened = false;
     let openedAt = 0;
     let shown: Element | null = null;
@@ -166,7 +166,7 @@ export function Tour({ label, steps: given, onDone, onSkip }: { label: string; s
     const open = () => {
       opened = true;
       openedAt = performance.now();
-      if (location.pathname !== path) go(path, true);
+      if (location.pathname + location.search !== path) go(path, true);
     };
     if (link && !still) {
       link.scrollIntoView({ block: "nearest", inline: "center" });

@@ -126,9 +126,8 @@ tr.drive-failed {
 }
 .diag-tabs button[aria-selected="true"] {
   position: relative;
-  color: var(--primary);
-  background: var(--accent-bg);
-  border-color: var(--primary);
+  background: var(--pick);
+  border-color: var(--line-strong);
   font-weight: 600;
 }
 .diag-hint {

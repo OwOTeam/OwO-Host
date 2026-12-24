@@ -86,8 +86,8 @@ fieldset {
   overflow-wrap: anywhere;
 }
 .choice:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--accent-bg);
+  border-color: var(--line-strong);
+  background: var(--pick);
 }
 .choice input {
   min-height: 0;
@@ -127,7 +127,7 @@ fieldset {
   width: 24px;
   height: 24px;
   border: 1px solid var(--line-strong);
-  border-radius: 100%;
+  border-radius: 50%;
   font: 600 var(--fs-s) var(--body);
 }
 .steps li.done .step-no {
@@ -140,8 +140,8 @@ fieldset {
 }
 .steps li[aria-current="step"] .step-no {
   color: var(--on-primary);
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--action);
+  border-color: var(--action);
 }
 .form-body h2:focus {
   outline: none;
@@ -218,8 +218,8 @@ fieldset {
   flex-basis: 100%;
 }
 .hw-devices .badge {
-  background: var(--accent-bg);
-  color: var(--primary);
+  background: var(--surface-2);
+  color: var(--muted);
 }
 .hw-devices input[type="number"] {
   width: 7rem;

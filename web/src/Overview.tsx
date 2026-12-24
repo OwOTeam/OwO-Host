@@ -7,6 +7,7 @@ import { fmt, t } from "./i18n";
 import { usePanelTitle } from "./panelTitle";
 import { useInventory } from "./Inventory";
 import { ScopeTag } from "./scope";
+import { store, stored } from "./storage";
 import { Connection, Dot, Notice, PageHeader } from "./ui";
 import { VMComparison } from "./VMUsage";
 import { missing, useNeeds, VMwareReminder } from "./needs";
@@ -35,6 +36,8 @@ interface GPU {
   power: number | null;
 }
 const vramUse = (g?: GPU) => (g?.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null);
+/** "显存 · RTX 3070": the maker's name adds nothing and would wrap the line. */
+const gpuTitle = (g: GPU) => fmt(t.gpuMeter, { name: g.name.replace(/^(NVIDIA |AMD |Intel )?(GeForce |Radeon )?(?=\S)/, "") });
 /** Load, temperature and power, as far as the driver tells. */
 function gpuDetail(g: GPU) {
   const parts = [fmt(t.gpuVram, { used: bytes(g.memoryUsed), total: bytes(g.memoryTotal) })];
@@ -47,6 +50,8 @@ interface Link {
   name: string;
   up: boolean;
   loopback: boolean;
+  /** Not a network card: VMware, Docker, VPNs, bridges. */
+  virtual: boolean;
   addresses: string[] | null;
 }
 interface Volume {
@@ -75,6 +80,7 @@ interface HostView {
   interfaces: Link[] | null;
   storage: { at: string; partial: boolean; volumes: Volume[] } | null;
 }
+const interfaceKey = "owo-overview-interface";
 const rate = (n: number) => bytes(n) + "/s";
 function memoryUse(p?: Point) {
   return p?.memory?.total
@@ -206,13 +212,18 @@ export function Overview() {
   const reminder = useContext(VMwareReminder);
   const seesVMs = mayVMs && !noVMware;
   const inventory = useInventory(seesVMs);
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState(() => stored(interfaceKey) ?? "");
   const points = view?.history ?? [];
   const point = points.at(-1);
   const host = view?.host;
   const links = view?.interfaces ?? [];
+  const cards = links.filter((n) => !n.virtual && !n.loopback);
+  const others = links.filter((n) => n.virtual || n.loopback);
+  // Without a choice: a card in use, one with an address first; a bridged card has none of its own.
   const selected =
     links.find((n) => n.name === choice) ??
+    cards.find((n) => n.up && n.addresses?.length) ??
+    cards.find((n) => n.up) ??
     links.find((n) => n.up && !n.loopback && n.addresses?.length) ??
     links[0];
   const flow = (p: Point) => (selected ? p.rates[selected.name] : undefined);
@@ -294,8 +305,6 @@ export function Overview() {
           </button>
         </Notice>
       )}
-      {seesVMs && <VMwareSummary inventory={inventory} />}
-      {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}
       <div className="meters fill">
         <Meter
           label={t.cpuUsage}
@@ -313,14 +322,10 @@ export function Overview() {
         />
         <Meter
           label={t.storage}
-          value={firstVolume?.capacity ? bytes(firstVolume.capacity.used) : "—"}
+          value={percent(firstVolume?.capacity?.percent)}
           detail={
             firstVolume?.capacity
-              ? [
-                  firstVolume.path,
-                  t.used + " " + percent(firstVolume.capacity.percent),
-                  fmt(t.availableOf, { free: bytes(firstVolume.capacity.free), total: bytes(firstVolume.capacity.total) }),
-                ].join(" · ")
+              ? fmt(t.storageDetail, { path: firstVolume.path, free: bytes(firstVolume.capacity.free), total: bytes(firstVolume.capacity.total) })
               : firstVolume?.path ?? t.localVolumes
           }
           ratio={firstVolume?.capacity?.percent}
@@ -329,7 +334,7 @@ export function Overview() {
         {point?.gpus?.map((g) => (
           <Meter
             key={g.id}
-            label={fmt(t.gpuMeter, { name: g.name })}
+            label={gpuTitle(g)}
             value={percent(vramUse(g))}
             detail={gpuDetail(g)}
             ratio={vramUse(g)}
@@ -346,87 +351,102 @@ export function Overview() {
           }
         />
       </div>
-      <section className="panel">
-        <div className="heading">
-          <h2>{t.fiveMinutes}</h2>
-          <small>{point ? clock(point.at) : t.collecting}</small>
-        </div>
-        <div className="charts fill">
-          <Trend
-            title={t.cpuUsage}
-            points={points}
-            values={points.map((p) => p.cpu)}
-          />
-          <Trend
-            title={t.memoryUsage}
-            points={points}
-            values={points.map(memoryUse)}
-          />
-          {point?.gpus?.map((g) => (
+      <div className="ov-trends">
+        <section className="panel">
+          <div className="heading">
+            <h2>{t.fiveMinutes}</h2>
+            <small>{point ? clock(point.at) : t.collecting}</small>
+          </div>
+          <div className="charts fill">
             <Trend
-              key={g.id}
-              title={fmt(t.gpuMeter, { name: g.name })}
+              title={t.cpuUsage}
               points={points}
-              values={points.map((p) => vramUse(p.gpus?.find((x) => x.id === g.id)))}
+              values={points.map((p) => p.cpu)}
             />
-          ))}
-        </div>
-      </section>
-      <section className="panel">
-        <div className="heading">
-          <h2 className="titled">
-            {t.network}
+            <Trend
+              title={t.memoryUsage}
+              points={points}
+              values={points.map(memoryUse)}
+            />
+            {point?.gpus?.map((g) => (
+              <Trend
+                key={g.id}
+                title={gpuTitle(g)}
+                points={points}
+                values={points.map((p) => vramUse(p.gpus?.find((x) => x.id === g.id)))}
+              />
+            ))}
+          </div>
+        </section>
+        <section className="panel">
+          <div className="heading">
+            <h2 className="titled">
+              {t.network}
+              {selected && (
+                <span className={"pill " + (selected.up ? "on" : "hold")}>
+                  <Dot />
+                  {selected.up ? t.linkUp : t.linkDown}
+                </span>
+              )}
+            </h2>
             {selected && (
-              <span className={"pill " + (selected.up ? "on" : "hold")}>
-                <Dot />
-                {selected.up ? t.linkUp : t.linkDown}
-              </span>
+              <label>
+                {t.interface}
+                <select
+                  value={selected.name}
+                  onChange={(e) => {
+                    setChoice(e.target.value);
+                    store(interfaceKey, e.target.value);
+                  }}
+                >
+                  {[
+                    { title: t.nicPhysical, list: cards },
+                    { title: t.nicVirtual, list: others },
+                  ].map(
+                    ({ title, list }) =>
+                      list.length > 0 && (
+                        <optgroup key={title} label={title}>
+                          {list.map((n) => (
+                            <option key={n.name}>{n.name}</option>
+                          ))}
+                        </optgroup>
+                      ),
+                  )}
+                </select>
+              </label>
             )}
-          </h2>
-          {selected && (
-            <label>
-              {t.interface}
-              <select
-                value={selected.name}
-                onChange={(e) => setChoice(e.target.value)}
-              >
-                {links.map((n) => (
-                  <option key={n.name}>{n.name}</option>
-                ))}
-              </select>
-            </label>
+          </div>
+          {selected ? (
+            <>
+              <Addresses list={selected.addresses ?? []} />
+              <div className="charts">
+                {(["rx", "tx"] as const).map((key) => {
+                  const label = key === "rx" ? t.receive : t.send;
+                  return (
+                    <Trend
+                      key={key}
+                      format={rate}
+                      max={netMax}
+                      title={label}
+                      heading={
+                        <h3>
+                          <Icon name={key === "rx" ? "down" : "up"} />
+                          {label}
+                          <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
+                        </h3>
+                      }
+                      points={points}
+                      values={points.map((p) => flow(p)?.[key])}
+                    />
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p>{point ? t.noInterfaces : t.collecting}</p>
           )}
-        </div>
-        {selected ? (
-          <>
-            <Addresses list={selected.addresses ?? []} />
-            <div className="charts">
-              {(["rx", "tx"] as const).map((key) => {
-                const label = key === "rx" ? t.receive : t.send;
-                return (
-                  <Trend
-                    key={key}
-                    format={rate}
-                    max={netMax}
-                    title={label}
-                    heading={
-                      <h3>
-                        <Icon name={key === "rx" ? "down" : "up"} />
-                        {label}
-                        <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
-                      </h3>
-                    }
-                    points={points}
-                    values={points.map((p) => flow(p)?.[key])}
-                  />
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <p>{point ? t.noInterfaces : t.collecting}</p>
-        )}
-      </section>
+        </section>
+      </div>
       <section className="panel">
         <div className="heading">
           <h2>{t.storage}</h2>
@@ -460,6 +480,8 @@ export function Overview() {
         ))}
         {storage && !storage.volumes.length && <p>{t.noVolumes}</p>}
       </section>
+      {seesVMs && <VMwareSummary inventory={inventory} />}
+      {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}
     </main>
   );
 }

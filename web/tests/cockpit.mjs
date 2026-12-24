@@ -30,7 +30,7 @@ try {
     }
     return route.continue();
   });
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=components");
   const card = page.locator("main .ck-card");
   await card.getByText("没有检测到 Cockpit").waitFor();
   await card.getByText("sudo apt install --no-install-recommends cockpit cockpit-packagekit cockpit-storaged").waitFor();

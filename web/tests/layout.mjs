@@ -1,5 +1,6 @@
 // Page geometry on every route: the frame owns page padding and block spacing, nothing collides.
 // Starts its own mock vmrest and panel. Needs bin/owohost and bin/mock-vmrest.
+//   node web/tests/layout.mjs [glass]   (the classic interface without it; both can run side by side)
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -14,18 +15,20 @@ import { fillLogin, signInHelper } from "./signin.mjs";
 const bin = (name) =>
   fileURLToPath(new URL("../../bin/" + name, import.meta.url)) +
   (process.platform === "win32" ? ".exe" : "");
+const look = process.argv[2] === "glass" ? "glass" : "classic";
+const port = look === "glass" ? 8813 : 8811;
 const password = randomBytes(12).toString("base64url");
 const data = mkdtempSync(path.join(tmpdir(), "owohost-layout-"));
 const helper = await signInHelper(data, password);
 const servers = [
-  spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", "8811"]),
+  spawn(bin("mock-vmrest"), ["-scenario", "steady", "-port", String(port)]),
   spawn(bin("owohost"), [
-    ..."-source mock -endpoint http://127.0.0.1:8811 -port 8812 -listen 127.0.0.1 -update-check=false".split(" "),
+    ...`-source mock -endpoint http://127.0.0.1:${port} -port ${port + 1} -listen 127.0.0.1 -update-check=false`.split(" "),
     "-data", data, "-admin-socket", helper.socket, "-vm-dir", path.join(data, "vms"),
   ]),
 ];
-const base = "http://127.0.0.1:8812";
-const routes = ["/", "/devices", "/alerts", "/vms", "/networks", "/connections", "/settings", "/cli", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update", "/forwards", "/ddns", "/health", "/processes", "/access"];
+const base = `http://127.0.0.1:${port + 1}`;
+const routes = ["/", "/devices", "/alerts", "/vms", "/networks", "/connections", "/settings", "/settings?part=notices", "/settings?part=components", "/settings?part=danger", "/cli", "/vms/new", "/vms/vm-01", "/vms/vm-02/edit", "/images", "/operations", "/update", "/forwards", "/ddns", "/health", "/processes", "/access"];
 const widths = [390, 768, 1100, 1440, 2000];
 
 /** Runs in the page: every rule the frame promises, as a list of broken ones. */
@@ -82,6 +85,7 @@ try {
     await new Promise((done) => setTimeout(done, 100));
   }
   const page = await browser.newPage({ locale: "zh-CN" });
+  await page.addInitScript((name) => localStorage.setItem("owo-interface", name), look);
   const found = [];
   const check = async (label) => {
     for (const width of widths) {
@@ -106,7 +110,7 @@ try {
     await check(route);
   }
   assert.deepEqual(found, [], "layout problems:\n" + found.join("\n"));
-  console.log(`Frame padding, centring, block spacing, card overflow, form fields and one-line table cells passed on ${routes.length + 1} pages at ${widths.length} widths`);
+  console.log(`${look}: frame padding, centring, block spacing, card overflow, form fields and one-line table cells passed on ${routes.length + 1} pages at ${widths.length} widths`);
 
   // Links switch pages inside the loaded panel; back returns to the last page.
   // On a phone the current page's link comes first in the navigation row, however far along it is.
@@ -144,7 +148,7 @@ try {
   await page.locator("main#update").waitFor();
   await currentFirst("/update (back)");
   assert.equal(await page.evaluate(() => window.loaded), true, "a link reloaded the page");
-  console.log("Navigation switched pages without reloading, back returned, and the current link came first on a phone");
+  console.log(look + ": navigation switched pages without reloading, back returned, and the current link came first on a phone");
 } finally {
   await browser.close();
   for (const server of servers) server.kill();

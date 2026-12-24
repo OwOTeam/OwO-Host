@@ -28,7 +28,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 
 | Page | Path | Content |
 |---|---|---|
-| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of network adapters; "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background) |
+| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of the network adapter you choose (remembered in the browser); "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background) |
 | Devices | `/devices` | USB and PCI/PCIe devices, refreshed every 5 seconds, searchable; devices without a name or permission are marked. On Linux, mount, unmount and safely eject USB sticks and external drives; every page shows a notice when a USB device is plugged in or removed |
 | System health | `/health` | Drive health and temperature, SMART attributes and self-test log of each drive, recent serious system errors, number of unclean shutdowns |
 | System logs | `/logs` | Linux only: SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes, boot history |
@@ -57,9 +57,9 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Storage cleanup | `/cleanup` | Linux only: size of the package cache, unneeded packages, old system logs and crash reports; clean each category after confirming |
 | Nodes | `/peers` | Pair with other OwO! Host panels on the LAN to see their host, GPU, VM and alert status (read only), get an alert when one is unreachable, leave messages for its administrator |
 | Backups | `/backups` | Linux only: the panel's own pre-deploy, update and migration backups and deploy uploads; delete one at a time, with your password each time; the current rollback copy is kept |
-| Settings | `/settings` | Panel title, sign-in entry, listen address and port, vmrest account, VM folders, alert channels and email, buzzer alerts (experimental, Linux only, needs the `pcspkr` module and a motherboard buzzer) |
+| Settings | `/settings` | Five parts. Panel: title and terminal. Notifications: alert channels, email, USB messages, buzzer alerts (experimental, Linux only, needs the `pcspkr` module and a motherboard buzzer). Virtual machines: VM folders. Components: programs some pages need. Danger zone: sign-in entry, listen address and port, vmrest account |
 
-The interface has light, dark and system appearances; on narrow screens the navigation moves to the top.
+The user menu at the top right switches the appearance (light, dark, system), the interface style (Classic: flat, the default; Glass: floating translucent sidebar and top bar) and the language. The first two are remembered in the browser. The sidebar's groups fold; on narrow screens the navigation moves to the top.
 
 ## Language
 
@@ -745,6 +745,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/buzzer.mjs` | A `devpanel.mjs` panel; the API is stubbed, this machine makes no sound |
 | `web/tests/peers.mjs` | A `devpanel.mjs` panel; the API is stubbed, no other panel is contacted |
 | `web/tests/gpu.mjs` | A `devpanel.mjs` panel; host data is stubbed |
+| `web/tests/appearance.mjs` | A `devpanel.mjs` panel; checks both interface styles in light and dark. `node web/tests/layout.mjs glass` checks the layout of Glass |
 | `web/tests/logs.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, local logs are not read |
 | `web/tests/cleanup.mjs` | A `devpanel.mjs` panel; the privileged service is stubbed, this machine is not changed |
 | `web/tests/terminal.mjs` | Starts its own panel with `-terminal` and a temporary home; the local `authorized_keys` is untouched |

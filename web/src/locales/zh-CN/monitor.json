@@ -222,5 +222,6 @@
   "ckNoHelper": "在后台安装需要特权服务：在宿主机上运行 sudo owohostctl admin on。",
   "ckNoApt": "这台主机没有 apt，请按发行版的方式手动安装 Cockpit。",
   "ckConfirmTitle": "安装 Cockpit？",
-  "ckConfirmBody": "特权服务会运行 apt-get update，安装 cockpit、cockpit-packagekit、cockpit-storaged（不装推荐包，以免装入可能接管网络配置的 NetworkManager），再启用 cockpit.socket。Cockpit 会在 9090 端口提供网页控制台，用这台主机的账户登录。安装需要几分钟，期间不影响虚拟机。"
+  "ckConfirmBody": "特权服务会运行 apt-get update，安装 cockpit、cockpit-packagekit、cockpit-storaged（不装推荐包，以免装入可能接管网络配置的 NetworkManager），再启用 cockpit.socket。Cockpit 会在 9090 端口提供网页控制台，用这台主机的账户登录。安装需要几分钟，期间不影响虚拟机。",
+  "hlNeedsHelper": "开启上面说的主机访问管理后，这里会显示系统错误。"
 }

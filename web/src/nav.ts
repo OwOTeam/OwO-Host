@@ -23,6 +23,11 @@ export function usePath() {
   return useSyncExternalStore(subscribe, () => location.pathname);
 }
 
+/** One value of the address's query, such as the part of the settings page; the component redraws when it changes. */
+export function useQuery(name: string) {
+  return useSyncExternalStore(subscribe, () => new URLSearchParams(location.search).get(name));
+}
+
 /** Plain clicks on links to other panel pages open them in place; new tabs, downloads and in-page anchors work as usual. */
 export function followLinks() {
   document.addEventListener("click", (e) => {

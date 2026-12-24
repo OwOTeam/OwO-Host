@@ -165,7 +165,7 @@ code.ddns-existing-ip {
   flex-shrink: 0;
 }
 .ddns-cloud-on {
-  color: #f38020;
+  color: var(--alert);
 }
 .ddns-cloud-off {
   color: var(--muted);

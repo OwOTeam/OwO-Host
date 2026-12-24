@@ -85,6 +85,11 @@ await withPanel(8834, async ({ page, base, password }) => {
   await page.goto(base + "/health");
   await page.getByText("sudo owohostctl admin on").first().waitFor();
   await page.getByText("主机访问服务还是旧版本").waitFor();
+  // The same reason is given once.
+  eventAnswer = { status: 503, json: { error: "agentOff" } };
+  await page.reload();
+  await page.getByText("开启上面说的主机访问管理后").waitFor();
+  assert.equal(await page.getByText("sudo owohostctl admin on").count(), 1);
   drives = { schemaVersion: 1, code: "", installed: false, at: now, disks: [] };
   eventAnswer = { json: { days: 7, events: [], unclean: [] } };
   await page.reload();

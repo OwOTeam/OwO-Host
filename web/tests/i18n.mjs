@@ -14,7 +14,8 @@ try {
   assert.equal(await page.locator("html").getAttribute("lang"), "en");
   const paths = await page.locator("nav.side a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const found = [];
-  for (const path of [...paths, "/vms/new"]) {
+  const parts = ["notices", "vms", "components", "danger"].map((part) => "/settings?part=" + part);
+  for (const path of [...paths, ...parts, "/vms/new"]) {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(new URL(path, base).href);
@@ -41,7 +42,7 @@ try {
   await page.reload();
   await page.getByRole("heading", { level: 1, name: "宿主机概览" }).waitFor();
   assert.deepEqual(errors, [], "errors in the page");
-  console.log(`English shows on ${paths.length + 1} pages, and the language switch is remembered`);
+  console.log(`English shows on ${paths.length + parts.length + 1} pages, and the language switch is remembered`);
 } finally {
   await browser.close();
 }

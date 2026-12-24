@@ -46,7 +46,6 @@
   "navigation": "页面导航",
   "collapseSidebar": "收起侧栏",
   "expandSidebar": "展开侧栏",
-  "navMonitor": "监控",
   "navVirtual": "虚拟化",
   "live": "实时更新",
   "collecting": "正在采集",
@@ -195,7 +194,6 @@
   "famOther": "其他",
   "networks": "虚拟网络",
   "skipNetworks": "跳到虚拟网络",
-  "navAccess": "主机访问",
   "skipAccounts": "跳到主机账户",
   "skipSSHCerts": "跳到 SSH 证书",
   "skipWireGuard": "跳到 WireGuard",
@@ -228,5 +226,14 @@
   "mailPresetAliyun": "阿里企业邮箱",
   "listSeparator": "、",
   "withNote": "{text}（{note}）",
-  "labelValue": "{label}：{value}"
+  "labelValue": "{label}：{value}",
+  "navHost": "宿主机",
+  "navNetwork": "网络",
+  "navAccounts": "账户与安全",
+  "look": "界面",
+  "lookClassic": "经典",
+  "lookGlass": "玻璃",
+  "nicPhysical": "物理网卡",
+  "nicVirtual": "虚拟与其他",
+  "storageDetail": "{path} · 可用 {free} / {total}"
 }

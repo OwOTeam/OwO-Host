@@ -430,5 +430,10 @@
   "needColPackages": "软件包",
   "needVmwareStep1": "到博通支持门户下载，并在那里同意许可。",
   "needVmwareStep2": "在这台主机上安装。",
-  "needVmwareStep3": "在宿主机上依次运行下面两条命令（Linux 上加 sudo）：第一条会问虚拟机目录，第二条引导设置 vmrest 账号："
+  "needVmwareStep3": "在宿主机上依次运行下面两条命令（Linux 上加 sudo）：第一条会问虚拟机目录，第二条引导设置 vmrest 账号：",
+  "setParts": "设置分类",
+  "setPartPanel": "面板",
+  "setPartNotices": "通知",
+  "setPartVMs": "虚拟机",
+  "setPartComponents": "组件"
 }

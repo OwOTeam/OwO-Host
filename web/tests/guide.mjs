@@ -5,7 +5,7 @@ import path from "node:path";
 import { accessible, shots, withPanel } from "./fixture.mjs";
 import { fillLogin } from "./signin.mjs";
 
-const basic = ["宿主机概览", "设备", "告警", "系统健康", "虚拟机", "操作记录", "设置", "软件更新"];
+const basic = ["宿主机概览", "告警", "设备", "系统健康", "虚拟机", "操作记录", "设置", "软件更新"];
 
 await withPanel(
   8846,
@@ -78,9 +78,9 @@ await withPanel(
     assert(items.includes("重启") && items.includes("控制台"), String(items));
     for (const hidden of ["强制关机", "挂起", "暂停", "快照"]) assert(!items.some((i) => i.includes(hidden)), `${hidden}: ${items}`);
     await page.keyboard.press("Escape");
-    await page.goto(base + "/settings");
+    await page.goto(base + "/settings?part=danger");
     await page.getByText("只在“完整”等级里显示").waitFor();
-    assert.equal(await page.getByRole("heading", { name: "危险区域" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "监听地址" }).count(), 0);
 
     // A page above the level explains itself and can be shown for now.
     await page.goto(base + "/forwards");
@@ -116,7 +116,7 @@ await withPanel(
     assert((await links()).includes("访问控制"));
     assert.equal(await page.getByRole("button", { name: /个功能未显示/ }).count(), 0);
     await page.goto(base + "/settings");
-    await page.getByRole("heading", { name: "危险区域" }).waitFor();
+    await page.getByRole("link", { name: "危险区域" }).click();
     await page.getByRole("heading", { name: "监听地址" }).first().waitFor();
     const other = await (await page.context().browser().newContext({ locale: "zh-CN" })).newPage();
     await other.goto(base + "/");

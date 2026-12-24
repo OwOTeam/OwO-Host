@@ -63,7 +63,7 @@
   gap: 2px;
   height: 8px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--fine);
 }
 .vm-space-bar span {
   min-width: 3px;
@@ -96,7 +96,7 @@
 .vm-space-key {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--fine);
 }
 .vm-compare td a {
   color: var(--text);

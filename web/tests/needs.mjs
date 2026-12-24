@@ -65,7 +65,7 @@ try {
   await nav.getByRole("link", { name: "WireGuard" }).waitFor();
   await page.locator("main .meters").first().waitFor();
   assert.equal(await notice.count(), 0);
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=components");
   const vmware = page.locator("main .need-list tr", { hasText: "VMware Workstation（可选）" });
   await vmware.getByText("未安装，已忽略提醒").waitFor();
   assert.equal(await vmware.locator(".pill.hold").count(), 0, "an optional component is no warning");
@@ -99,7 +99,7 @@ try {
   assert.deepEqual(installs, ["wireguard"]);
 
   // Settings lists every one; the vmrest account card goes with Workstation.
-  await page.goto(base + "/settings");
+  await page.goto(base + "/settings?part=components");
   const card = page.locator("main .need-list");
   await card.getByRole("cell", { name: "VMware Workstation" }).waitFor();
   assert.equal(await card.locator("tr", { hasText: "WireGuard" }).getByText("已安装").count(), 1);
@@ -107,7 +107,7 @@ try {
   await card.locator("tr", { hasText: "VMware" }).getByRole("link", { name: "查看安装方法" }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "vmrest 账号" }).count(), 0);
 
-  for (const path of ["/settings", "/vms"]) {
+  for (const path of ["/settings?part=components", "/vms"]) {
     await page.goto(base + path);
     await page.locator(path === "/vms" ? "main .need-body" : "main .need-list").waitFor();
     for (const theme of ["light", "dark"]) {
