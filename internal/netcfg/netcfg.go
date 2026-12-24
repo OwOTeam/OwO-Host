@@ -79,6 +79,9 @@ type Address struct {
 	Virtual bool `json:"-"`
 }
 
+// Virtual reports whether an adapter exists only inside this host: VMware's, Docker's, VPNs, bridges.
+func Virtual(name string) bool { return virtual(name) }
+
 // LAN reports whether other computers can reach the address.
 func (a Address) LAN() bool { return !a.Virtual && !net.ParseIP(a.IP).IsLoopback() }
 

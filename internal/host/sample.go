@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"owohost/internal/netcfg"
+
 	"github.com/shirou/gopsutil/v4/cpu"
 	system "github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/mem"
@@ -47,6 +49,7 @@ type Interface struct {
 	Name      string   `json:"name"`
 	Up        bool     `json:"up"`
 	Loopback  bool     `json:"loopback"`
+	Virtual   bool     `json:"virtual"` // not a network card: VMware, Docker, VPNs, bridges
 	Addresses []string `json:"addresses"`
 }
 type Point struct {
@@ -101,7 +104,7 @@ func (s *Sampler) Read(ctx context.Context) (Point, []Interface) {
 	interfaces := make([]Interface, 0, len(links))
 	now := time.Now()
 	for _, link := range links {
-		item := Interface{Name: link.Name, Up: link.Flags&net.FlagRunning != 0, Loopback: link.Flags&net.FlagLoopback != 0}
+		item := Interface{Name: link.Name, Up: link.Flags&net.FlagRunning != 0, Loopback: link.Flags&net.FlagLoopback != 0, Virtual: netcfg.Virtual(link.Name)}
 		addrs, _ := link.Addrs()
 		for _, addr := range addrs {
 			item.Addresses = append(item.Addresses, addr.String())
