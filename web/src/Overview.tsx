@@ -343,12 +343,18 @@ export function Overview() {
         ))}
         <Meter
           label={t.network}
-          value={traffic ? bytes(traffic.rx) + "/s" : "—"}
-          detail={
-            selected
-              ? selected.name + " · " + t.receive + (traffic ? " · " + t.send + " " + bytes(traffic.tx) + "/s" : "")
-              : t.waitSample
+          value={
+            traffic
+              ? (["rx", "tx"] as const).map((key) => (
+                  <span key={key} className={"flow " + key}>
+                    <Icon name={key === "rx" ? "down" : "up"} />
+                    <span className="sr-only">{key === "rx" ? t.receive : t.send} </span>
+                    {bytes(traffic[key])}/s
+                  </span>
+                ))
+              : "—"
           }
+          detail={selected?.name ?? t.waitSample}
         />
       </div>
       <div className="ov-trends">
@@ -425,6 +431,7 @@ export function Overview() {
                   return (
                     <Trend
                       key={key}
+                      className={key}
                       format={rate}
                       max={netMax}
                       title={label}

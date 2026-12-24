@@ -65,6 +65,8 @@
   /* Virtual machines' own figures; the host's keep the brand colour. */
   --vm: light-dark(#6d3fc4, #cbb2ff);
   --vm-bg: light-dark(#f3ecfb, #3a2f52);
+  /* What a network adapter sends; what it receives keeps the brand colour. */
+  --sent: light-dark(#0b7077, #7fd6d0);
   /* Behind a QR code, which scanners want on white in both themes. */
   --paper: #fff;
   --scrim: rgb(0 0 0 / 0.45);

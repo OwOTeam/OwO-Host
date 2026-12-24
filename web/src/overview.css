@@ -182,3 +182,27 @@
     padding-inline: var(--s5);
   }
 }
+/* Received and sent: an arrow and a colour each, the same in the figure and in the charts. */
+.overview .flow {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-l);
+}
+.overview .flow .icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.overview :is(.flow.rx, .trend.rx h3 .icon) {
+  color: var(--primary);
+}
+.overview :is(.flow.tx, .trend.tx h3 .icon) {
+  color: var(--sent);
+}
+.overview .trend.tx .series {
+  stroke: var(--sent);
+}
+.overview .trend.tx .area {
+  fill: var(--sent);
+}

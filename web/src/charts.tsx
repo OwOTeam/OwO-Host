@@ -11,6 +11,7 @@ export function Trend({
   max = 100,
   format = percent,
   heading,
+  className = "",
 }: {
   title: string;
   points: { at: string }[];
@@ -20,6 +21,7 @@ export function Trend({
   format?: (value: number) => string;
   /** Replaces the title when the caller shows the current value itself; title stays the accessible name. */
   heading?: ReactNode;
+  className?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const last = points.at(-1);
@@ -65,7 +67,7 @@ export function Trend({
       ? WIDTH + (Date.parse(points[hover].at) - end) / 1000
       : null;
   return (
-    <div className="trend">
+    <div className={"trend " + className}>
       <div className="trend-head">
         {heading ?? <h3>{title}</h3>}
         <small className="readout">
@@ -122,7 +124,7 @@ export function Meter({
   heading: Heading = "h2",
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   detail: string;
   ratio?: number | null;
   level?: string;

@@ -88,8 +88,10 @@ try {
     });
     const shows = async (name, rx, tx) => {
       const meter = page.locator(".meters > div", { hasText: "网络" });
-      await meter.getByText(`${name} · 接收 · 发送 ${tx}`, { exact: true }).waitFor();
-      assert.equal(await meter.locator("strong").innerText(), rx);
+      await meter.getByText(name, { exact: true }).waitFor();
+      const flows = await meter.locator(".flow").evaluateAll((all) => all.map((el) => [el.textContent, getComputedStyle(el).color]));
+      assert.deepEqual(flows.map(([text]) => text), ["接收 " + rx, "发送 " + tx]);
+      assert.notEqual(flows[0][1], flows[1][1], "received and sent differ in colour");
       assert.equal(await page.getByLabel("网卡").inputValue(), name);
       assert.deepEqual(await page.locator(".trend-head h3 strong").allInnerTexts(), [rx, tx]);
     };
