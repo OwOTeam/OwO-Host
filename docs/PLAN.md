@@ -231,7 +231,7 @@ Design in [DESIGN.md](DESIGN.md#vm-web-console-fr-063).
 
 2026-12-17 implementation and automated acceptance: Go tests (with race detector), `go vet` (Linux and Windows), frontend type check/build, CSS scoping and `npm audit` passed; added `console.mjs`, added toggle assertions to `manage.mjs`, and `layout`, `ops`, `browser`, `power`, `usage` all passed. Local throwaway VM results in [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#web-console-2026-12-17-local-ubuntu-workstation-2600).
 
-2026-12-25: the console got "Send keys", "Paste text" and keyboard lock in full screen (M80, FR-087); the browser test and a throwaway VM passed. A shared clipboard is not possible: VMware's VNC does not carry it.
+2026-12-25: the console got "Send keys", "Paste text" and keyboard lock in full screen (M80, FR-087); the browser test and a throwaway VM passed. Released in v0.22.0. Still to confirm on a real host: keyboard lock in full screen, the Win combinations, and Windows. A shared clipboard is not possible: VMware's VNC does not carry it.
 
 2026-12-25: the mouse did not work in the Windows guests tried. Fixed (the page announces the pointer-type encoding, the console brings its mouse, older VMs can be given it) and checked with the real console page on a throwaway VM, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#console-mouse-2026-12-25). An installed Windows 11 desktop passed with the installed panel. Still to do: a Linux desktop guest, a guest with VMware Tools, a Windows host.
 
@@ -430,6 +430,7 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 | M77 Safer defaults | FR-085, NFR-09, NFR-10 | Groups as good as root and the panel's own account only for those who may, fingerprints compared before pairing, limits on connections, forwards, uploads and terminals. Go tests for every rule and the browser tests; then a look on a real host |
 | M78 Second security round | FR-044, FR-045, FR-059, FR-085, NFR-10 | What happens at the same time or after rights were taken, and tests from outside; every fix reviewed by someone who did not write it. Go tests that fail without the fix, and the browser tests; then a look on a real host |
 | M79 VMs without VMware Tools | FR-086 | No silent power cut and no hang on shutdown, a stuck VM can be released, suspended at host shutdown. Unit, API and browser tests; temporary VMs |
+| M80 Console keys and text | FR-087 | Send keys menu, paste text typed key by key, keyboard lock in full screen. Browser test; a throwaway VM |
 
 2026-12-25: M74 and M75 implemented; Go and browser tests passed with Chrome on a Linux development machine, with stand-ins for forwards, services, lights, wake packets and the data of the view-only cards. Released with v0.19.0. Still to do: a real phone, a touchpad, Safari, a screen reader, and all these cards on a real host.
 
@@ -439,4 +440,4 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 
 2026-12-25: M78 is implemented; the Go and browser tests pass on a Linux development machine, and someone who did not write the fixes reviewed them twice, the last time without a new finding of medium or higher. Released with v0.21.1. Still to confirm on a real host: changing accounts and certificates, the firewall and the listening settings, and Windows.
 
-2026-12-25: M79 is implemented; the Go tests and the browser smoke test pass, and temporary VMs are recorded in WORKSTATION-VALIDATION. Not released. Still to confirm on a real host: a VM with Tools shuts down and restarts, "Release" from the panel, suspend at a real host shutdown, and Windows.
+2026-12-25: M79 is implemented; the Go tests and the browser smoke test pass, and temporary VMs are recorded in WORKSTATION-VALIDATION. Released in v0.22.0. Still to confirm on a real host: a VM with Tools shuts down and restarts, "Release" from the panel, suspend at a real host shutdown, and Windows.

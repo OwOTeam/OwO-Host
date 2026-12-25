@@ -4,6 +4,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Added
+
+- The console has "Send keys" (Win, Alt+Tab and other combinations the computer or browser keeps) and "Paste text" (typed into the VM key by key, without VMware Tools). In Chrome and Edge, full screen lets you press those keys directly.
+
 ### Changed
 
 - While VMware Tools is not running in a guest, the panel no longer shuts it down or restarts it; the page says why and offers the console, installing the Tools or a force off, and a scheduled task is recorded as failed. Before, a shutdown cut the power and reported success.
@@ -11,7 +15,6 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - Turning on "Web console" also sets up the mouse the console needs, adding a USB 2.0 controller if the VM has none.
 - A VM whose console was set up earlier says that it lacks these settings; while it is off, "Add mouse settings" on its console or details page adds them.
 - The console shows a dot where the guest gives no pointer shape, so the pointer no longer vanishes over the picture.
-- The console has "Send keys" (Win, Alt+Tab and other combinations the computer or browser keeps) and "Paste text" (typed into the VM key by key, without VMware Tools). In Chrome and Edge, full screen lets you press those keys directly.
 
 ### Fixed
 
