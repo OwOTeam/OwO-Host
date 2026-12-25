@@ -16,22 +16,33 @@ import (
 // session: a peer proves itself with its token, and pairing with a one-time code.
 const peerPrefix = "/peer/"
 
+// noted bounds what a paired panel can write into the operation history: messages, and switching or
+// copying an overview. People do these by hand and stay far below it.
+func noted() *peer.Limit { return peer.NewLimit(30, 20*time.Second) }
+
+// slowDown answers a paired panel that asks too often.
+func slowDown(w http.ResponseWriter) {
+	reply(w, http.StatusTooManyRequests, map[string]string{"error": "tooFast"})
+}
+
 // RegisterPeers serves both sides: /peer/v1 for other panels, /api/v1/peers for the page.
 func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found *peer.Discovery, record *journal.Journal) {
 	caller := func(w http.ResponseWriter, r *http.Request) (peer.Peer, bool) {
 		return peerCaller(store, w, r)
 	}
+	messages := noted()
 	mux.HandleFunc("POST /peer/v1/pair", func(w http.ResponseWriter, r *http.Request) {
 		// Without a code waiting there is nothing to pair with: answer like an empty server, so a
-		// scan does not learn that a panel is here.
-		if active, _ := store.CodeActive(time.Now().UTC()); !active {
+		// scan does not learn that a panel is here. The same goes for a web page's request, which
+		// must not use up the tries; a panel sends neither header.
+		active, _ := store.CodeActive(time.Now().UTC())
+		if !active || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
 			http.NotFound(w, r)
 			return
 		}
 		var req peer.PairRequest
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req) != nil {
-			http.NotFound(w, r)
-			return
+			req = peer.PairRequest{} // counts as a try like any other request without a code
 		}
 		answer, p, err := store.Accept(time.Now().UTC(), req)
 		result := "ok"
@@ -44,7 +55,7 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 			slog.Error("peer save", "error", err)
 			result = "saveFailed"
 		}
-		// Every try is journaled: a run of wrong codes is someone guessing.
+		// Every try is journaled: a run of wrong codes is someone guessing. The code allows five.
 		record.Add(journal.Entry{Client: clientAddress(r), User: "peer", Kind: "peer", VM: req.Name, Action: "pairRequest", Detail: peer.Origin(req.URL), Result: result})
 		if result != "ok" {
 			status := http.StatusForbidden
@@ -65,6 +76,10 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 	mux.HandleFunc("POST /peer/v1/messages", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := caller(w, r)
 		if !ok {
+			return
+		}
+		if !messages.Take(p.ID, time.Now()) {
+			slowDown(w)
 			return
 		}
 		var m peer.IncomingMessage
@@ -197,6 +212,8 @@ func peerCode(err error) string {
 	case errors.Is(err, peer.ErrUnreached):
 		slog.Warn("peer unreachable", "error", err)
 		return "unreachable"
+	case errors.Is(err, peer.ErrTooFast):
+		return "tooFast"
 	case errors.Is(err, peer.ErrRefused):
 		slog.Warn("peer refused", "error", err)
 		return "refused"
@@ -220,6 +237,8 @@ func peerStatus(code string) int {
 		return http.StatusNotFound
 	case "certChanged":
 		return http.StatusConflict
+	case "tooFast":
+		return http.StatusTooManyRequests
 	case "unreachable", "refused":
 		return http.StatusBadGateway
 	}

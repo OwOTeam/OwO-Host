@@ -39,6 +39,8 @@ func NewOverviewSync(store *overview.Store, peers *peer.Store, accounts auth.Ver
 				return answer, overview.ErrNoAccount
 			case errors.As(err, &refusal) && refusal.Code == "notLinked":
 				return answer, overview.ErrNotLinked
+			case errors.Is(err, peer.ErrTooFast):
+				return answer, overview.ErrTooFast
 			case errors.As(err, &refusal) && refusal.Code == "syncInvalid":
 				return answer, overview.ErrForeign
 			case errors.As(err, &refusal) && refusal.Status == http.StatusNotFound:
@@ -207,15 +209,24 @@ func RegisterOverview(mux *http.ServeMux, sync *overview.Sync, peers *peer.Store
 		answer(w, r, page, err)
 	})
 
-	// The other panel's side.
+	// The other panel's side. Linked panels ask every 30 seconds and after each change.
+	requests, changes := peer.NewLimit(60, time.Second/2), noted()
 	mux.HandleFunc("POST "+peerOverview, func(w http.ResponseWriter, r *http.Request) {
 		p, ok := peerCaller(peers, w, r)
 		if !ok {
 			return
 		}
+		if !requests.Take(p.ID, time.Now()) {
+			slowDown(w)
+			return
+		}
 		var req overview.Request
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req) != nil {
 			fail(w, overview.ErrForeign, nil)
+			return
+		}
+		if req.Op != "read" && req.Op != "exchange" && !changes.Take(p.ID, time.Now()) {
+			slowDown(w)
 			return
 		}
 		parts, err := sync.Answer(r.Context(), overview.Node{ID: p.ID, Name: p.Name}, req)

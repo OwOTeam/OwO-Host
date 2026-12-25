@@ -436,5 +436,6 @@
   "setPartNotices": "通知",
   "setPartVMs": "虚拟机",
   "setPartComponents": "组件",
-  "placeHintView": "新建和克隆时可以选任一硬盘，每块盘上用下面的文件夹。只有超级管理员能更改文件夹。"
+  "placeHintView": "新建和克隆时可以选任一硬盘，每块盘上用下面的文件夹。只有超级管理员能更改文件夹。",
+  "prErrTooFast": "短时间内发给对方面板的请求太多，请过一分钟再试。"
 }

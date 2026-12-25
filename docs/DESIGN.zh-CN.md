@@ -1158,7 +1158,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |项|做法|
 |---|---|
 |前提|面板监听局域网地址并启用 HTTPS（自签证书）；只听本机时互联关闭|
-|配对码|A 的管理员（再次输入密码）生成 8 位配对码，10 分钟有效、只能用一次，猜错 5 次作废；B 的管理员输入 A 的地址和配对码。每次配对请求都写入操作记录|
+|配对码|A 的管理员（再次输入密码）生成 8 位配对码，10 分钟有效、只能用一次，被拒绝 5 次（配对码不对或请求不完整都算）就作废；网页发来的请求不理会，也不计数；B 的管理员输入 A 的地址和配对码。每次配对请求都写入操作记录|
 |证书|B 连 A 时记下 A 的证书指纹（SHA-256），A 从请求里记下 B 自报的指纹。第一次调用成功后再记下对方公钥的哈希（`publicKey`），之后核对的是公钥。监听地址或 `-host` 域名增加时，自签证书用原来的 `key.pem` 重新生成，配对不受影响。以前的配对在第一次调用成功时补记公钥；配对协议不变。“本面板”卡片显示完整指纹，供人工核对|
 |证书变更|密钥不同的证书不受信任：不向它发送令牌，节点立即显示“证书已变更”而不是“失联”，并触发警告级告警 `peer:<id>:cert`。卡片上可选“接受新证书”或“取消配对”。接受时显示完整的新旧指纹，每次都要输入密码（不适用 5 分钟免密），只接受页面上显示过的那个指纹，接受后立即读取一次状态。双方各自接受|
 |令牌|双方各发一个 32 字节随机令牌给对方，只存对方令牌的哈希；对方调用时带 `Authorization: Bearer`|
@@ -1175,7 +1175,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |---|---|
 |`POST /peer/v1/pair`|`{"code","name","url","fingerprint","token"}` → `{"name","token"}`；配对码错误 403；没有等待中的配对码时 404，和别的路径一样不暴露面板|
 |`GET /peer/v1/status`|只读摘要|
-|`POST /peer/v1/messages`|`{"from","text"}`|
+|`POST /peer/v1/messages`|`{"from","text"}`；每个面板可连发 30 条，之后每 20 秒 1 条，超出回 429 `tooFast`|
 |`DELETE /peer/v1/pair`|对方取消了配对|
 |`POST /peer/v1/overview`|读取或交换某个管理员的概览（FR-084）|
 
@@ -1528,9 +1528,9 @@ DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应�
 |`DELETE /api/v1/overview/sync/{id}`|两边都停止；对方离线时，它下次交换时得知|
 |`POST /api/v1/overview/sync/{id}`|`{"look","devices","to"}`：复制一次，`to` 为真时复制到对方|
 |`POST /api/v1/overview/undo`|换回被替换的布局|
-|`POST /peer/v1/overview`|`{"op","account","link","parts"}`，`op` 为 `read`、`link`、`exchange`、`copy`、`unlink`；返回概览的各部分|
+|`POST /peer/v1/overview`|`{"op","account","link","parts"}`，`op` 为 `read`、`link`、`exchange`、`copy`、`unlink`；返回概览的各部分。每个面板可连发 60 次，之后每秒 2 次；其中写操作记录的 `link`、`copy`、`unlink` 另限连发 30 次，之后每 20 秒 1 次；超出回 429 `tooFast`|
 
-错误码：`noAccount`、`notLinked`、`outdated`（对方返回 404）、`unreached`、`notFound`、`syncInvalid`、`differs`、`saveFailed`。打开、关闭和复制写进两边的操作记录，定时交换不写。不改动主机，所以不要求再次输入密码。
+错误码：`noAccount`、`notLinked`、`outdated`（对方返回 404）、`unreached`、`notFound`、`syncInvalid`、`tooFast`、`differs`、`saveFailed`。打开、关闭和复制写进两边的操作记录，定时交换不写。不改动主机，所以不要求再次输入密码。
 
 ## Windows 11 自动安装（FR-080）
 

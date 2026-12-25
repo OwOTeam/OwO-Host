@@ -58,6 +58,7 @@ const problems: Record<string, string> = {
   noAccount: t.ovSyncNoAccount,
   outdated: t.ovSyncOutdated,
   unreached: t.ovSyncUnreached,
+  tooFast: t.prErrTooFast,
   notFound: t.prErrGone,
   syncInvalid: t.opSyncInvalid,
 };

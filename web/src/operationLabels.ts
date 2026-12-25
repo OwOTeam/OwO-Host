@@ -209,6 +209,7 @@ export const ownResults: Record<string, Record<string, string>> = {
     samePanel: t.prErrSame,
     unreachable: t.prErrUnreachable,
     refused: t.prErrRefused,
+    tooFast: t.prErrTooFast,
     certChanged: t.prErrChanged,
     notFound: t.prErrGone,
     noAccount: t.opSyncNoAccount,

@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"errors"
 	"io"
 	"math/big"
 	"net"
@@ -228,6 +229,92 @@ func TestPairingCodeGivesUpAfterFiveWrongGuesses(t *testing.T) {
 	}
 	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`)
 	b.do(t, 400, "samePanel", "POST", "/api/v1/peers", `{"url":"`+b.server.URL+`","code":"X"}`)
+}
+
+// refusedPairings sends pairing requests that carry no code, and says how many the panel answered
+// as pairing requests and how many entries they left.
+func refusedPairings(t *testing.T, p *panel, body string, header http.Header) (answered, entries int) {
+	t.Helper()
+	outside := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	for range 50 {
+		req, _ := http.NewRequest("POST", p.server.URL+"/peer/v1/pair", strings.NewReader(body))
+		req.Header = header.Clone()
+		res, err := outside.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			answered++
+		}
+	}
+	for _, e := range p.record.Recent("", 500) {
+		if e.Action == "pairRequest" {
+			entries++
+		}
+	}
+	return answered, entries
+}
+
+// Whatever a request without the code looks like, five of them end the pairing, and with it what they
+// can write into the operation history.
+func TestIncompletePairingRequestsUseUpTheCodeToo(t *testing.T) {
+	for _, body := range []string{"{}", "not json", `{"code":"AAAAAAAA","name":"x"}`} {
+		p := newPanel(t, "t200")
+		p.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+		if answered, entries := refusedPairings(t, p, body, http.Header{}); answered != 5 || entries != 5 {
+			t.Errorf("%s: %d answered, %d entries", body, answered, entries)
+		}
+		p.do(t, 200, `"codeActive":false`, "GET", "/api/v1/peers", "")
+	}
+}
+
+// A web page open in someone's browser cannot use up the tries.
+func TestAWebPageCannotEndThePairing(t *testing.T) {
+	p := newPanel(t, "t200")
+	p.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+	for _, header := range []http.Header{{"Origin": {"https://elsewhere.example"}}, {"Sec-Fetch-Site": {"cross-site"}}} {
+		if answered, entries := refusedPairings(t, p, "{}", header); answered != 0 || entries != 0 {
+			t.Errorf("%v: %d answered, %d entries", header, answered, entries)
+		}
+	}
+	p.do(t, 200, `"codeActive":true`, "GET", "/api/v1/peers", "")
+}
+
+// A paired panel has room for what people do, not for filling the history.
+func TestAPairedPanelIsSlowedDown(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	b.record.Add(journal.Entry{Client: "10.0.0.9", User: "mallory", Kind: "login", Result: "wrongPassword"})
+	id := onlyPeer(t, a).ID
+	ask := func(times int, path string, body map[string]any) (passed int) {
+		for range times {
+			switch err := a.store.Ask(context.Background(), id, path, body, nil); {
+			case err == nil:
+				passed++
+			case !errors.Is(err, peer.ErrTooFast):
+				t.Fatal(err)
+			}
+		}
+		return passed
+	}
+	if n := ask(60, "/peer/v1/messages", map[string]any{"from": "alice", "text": "hi"}); n < 30 || n > 35 {
+		t.Errorf("%d of 60 messages passed", n)
+	}
+	a.do(t, 429, "tooFast", "POST", "/api/v1/peers/"+id+"/messages", `{"text":"one more"}`)
+	if n := ask(60, "/peer/v1/overview", map[string]any{"op": "copy", "account": "alice"}); n < 30 || n > 35 {
+		t.Errorf("%d of 60 copies passed", n)
+	}
+	if n := ask(100, "/peer/v1/overview", map[string]any{"op": "read", "account": "alice"}); n == 0 || n == 100 {
+		t.Errorf("%d of 100 reads passed", n)
+	}
+	kept := false
+	for _, e := range b.record.Recent("", 500) {
+		kept = kept || e.User == "mallory"
+	}
+	if !kept {
+		t.Error("the history lost an earlier entry")
+	}
 }
 
 // pairPanels pairs b with a and reads both statuses once.

@@ -436,5 +436,6 @@
   "setPartNotices": "Notifications",
   "setPartVMs": "Virtual machines",
   "setPartComponents": "Components",
-  "placeHintView": "New VMs and clones can go on any disk, in the folder below. Only a super administrator can change the folders."
+  "placeHintView": "New VMs and clones can go on any disk, in the folder below. Only a super administrator can change the folders.",
+  "prErrTooFast": "The other panel got too many requests in a short time. Wait a minute and try again."
 }

@@ -122,6 +122,7 @@ var (
 	ErrSelf      = errors.New("this is the same panel")
 	ErrUnreached = errors.New("the other panel did not answer")
 	ErrRefused   = errors.New("the other panel refused")
+	ErrTooFast   = errors.New("the other panel takes no more for now")
 	ErrPaired    = errors.New("already paired")
 	ErrChanged   = errors.New("the other panel shows another certificate")
 )
@@ -292,24 +293,27 @@ type PairReply struct {
 	Token string `json:"token"`
 }
 
-// Accept handles a pairing request from another panel. A code works once; five wrong guesses
-// void it.
+// Accept handles a pairing request from another panel. A code works once; five refused requests,
+// incomplete ones included, void it.
 func (s *Store) Accept(now time.Time, req PairRequest) (PairReply, Peer, error) {
-	address := Origin(req.URL)
-	if !validName(req.Name) || address == "" || len(req.Fingerprint) != 64 || len(req.Token) < 32 {
-		return PairReply{}, Peer{}, ErrInvalid
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.code
 	if c == nil || now.After(c.until) {
 		return PairReply{}, Peer{}, ErrCode
 	}
-	if subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(req.Code))), []byte(c.value)) != 1 {
+	refuse := func(err error) (PairReply, Peer, error) {
 		if c.attempts++; c.attempts >= codeAttempts {
 			s.code = nil
 		}
-		return PairReply{}, Peer{}, ErrCode
+		return PairReply{}, Peer{}, err
+	}
+	address := Origin(req.URL)
+	if !validName(req.Name) || address == "" || len(req.Fingerprint) != 64 || len(req.Token) < 32 {
+		return refuse(ErrInvalid)
+	}
+	if subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(req.Code))), []byte(c.value)) != 1 {
+		return refuse(ErrCode)
 	}
 	s.code = nil
 	if _, own := s.opt.Self(); req.Fingerprint == own {
@@ -472,8 +476,10 @@ type Refusal struct {
 	Code   string // the reason the panel gave, if any
 }
 
-func (r *Refusal) Error() string        { return fmt.Sprintf("%v: HTTP %d %s", ErrRefused, r.Status, r.Code) }
-func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+func (r *Refusal) Error() string { return fmt.Sprintf("%v: HTTP %d %s", ErrRefused, r.Status, r.Code) }
+func (r *Refusal) Is(target error) bool {
+	return target == ErrRefused || target == ErrTooFast && r.Status == http.StatusTooManyRequests
+}
 
 // Ask posts body to one of a peer's routes and reads its answer into out.
 func (s *Store) Ask(ctx context.Context, id, path string, body, out any) error {

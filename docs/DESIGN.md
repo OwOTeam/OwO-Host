@@ -1156,7 +1156,7 @@ Decisions: read-only (the host cannot be changed from the other panel; click "Op
 | Item | Design |
 |---|---|
 | Prerequisite | Panel listens on a LAN address with HTTPS enabled (self-signed cert); interconnect is disabled when listening loopback-only. |
-| Pairing code | Host A admin (with elevation) generates an 8-char pairing code valid 10 minutes, single-use, invalidated after 5 wrong guesses; Host B admin enters A's URL and code. Every pairing attempt logs to operation history. |
+| Pairing code | Host A admin (with elevation) generates an 8-char pairing code valid 10 minutes, single-use, invalidated after 5 refused requests (a wrong code or an incomplete request); requests from a web page are ignored and not counted; Host B admin enters A's URL and code. Every pairing attempt logs to operation history. |
 | Certificates | B pins A's cert SHA-256 fingerprint on connect, and A pins B's self-reported fingerprint from the request. The first successful call also records the hash of the peer's public key (`publicKey`), and from then on the key is what is compared. The self-signed cert is regenerated with the same `key.pem` when a listen address or `-host` name is added, so the pairing survives. Pairings from before this rule record the key on their first successful call; the pairing protocol is unchanged. This panel's card shows its full fingerprint for manual verification. |
 | New certificate | A cert with another key is not trusted: no token is sent, the node shows "Certificate changed" at once instead of "Unreachable", and the warning alert `peer:<id>:cert` is raised. The card offers "Accept new certificate" or "Unpair". Accepting shows the old and new fingerprints in full, asks for the password every time (the 5-minute elevation does not apply), takes only the fingerprint that was shown, and polls the node right away. Each side accepts for itself. |
 | Tokens | Each side issues a 32-byte random token to the other and stores only a hash of the peer's token; requests send `Authorization: Bearer`. |
@@ -1173,7 +1173,7 @@ Decisions: read-only (the host cannot be changed from the other panel; click "Op
 |---|---|
 | `POST /peer/v1/pair` | `{"code","name","url","fingerprint","token"}` → `{"name","token"}`; wrong code 403; 404 when no active pairing code |
 | `GET /peer/v1/status` | Read-only summary |
-| `POST /peer/v1/messages` | `{"from","text"}` |
+| `POST /peer/v1/messages` | `{"from","text"}`; each panel may send 30 at once, then one every 20 s; beyond that 429 `tooFast` |
 | `DELETE /peer/v1/pair` | Peer unpaired |
 | `POST /peer/v1/overview` | Reads or exchanges an administrator's overview (FR-084) |
 
@@ -1526,9 +1526,9 @@ Only for the signed-in account itself; any signed-in account may use it, protect
 | `DELETE /api/v1/overview/sync/{id}` | Ends it on both panels; one that is away learns it at its next exchange |
 | `POST /api/v1/overview/sync/{id}` | `{"look","devices","to"}`: copies once, to the node if `to` |
 | `POST /api/v1/overview/undo` | Brings the replaced layout back |
-| `POST /peer/v1/overview` | `{"op","account","link","parts"}` with `op` `read`, `link`, `exchange`, `copy` or `unlink`; answers with the parts of the page |
+| `POST /peer/v1/overview` | `{"op","account","link","parts"}` with `op` `read`, `link`, `exchange`, `copy` or `unlink`; answers with the parts of the page. Each panel may ask 60 times at once, then twice a second; `link`, `copy` and `unlink`, which the operation history records, 30 times at once, then once every 20 s; beyond that 429 `tooFast` |
 
-Error codes: `noAccount`, `notLinked`, `outdated` (the other panel answers 404), `unreached`, `notFound`, `syncInvalid`, `differs`, `saveFailed`. Switching on and off and copying are in the operation history of both panels; regular exchanges are not. No password is asked again, as nothing on the host changes.
+Error codes: `noAccount`, `notLinked`, `outdated` (the other panel answers 404), `unreached`, `notFound`, `syncInvalid`, `tooFast`, `differs`, `saveFailed`. Switching on and off and copying are in the operation history of both panels; regular exchanges are not. No password is asked again, as nothing on the host changes.
 
 ## Unattended Windows 11 (FR-080)
 

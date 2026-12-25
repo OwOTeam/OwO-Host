@@ -55,6 +55,7 @@ var (
 	ErrNotLinked = errors.New("the panels do not keep this page the same")
 	ErrOutdated  = errors.New("the other panel is too old for this")
 	ErrUnreached = errors.New("the other panel did not answer")
+	ErrTooFast   = errors.New("the other panel takes no more for now")
 	ErrNoNode    = errors.New("no such paired panel")
 	ErrForeign   = errors.New("the other panel sent something this one does not understand")
 	ErrDiffers   = errors.New("the pages differ and nobody said which to keep")
@@ -114,6 +115,8 @@ func Code(err error) string {
 		return "differs"
 	case errors.Is(err, ErrUnreached):
 		return "unreached"
+	case errors.Is(err, ErrTooFast):
+		return "tooFast"
 	case errors.Is(err, ErrNoNode):
 		return "notFound"
 	case errors.Is(err, ErrForeign):

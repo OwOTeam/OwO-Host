@@ -61,6 +61,7 @@ const errors = {
   samePanel: t.prErrSame,
   unreachable: t.prErrUnreachable,
   refused: t.prErrRefused,
+  tooFast: t.prErrTooFast,
   certChanged: t.prErrChanged,
   notFound: t.prErrGone,
   peersOff: t.prOff,
