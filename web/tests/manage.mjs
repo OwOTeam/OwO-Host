@@ -78,6 +78,11 @@ try {
   await page.locator(".toasts").getByText("同名对象已存在").waitFor();
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("notes.txt"));
   await page.locator(".toasts").getByText("名称不可用").waitFor();
+  for (const [status, error, text] of [[400, "stalled", "一分钟没有收到新数据"], [429, "tooManyUploads", "已有 3 个文件在上传"], [507, "noSpace", "磁盘剩余空间不够"]]) {
+    await page.route("**/api/v1/images/refused.iso", (route) => route.fulfill({ status, json: { error } }), { times: 1 });
+    await page.getByLabel("选择 .iso 文件").setInputFiles(iso("refused.iso"));
+    await page.locator(".toasts").getByText(text).waitFor();
+  }
   await page.getByLabel("选择 .iso 文件").setInputFiles(iso("ubuntu 24.04.iso", 4096));
   await page.getByRole("row").filter({ hasText: "ubuntu 24.04.iso" }).waitFor();
   // Totals follow the list; the share is measured against the volume that holds the folder.

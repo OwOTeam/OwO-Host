@@ -2,6 +2,7 @@ package images
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,5 +76,68 @@ func TestUploadsCutOffByAStopAreRemoved(t *testing.T) {
 	left, _ := os.ReadDir(dir)
 	if len(left) != 2 || left[0].Name() != ".upload-notes.txt" || left[1].Name() != "debian.iso" {
 		t.Fatal(left)
+	}
+}
+
+// blocked is an upload whose sender waits: it brings first at once and the rest after release.
+func blocked(first string, release <-chan struct{}, rest string) (io.Reader, <-chan struct{}) {
+	r, w := io.Pipe()
+	arrived := make(chan struct{})
+	go func() {
+		io.WriteString(w, first)
+		close(arrived)
+		<-release
+		io.WriteString(w, rest)
+		w.Close()
+	}()
+	return r, arrived
+}
+
+func TestUploadsAreLimitedInNumberAndSpace(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := func(n uint64) func() (uint64, bool) { return func() (uint64, bool) { return n, true } }
+	upload := func(name string, size int64, free func() (uint64, bool)) error {
+		return s.Upload(name, strings.NewReader(strings.Repeat("x", int(size))), size, 100, free)
+	}
+	if err := upload("a.iso", 10, room(9)); !errors.Is(err, ErrNoSpace) {
+		t.Fatal(err)
+	}
+	if err := upload("a.iso", 10, room(10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := upload("a.iso", 10, room(0)); !errors.Is(err, ErrExists) {
+		t.Fatal("the name is checked first:", err)
+	}
+	if err := upload("unknown.iso", 10, func() (uint64, bool) { return 0, false }); err != nil {
+		t.Fatal("a volume that tells nothing takes uploads:", err)
+	}
+	release, done := make(chan struct{}), make(chan error, maxUploads)
+	for i := range maxUploads {
+		r, arrived := blocked("1234", release, "567890")
+		go func() { done <- s.Upload(string(rune('p'+i))+".iso", r, 10, 100, room(1000)) }()
+		<-arrived
+		if i == 0 { // 6 bytes of it are still to come
+			if err := upload("b.iso", 10, room(15)); !errors.Is(err, ErrNoSpace) {
+				t.Fatal("room for a running upload was given away:", err)
+			}
+			if err := upload("b.iso", 10, room(16)); err != nil {
+				t.Fatal("what has arrived is counted twice:", err)
+			}
+		}
+	}
+	if err := upload("c.iso", 1, room(1000)); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+	close(release)
+	for range maxUploads {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := upload("c.iso", 1, room(1000)); err != nil {
+		t.Fatal("a finished upload gives its place back:", err)
 	}
 }

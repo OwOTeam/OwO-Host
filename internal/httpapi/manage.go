@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"owohost/internal/i18n"
 	"slices"
 	"strings"
@@ -46,9 +47,20 @@ var manageStatus = map[string]int{
 	"readOnlyDisk":      http.StatusConflict,
 	"outsideVMDir":      http.StatusBadRequest,
 	"tooLarge":          http.StatusRequestEntityTooLarge,
+	"stalled":           http.StatusBadRequest, // some browsers would repeat a request that gets 408
+	"tooManyUploads":    http.StatusTooManyRequests,
+	"noSpace":           http.StatusInsufficientStorage,
 	"unsupported":       http.StatusNotImplemented,
 	"saveFailed":        http.StatusInternalServerError,
 	"unavailable":       http.StatusInternalServerError,
+}
+
+// freeSpace is what the volume of dir has left; false when that cannot be read.
+var freeSpace = func(ctx context.Context, dir string) (uint64, bool) {
+	if u := host.Usage(ctx, dir); u != nil {
+		return u.Free, true
+	}
+	return 0, false
 }
 
 type changeBody struct {
@@ -350,7 +362,7 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 		case r.ContentLength > MaxImageBytes:
 			code = "tooLarge"
 		default:
-			err = store.Save(name, r.Body, MaxImageBytes)
+			err = store.Upload(name, r.Body, r.ContentLength, MaxImageBytes, func() (uint64, bool) { return freeSpace(r.Context(), store.Dir()) })
 			switch {
 			case err == nil:
 			case errors.Is(err, images.ErrExists):
@@ -359,6 +371,12 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 				code = "tooLarge"
 			case errors.Is(err, images.ErrName):
 				code = "invalidSpec"
+			case errors.Is(err, images.ErrBusy):
+				code = "tooManyUploads"
+			case errors.Is(err, images.ErrNoSpace):
+				code = "noSpace"
+			case errors.Is(err, os.ErrDeadlineExceeded): // connlimit ended the body
+				code = "stalled"
 			default:
 				slog.Error("save image", "error", err)
 				code = "saveFailed"

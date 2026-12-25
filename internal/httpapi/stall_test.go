@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -218,6 +219,54 @@ func TestLongConnectionsOutliveTheStalls(t *testing.T) {
 					}
 				})
 			})
+		})
+	}
+}
+
+// An upload that stops coming ends with a reason and leaves no file.
+func TestAStalledUploadIsRemoved(t *testing.T) {
+	for name, http2 := range map[string]bool{"http1": false, "http2": true} {
+		t.Run(name, func(t *testing.T) {
+			l := newLimited(t, http2)
+			put := func(body io.Reader, size int64) string {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 20*testStall)
+				defer cancel()
+				req, _ := http.NewRequestWithContext(ctx, "PUT", l.URL+"/api/v1/images/a.iso", body)
+				req.ContentLength = size
+				res, err := l.client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer res.Body.Close()
+				answer, _ := io.ReadAll(res.Body)
+				return res.Status[:3] + " " + strings.TrimSpace(string(answer))
+			}
+			r, w := io.Pipe()
+			defer w.Close()
+			go w.Write(make([]byte, 1<<20))
+			if got := put(r, 10<<20); got != `400 {"error":"stalled"}` {
+				t.Fatal(got)
+			}
+			if files, err := os.ReadDir(l.images.Dir()); err != nil || len(files) != 0 {
+				t.Fatal("the unfinished file is still there:", files, err)
+			}
+			usual := freeSpace
+			freeSpace = func(context.Context, string) (uint64, bool) { return 3, true }
+			got := put(strings.NewReader("data"), 4)
+			freeSpace = usual
+			if got != `507 {"error":"noSpace"}` {
+				t.Fatal(got)
+			}
+			for range 3 {
+				r, w := io.Pipe()
+				defer w.Close()
+				go l.images.Upload("other.iso", r, 1, 1, func() (uint64, bool) { return 1000, true })
+				w.Write([]byte("x")) // returns once the upload runs
+			}
+			if got := put(strings.NewReader("data"), 4); got != `429 {"error":"tooManyUploads"}` {
+				t.Fatal(got)
+			}
 		})
 	}
 }

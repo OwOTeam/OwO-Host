@@ -313,7 +313,7 @@ Windows 11 有单独的流程，见[Windows 11 自动安装](#windows-11-自动�
 |`DELETE /api/v1/vms/{id}`|删除，请求体 `{"confirm":"名称"}`。还有链接克隆依赖它时返回 409 `{"error":"hasClones","clones":[名称]}`；删除快照也一样|
 |`GET`、`POST /api/v1/vms/{id}/config`|读取硬件；提交 `{"confirm","changes":[{op,…}]}`；含磁盘扩容时返回 202，进度见 `…/maintenance`|
 |`GET`、`POST /api/v1/vms/{id}/snapshots`、`…/snapshots/revert`、`…/snapshots/delete`|快照列表（带层级和最近一次任务）、创建、恢复、删除；后三个返回 202|
-|`GET /api/v1/images`、`PUT`、`DELETE /api/v1/images/{名称}`|镜像库，列表带所在磁盘容量；`PUT` 直接以文件内容作为请求体|
+|`GET /api/v1/images`、`PUT`、`DELETE /api/v1/images/{名称}`|镜像库，列表带所在磁盘容量；`PUT` 直接以文件内容作为请求体。同时最多 3 个上传（429 `tooManyUploads`）；磁盘放不下这个文件和正在上传的其余部分时，一开始就拒绝（507 `noSpace`）；60 秒没有新数据就结束，并删掉没传完的文件（400 `stalled`）|
 
 ### 页面
 

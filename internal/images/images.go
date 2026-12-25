@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -20,6 +22,8 @@ var (
 	ErrExists   = errors.New("image already exists")
 	ErrNotFound = errors.New("image not found")
 	ErrTooLarge = errors.New("image is too large")
+	ErrBusy     = errors.New("too many uploads at the same time")
+	ErrNoSpace  = errors.New("not enough free space for the image")
 )
 
 type Image struct {
@@ -28,7 +32,14 @@ type Image struct {
 	Modified time.Time
 }
 
-type Store struct{ dir string }
+type Store struct {
+	dir string
+
+	mu      sync.Mutex
+	uploads map[*atomic.Int64]struct{} // running ones, by the bytes that are still to come
+}
+
+const maxUploads = 3 // at the same time
 
 // An upload has such a name until it is complete.
 const partPrefix, partSuffix = ".upload-", ".part"
@@ -51,7 +62,7 @@ func Open(dir string) (*Store, error) {
 			os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
-	return &Store{dir}, nil
+	return &Store{dir: dir, uploads: map[*atomic.Int64]struct{}{}}, nil
 }
 
 func (s *Store) Dir() string { return s.dir }
@@ -102,14 +113,70 @@ func (s *Store) List() ([]Image, error) {
 	return out, nil
 }
 
+// target is where a new image goes.
+func (s *Store) target(name string) (string, error) {
+	if !ValidName(name) {
+		return "", ErrName
+	}
+	path := filepath.Join(s.dir, name)
+	if _, err := os.Lstat(path); err == nil {
+		return "", ErrExists
+	}
+	return path, nil
+}
+
+// Upload saves the size bytes of r, unless too many uploads run or the volume lacks the room for
+// this one and what the others still bring. free says how much is left, and false if unknown.
+func (s *Store) Upload(name string, r io.Reader, size, max int64, free func() (uint64, bool)) error {
+	if _, err := s.target(name); err != nil {
+		return err
+	}
+	left := new(atomic.Int64)
+	left.Store(size)
+	if err := s.begin(left, free); err != nil {
+		return err
+	}
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.uploads, left)
+	}()
+	return s.Save(name, countdown{r, left}, max)
+}
+
+func (s *Store) begin(left *atomic.Int64, free func() (uint64, bool)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.uploads) >= maxUploads {
+		return ErrBusy
+	}
+	need := left.Load()
+	for other := range s.uploads {
+		need += other.Load()
+	}
+	if room, known := free(); known && room < uint64(need) {
+		return ErrNoSpace
+	}
+	s.uploads[left] = struct{}{}
+	return nil
+}
+
+type countdown struct {
+	io.Reader
+	left *atomic.Int64
+}
+
+func (c countdown) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	c.left.Add(-int64(n))
+	return n, err
+}
+
 // Save writes r to a temporary file first, so a broken upload never shows up as an image.
 func (s *Store) Save(name string, r io.Reader, max int64) error {
-	if !ValidName(name) {
-		return ErrName
-	}
-	final := filepath.Join(s.dir, name)
-	if _, err := os.Lstat(final); err == nil {
-		return ErrExists
+	final, err := s.target(name)
+	if err != nil {
+		return err
 	}
 	token := make([]byte, 6)
 	if _, err := rand.Read(token); err != nil {

@@ -312,7 +312,7 @@ All require sign-in; write endpoints are CSRF-protected. Errors use `{"error":"c
 | `DELETE /api/v1/vms/{id}` | Delete; body `{"confirm":"name"}`. 409 `{"error":"hasClones","clones":[names]}` while linked clones need it; deleting a snapshot answers the same |
 | `GET`, `POST /api/v1/vms/{id}/config` | Read hardware; submit `{"confirm","changes":[{op,…}]}`; returns 202 when a disk grows, then see `…/maintenance` |
 | `GET`, `POST /api/v1/vms/{id}/snapshots`, `…/snapshots/revert`, `…/snapshots/delete` | Snapshot tree and latest job; create, revert and delete (latter three return 202) |
-| `GET /api/v1/images`, `PUT`, `DELETE /api/v1/images/{name}` | Image library with disk capacity; `PUT` streams raw file content in request body |
+| `GET /api/v1/images`, `PUT`, `DELETE /api/v1/images/{name}` | Image library with disk capacity; `PUT` streams raw file content in request body. At most 3 uploads at the same time (429 `tooManyUploads`); refused at the start when the volume lacks the room for it and for what running uploads still bring (507 `noSpace`); ended, with the unfinished file removed, when nothing arrives for 60 seconds (400 `stalled`) |
 
 ### Pages
 
