@@ -6,7 +6,7 @@ import { notify } from "./toast";
 import { Notice, PageHeader } from "./ui";
 import "./lighting.css";
 
-interface Setting {
+export interface LightSetting {
   action: "off" | "color" | "mode";
   color?: string;
   mode?: string;
@@ -18,7 +18,7 @@ interface Zone {
   height?: number;
   matrix?: number[];
 }
-interface Device {
+export interface LightDevice {
   id: number;
   name: string;
   vendor: string;
@@ -29,7 +29,7 @@ interface Device {
   zones: Zone[];
   colors: string[];
   tested: boolean;
-  saved: Setting | null;
+  saved: LightSetting | null;
 }
 interface AlertLight {
   enabled: boolean;
@@ -39,7 +39,7 @@ interface AlertLight {
 }
 interface Answer {
   available: boolean;
-  devices: Device[] | null;
+  devices: LightDevice[] | null;
   tested: string[];
   alert: AlertLight;
 }
@@ -52,7 +52,7 @@ const types: Record<string, string> = {
   ledstrip: t.rgbTypeStrip,
   case: t.rgbTypeCase,
 };
-const errors = {
+export const lightErrors = {
   rgbUnavailable: t.rgbErrUnavailable,
   rgbUnsupported: t.rgbErrUnsupported,
   rgbFailed: t.rgbErrFailed,
@@ -62,7 +62,7 @@ const errors = {
 };
 
 /** What the lights show now, zone by zone, as OpenRGB last set them. */
-function Preview({ device }: { device: Device }) {
+function Preview({ device }: { device: LightDevice }) {
   let start = 0;
   return (
     <div className="rgb-preview" role="img" aria-label={fmt(t.rgbPreviewLabel, { name: device.name })}>
@@ -85,19 +85,19 @@ function Preview({ device }: { device: Device }) {
   );
 }
 
-function savedText(s: Setting | null) {
+function savedText(s: LightSetting | null) {
   if (!s) return t.rgbSavedNone;
   if (s.action === "off") return t.rgbSavedOff;
   if (s.action === "color") return fmt(t.rgbSavedColor, { color: s.color ?? "" });
   return fmt(t.rgbSavedMode, { mode: s.mode ?? "" });
 }
 
-function DeviceCard({ device, apply }: { device: Device; apply: (id: number, s: Setting) => Promise<void> }) {
+function DeviceCard({ device, apply }: { device: LightDevice; apply: (id: number, s: LightSetting) => Promise<void> }) {
   const id = useId();
   const [color, setColor] = useState(device.saved?.color ?? "#ffffff");
   const [mode, setMode] = useState(device.mode);
   const [busy, setBusy] = useState(false);
-  const run = async (s: Setting) => {
+  const run = async (s: LightSetting) => {
     setBusy(true);
     await apply(device.id, s);
     setBusy(false);
@@ -236,13 +236,13 @@ function Support({ tested }: { tested: string[] }) {
 export function Lighting() {
   const { data, failed, reload } = usePoll<Answer>("/api/v1/rgb", 5000);
   const { send, dialog } = useElevation();
-  const apply = async (id: number, s: Setting) => {
-    const result = await change(send, `/api/v1/rgb/${id}`, json("PUT", s), errors, t.rgbDone);
+  const apply = async (id: number, s: LightSetting) => {
+    const result = await change(send, `/api/v1/rgb/${id}`, json("PUT", s), lightErrors, t.rgbDone);
     if (result.message.text) notify(result.message.text, result.message.failed);
     await reload();
   };
   const saveAlert = async (a: Omit<AlertLight, "showing">) => {
-    const result = await change(send, "/api/v1/rgb/alert", json("PUT", a), errors, t.rgbAlertSaved);
+    const result = await change(send, "/api/v1/rgb/alert", json("PUT", a), lightErrors, t.rgbAlertSaved);
     if (result.message.text) notify(result.message.text, result.message.failed);
     await reload();
   };

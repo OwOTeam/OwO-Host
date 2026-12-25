@@ -22,7 +22,7 @@ interface Process {
   started: string;
   vm?: string;
 }
-interface Service {
+export interface Service {
   name: string;
   description: string;
   state: "running" | "done" | "failed" | "changing" | "stopped";
@@ -137,7 +137,7 @@ function ProcessTable() {
   );
 }
 
-const states: Record<Service["state"], [string, string]> = {
+export const serviceStates: Record<Service["state"], [string, string]> = {
   running: ["on", t.svRunning],
   done: ["", t.svDone],
   failed: ["bad", t.svFailed],
@@ -235,7 +235,7 @@ function ServiceRow({ service: s, logs, send, reload }: { service: Service; logs
   const [asking, setAsking] = useState<"stop" | "restart" | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [report, setReport] = useState<Report>({ text: "", failed: false });
-  const [tone, label] = states[s.state];
+  const [tone, label] = serviceStates[s.state];
   const active = s.state === "running" || s.state === "done" || s.state === "changing";
   const path = "/services/" + encodeURIComponent(s.name);
   const names = { start: t.svDoStart, stop: t.svDoStop, restart: t.svDoRestart };

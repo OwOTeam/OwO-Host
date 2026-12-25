@@ -1,0 +1,430 @@
+/* Arranging the overview: the tools on each card, the card in the hand and the picker. */
+.ov-edit {
+  --bar-gap: calc(-0.5 * var(--s5) - 3px);
+  position: relative;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  cursor: grab;
+  user-select: none;
+}
+.holding,
+.holding .ov-edit {
+  cursor: grabbing;
+}
+/* With a card in the hand, only whole cards are to be hit. */
+.holding .ov-edit > * {
+  pointer-events: none;
+}
+.ov-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.ov-tools > strong {
+  flex: 1 1 auto;
+  padding-inline: var(--s1);
+  font-weight: 650;
+}
+.ov-steps {
+  display: inline-flex;
+  gap: var(--s2);
+}
+.ov-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.ov-tools [data-grip] {
+  cursor: grab;
+}
+.ov-tools .icon,
+.ov-step .icon {
+  width: 16px;
+  height: 16px;
+}
+button.ov-step {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control);
+  padding: 0;
+}
+.ov-edit.home {
+  opacity: 0.4;
+}
+.ov-edit.swap {
+  z-index: 1;
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+/* Between two cards: a bar where the card would go in. */
+.ov-edit:is(.before, .after)::after {
+  content: "";
+  position: absolute;
+  background: var(--primary);
+  border-radius: var(--fine);
+  inset: 0 auto 0 var(--bar-gap);
+  width: 6px;
+}
+.ov-edit.after::after {
+  inset: 0 var(--bar-gap) 0 auto;
+}
+@container stage (max-width: 43.99rem) {
+  .ov-tools .segments {
+    display: none;
+  }
+}
+@media (max-width: 719px) {
+  .ov-edit:is(.before, .after)::after {
+    inset: var(--bar-gap) 0 auto;
+    width: auto;
+    height: 6px;
+  }
+  .ov-edit.after::after {
+    inset: auto 0 var(--bar-gap);
+  }
+}
+.ov-end {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  color: var(--muted);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--r);
+}
+.ov-end.chosen {
+  --tilt: 0.25deg;
+  color: var(--text);
+  border-color: var(--primary);
+}
+/* With a card in the hand, the page's end stays reachable above the bar. */
+main:has(.ov-bar) {
+  padding-bottom: 7rem;
+}
+.ov-shake {
+  animation: ov-shake 0.14s ease-in-out infinite alternate;
+}
+@keyframes ov-shake {
+  from {
+    rotate: calc(-1 * var(--tilt));
+  }
+  to {
+    rotate: var(--tilt);
+  }
+}
+.ov-bar {
+  position: fixed;
+  z-index: 7;
+  bottom: var(--s5);
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s4));
+  padding: var(--s2) var(--s3) var(--s2) var(--s5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--large);
+  box-shadow: var(--shadow);
+  translate: -50%;
+}
+.ov-ghost {
+  --tilt: 1.5deg;
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 250px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  color: var(--text);
+  background: none;
+  border: 0;
+  pointer-events: none;
+}
+.ov-ghost .ov-mini {
+  border-color: var(--primary);
+  box-shadow: var(--shadow);
+}
+
+/* A small likeness of a card */
+.ov-mini {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-size: var(--fs);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ov-mini > strong {
+  font-size: var(--fs-m);
+  font-weight: 650;
+}
+.ov-mini small {
+  color: var(--muted);
+  font-size: var(--fs-s);
+  font-weight: 400;
+}
+.ov-mini > span:last-child {
+  color: var(--muted);
+}
+.ov-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.ov-figures > span,
+.ov-lines > span {
+  display: grid;
+}
+.ov-mini b {
+  color: var(--text);
+  font-weight: 600;
+}
+.ov-figures b {
+  font-size: 1.125rem;
+}
+.ov-lines > span {
+  padding-block: var(--s1);
+}
+.ov-lines > span + span {
+  border-top: 1px solid var(--line);
+}
+.ov-curves {
+  width: 100%;
+  fill: none;
+}
+.ov-curves path {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.ov-curves polyline {
+  stroke: var(--primary);
+  stroke-width: 4;
+}
+.ov-curves polyline:last-child {
+  stroke: var(--sent);
+}
+
+/* The picker: the page dims, then a lamp comes on over the cards. */
+dialog.ov-picker {
+  /* The light of the lamp is warm on either theme. */
+  --lamp: 255 252 240;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: clamp(var(--s4), 7vh, 56px) 0 var(--s5);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: light-dark(rgb(18 22 34 / 0.38), rgb(8 10 18 / 0.55));
+  border: 0;
+  outline: none;
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  animation: ov-seen 0.3s ease-out;
+}
+dialog.ov-picker::backdrop {
+  background: none;
+}
+:root[data-glass="off"] dialog.ov-picker {
+  background: light-dark(rgb(18 22 34 / 0.62), rgb(8 10 18 / 0.76));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+dialog.ov-picker.closing {
+  opacity: 0;
+  transition: opacity 0.2s ease-in;
+}
+.ov-find {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: var(--s3);
+  width: min(760px, calc(100% - 2 * var(--s4)));
+  margin-inline: auto;
+  padding: var(--s4) var(--s5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--large);
+  animation: ov-seen 0.35s 0.15s ease-out backwards;
+}
+.ov-find > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.ov-find > div:first-child {
+  gap: var(--s2) var(--s3);
+}
+.ov-find label {
+  color: var(--text);
+  font-size: var(--fs-m);
+  font-weight: 650;
+}
+.ov-find input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.ov-find button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+.ov-stage {
+  position: relative;
+  margin-top: -14px;
+  animation: ov-seen 0.45s 0.28s ease-out backwards;
+}
+.ov-beam {
+  position: absolute;
+  top: 0;
+  bottom: 34px;
+  left: 0;
+  width: 460px;
+  filter: blur(5px);
+  pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.3, 0.9, 0.3, 1);
+  animation: ov-lamp 0.7s 0.4s backwards;
+}
+.ov-beam i {
+  position: absolute;
+  inset: 0 0 26px;
+  background: linear-gradient(rgb(var(--lamp) / 0.85), rgb(var(--lamp) / 0.3) 55%, rgb(var(--lamp) / 0.14));
+  clip-path: polygon(43% 0, 57% 0, 96% 100%, 4% 100%);
+}
+.ov-beam b {
+  position: absolute;
+  right: 4%;
+  bottom: 0;
+  left: 4%;
+  height: 52px;
+  background: radial-gradient(closest-side, rgb(var(--lamp) / 0.75), rgb(var(--lamp) / 0));
+}
+.ov-track {
+  position: relative;
+  display: flex;
+  gap: 28px;
+  padding: 92px 18% 72px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+}
+.ov-track::-webkit-scrollbar {
+  display: none;
+}
+.ov-track > :first-child {
+  margin-left: auto;
+}
+.ov-track > :last-child {
+  margin-right: auto;
+}
+.ov-track > p {
+  margin-block: 60px;
+  padding: var(--s3) var(--s5);
+  background: var(--surface);
+  border-radius: var(--r);
+}
+.ov-track > button {
+  flex: none;
+  width: min(270px, 76vw);
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--r);
+  font-weight: 400;
+  white-space: normal;
+  filter: brightness(0.8);
+  transition: transform 0.3s, filter 0.3s;
+}
+.ov-track > button:hover:enabled {
+  background: none;
+}
+.ov-track > button.lit {
+  filter: none;
+  transform: translateY(-6px) scale(1.05);
+}
+.ov-track .ov-mini {
+  height: 204px;
+  overflow: hidden;
+}
+.ov-track .lit .ov-mini {
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.35), 0 0 46px rgb(255 250 230 / 0.55);
+}
+.ov-choose {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  margin-top: -24px;
+  padding-inline: var(--s4);
+  animation: ov-seen 0.35s 0.15s ease-out backwards;
+}
+.ov-choose > :first-child .icon {
+  rotate: 180deg;
+}
+@keyframes ov-seen {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ov-lamp {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  45% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  dialog.ov-picker {
+    background: light-dark(rgb(18 22 34 / 0.62), rgb(8 10 18 / 0.76));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-shake,
+  dialog.ov-picker,
+  .ov-find,
+  .ov-stage,
+  .ov-beam,
+  .ov-choose {
+    animation: none;
+  }
+  .ov-beam,
+  .ov-track > button,
+  dialog.ov-picker.closing {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .ov-edit.swap,
+  .ov-end.chosen,
+  .ov-track > .lit .ov-mini {
+    outline: 3px solid Highlight;
+  }
+  .ov-edit:is(.before, .after)::after {
+    background: Highlight;
+  }
+}

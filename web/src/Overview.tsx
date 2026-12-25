@@ -1,127 +1,21 @@
-import { useCan } from "./session";
-import { useEffect, useState, useContext } from "react";
-import { bytes, clock, percent } from "./format";
-import { Bar, levelOf, Meter, Trend } from "./charts";
-import { Icon } from "./Icon";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { bytes, percent } from "./format";
 import { fmt, t } from "./i18n";
-import { usePanelTitle } from "./panelTitle";
-import { useInventory } from "./Inventory";
-import { ScopeTag } from "./scope";
-import { store, stored } from "./storage";
-import { Connection, Dot, Notice, PageHeader } from "./ui";
-import { VMComparison } from "./VMUsage";
+import { stateLabels, useInventory } from "./Inventory";
 import { missing, useNeeds, VMwareReminder } from "./needs";
-import "./overview.css";
+import { FiguresCard, mainVolume, memoryUse, NetworkCard, StorageCard, TrendCard, useAdapter, useHost, VMwareSummary, vramUse } from "./OverviewCards";
+import { Grid, Picker, useHand } from "./OverviewEdit";
+import { isStandard, kinds, put, readOverview, saveOverview, standard, type Placed, type Saved, type WakeDevice } from "./overviewLayout";
+import { useSamples } from "./overviewSamples";
+import { usePanelTitle } from "./panelTitle";
+import { ForwardsCard, LightsCard, PowerCard, ServicesCard, WakeCard } from "./QuickCards";
+import { ScopeTag } from "./scope";
+import { OffersContext, useCan } from "./session";
+import { notify } from "./toast";
+import { Connection, Notice, PageHeader } from "./ui";
+import { VMComparison } from "./VMUsage";
 
-interface Rate {
-  rx: number;
-  tx: number;
-}
-interface Point {
-  at: string;
-  cpu: number | null;
-  memory: { total: number; available: number } | null;
-  rates: Record<string, Rate>;
-  gpus?: GPU[];
-}
-/** A dedicated graphics card; integrated graphics are not reported. */
-interface GPU {
-  id: string;
-  name: string;
-  vendor: string;
-  memoryUsed: number;
-  memoryTotal: number;
-  load: number | null;
-  temperature: number | null;
-  power: number | null;
-}
-const vramUse = (g?: GPU) => (g?.memoryTotal ? (100 * g.memoryUsed) / g.memoryTotal : null);
-/** "显存 · RTX 3070": the maker's name adds nothing and would wrap the line. */
-const gpuTitle = (g: GPU) => fmt(t.gpuMeter, { name: g.name.replace(/^(NVIDIA |AMD |Intel )?(GeForce |Radeon )?(?=\S)/, "") });
-/** Load, temperature and power, as far as the driver tells. */
-function gpuDetail(g: GPU) {
-  const parts = [fmt(t.gpuVram, { used: bytes(g.memoryUsed), total: bytes(g.memoryTotal) })];
-  if (g.load != null) parts.push(fmt(t.gpuLoad, { value: percent(g.load) }));
-  if (g.temperature != null) parts.push(Math.round(g.temperature) + " °C");
-  if (g.power != null) parts.push(Math.round(g.power) + " W");
-  return parts.join(" · ");
-}
-interface Link {
-  name: string;
-  up: boolean;
-  loopback: boolean;
-  /** Not a network card: VMware, Docker, VPNs, bridges. */
-  virtual: boolean;
-  addresses: string[] | null;
-}
-interface Volume {
-  path: string;
-  device?: string;
-  type: string;
-  io: { read: number; write: number } | null;
-  capacity: {
-    total: number;
-    used: number;
-    free: number;
-    percent: number;
-  } | null;
-}
-interface HostView {
-  host: {
-    name: string;
-    os: string;
-    system: string;
-    kernel: string;
-    arch: string;
-    boot: number;
-    cores: number;
-  };
-  history: Point[];
-  interfaces: Link[] | null;
-  storage: { at: string; partial: boolean; volumes: Volume[] } | null;
-}
-const interfaceKey = "owo-overview-interface";
-const rate = (n: number) => bytes(n) + "/s";
-function memoryUse(p?: Point) {
-  return p?.memory?.total
-    ? 100 * (1 - p.memory.available / p.memory.total)
-    : null;
-}
-function useHost() {
-  const [view, setView] = useState<HostView | null>(null);
-  const [offline, setOffline] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let stream: EventSource | undefined;
-    async function connect() {
-      try {
-        const response = await fetch("/api/v1/host", {
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(5000),
-          ]),
-        });
-        if (response.ok && !controller.signal.aborted)
-          setView(await response.json());
-      } catch {
-        /* The stream retries and supplies a complete snapshot. */
-      }
-      if (controller.signal.aborted) return;
-      stream = new EventSource("/api/v1/host/events");
-      stream.onmessage = (e) => {
-        setView(JSON.parse(e.data));
-        setOffline(false);
-      };
-      stream.onerror = () => setOffline(true);
-    }
-    void connect();
-    return () => {
-      controller.abort();
-      stream?.close();
-    };
-  }, []);
-  return { view, offline };
-}
 /** The host's Cockpit console, when one answers; the panel links to it rather than doing package
  * updates itself. */
 function useCockpit() {
@@ -133,68 +27,6 @@ function useCockpit() {
   }, []);
   return url;
 }
-const states = [
-  { tone: "on", label: t.running, test: (p: string) => p === "poweredOn" },
-  { tone: "hold", label: t.summaryHold, test: (p: string) => p === "paused" || p === "suspended" },
-  { tone: "", label: t.off, test: (p: string) => p === "poweredOff" },
-] as const;
-
-/** One line: how many machines there are and how they split by power state. */
-function VMwareSummary({ inventory }: { inventory: ReturnType<typeof useInventory> }) {
-  const { snapshot, status } = inventory;
-  const vms = snapshot?.updatedAt ? snapshot.vms : null;
-  const split = vms && states.map((state) => ({ ...state, count: vms.filter((vm) => state.test(vm.power)).length }));
-  return (
-    <section className="card vm-summary" aria-labelledby="vmware-title">
-      <div>
-        <h2 id="vmware-title">VMware Workstation</h2>
-        <small>
-          {t[status]}
-          {vms && " · " + vms.length + " " + t.machines}
-        </small>
-      </div>
-      {split && (
-        <ul>
-          {split.map((state) => (
-            <li key={state.label}>
-              <span className={"pill " + state.tone}>
-                <Dot />
-                {state.label}
-              </span>
-              <strong>{state.count}</strong>
-            </li>
-          ))}
-        </ul>
-      )}
-      <a href="/vms">{t.viewVMs}</a>
-    </section>
-  );
-}
-/** IPv4 is what people look for; the longer IPv6 list stays folded. */
-function Addresses({ list }: { list: string[] }) {
-  if (!list.length) return <p className="meta">{t.noAddress}</p>;
-  const v4 = list.filter((a) => !a.includes(":"));
-  const v6 = list.filter((a) => a.includes(":"));
-  return (
-    <div className="addresses">
-      {v4.map((a) => (
-        <code key={a}>{a}</code>
-      ))}
-      {v6.length > 0 && (
-        <details>
-          <summary>{fmt(t.addrV6, { n: v6.length })}</summary>
-          <ul>
-            {v6.map((a) => (
-              <li key={a}>
-                <code>{a}</code>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  );
-}
 const faulty = new Set([
   "partial",
   "offline",
@@ -204,6 +36,7 @@ const faulty = new Set([
   "upstreamError",
   "apiError",
 ]);
+
 export function Overview() {
   const panelTitle = usePanelTitle();
   const { view, offline } = useHost();
@@ -212,43 +45,22 @@ export function Overview() {
   const reminder = useContext(VMwareReminder);
   const seesVMs = mayVMs && !noVMware;
   const inventory = useInventory(seesVMs);
-  const [choice, setChoice] = useState(() => stored(interfaceKey) ?? "");
-  const points = view?.history ?? [];
-  const point = points.at(-1);
+  const point = view?.history.at(-1);
   const host = view?.host;
   const links = view?.interfaces ?? [];
-  const cards = links.filter((n) => !n.virtual && !n.loopback);
-  const others = links.filter((n) => n.virtual || n.loopback);
-  // Without a choice: a card in use, one with an address first; a bridged card has none of its own.
-  const selected =
-    links.find((n) => n.name === choice) ??
-    cards.find((n) => n.up && n.addresses?.length) ??
-    cards.find((n) => n.up) ??
-    links.find((n) => n.up && !n.loopback && n.addresses?.length) ??
-    links[0];
-  const flow = (p: Point) => (selected ? p.rates[selected.name] : undefined);
-  const traffic = point && flow(point);
-  const mem = point?.memory;
+  const [selected, choose] = useAdapter(links);
   const cpu = point?.cpu;
-  const storage = view?.storage;
-  const firstVolume =
-    storage?.volumes.find((v) => v.path === "/") ??
-    storage?.volumes.find((v) => v.capacity);
+  const memoryPercent = memoryUse(point);
   const age =
     host?.boot && point
       ? Math.max(0, Math.floor((Date.parse(point.at) / 1000 - host.boot) / 60))
       : null;
-  const netMax = Math.max(
-    1,
-    ...points.flatMap((p) => [flow(p)?.rx ?? 0, flow(p)?.tx ?? 0]),
-  );
-  const memoryPercent = memoryUse(point);
   const cockpit = useCockpit();
   const issues: string[] = [];
   if (cpu != null && cpu >= 90) issues.push(fmt(t.attentionCpu, { value: percent(cpu) }));
   if (memoryPercent != null && memoryPercent >= 90)
     issues.push(fmt(t.attentionMemory, { value: percent(memoryPercent) }));
-  storage?.volumes.forEach((v) => {
+  view?.storage?.volumes.forEach((v) => {
     if (v.capacity && v.capacity.percent >= 90)
       issues.push(fmt(t.attentionVolume, { path: v.path, value: percent(v.capacity.percent) }));
   });
@@ -259,6 +71,129 @@ export function Overview() {
   if (links.length && !links.some((n) => n.up && !n.loopback))
     issues.push(t.attentionNoLink);
   if (seesVMs && faulty.has(inventory.status)) issues.push("VMware · " + t[inventory.status]);
+
+  // The account's own arrangement: saved is null until it is known, draft is set while editing.
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [draft, setDraft] = useState<Placed[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const editing = draft !== null;
+  useEffect(() => {
+    void readOverview().then((answer) => (answer ? setSaved(answer) : setUnread(true)));
+  }, []);
+
+  // What this account may use and this host has; the rest is neither shown nor offered.
+  const { pages, features } = useContext(OffersContext);
+  const operatesVMs = useCan("vms", "operate");
+  const managesVMs = useCan("vms", "manage");
+  const operatesHost = useCan("monitor", "operate");
+  const managesHost = useCan("access", "manage");
+  const offers: Record<string, boolean> = {
+    figures: true,
+    trend: true,
+    network: true,
+    storage: true,
+    "vm-summary": seesVMs,
+    "vm-usage": seesVMs,
+    "vm-power": seesVMs && operatesVMs,
+    wake: managesVMs && pages.includes("/schedules"),
+    forwards: managesHost && pages.includes("/forwards"),
+    services: operatesHost && pages.includes("/processes") && features.includes("services"),
+    lights: managesHost && pages.includes("/lighting"),
+  };
+  const samples = useSamples(editing, offers);
+  const vms = inventory.snapshot?.vms ?? [];
+  const anyRunning = vms.some((vm) => vm.power === "poweredOn");
+  const all = draft ?? saved?.widgets ?? standard;
+  const shown = all.filter((p) => offers[p.id] && (editing || p.id !== "vm-usage" || anyRunning));
+  const placed = shown.map((p) => p.id);
+  const offered = kinds.filter((k) => offers[k.id] && (k.id !== "lights" || samples.lights || placed.includes("lights")));
+
+  const change = (edit: (all: Placed[]) => Placed[]) => setDraft((list) => list && edit(list));
+  const hand = useHand(shown, (id, target) => change((list) => put(list, id, target)));
+  const editButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing !== wasEditing.current) (editing ? addButton : editButton).current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  function edit() {
+    if (unread) return notify(t.ovLoadFailed, true);
+    if (saved) setDraft(saved.widgets ?? standard);
+  }
+  async function done() {
+    if (!draft) return;
+    hand.drop(null);
+    setSaving(true);
+    const answer = await saveOverview({ widgets: isStandard(draft) ? null : draft });
+    setSaving(false);
+    if (!answer) return notify(t.ovSaveFailed, true);
+    setSaved(answer);
+    setDraft(null);
+    notify(t.ovSaved);
+  }
+  async function saveDevices(devices: WakeDevice[]) {
+    const answer = await saveOverview({ devices });
+    if (answer) setSaved(answer);
+    return !!answer;
+  }
+
+  const cards: Record<string, () => ReactNode> = {
+    figures: () => <FiguresCard view={view} selected={selected} />,
+    trend: () => <TrendCard view={view} />,
+    network: () => <NetworkCard view={view} selected={selected} choose={choose} />,
+    storage: () => <StorageCard view={view} />,
+    "vm-summary": () => <VMwareSummary inventory={inventory} />,
+    "vm-usage": () => (anyRunning ? <VMComparison vms={vms} /> : <p className="empty">{t.ovNoneRunning}</p>),
+    "vm-power": () => <PowerCard inventory={inventory} />,
+    wake: () => <WakeCard devices={saved?.devices ?? []} save={saveDevices} />,
+    forwards: () => <ForwardsCard />,
+    services: () => <ServicesCard />,
+    lights: () => <LightsCard />,
+  };
+  const traffic = selected && point?.rates[selected.name];
+  /** What the picker shows of a card: its first values or lines, or nothing when there are none. */
+  function preview(id: string): ReactNode {
+    if (id === "trend" || id === "network") return <Curves />;
+    if (id === "figures")
+      return (
+        <span className="ov-figures">
+          {[
+            [t.cpuUsage, percent(cpu)],
+            [t.memoryUsage, percent(memoryPercent)],
+            [t.storage, percent(mainVolume(view)?.capacity?.percent)],
+            [t.network, traffic ? bytes(traffic.rx) + "/s" : "—"],
+          ].map(([name, value]) => (
+            <span key={name}>
+              <small>{name}</small>
+              <b>{value}</b>
+            </span>
+          ))}
+        </span>
+      );
+    const machines = vms.map((vm) => ({ name: vm.name, note: stateLabels[vm.power] ?? vm.power }));
+    const lines: Record<string, { name: string; note: string }[] | undefined> = {
+      ...samples,
+      storage: view?.storage?.volumes.map((v) => ({ name: v.path, note: v.capacity ? percent(v.capacity.percent) : "" })),
+      "vm-power": machines,
+      "vm-usage": machines,
+      wake: saved?.devices.map((d) => ({ name: d.name, note: d.mac })),
+    };
+    const two = lines[id]?.slice(0, 2);
+    return two?.length ? (
+      <span className="ov-lines">
+        {two.map((line) => (
+          <span key={line.name}>
+            <b>{line.name}</b>
+            <small>{line.note}</small>
+          </span>
+        ))}
+      </span>
+    ) : null;
+  }
+
   return (
     <main className="overview" id="overview" tabIndex={-1}>
       <PageHeader
@@ -266,7 +201,47 @@ export function Overview() {
         status={<Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>}
       >
         <span className="ov-actions">
-          {cockpit && (
+          {editing ? (
+            <span className="ov-actions" data-hand-tools>
+              <button
+                type="button"
+                ref={addButton}
+                onClick={() => {
+                  hand.drop(null);
+                  setAdding(true);
+                }}
+              >
+                {t.ovAdd}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hand.drop(null);
+                  hand.remember();
+                  setDraft(standard);
+                }}
+              >
+                {t.ovReset}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hand.drop(null);
+                  setDraft(null);
+                }}
+              >
+                {t.cancel}
+              </button>
+              <button type="button" className="primary" disabled={saving} onClick={() => void done()}>
+                {t.ovDone}
+              </button>
+            </span>
+          ) : (
+            <button type="button" ref={editButton} onClick={edit}>
+              {t.ovEdit}
+            </button>
+          )}
+          {cockpit && !editing && (
             <a className="button" href={cockpit} target="_blank" rel="noreferrer" title={t.cockpitHint}>
               {t.cockpitOpen}
             </a>
@@ -287,6 +262,7 @@ export function Overview() {
               fmt(t.uptimeValue, { h: Math.floor(age / 60), m: age % 60 })}
         </p>
       )}
+      {editing && <p className="ov-hint">{t.ovHint}</p>}
       {issues.length > 0 && (
         <section className="attention" aria-labelledby="attention-title">
           <h2 id="attention-title">{t.attention}</h2>
@@ -295,6 +271,7 @@ export function Overview() {
               <li key={text}>{text}</li>
             ))}
           </ul>
+          {editing && <small>{t.ovPinned}</small>}
         </section>
       )}
       {noVMware && mayVMs && !reminder.ignored && (
@@ -305,190 +282,43 @@ export function Overview() {
           </button>
         </Notice>
       )}
-      <div className="meters fill">
-        <Meter
-          label={t.cpuUsage}
-          value={percent(cpu)}
-          detail={host ? host.cores + " " + t.cores : t.collecting}
-          ratio={cpu}
-          level={cpu != null ? levelOf(cpu) : ""}
+      {(saved || unread) && (
+        <Grid
+          list={shown}
+          editing={editing}
+          hand={hand}
+          waiting={adding}
+          render={(id) => cards[id]()}
+          preview={preview}
+          onChange={change}
+          onRemoved={() => addButton.current?.focus()}
         />
-        <Meter
-          label={t.memoryUsage}
-          value={percent(memoryPercent)}
-          detail={mem ? fmt(t.availableOf, { free: bytes(mem.available), total: bytes(mem.total) }) : t.unavailable}
-          ratio={memoryPercent}
-          level={memoryPercent != null ? levelOf(memoryPercent) : ""}
+      )}
+      {(saved || unread) && !shown.length && <p className="empty">{editing ? t.ovEmptyEditing : t.ovEmpty}</p>}
+      {adding && (
+        <Picker
+          offered={offered}
+          placed={placed}
+          preview={preview}
+          onPick={(id, from, pointer) => hand.hold(id, from, pointer, false)}
+          onClose={(picked) => {
+            // The page takes the focus only once the dialog is gone.
+            flushSync(() => setAdding(false));
+            if (!picked) addButton.current?.focus();
+          }}
         />
-        <Meter
-          label={t.storage}
-          value={percent(firstVolume?.capacity?.percent)}
-          detail={
-            firstVolume?.capacity
-              ? fmt(t.storageDetail, { path: firstVolume.path, free: bytes(firstVolume.capacity.free), total: bytes(firstVolume.capacity.total) })
-              : firstVolume?.path ?? t.localVolumes
-          }
-          ratio={firstVolume?.capacity?.percent}
-          level={firstVolume?.capacity ? levelOf(firstVolume.capacity.percent) : ""}
-        />
-        {point?.gpus?.map((g) => (
-          <Meter
-            key={g.id}
-            label={gpuTitle(g)}
-            value={percent(vramUse(g))}
-            detail={gpuDetail(g)}
-            ratio={vramUse(g)}
-            level={levelOf(vramUse(g) ?? 0)}
-          />
-        ))}
-        <Meter
-          label={t.network}
-          value={
-            traffic
-              ? (["rx", "tx"] as const).map((key) => (
-                  <span key={key} className={"flow " + key}>
-                    <Icon name={key === "rx" ? "down" : "up"} />
-                    <span className="sr-only">{key === "rx" ? t.receive : t.send} </span>
-                    {bytes(traffic[key])}/s
-                  </span>
-                ))
-              : "—"
-          }
-          detail={selected?.name ?? t.waitSample}
-        />
-      </div>
-      <div className="ov-trends">
-        <section className="panel">
-          <div className="heading">
-            <h2>{t.fiveMinutes}</h2>
-            <small>{point ? clock(point.at) : t.collecting}</small>
-          </div>
-          <div className="charts fill">
-            <Trend
-              title={t.cpuUsage}
-              points={points}
-              values={points.map((p) => p.cpu)}
-            />
-            <Trend
-              title={t.memoryUsage}
-              points={points}
-              values={points.map(memoryUse)}
-            />
-            {point?.gpus?.map((g) => (
-              <Trend
-                key={g.id}
-                title={gpuTitle(g)}
-                points={points}
-                values={points.map((p) => vramUse(p.gpus?.find((x) => x.id === g.id)))}
-              />
-            ))}
-          </div>
-        </section>
-        <section className="panel">
-          <div className="heading">
-            <h2 className="titled">
-              {t.network}
-              {selected && (
-                <span className={"pill " + (selected.up ? "on" : "hold")}>
-                  <Dot />
-                  {selected.up ? t.linkUp : t.linkDown}
-                </span>
-              )}
-            </h2>
-            {selected && (
-              <label>
-                {t.interface}
-                <select
-                  value={selected.name}
-                  onChange={(e) => {
-                    setChoice(e.target.value);
-                    store(interfaceKey, e.target.value);
-                  }}
-                >
-                  {[
-                    { title: t.nicPhysical, list: cards },
-                    { title: t.nicVirtual, list: others },
-                  ].map(
-                    ({ title, list }) =>
-                      list.length > 0 && (
-                        <optgroup key={title} label={title}>
-                          {list.map((n) => (
-                            <option key={n.name}>{n.name}</option>
-                          ))}
-                        </optgroup>
-                      ),
-                  )}
-                </select>
-              </label>
-            )}
-          </div>
-          {selected ? (
-            <>
-              <Addresses list={selected.addresses ?? []} />
-              <div className="charts">
-                {(["rx", "tx"] as const).map((key) => {
-                  const label = key === "rx" ? t.receive : t.send;
-                  return (
-                    <Trend
-                      key={key}
-                      className={key}
-                      format={rate}
-                      max={netMax}
-                      title={label}
-                      heading={
-                        <h3>
-                          <Icon name={key === "rx" ? "down" : "up"} />
-                          {label}
-                          <strong>{traffic ? bytes(traffic[key]) + "/s" : t.waitSample}</strong>
-                        </h3>
-                      }
-                      points={points}
-                      values={points.map((p) => flow(p)?.[key])}
-                    />
-                  );
-                })}
-              </div>
-            </>
-          ) : (
-            <p>{point ? t.noInterfaces : t.collecting}</p>
-          )}
-        </section>
-      </div>
-      <section className="panel">
-        <div className="heading">
-          <h2>{t.storage}</h2>
-          <small>{storage ? clock(storage.at) : t.collecting}</small>
-        </div>
-        {storage?.partial && <p className="warn">{t.diskPartial}</p>}
-        {storage?.volumes.map((v) => (
-          <div className="volume" key={v.path}>
-            <div>
-              <strong>{v.path}</strong> <small>{v.device && v.device !== v.path.replace(/\\$/, "") ? v.device + " · " + v.type : v.type}</small>
-              <small className="volume-io">
-                {v.io ? fmt(t.volumeIO, { read: bytes(v.io.read), write: bytes(v.io.write) }) : t.volumeIONone}
-              </small>
-            </div>
-            {v.capacity ? (
-              <>
-                <Bar label={v.path} percent={v.capacity.percent} level={levelOf(v.capacity.percent)} />
-                <div>
-                  <b>{percent(v.capacity.percent)}</b> ·{" "}
-                  {fmt(t.volumeLine, {
-                    used: bytes(v.capacity.used),
-                    total: bytes(v.capacity.total),
-                    free: bytes(v.capacity.free),
-                  })}
-                </div>
-              </>
-            ) : (
-              t.unavailable
-            )}
-          </div>
-        ))}
-        {storage && !storage.volumes.length && <p>{t.noVolumes}</p>}
-      </section>
-      {seesVMs && <VMwareSummary inventory={inventory} />}
-      {seesVMs && <VMComparison vms={inventory.snapshot?.vms ?? []} />}
+      )}
     </main>
+  );
+}
+
+/** Stands for a chart where it is too small to read one. */
+function Curves() {
+  return (
+    <svg className="ov-curves" viewBox="0 0 400 150" aria-hidden="true">
+      <path d="M0 20H400M0 75H400M0 130H400" />
+      <polyline points="0,108 40,90 80,96 120,60 160,78 200,44 240,68 280,40 320,58 360,72 400,54" />
+      <polyline points="0,122 100,114 200,116 300,104 400,110" />
+    </svg>
   );
 }

@@ -35,6 +35,7 @@ import (
 	"owohost/internal/netcfg"
 	"owohost/internal/notes"
 	"owohost/internal/openrgb"
+	"owohost/internal/overview"
 	"owohost/internal/paneltitle"
 	"owohost/internal/peer"
 	"owohost/internal/places"
@@ -344,6 +345,11 @@ func run() error {
 		slog.Warn("the first-use guide's progress could not be read or saved", "error", err)
 	}
 	httpapi.RegisterGuide(mux, guides)
+	layouts, err := openOrSetAside(*dataDir, "overview.json", func() (*overview.Store, error) { return overview.Open(*dataDir) })
+	if err != nil {
+		slog.Warn("the saved overview layouts could not be read; everybody gets the default one", "error", err)
+	}
+	httpapi.RegisterOverview(mux, layouts)
 	system := &httpapi.System{
 		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Listening: lines.state, TLS: ownCert != nil,
 		Entry: door, Helper: helper,

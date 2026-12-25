@@ -17,7 +17,7 @@ interface Client {
   up: number;
   down: number;
 }
-interface Forward {
+export interface Forward {
   id: string;
   name: string;
   protocol: "tcp" | "udp";
@@ -55,8 +55,8 @@ const everyAddress = "0.0.0.0";
 const none: Message = { text: "", failed: false };
 const when = new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const at = (time: string | null) => (time ? when.format(new Date(time)) : "—");
-const endpoint = (ip: string, port: number) => (ip.includes(":") ? `[${ip}]` : ip) + ":" + port;
-const title = (f: Forward) => f.name || `${f.protocol.toUpperCase()} ${f.listenPort}`;
+export const endpoint = (ip: string, port: number) => (ip.includes(":") ? `[${ip}]` : ip) + ":" + port;
+export const forwardName = (f: Forward) => f.name || `${f.protocol.toUpperCase()} ${f.listenPort}`;
 
 /** Why something about a forward did not work, also for the journal. */
 export const forwardMessages: Record<string, string> = {
@@ -76,7 +76,7 @@ export const forwardMessages: Record<string, string> = {
   notFound: t.fwdErrNotFound,
   saveFailed: t.opSaveFailed,
 };
-const reason = (code: string, process?: string) =>
+export const forwardFailure = (code: string, process?: string) =>
   code === "portInUse" && process ? fmt(t.fwdErrPortInUseBy, { process }) : failure(code, forwardMessages);
 
 /** Bytes per second for each forward, from the last two answers. */
@@ -155,7 +155,7 @@ export function Forwards() {
 
 function ListenState({ forward: f }: { forward: Forward }) {
   if (!f.enabled) return <Pill text={t.fwdOff} />;
-  if (f.listenCode) return <Pill tone="hold" text={t.fwdListenFailed} detail={reason(f.listenCode)} />;
+  if (f.listenCode) return <Pill tone="hold" text={t.fwdListenFailed} detail={forwardFailure(f.listenCode)} />;
   return <Pill tone="on" text={t.fwdListening} />;
 }
 
@@ -163,7 +163,7 @@ function TargetState({ forward: f }: { forward: Forward }) {
   if (!f.enabled) return <Pill text={t.fwdOff} />;
   if (!f.targetCheckedAt) return <Pill text={t.fwdChecking} />;
   if (f.targetCode === "targetUnknown") return <Pill text={t.fwdUnknown} detail={t.fwdTargetUnknown} />;
-  if (f.targetCode) return <Pill tone="hold" text={t.fwdTargetFailed} detail={reason(f.targetCode)} />;
+  if (f.targetCode) return <Pill tone="hold" text={t.fwdTargetFailed} detail={forwardFailure(f.targetCode)} />;
   return <Pill tone="on" text={t.fwdForwarding} />;
 }
 
@@ -191,12 +191,12 @@ function Row({ forward: f, rate, open, onToggle, send, reload, onMessage }: {
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const url = "/api/v1/forwards/" + f.id;
-  const name = title(f);
+  const name = forwardName(f);
   async function run(init: RequestInit, done: string) {
     setBusy(true);
     const result = await change(send, url, init, forwardMessages, done);
     setBusy(false);
-    if (result.message.failed && result.body.error) result.message.text = reason(result.body.error, result.body.process);
+    if (result.message.failed && result.body.error) result.message.text = forwardFailure(result.body.error, result.body.process);
     onMessage(result.message);
     await reload();
   }
@@ -346,14 +346,14 @@ function CheckResult({ check }: { check: Check }) {
     <ul className="fwd-check">
       <li>
         <strong>{t.fwdListenPort}</strong>
-        {check.listen ? <Pill tone="hold" text={t.fwdCheckBad} detail={reason(check.listen, check.process)} /> : <Pill tone="on" text={t.fwdCheckFree} />}
+        {check.listen ? <Pill tone="hold" text={t.fwdCheckBad} detail={forwardFailure(check.listen, check.process)} /> : <Pill tone="on" text={t.fwdCheckFree} />}
       </li>
       <li>
         <strong>{t.fwdTargetPort}</strong>
         {check.target === "targetUnknown" ? (
           <Pill text={t.fwdUnknown} detail={t.fwdTargetUnknown} />
         ) : check.target ? (
-          <Pill tone="hold" text={t.fwdCheckBad} detail={reason(check.target)} />
+          <Pill tone="hold" text={t.fwdCheckBad} detail={forwardFailure(check.target)} />
         ) : (
           <Pill tone="on" text={t.fwdCheckOpen} />
         )}
@@ -393,7 +393,7 @@ function AddForward({ view, send, reload }: { view: View; send: Send; reload: ()
     setBusy("");
     const code: string = result.body.error ?? "";
     if (!force && (code === "targetClosed" || code === "targetUnreachable")) return setAsking(code);
-    if (result.message.failed && code) result.message.text = reason(code, result.body.process);
+    if (result.message.failed && code) result.message.text = forwardFailure(code, result.body.process);
     setMessage(result.message);
     if (!result.ok) return;
     setCheck(null);
@@ -480,7 +480,7 @@ function AddForward({ view, send, reload }: { view: View; send: Send; reload: ()
           }}
           onNo={() => setAsking("")}
         >
-          <p>{reason(asking)}</p>
+          <p>{forwardFailure(asking)}</p>
           <p>{t.fwdAnywayBody}</p>
         </Confirm>
       )}

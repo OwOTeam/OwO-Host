@@ -5,6 +5,7 @@ import devices from "./devices.json";
 import guide from "./guide.json";
 import monitor from "./monitor.json";
 import network from "./network.json";
+import overview from "./overview.json";
 import remote from "./remote.json";
 import system from "./system.json";
 import vm from "./vm.json";
@@ -18,6 +19,7 @@ const messages: Messages = {
   ...guide,
   ...monitor,
   ...network,
+  ...overview,
   ...remote,
   ...system,
   ...vm,

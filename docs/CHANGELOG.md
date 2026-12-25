@@ -4,6 +4,12 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Added
+
+- Arrange the overview yourself. After "Edit view", click a card to pick it up and click where it should go, or drag it there: two cards swap places, and at an edge the card goes in between. Cards come in three widths, removing one asks first, and the default can be brought back. Nothing is saved until "Done". The layout belongs to your account, so another browser shows it too.
+- Five cards that do something from the overview: virtual machines (power on, shut down, resume, console), port forwards, Wake-on-LAN, services and lights. "Add a card" shows them by group and finds them by name; what your account may not use or this host does not have is left out. Confirmations and passwords are the same as on their own pages.
+- The Wake-on-LAN card keeps a list of devices for your account.
+
 ### Changed
 
 - Scrollbars are slim and rounded, without arrows or a groove, and darken under the pointer. The sidebar's shows only while you use the sidebar and fades about a second later. Touch screens keep the system's own.

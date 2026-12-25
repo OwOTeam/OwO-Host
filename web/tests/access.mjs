@@ -48,6 +48,12 @@ await withPanel(8832, async ({ page, base, password }) => {
   for (const shown of ["宿主机概览", "设备", "虚拟机", "操作记录", "命令行手册"]) assert(links.includes(shown), `viewer should see ${shown}: ${links}`);
   for (const hidden of ["访问控制", "设置", "软件更新", "端口转发", "防火墙", "终端"]) assert(!links.includes(hidden), `viewer must not see ${hidden}: ${links}`);
   await viewer.locator(".user-menu summary").getByText("viewer").waitFor();
+  // Its overview is its own to arrange, and offers only cards it may use.
+  await viewer.getByRole("button", { name: "编辑视图" }).click();
+  await viewer.getByRole("button", { name: "添加组件" }).click();
+  await viewer.locator('[data-pick="vm-power"]').waitFor();
+  const offered = await viewer.locator("[data-pick]").evaluateAll((all) => all.map((el) => el.dataset.pick));
+  for (const id of ["wake", "forwards", "services", "lights"]) assert(!offered.includes(id), `viewer must not be offered ${id}: ${offered}`);
   await viewer.goto(base + "/access");
   await viewer.getByText("你的账户没有这个页面的权限").waitFor();
   assert.equal(await viewer.evaluate(async () => (await fetch("/api/v1/access")).status), 403);

@@ -25,6 +25,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: var(--s3) var(--s8);
   padding: var(--s3) var(--s6);
 }
@@ -114,17 +115,9 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 649px) {
-  .volume {
-    grid-template-columns: 1fr;
-  }
-  .volume > div:last-child {
-    text-align: left;
-  }
-  .vm-summary {
-    padding: var(--s3);
-  }
-  .vm-summary a {
-    margin-left: 0;
+  .vm-summary,
+  .ov-quick .ov-list {
+    padding-inline: var(--s3);
   }
   .overview .panel label {
     max-width: 100%;
@@ -138,40 +131,64 @@
 }
 .ov-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
 }
-/* The host's curves and the network side by side when there is room; both cards end level. */
-.ov-trends {
+/* The cards an account has arranged: six columns, two or one as the page gets narrower. Cards beside
+   each other end level. */
+.ov-grid {
   display: grid;
   gap: var(--s5);
 }
-@container stage (min-width: 66rem) {
-  .ov-trends {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.ov-cell,
+.ov-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ov-body {
+  flex: 1;
+  container: cell / inline-size;
+}
+.ov-body > * {
+  flex: 1 0 auto;
+}
+@container stage (min-width: 44rem) {
+  .ov-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .ov-trends .panel {
+  .ov-cell {
+    grid-column: span var(--middle);
+  }
+}
+@container stage (min-width: 66rem) {
+  .ov-cell {
+    grid-column: span var(--wide);
+  }
+  /* Curves in a part of the row stand below each other and share its height. */
+  .ov-cell.part .panel {
     display: flex;
     flex-direction: column;
   }
-  .ov-trends .charts {
+  .ov-cell.part .charts {
     display: flex;
     flex: 1;
     flex-flow: column nowrap;
   }
   /* .charts.fill sets a width to grow from; in a column it would be a height. */
-  .ov-trends .panel .charts > .trend {
+  .ov-cell.part .panel .charts > .trend {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
   }
-  .ov-trends .plot {
+  .ov-cell.part .plot {
     position: relative;
     flex: 1 0 96px;
     height: auto;
   }
   /* Out of the flow beside the axis, or its own proportions would set the height. */
-  .ov-trends .plot > svg {
+  .ov-cell.part .plot > svg {
     position: absolute;
     right: 0;
     width: calc(100% - 4.5rem - var(--s2));
@@ -181,6 +198,91 @@
     flex-basis: 12rem;
     padding-inline: var(--s5);
   }
+}
+@container cell (max-width: 40rem) {
+  .volume {
+    grid-template-columns: 1fr;
+  }
+  .volume > div:last-child {
+    text-align: left;
+  }
+  .vm-summary a {
+    margin-left: 0;
+  }
+}
+/* Cards that do something: a line per thing, its state below the name and its action beside it. */
+.ov-quick .listHead {
+  padding-block: var(--s1);
+  border-bottom: 1px solid var(--line);
+}
+.ov-quick .listHead a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+.ov-quick .listHead a:hover {
+  text-decoration: underline;
+}
+.ov-quick .empty {
+  border-top: 0;
+  padding-block: var(--s6);
+}
+.ov-quick .ov-list {
+  max-height: 22rem;
+  padding-inline: var(--s6);
+  overflow: auto;
+}
+.ov-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding-block: var(--s3);
+}
+.ov-list li + li {
+  border-top: 1px solid var(--line);
+}
+.ov-list li > div:first-child {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ov-list strong {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.ov-list strong a {
+  color: inherit;
+  text-decoration: none;
+}
+.ov-list strong a:hover {
+  text-decoration: underline;
+}
+.ov-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.ov-do .result:empty {
+  display: none;
+}
+.ov-hint {
+  margin: 0;
+  color: var(--muted);
 }
 /* Received and sent: an arrow and a colour each, the same in the figure and in the charts. */
 .overview .flow {

@@ -45,7 +45,7 @@ import { VMConsole } from "./VMConsole";
 import { fmt, language, languages, setLanguage, t, type Language } from "./i18n";
 import { notify, Toasts } from "./toast";
 import { Notice } from "./ui";
-import { SessionContext } from "./session";
+import { OffersContext, SessionContext } from "./session";
 import { store, stored } from "./storage";
 import { applyInterface, applyTheme, interfaces, savedInterface, savedTheme, themes, watchGlass, type Interface, type Theme } from "./appearance";
 import { GatePage, GuideSummary, TierDialog, ViewOnly, type Reach } from "./Guide";
@@ -689,6 +689,7 @@ function App() {
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
     <TierContext.Provider value={tier}>
+    <OffersContext.Provider value={{ pages: available.filter((page) => !above.includes(page)).map((page) => page.path), features }}>
     <VMwareReminder.Provider value={{ ignored: !!guide?.ignoreVmware, ignore: (on) => void ignoreVMware(on) }}>
       {!locked && (
         <a className="skip" href={sub && allowed && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>
@@ -904,6 +905,7 @@ function App() {
       {guide && phase === "advanced" && <Tour key="advanced" label={t.tourLabelMore} steps={more} onDone={() => endTour(false)} onSkip={() => endTour(true)} />}
       <Toasts />
     </VMwareReminder.Provider>
+    </OffersContext.Provider>
     </TierContext.Provider>
     </SessionContext.Provider>
   );

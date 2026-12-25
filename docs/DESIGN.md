@@ -1451,6 +1451,35 @@ Once a record has a group, the table is split by group, in order of name, with "
 
 Not included: reverse proxy and certificates for internal services, serving the LAN, different answers per user, ad blocking, other record types (CNAME, MX, TXT, SRV), DNSSEC checks, encrypted upstream, Windows hosts.
 
+## Arranging the Overview (FR-083)
+
+Each account arranges its own overview. An account that never does sees it as before.
+
+| No. | Requirement | Modules | Verification |
+|---|---|---|---|
+| FR-083 | The overview's cards can be added, removed, moved, resized and reset, saved per account; five cards act directly: VM power, port forwards, Wake-on-LAN, services, lights | overview, httpapi (overview, permissions), Overview, OverviewCards, OverviewEdit, QuickCards, overviewLayout | Go unit and API tests; `arrange.mjs`: mouse, touch, keyboard, picker, confirmation before removing, saving per account, the actions of the five cards, widths and axe; `access.mjs`: an ordinary account is offered only what it may use |
+
+| Aspect | Rule |
+|---|---|
+| Cards | Key figures, last 5 minutes, network, storage, VM summary, running VMs' usage, virtual machines, Wake-on-LAN, port forwards, services, lights; registered in `kinds` in `overviewLayout.ts`, one of each at most. "Needs attention" always stays on top and cannot be removed |
+| What is offered | A card is neither shown nor offered when the account may not use it, its level leaves the page out or the host lacks the function; its saved place is kept for when it returns. Needed: VMs operate for VM power; VMs manage for Wake-on-LAN; host access manage for forwards and lights; monitor operate and the privileged helper for services |
+| Widths | Narrow, half and full on a grid of 6 columns (2, 3, 6). The last card of a row takes what is left. Below 66 rem of content, narrow and half take half a row and charts a full one; below 44 rem there is one column and no width buttons |
+| Editing | "Edit view" starts it; the cards' own controls rest. Click to pick up and click to put down, or drag. On a card means swap (a new card takes the place and the rest move back), at its edge means in between. The card in the hand and the one to be swapped shake; the bar at the bottom says in words what will happen. Keyboard: "Pick up", arrows to choose, Enter to place, Esc to put back, and buttons to move a card back or forth by one |
+| Picker | A blurred veil fades in over the page and a lamp lights the chosen card while the others are dimmed. Jump by the sidebar's groups, filter by typing, drag sideways, or use the arrows and Enter. Cards already on the page are marked; choosing one moves it |
+| Saving | Only "Done" saves; "Cancel" drops everything, and a failed save stays in editing. Removing asks first. A layout equal to the default is saved as none, so it follows later changes of the default. When the layout cannot be read, the default is shown and cannot be edited |
+| Actions | Same confirmations, passwords and protection as on the original pages, through the same endpoints; the server checks permissions as always |
+| Motion | With reduced motion nothing shakes or glides; outlines and text stay. With reduced transparency, or glass turned off, the veil does not blur |
+
+Storage: `overview.json` in the data dir (0600), `{"schemaVersion":1,"accounts":{"<user>":{"widgets":[{"id","size"}],"devices":[{"name","mac"}]}}}`. `size` is `narrow`, `half` or `full`; at most 40 cards and 50 devices. A damaged file is renamed and kept, and everyone starts from the default.
+
+| Endpoint | Content |
+|---|---|
+| `GET /api/v1/overview` | `{"schemaVersion":1,"widgets":null or […],"devices":[…]}`; `null` means the default layout |
+| `PUT /api/v1/overview/layout` | `{"widgets":null or […]}`; an empty list is an empty page |
+| `PUT /api/v1/overview/devices` | `{"devices":[…]}`; MAC addresses are normalised to lower case with colons |
+
+Only for the signed-in account itself; any signed-in account may use it, protected against cross-site requests, without the password again and without a journal entry. Error codes `invalid`, `saveFailed`.
+
 ## Unattended Windows 11 (FR-080)
 
 Windows 11 Setup requires TPM 2.0. Workstation adds a virtual TPM only in its window and only to an encrypted VM, which a host without a desktop cannot do. The panel therefore installs Windows 11 without a TPM, after the user has seen what that costs.
@@ -1600,7 +1629,7 @@ Status: implemented. Browser tests and axe pass in light and dark themes. Inspir
 |---|---|---|---|
 | 016 | Shared shell: top bar (brand, sub-page breadcrumbs, notices, user menu), flush collapsible grouped sidebar, content area; shared by all pages and sign-in. In-app links navigate without full reload; history and open-in-new-tab work normally | web/main, nav, style | Zero horizontal overflow across 5 widths, keyboard accessible, nav never obscures headings; `layout.mjs` verifies geometry, mobile nav height/scroll position and SPA navigation |
 | 017 | Light, dark and system themes share one set of semantic tokens; live-tracks OS theme changes | web/style | Dual-theme axe checks |
-| 018 | Overview puts Needs attention first, then the host (metrics, trends beside the network card, storage), then VM state and ranking; VM list uses status dots and counted filter tabs, VM name links to details, row chevron expands inline with power above and network below | Overview, Inventory | Existing and extended browser tests |
+| 018 | Overview puts Needs attention first, then the host (metrics, trends beside the network card, storage), then VM state and ranking; this is the default, which accounts can change (FR-083). VM list uses status dots and counted filter tabs, VM name links to details, row chevron expands inline with power above and network below | Overview, Inventory | Existing and extended browser tests |
 | 082 | Two interface styles, Classic (default) and Glass, switched in the user menu without a reload, on the sign-in page too; same pages, features and routes in both. Sidebar groups fold; settings are split into parts | appearance, glass.css, theme.js, main, Settings, settings.css | `appearance.mjs`: switching, before the first paint, solid fallback, folding, widths and axe in both styles and themes; `layout.mjs` and `layout.mjs glass` |
 
 NFR-07 Accessibility: body contrast ≥ 4.5:1; status never color-only; touch targets ≥ 44 px (coarse pointer) for buttons, inputs and nav items; mouse targets 36 px for buttons/inputs, 32 px for sidebar/table row buttons, with pseudo-elements expanding smaller icon buttons; visible focus never hidden behind sticky top bar; supports 200% zoom and 320 px width; honors reduced transparency, increased contrast and reduced motion preferences.

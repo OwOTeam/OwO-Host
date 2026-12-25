@@ -13,6 +13,7 @@ import (
 	"owohost/internal/inventory"
 	"owohost/internal/journal"
 	"owohost/internal/monitor"
+	"owohost/internal/overview"
 	"owohost/internal/power"
 	"owohost/internal/rgb"
 	"owohost/internal/schedule"
@@ -88,6 +89,10 @@ func TestDamagedSettingsAreSetAside(t *testing.T) {
 		},
 		"schedules.json": func() error {
 			_, err := openOrSetAside(dir, "schedules.json", func() (*schedule.Store, error) { return schedule.Open(dir, nil) })
+			return err
+		},
+		"overview.json": func() error {
+			_, err := openOrSetAside(dir, "overview.json", func() (*overview.Store, error) { return overview.Open(dir) })
 			return err
 		},
 	} {

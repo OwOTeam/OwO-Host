@@ -413,3 +413,14 @@ Design: [DESIGN.md](DESIGN.md#web-frontend).
 | M73 Interface styles | FR-082 | Classic and Glass on the same pages, switched in the user menu; overview, settings and sidebar reorganised; quieter colours; a notice after the update and a first step in the guide. Go, API and browser tests in both styles and themes; then a look in Safari, on a phone and with a screen reader |
 
 2026-12-25: implemented; Go and browser tests, widths and axe passed in both styles, light and dark, with Chrome on a Linux development machine. Released with v0.18.0. Still to do: Safari, a real phone, a screen reader and a Windows host.
+
+## Arranging the Overview
+
+Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
+
+| Batch | Feature | Content and exit criteria |
+|---|---|---|
+| M74 Arrange the overview | FR-083 | Add, remove, swap, insert, three widths, reset, saved per account; five cards that act directly. Go, API and browser tests with mouse, touch, keyboard and an ordinary account; then a real phone, a touchpad, Safari, and real forwards, services, lights and wake packets on a host |
+| Second batch | — | View-only cards: alerts, next schedules, WireGuard, nodes, recent operations. Not started |
+
+2026-12-25: M74 implemented; Go and browser tests passed with Chrome on a Linux development machine, with stand-ins for forwards, services, lights and wake packets. Still to do: a real phone, a touchpad, Safari, a screen reader, and the five cards on a real host.

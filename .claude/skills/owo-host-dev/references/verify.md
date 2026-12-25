@@ -26,7 +26,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
 
   | Page | Test |
   |---|---|
-  | `/` overview | `overview.mjs`, `layout.mjs`, `usage.mjs` |
+  | `/` overview | `arrange.mjs` (own layout, quick cards), `overview.mjs`, `layout.mjs`, `usage.mjs` |
   | `/vms`, `/vms/<id>` | `browser.mjs`, `power.mjs`, `ops.mjs`, `usage.mjs`, `vm-network.mjs`, `manage.mjs` |
   | `/vms/new`, edit, `/images`, `/networks`, VM folders in `/settings` | `manage.mjs` |
   | `/settings`, login, title | `settings.mjs` |

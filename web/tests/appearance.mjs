@@ -166,8 +166,8 @@ try {
 
   // Side by side, the charts of the overview share the height; none grows to the size of a page.
   await page.goto(base + "/");
-  await page.locator(".ov-trends svg[role=img]").first().waitFor();
-  const heights = await page.locator(".ov-trends svg[role=img]").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
+  await page.locator(".ov-cell.part svg[role=img]").first().waitFor();
+  const heights = await page.locator(".ov-cell.part svg[role=img]").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
   assert(heights.every((h) => h >= 95 && h <= 260), String(heights));
 
   // Both interfaces in both themes: no sideways overflow, no accessibility findings.
