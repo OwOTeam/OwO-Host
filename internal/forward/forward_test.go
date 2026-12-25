@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -153,6 +154,99 @@ func echoUDP(t *testing.T) int {
 	return target.LocalAddr().(*net.UDPAddr).Port
 }
 
+// This host may get the address of a target later, or the file of rules may name another one.
+func TestATargetThatIsNoLongerAllowedIsNotUsed(t *testing.T) {
+	for _, protocol := range []string{"tcp", "udp"} {
+		dir := t.TempDir()
+		var own atomic.Bool
+		m, err := Open(Options{Dir: dir, Target: func(netip.Addr) string {
+			if own.Load() {
+				return CodeOwnAddress
+			}
+			return ""
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(m.Close)
+		target, reached := countingTarget(t, protocol)
+		r, _, code := m.Add(t.Context(), rule(protocol, freePort(t, protocol), target), true)
+		if code != "" {
+			t.Fatal(code)
+		}
+		ask := func() {
+			c := dialRule(t, r)
+			c.Write([]byte("hello"))
+			c.Close()
+		}
+		ask()
+		eventually(t, protocol+" reaches the target", func() bool { return reached.Load() > 0 })
+		own.Store(true)
+		before := reached.Load()
+		ask()
+		eventually(t, protocol+" says why", func() bool { s := m.List()[0]; return s.TargetCode == CodeOwnAddress && s.Failed == 1 })
+		if code := m.Probe(t.Context(), r.ID); code != CodeOwnAddress {
+			t.Fatal(code)
+		}
+		if reached.Load() != before {
+			t.Fatal("the target was still used")
+		}
+		// It works again once the address is somebody else's.
+		own.Store(false)
+		if code := m.Probe(t.Context(), r.ID); code == CodeOwnAddress {
+			t.Fatal(code)
+		}
+		ask()
+		eventually(t, protocol+" reaches the target again", func() bool { return reached.Load() > before })
+	}
+}
+
+// countingTarget counts what arrives with content: a probe of the panel brings none.
+func countingTarget(t *testing.T, protocol string) (port int, reached *atomic.Int64) {
+	t.Helper()
+	reached = new(atomic.Int64)
+	if protocol == "udp" {
+		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { pc.Close() })
+		go func() {
+			buf := make([]byte, 100)
+			for {
+				n, _, err := pc.ReadFrom(buf)
+				if err != nil {
+					return
+				}
+				if n > 0 {
+					reached.Add(1)
+				}
+			}
+		}()
+		return pc.LocalAddr().(*net.UDPAddr).Port, reached
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				if n, _ := c.Read(make([]byte, 100)); n > 0 {
+					reached.Add(1)
+				}
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, reached
+}
+
 func TestUDPForwardKeepsClientsApart(t *testing.T) {
 	port := echoUDP(t)
 	m := openTest(t, t.TempDir(), nil)
@@ -288,7 +382,7 @@ func TestListenIsTriedAgain(t *testing.T) {
 	if code != CodePortInUse {
 		t.Fatalf("%q", code)
 	}
-	r := &relay{limits: usualLimits, rule: it.rule, totals: &it.totals, now: time.Now, retry: 20 * time.Millisecond, recheck: time.Hour, done: make(chan struct{}), listenCode: code, conns: map[*conn]struct{}{}}
+	r := &relay{allow: func(netip.Addr) string { return "" }, limits: usualLimits, rule: it.rule, totals: &it.totals, now: time.Now, retry: 20 * time.Millisecond, recheck: time.Hour, done: make(chan struct{}), listenCode: code, conns: map[*conn]struct{}{}}
 	ctx, cancel := context.WithCancel(t.Context())
 	go r.run(ctx, nil)
 	ln.Close()
@@ -298,7 +392,7 @@ func TestListenIsTriedAgain(t *testing.T) {
 }
 
 func TestConnectionLimit(t *testing.T) {
-	r := &relay{limits: usualLimits, totals: &totals{}, now: time.Now, conns: map[*conn]struct{}{}}
+	r := &relay{allow: func(netip.Addr) string { return "" }, limits: usualLimits, totals: &totals{}, now: time.Now, conns: map[*conn]struct{}{}}
 	a, b, c := netip.MustParseAddrPort("10.0.0.1:1"), netip.MustParseAddrPort("10.0.0.2:1"), netip.MustParseAddrPort("10.0.0.3:1")
 	for _, client := range []netip.AddrPort{a, b} {
 		for range 256 {

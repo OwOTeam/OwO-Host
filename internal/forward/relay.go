@@ -46,6 +46,7 @@ type conn struct {
 // relay runs one enabled rule until its context ends.
 type relay struct {
 	limits
+	allow   func(netip.Addr) string // Options.Target
 	rule    Rule
 	totals  *totals
 	now     func() time.Time
@@ -103,6 +104,18 @@ func targetCode(err error) string {
 		return CodeClosed
 	}
 	return CodeUnreachable
+}
+
+var errTarget = errors.New("not a target any more")
+
+// refused says why the rule's target must not be used now. It was allowed when the rule was added,
+// but this host's own addresses change, and so may the file of rules.
+func refused(allow func(netip.Addr) string, rule Rule) string {
+	ip, err := netip.ParseAddr(rule.TargetIP)
+	if err != nil {
+		return CodeTargetAddress
+	}
+	return allow(ip)
 }
 
 // probe tries the target once.
@@ -172,7 +185,10 @@ func (r *relay) watchTarget(ctx context.Context) {
 // probeTarget keeps what the probe found, unless a real connection told more while it ran.
 func (r *relay) probeTarget(ctx context.Context) string {
 	started := r.now()
-	code := probe(ctx, r.rule)
+	code := refused(r.allow, r.rule)
+	if code == "" {
+		code = probe(ctx, r.rule)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.targetAt.Before(started) {
@@ -250,6 +266,11 @@ func (r *relay) countDown(c *conn, n int) {
 
 // dial connects a client to the target and remembers whether that worked.
 func (r *relay) dial(ctx context.Context) (net.Conn, error) {
+	if code := refused(r.allow, r.rule); code != "" {
+		r.totals.failed.Add(1)
+		r.setTarget(code)
+		return nil, errTarget
+	}
 	d := net.Dialer{Timeout: dialTimeout}
 	c, err := d.DialContext(ctx, r.rule.Protocol, r.rule.target())
 	if ctx.Err() != nil {

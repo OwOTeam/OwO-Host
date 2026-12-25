@@ -147,7 +147,7 @@ func writeJSON(file string, v any) error {
 func (m *Manager) start(it *item, l listener, code string) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := &relay{
-		limits: m.limits, rule: it.rule, totals: &it.totals, now: time.Now, retry: 10 * time.Second, recheck: time.Minute,
+		limits: m.limits, allow: m.opts.Target, rule: it.rule, totals: &it.totals, now: time.Now, retry: 10 * time.Second, recheck: time.Minute,
 		done: make(chan struct{}), conns: map[*conn]struct{}{},
 	}
 	r.setListening(code)
@@ -397,6 +397,9 @@ func (m *Manager) Probe(ctx context.Context, id string) string {
 	rule, r := m.items[i].rule, m.items[i].relay
 	m.mu.Unlock()
 	if r == nil {
+		if code := refused(m.opts.Target, rule); code != "" {
+			return code
+		}
 		return probe(ctx, rule)
 	}
 	return r.probeTarget(ctx)

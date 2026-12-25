@@ -4,6 +4,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## Unreleased
 
+### Changed
+
+- Port forwarding checks the target before every connection: when the host itself has got that address since, it stops forwarding and says why.
+
 ### Fixed
 
 - An SSH terminal that no longer responds does not keep others open that should close.

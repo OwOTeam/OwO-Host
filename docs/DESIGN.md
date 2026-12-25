@@ -662,7 +662,7 @@ This differs from NAT port forwarding in "Virtual networks": that delegates to V
 | Item | Rules |
 |---|---|
 | Listen address | Host loopback, private NIC address or all IPv4 addresses; defaults to LAN address. Choosing "all addresses" warns if the host has a public IP. |
-| Target address | Private addresses only (RFC 1918, IPv6 ULA). Rejects the host's own addresses (preventing source-based guard bypass or loopback loops), network addresses and broadcast addresses. |
+| Target address | Private addresses only (RFC 1918, IPv6 ULA). Rejects the host's own addresses (preventing source-based guard bypass or loopback loops), network addresses and broadcast addresses. Checked again before every connection: when the host has got the target's address since, or the file of rules was edited, nothing is forwarded, the status says why, and it goes on by itself once the address is somebody else's. |
 | Listen probe | Binds and releases once; also queries the OS listener table to name the occupying process when visible. Overlaps with existing forwards fail too. Blocked if probe fails. |
 | Target probe | Single TCP connect up to 3 s: reachable, refused (nothing listening) or timed out. The latter two require confirming "Add anyway" (target may just be powered off). UDP has no handshake and only detects explicit refusal, marking others "unconfirmed." |
 | Listen status | Listening, failed (with reason, retries every 10 s), disabled. |
