@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -129,12 +130,14 @@ func TestTCPForwardCountsBothWays(t *testing.T) {
 	}
 }
 
-func TestUDPForwardKeepsClientsApart(t *testing.T) {
+// echoUDP sends every packet back, except "quiet" and the probe's empty ones.
+func echoUDP(t *testing.T) int {
+	t.Helper()
 	target, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer target.Close()
+	t.Cleanup(func() { target.Close() })
 	go func() {
 		buf := make([]byte, 2048)
 		for {
@@ -142,13 +145,18 @@ func TestUDPForwardKeepsClientsApart(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if n > 0 { // the probe's packet is empty
+			if n > 0 && string(buf[:n]) != "quiet" {
 				target.WriteTo(append([]byte("re:"), buf[:n]...), from)
 			}
 		}
 	}()
+	return target.LocalAddr().(*net.UDPAddr).Port
+}
+
+func TestUDPForwardKeepsClientsApart(t *testing.T) {
+	port := echoUDP(t)
 	m := openTest(t, t.TempDir(), nil)
-	r, check, code := m.Add(t.Context(), rule("udp", freePort(t, "udp"), target.LocalAddr().(*net.UDPAddr).Port), false)
+	r, check, code := m.Add(t.Context(), rule("udp", freePort(t, "udp"), port), false)
 	if code != "" || check.Target != CodeUnknown {
 		t.Fatalf("%q %+v", code, check)
 	}
@@ -488,5 +496,98 @@ func TestTCPForwardLimitsEachClient(t *testing.T) {
 	eventually(t, "a place is free", func() bool { return m.List()[0].Active == 4 })
 	if _, open := from("127.0.0.1"); !open {
 		t.Fatal("the place was not given back")
+	}
+}
+
+// udpClient sends through the rule from its own port of ip, and ask waits for the answer.
+type udpClient struct {
+	*testing.T
+	net.Conn
+}
+
+func dialUDP(t *testing.T, r Rule, ip string) udpClient {
+	t.Helper()
+	d := net.Dialer{LocalAddr: &net.UDPAddr{IP: net.ParseIP(ip)}}
+	c, err := d.Dial("udp4", r.listen())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return udpClient{t, c}
+}
+
+func (c udpClient) ask(text string) {
+	c.Helper()
+	c.Write([]byte(text))
+	buf := make([]byte, 100)
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := c.Read(buf); err != nil || string(buf[:n]) != "re:"+text {
+		c.Fatalf("%q %v", buf[:n], err)
+	}
+}
+
+func clients(m *Manager) (out []string) {
+	for _, c := range m.List()[0].Clients {
+		out = append(out, c.Address)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func sameClients(m *Manager, want ...udpClient) bool {
+	var addresses []string
+	for _, c := range want {
+		addresses = append(addresses, c.LocalAddr().String())
+	}
+	slices.Sort(addresses)
+	return slices.Equal(clients(m), addresses)
+}
+
+// One question with its answer gives its place back early; everything else keeps the usual time.
+func TestUDPForwardEndsAnsweredQuestionsEarly(t *testing.T) {
+	t.Parallel()
+	const answered = 300 * time.Millisecond
+	m := limited(t, func(l *limits) { l.answered, l.idle = answered, 4*answered })
+	r, _, code := m.Add(t.Context(), rule("udp", freePort(t, "udp"), echoUDP(t)), true)
+	if code != "" {
+		t.Fatal(code)
+	}
+	once, twice, quiet := dialUDP(t, r, "127.0.0.1"), dialUDP(t, r, "127.0.0.1"), dialUDP(t, r, "127.0.0.1")
+	once.ask("a")
+	twice.ask("a")
+	twice.ask("b")
+	quiet.Write([]byte("quiet"))
+	eventually(t, "three clients", func() bool { return sameClients(m, once, twice, quiet) })
+	eventually(t, "the question ended, the others go on", func() bool { return sameClients(m, twice, quiet) })
+	once.ask("again") // the same port may come back
+	eventually(t, "all ended", func() bool { return m.List()[0].Active == 0 })
+}
+
+// A new client always gets a place: its address gives up its own oldest one when it has its share,
+// otherwise the one that was silent longest goes.
+func TestUDPForwardMakesRoomForNewClients(t *testing.T) {
+	t.Parallel()
+	m := limited(t, func(l *limits) { l.connections, l.perClient = 4, 3 })
+	r, _, code := m.Add(t.Context(), rule("udp", freePort(t, "udp"), echoUDP(t)), true)
+	if code != "" {
+		t.Fatal(code)
+	}
+	other := dialUDP(t, r, "127.0.0.2")
+	other.ask("first of all")
+	var own []udpClient
+	for range 3 {
+		c := dialUDP(t, r, "127.0.0.1")
+		c.ask("x")
+		own = append(own, c)
+	}
+	own[0].ask("still here") // so own[1] is the oldest of this address
+	fourth := dialUDP(t, r, "127.0.0.1")
+	fourth.ask("x")
+	eventually(t, "its own oldest one goes", func() bool { return sameClients(m, other, own[0], own[2], fourth) })
+	third := dialUDP(t, r, "127.0.0.3")
+	third.ask("x")
+	eventually(t, "the oldest of all goes", func() bool { return sameClients(m, own[0], own[2], fourth, third) })
+	if s := m.List()[0]; s.Refused != 0 || s.Connections != 6 {
+		t.Fatalf("%+v", s)
 	}
 }

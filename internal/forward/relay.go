@@ -16,7 +16,6 @@ const (
 	dialTimeout  = 10 * time.Second
 	probeTimeout = 3 * time.Second
 	udpAnswer    = 500 * time.Millisecond // how long a UDP probe waits for a refusal
-	udpIdle      = 2 * time.Minute
 	copyBuffer   = 32 << 10
 	maxDatagram  = 64 << 10
 )
@@ -26,9 +25,11 @@ type limits struct {
 	connections int           // per rule, at the same time
 	perClient   int           // of these, from one client address
 	linger      time.Duration // how long a direction may be silent once the other has ended
+	idle        time.Duration // how long a UDP client may be silent
+	answered    time.Duration // the same for one that asked once and has its answer
 }
 
-var usualLimits = limits{connections: 512, perClient: 256, linger: 2 * time.Minute}
+var usualLimits = limits{connections: 512, perClient: 256, linger: 2 * time.Minute, idle: 2 * time.Minute, answered: 15 * time.Second}
 
 // totals count since the rule was added. Up goes to the target, down comes back.
 type totals struct {
@@ -356,16 +357,65 @@ type udpListener struct{ *net.UDPConn }
 
 type udpSession struct {
 	*conn
-	target net.Conn
-	active atomic.Int64 // UnixNano of the last packet either way
+	target   net.Conn
+	active   atomic.Int64 // UnixNano of the last packet either way
+	sent     atomic.Int64 // packets from the client
+	answered atomic.Bool
 }
 
-// serve gives every client address its own socket to the target, so answers find their way back.
+// ends is when s gives its place back if nothing more comes. Many programs, such as those asking a
+// DNS server, use a new port for every question, so one question with its answer ends early.
+func (r *relay) ends(s *udpSession) time.Time {
+	last := time.Unix(0, s.active.Load())
+	if s.sent.Load() == 1 && s.answered.Load() {
+		return last.Add(r.answered)
+	}
+	return last.Add(r.idle)
+}
+
+// longestIdle is the session to end so that a client at address gets a place: one of its own when it
+// has its share, any when the rule is full, and nil while there is room.
+func (r *relay) longestIdle(sessions map[netip.AddrPort]*udpSession, address netip.Addr) *udpSession {
+	var oldest, own *udpSession
+	same := 0
+	older := func(s, than *udpSession) bool { return than == nil || s.active.Load() < than.active.Load() }
+	for _, s := range sessions {
+		if older(s, oldest) {
+			oldest = s
+		}
+		if s.client.Addr() != address {
+			continue
+		}
+		same++
+		if older(s, own) {
+			own = s
+		}
+	}
+	switch {
+	case same >= r.perClient:
+		return own
+	case len(sessions) >= r.connections:
+		return oldest
+	}
+	return nil
+}
+
+// serve gives every client address its own socket to the target, so answers find their way back. A
+// new client always gets a place: when there is none, the one that was silent longest gives up its own.
 func (l udpListener) serve(ctx context.Context, r *relay) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	var mu sync.Mutex
 	sessions := map[netip.AddrPort]*udpSession{}
+	end := func(s *udpSession) {
+		mu.Lock()
+		defer mu.Unlock()
+		r.leave(s.conn)
+		if sessions[s.client] == s {
+			delete(sessions, s.client)
+		}
+		s.target.Close()
+	}
 	buf := make([]byte, maxDatagram)
 	for {
 		n, from, err := l.ReadFromUDPAddrPort(buf)
@@ -376,10 +426,17 @@ func (l udpListener) serve(ctx context.Context, r *relay) {
 			wait(ctx, 10*time.Millisecond) // Windows reports a client that went away here
 			continue
 		}
+		from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 		mu.Lock()
 		s := sessions[from]
 		mu.Unlock()
 		if s == nil {
+			mu.Lock()
+			old := r.longestIdle(sessions, from.Addr())
+			mu.Unlock()
+			if old != nil {
+				end(old)
+			}
 			c := r.enter(from)
 			if c == nil {
 				continue
@@ -398,30 +455,28 @@ func (l udpListener) serve(ctx context.Context, r *relay) {
 			wg.Go(func() {
 				defer stop()
 				l.answers(r, s, from)
-				mu.Lock()
-				delete(sessions, from)
-				mu.Unlock()
-				target.Close()
-				r.leave(c)
+				end(s)
 			})
 		}
 		s.active.Store(r.now().UnixNano())
+		s.sent.Add(1)
 		if _, err := s.target.Write(buf[:n]); err == nil {
 			r.countUp(s.conn, n)
 		}
 	}
 }
 
-// answers returns the target's packets to the client until both are silent for udpIdle.
+// answers returns the target's packets to the client until both are silent and r.ends has come.
 func (l udpListener) answers(r *relay, s *udpSession, to netip.AddrPort) {
 	buf := make([]byte, maxDatagram)
 	for {
-		s.target.SetReadDeadline(time.Unix(0, s.active.Load()).Add(udpIdle))
+		s.target.SetReadDeadline(r.ends(s))
 		n, err := s.target.Read(buf)
 		var timeout net.Error
 		switch {
 		case err == nil:
 			s.active.Store(r.now().UnixNano())
+			s.answered.Store(true)
 			r.setTarget("")
 			if _, err := l.WriteToUDPAddrPort(buf[:n], to); err == nil {
 				r.countDown(s.conn, n)
@@ -430,7 +485,7 @@ func (l udpListener) answers(r *relay, s *udpSession, to netip.AddrPort) {
 			r.totals.failed.Add(1)
 			r.setTarget(CodeClosed)
 			return
-		case errors.As(err, &timeout) && timeout.Timeout() && r.now().Sub(time.Unix(0, s.active.Load())) < udpIdle:
+		case errors.As(err, &timeout) && timeout.Timeout() && r.now().Before(r.ends(s)):
 			// The client sent something meanwhile.
 		default:
 			return
