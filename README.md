@@ -37,7 +37,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | VM details | `/vms/<id>` | Properties, power actions, CPU usage, network, hardware, snapshots, note, this VM's operation history, delete; "Edit settings" opens `/vms/<id>/edit` |
 | Console | `/vms/<id>/console` | See and control a running VM's screen in the browser; send Ctrl+Alt+Del, scale, change the resolution, full screen |
 | Scheduled tasks | `/schedules` | Power VMs on and off by weekday and time; wake other machines on the LAN with Wake-on-LAN, on schedule or at once. Without VMware Workstation it only wakes machines |
-| System images | `/images` | Install ISOs in one directory: upload, view, delete, use them when creating or editing VMs |
+| System images | `/images` | Install ISOs in one directory: upload (up to three at a time), view, delete, use them when creating or editing VMs |
 | Virtual networks | `/networks` | VMware virtual networks (VMnet) and NAT port forwarding; on Linux vmrest cannot change port forwarding |
 | Alerts | `/alerts` | Current alerts, notification channel status, history; send a test message; performance thresholds for the host and each VM |
 | Operation history | `/operations` | Who did what and when: power actions (blocked ones included), sign-ins, setting changes, USB connect and remove, updates, newest first, with the account and its address |
@@ -516,6 +516,7 @@ The listen address is `auto` by default: this host's LAN IPv4 address, network c
 - Without a certificate a self-signed one is generated, and the browser warns once. It is renewed by itself 30 days before it expires. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
 - To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host. The self-signed certificate is then made again with the new name and the same key: browsers warn once more, paired nodes stay connected.
 - Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS. Browsers send cookies to every port of the host, also to a VM's web page published there with port forwarding, so a session works only from the address that signed in. When your computer's address changes (another network, a VPN), sign in again.
+- The panel takes up to 512 connections, 64 from one address; a reverse proxy on another host counts as one address. Connections whose client no longer takes or sends anything are closed. Live figures, consoles, terminals, uploads and downloads may take as long as they need.
 - The panel cannot be shown inside another web page, and its pages run only its own scripts.
 
 ### Power actions
