@@ -94,3 +94,45 @@ func TestSweepClosesWhatShouldEnd(t *testing.T) {
 		t.Fatal("closing twice reports once")
 	}
 }
+
+type hanging struct {
+	fake
+	release chan struct{}
+}
+
+func (h *hanging) Close() error { <-h.release; return nil }
+
+type telling struct {
+	fake
+	closed chan struct{}
+}
+
+func (f *telling) Close() error { f.closed <- struct{}{}; return nil }
+
+// A host that no longer answers must not keep the terminals of people who signed out open.
+func TestATerminalThatHangsDoesNotKeepOthersOpen(t *testing.T) {
+	defer func(d time.Duration) { closeWait = d }(closeWait)
+	closeWait = 50 * time.Millisecond
+	table, _, _ := newTable(map[string]bool{})
+	stuck := &hanging{release: make(chan struct{})}
+	defer close(stuck.release)
+	table.Add("gone", "", "stuck", stuck)
+	closed := make(chan struct{}, 3)
+	for range 3 {
+		table.Add("gone too", "", "other", &telling{closed: closed})
+	}
+	swept := make(chan struct{})
+	go func() { table.Sweep(); close(swept) }()
+	select {
+	case <-swept:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the sweep hangs with the terminal")
+	}
+	for range 3 {
+		select {
+		case <-closed:
+		case <-time.After(5 * time.Second):
+			t.Fatal("another terminal stays open")
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -237,5 +238,54 @@ func TestAShellThatNeverOpensTimesOut(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("still waiting long after the limit")
+	}
+}
+
+// full is a connection whose buffer is full once full is closed, because the host has stopped reading:
+// a write waits until the connection is closed.
+type full struct {
+	net.Conn
+	full, gone chan struct{}
+	once       sync.Once
+}
+
+func (f *full) Write(p []byte) (int, error) {
+	select {
+	case <-f.full:
+		<-f.gone
+		return 0, net.ErrClosed
+	default:
+		return f.Conn.Write(p)
+	}
+}
+
+func (f *full) Close() error {
+	f.once.Do(func() { close(f.gone) })
+	return f.Conn.Close()
+}
+
+func TestClosingDoesNotWaitForAHostThatStoppedReading(t *testing.T) {
+	raw, err := net.Dial("tcp", server(t, key(t), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := &full{Conn: raw, full: make(chan struct{}), gone: make(chan struct{})}
+	defer line.Close()
+	conn, chans, reqs, err := ssh.NewClientConn(line, "host", &ssh.ClientConfig{Auth: []ssh.AuthMethod{ssh.Password("right")}, HostKeyCallback: ssh.InsecureIgnoreHostKey()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := start(ssh.NewClient(conn, chans, reqs), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, s, "80x24")
+	close(line.full)
+	closed := make(chan struct{})
+	go func() { s.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close waits for the host")
 	}
 }

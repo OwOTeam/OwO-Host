@@ -189,8 +189,10 @@ func (s *Session) Resize(cols, rows int) error {
 
 func (s *Session) Close() error {
 	s.once.Do(func() {
-		s.session.Close()
+		// The connection first: ending the shell properly writes to it, and a host that has stopped
+		// reading would keep that waiting for ever.
 		s.client.Close()
+		s.session.Close()
 		s.output.Close()
 	})
 	return nil

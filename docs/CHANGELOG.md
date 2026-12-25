@@ -2,6 +2,12 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Fixed
+
+- An SSH terminal that no longer responds does not keep others open that should close.
+
 ## v0.21.0 — 2026-12-25
 
 ### Changed

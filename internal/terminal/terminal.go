@@ -19,6 +19,9 @@ const (
 	sweepEvery  = 5 * time.Second
 )
 
+// closeWait is how long the others wait for sessions that are slow to close.
+var closeWait = 5 * time.Second
+
 var (
 	ErrTooMany  = errors.New("too many terminals")
 	ErrNotFound = errors.New("no such terminal")
@@ -54,6 +57,7 @@ type Table struct {
 	alive  func(owner string) bool
 	closed func(info Info, reason string)
 	now    func() time.Time
+	tell   sync.Mutex // closed is called for one terminal at a time
 
 	mu      sync.Mutex
 	entries map[string]*entry
@@ -144,9 +148,26 @@ func (t *Table) finish(e *entry, reason string) {
 		t.mu.Unlock()
 		e.session.Close()
 		if t.closed != nil {
+			t.tell.Lock()
+			defer t.tell.Unlock()
 			t.closed(e.Info, reason)
 		}
 	})
+}
+
+// finishAll closes entries side by side and does not wait long: one that hangs must not keep the
+// others open, nor those of the next sweep.
+func (t *Table) finishAll(entries []*entry, reason func(*entry) string) {
+	var all sync.WaitGroup
+	for _, e := range entries {
+		all.Go(func() { t.finish(e, reason(e)) })
+	}
+	done := make(chan struct{})
+	go func() { all.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(closeWait):
+	}
 }
 
 // take removes and returns the entries that match.
@@ -167,7 +188,7 @@ func (t *Table) take(match func(*entry) bool) []*entry {
 func (t *Table) Sweep() {
 	now := t.now()
 	reasons := map[*entry]string{}
-	for _, e := range t.take(func(e *entry) bool {
+	t.finishAll(t.take(func(e *entry) bool {
 		switch {
 		case !t.alive(e.Owner):
 			reasons[e] = "signedOut"
@@ -179,9 +200,7 @@ func (t *Table) Sweep() {
 			return false
 		}
 		return true
-	}) {
-		t.finish(e, reasons[e])
-	}
+	}), func(e *entry) string { return reasons[e] })
 }
 
 // Run sweeps until ctx ends, then closes everything.
@@ -191,9 +210,7 @@ func (t *Table) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			for _, e := range t.take(func(*entry) bool { return true }) {
-				t.finish(e, "shutdown")
-			}
+			t.finishAll(t.take(func(*entry) bool { return true }), func(*entry) string { return "shutdown" })
 			return
 		case <-ticker.C:
 			t.Sweep()
