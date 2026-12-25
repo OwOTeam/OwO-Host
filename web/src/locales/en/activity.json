@@ -350,7 +350,7 @@
   "scErrConfirm": "A protected VM needs its name typed to confirm.",
   "scErrSave": "The scheduled task could not be saved. See the service log.",
   "logs": "System logs",
-  "lgIntro": "The host's own logs: who signed in over SSH, who ran what with sudo, login sessions, system and kernel logs, package changes and boots. The panel's own actions are under \"Operation history\".",
+  "lgIntro": "The host's own logs: who signed in over SSH, who ran what with sudo, login sessions, system and kernel logs, package changes and boots. Programs on the host can write to these logs too, so take them as a hint, not as proof. The panel's own actions are under \"Operation history\".",
   "lgKinds": "Log type",
   "lgSSH": "SSH sign-ins",
   "lgSudo": "sudo",

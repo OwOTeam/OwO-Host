@@ -56,6 +56,7 @@
   "listenKeep": "保留",
   "listenRevert": "换回原来的",
   "listenUnavailable": "这个地址或端口现在用不了，可能已被别的程序占用。没有改动。",
+  "listenNotYet": "面板还没换到新地址。先从新地址打开，再点“保留”。",
   "listenUnchanged": "面板已经在用这个地址和端口。",
   "listenInvalid": "其中有地址不在可选范围内。",
   "listenSaveFailed": "没能保存设置，详情见服务日志。",

@@ -6,12 +6,19 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
+- The operation history names the server and port that email settings were changed to.
 - Port forwarding checks the target before every connection: when the host itself has got that address since, it stops forwarding and says why.
 
 ### Fixed
 
 - When the panel's connections are all taken, newcomers can still open it: of the connections nobody has signed in on, the address with the most gives one up. People who are signed in are not affected.
 - An SSH terminal that no longer responds does not keep others open that should close.
+- When two people save the email settings at once, the panel uses the ones it stored.
+- After changing the listen address, it can be kept only from the new address. Switching back without a trial no longer restarts the panel.
+
+### Security
+
+- What a mail server sends for one message is limited; more ends the connection.
 
 ## v0.21.0 — 2026-12-25
 

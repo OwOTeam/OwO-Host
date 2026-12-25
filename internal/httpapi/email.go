@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"owohost/internal/alert"
 	"owohost/internal/i18n"
 	"owohost/internal/journal"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -75,6 +79,16 @@ func readForm(w http.ResponseWriter, r *http.Request) (emailForm, bool) {
 	return f, true
 }
 
+// server is what the journal says about the settings: where mail, and the password, go. A refused
+// form may hold anything.
+func (f emailForm) server() string {
+	host := []rune(strings.TrimSpace(f.Host))
+	if len(host) == 0 {
+		return ""
+	}
+	return net.JoinHostPort(string(host[:min(len(host), 100)]), strconv.Itoa(f.Port))
+}
+
 func emailCode(err error) string {
 	if errors.Is(err, alert.ErrPasswordNeeded) {
 		return "passwordNeeded"
@@ -84,6 +98,7 @@ func emailCode(err error) string {
 
 // RegisterEmail serves the mail settings and sends test mail.
 func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore, record *journal.Journal) {
+	var saving sync.Mutex // storing and using go together, or two at once leave one of each
 	mux.HandleFunc("GET /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, viewOf(store.Get(), true))
 	})
@@ -92,18 +107,22 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if !ok {
 			return
 		}
+		saving.Lock()
 		saved, err := store.Save(form.settings(), form.change())
+		if err == nil {
+			m.SetEmail(saved)
+		}
+		saving.Unlock()
 		result := "ok"
 		if err != nil {
 			result = emailCode(err)
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "save", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "save", Detail: form.server(), Result: result})
 		if err != nil {
 			slog.Warn("email settings refused", "client", clientAddress(r), "reason", err)
 			reply(w, http.StatusBadRequest, map[string]string{"error": result, "message": i18n.Localize(requestLang(r), err)})
 			return
 		}
-		m.SetEmail(saved)
 		slog.Info("email settings saved", "client", clientAddress(r), "enabled", saved.Enabled, "host", saved.Host)
 		reply(w, http.StatusOK, viewOf(saved, true))
 	})
@@ -115,7 +134,7 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		// Test what is on the screen, saved or not. A password left blank means the stored one.
 		s, err := store.Resolve(form.settings(), form.change())
 		if err != nil {
-			record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Result: emailCode(err)})
+			record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Detail: form.server(), Result: emailCode(err)})
 			reply(w, http.StatusBadRequest, map[string]any{"schemaVersion": 1, "ok": false, "error": emailCode(err), "message": i18n.Localize(requestLang(r), err)})
 			return
 		}
@@ -126,7 +145,7 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		if err != nil {
 			result = "failed"
 		}
-		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Result: result})
+		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Detail: form.server(), Result: result})
 		switch {
 		case err == nil:
 			reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "ok": true})

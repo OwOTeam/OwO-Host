@@ -53,7 +53,7 @@ export function ListenTrial({ onPending }: { onPending: (pending: boolean) => vo
   async function answer(kind: "confirm" | "revert") {
     try {
       const response = await fetch("/api/v1/settings/listen/" + kind, { method: "POST" });
-      if (!response.ok) return setMessage(t.apiError);
+      if (!response.ok) return setMessage(response.status === 409 ? t.listenNotYet : t.apiError);
       notify(kind === "confirm" ? t.listenKept : t.listenTakenBack);
       setInfo(null);
       onPending(false);

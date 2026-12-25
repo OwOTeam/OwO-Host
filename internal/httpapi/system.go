@@ -217,8 +217,13 @@ func (s *System) registerListen(mux *http.ServeMux) {
 		reply(w, http.StatusOK, map[string]any{"url": s.url(netcfg.Split(address), body.Port), "seconds": int(netcfg.ConfirmWithin / time.Second)})
 		s.restartSoon()
 	})
-	// A request that gets here came in on the new address, which is the proof that it works.
+	// A request that gets here after the restart came in on the new address, which is the proof that
+	// it works. Before it, or while the panel makes do with another address, it proves nothing.
 	mux.HandleFunc("POST /api/v1/settings/listen/confirm", func(w http.ResponseWriter, r *http.Request) {
+		if !s.onTrial() {
+			reply(w, http.StatusConflict, map[string]string{"error": "notYet"})
+			return
+		}
 		if err := s.Choices.Confirm(); err != nil {
 			slog.Error("confirm listen address", "error", err)
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
@@ -229,6 +234,10 @@ func (s *System) registerListen(mux *http.ServeMux) {
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 	})
 	mux.HandleFunc("POST /api/v1/settings/listen/revert", func(w http.ResponseWriter, r *http.Request) {
+		if c := s.Choices.Load(); c == nil || !c.Pending() { // over already: a restart would sign everyone out for nothing
+			reply(w, http.StatusOK, map[string]string{"result": "ok"})
+			return
+		}
 		if err := s.Choices.Revert(); err != nil {
 			slog.Error("revert listen address", "error", err)
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "saveFailed"})
@@ -238,6 +247,13 @@ func (s *System) registerListen(mux *http.ServeMux) {
 		reply(w, http.StatusOK, map[string]string{"result": "ok"})
 		s.restartSoon()
 	})
+}
+
+// onTrial says whether the panel listens on the chosen addresses and port, and nowhere else.
+func (s *System) onTrial() bool {
+	address, port := s.Choices.Effective(s.Listen, s.BasePort, time.Now())
+	chosen, now := netcfg.Split(address), s.Listening()
+	return now.Port == port && len(now.Addresses) > 0 && !slices.ContainsFunc(now.Addresses, func(a string) bool { return !slices.Contains(chosen, a) })
 }
 
 func (s *System) registerVMRest(mux *http.ServeMux) {

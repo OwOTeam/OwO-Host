@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -169,6 +170,10 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	}
 	if stored := emails.Get(); stored.Password != "hunter2-secret" || stored.Username != "me" {
 		t.Fatalf("%+v", stored)
+	}
+	// The history tells where mail goes from now on, and nothing secret.
+	if e := record.Recent("", 1)[0]; e.VM != "email" || e.Action != "save" || e.Detail != "127.0.0.1:"+relay || strings.Contains(fmt.Sprint(e), "hunter2") {
+		t.Fatalf("%+v", e)
 	}
 	// Leaving the field empty keeps it; the box to clear it removes it.
 	keep := strings.Replace(secured, `,"password":"hunter2-secret"`, "", 1)

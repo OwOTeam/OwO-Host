@@ -255,6 +255,7 @@
   "the server replied %d: %s": "服务器回复 %d：%s",
   "sign-in failed. Check the username and password; QQ, 163, Gmail and others usually need an app password or authorization code, not the sign-in password (%s)": "登录失败。检查用户名和密码；QQ、163、Gmail 等通常要用“授权码”或“应用专用密码”，不是登录密码（%s）",
   "the server rejected this message; usually the sender differs from the sign-in account, or a recipient is not accepted (%s)": "服务器拒绝了这封邮件，常见原因是发件人与登录账号不一致，或收件人不被接受（%s）",
+  "%s:%d does not answer like a mail server; check the address and port": "%s:%d 不像邮件服务器，检查地址和端口",
   "connecting to %s:%d timed out; check the address, port and network": "连接 %s:%d 超时，检查地址、端口和网络",
   "%s:%d refused the connection; wrong port or the service is off": "%s:%d 拒绝了连接，端口不对或服务没有开",
   "host %s was not found; check the spelling and DNS": "找不到主机 %s，检查拼写和 DNS",

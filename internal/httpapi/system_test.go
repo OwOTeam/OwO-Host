@@ -80,12 +80,11 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 		w.Write([]byte(`{"ports":[]}`))
 	}))
 	vmrestRestarts := 0
+	heard := Listening{Addresses: []string{"127.0.0.1"}, Waiting: []string{}, Port: 47999, WaitingPort: 47999}
 	system := &System{
 		Gate: gate, Record: record, Choices: netcfg.Open(data), Listen: "127.0.0.1", BasePort: 47999,
-		Listening: func() Listening {
-			return Listening{Addresses: []string{"127.0.0.1"}, Waiting: []string{}, Port: 47999, WaitingPort: 47999}
-		},
-		Entry: entry.Off(), Helper: hostadmin.NewClient(socket),
+		Listening: func() Listening { return heard },
+		Entry:     entry.Off(), Helper: hostadmin.NewClient(socket),
 		Restart: func() { restarts <- struct{}{} },
 		VMRest:  client, Account: vmrestaccount.Open(data), Program: self, ProgramEnv: append(os.Environ(), "FAKE_VMREST_OUT="+out),
 		// Never the real one: it would end the vmrest of a panel installed on this host.
@@ -175,6 +174,26 @@ func TestSystemSettingsNeedThePasswordAgain(t *testing.T) {
 	}
 	if c := system.Choices.Load(); c == nil || c.Port != port || !c.Pending() {
 		t.Fatalf("%+v", c)
+	}
+	// Answering at the old port, or at another address than the chosen one, proves nothing yet.
+	expect(409, "notYet", "POST", "/api/v1/settings/listen/confirm", "")
+	heard = Listening{Addresses: []string{"192.0.2.1"}, Waiting: []string{"127.0.0.1"}, Port: port, WaitingPort: port}
+	expect(409, "notYet", "POST", "/api/v1/settings/listen/confirm", "")
+	if c := system.Choices.Load(); c == nil || !c.Pending() {
+		t.Fatalf("%+v", c)
+	}
+	heard = Listening{Addresses: []string{"127.0.0.1"}, Waiting: []string{}, Port: port, WaitingPort: port}
+	expect(200, "ok", "POST", "/api/v1/settings/listen/confirm", "")
+	if c := system.Choices.Load(); c == nil || c.Pending() {
+		t.Fatalf("%+v", c)
+	}
+	<-opened
+	// Nothing is on trial any more, so taking it back restarts nothing.
+	expect(200, "ok", "POST", "/api/v1/settings/listen/revert", "")
+	select {
+	case <-restarts:
+		t.Fatal("everyone was signed out for nothing")
+	case <-time.After(1200 * time.Millisecond):
 	}
 	for _, e := range record.Recent("", 50) {
 		if strings.Contains(e.Detail, "Probe-pw1x") {

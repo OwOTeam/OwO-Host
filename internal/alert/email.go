@@ -154,6 +154,7 @@ func (e EmailSender) SendMessage(ctx context.Context, subject, body string) (err
 		return friendly(err, s)
 	}
 	defer conn.Close()
+	conn = &bounded{Conn: conn, left: maxAnswers}
 	if deadline, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(deadline)
 	}
@@ -211,6 +212,27 @@ func (e EmailSender) SendMessage(ctx context.Context, subject, body string) (err
 	}
 	c.Quit()
 	return nil
+}
+
+// maxAnswers is far more than a mail server says for one message.
+const maxAnswers = 1 << 20
+
+var errTooMuch = errors.New("the mail server sends too much")
+
+// bounded ends a connection that brings more than left. The SMTP client reads whole lines, however
+// long, into memory.
+type bounded struct {
+	net.Conn
+	left int
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		return 0, errTooMuch
+	}
+	n, err := b.Conn.Read(p[:min(len(p), b.left)])
+	b.left -= n
+	return n, err
 }
 
 func (e EmailSender) now() time.Time {
@@ -335,6 +357,8 @@ func friendly(err error, s EmailSettings) error {
 			return i18n.Errorf("the server rejected this message; usually the sender differs from the sign-in account, or a recipient is not accepted (%s)", reason)
 		}
 		return errors.New(reason)
+	case errors.Is(err, errTooMuch):
+		return i18n.Errorf("%s:%d does not answer like a mail server; check the address and port", s.Host, s.Port)
 	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "i/o timeout"):
 		return i18n.Errorf("connecting to %s:%d timed out; check the address, port and network", s.Host, s.Port)
 	case strings.Contains(msg, "connection refused") || strings.Contains(msg, "actively refused"):

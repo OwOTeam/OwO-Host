@@ -1,10 +1,12 @@
 package alert
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"mime"
+	"net"
 	"net/mail"
 	"os"
 	"path/filepath"
@@ -205,6 +207,39 @@ func TestNetworkFailures(t *testing.T) {
 	set.Host = "no-such-host.invalid"
 	if err := mailer(t, set, false).SendMessage(context.Background(), "s", "b"); err == nil {
 		t.Fatal("an unknown host must fail")
+	}
+}
+
+func TestAServerThatNeverEndsItsLineIsLeft(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	sent := make(chan int, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(20 * time.Second))
+		total, piece := 0, bytes.Repeat([]byte("x"), 64<<10)
+		for total < 64<<20 {
+			n, err := c.Write(piece)
+			total += n
+			if err != nil {
+				break
+			}
+		}
+		sent <- total
+	}()
+	set := EmailSettings{Enabled: true, Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: "none", From: "a@example.com", To: []string{"b@example.com"}}
+	if err := mailer(t, set, false).SendMessage(context.Background(), "s", "b"); err == nil || !strings.Contains(err.Error(), "不像邮件服务器") {
+		t.Fatalf("%v", err)
+	}
+	if total := <-sent; total >= 64<<20 {
+		t.Fatalf("the panel took all %d bytes", total)
 	}
 }
 

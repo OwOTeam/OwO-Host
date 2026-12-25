@@ -15,7 +15,7 @@ export interface Entry {
   result: string;
 }
 // Settings entries that name what was set; the detail of the others is not worth showing.
-const settingsDetail = ["listen", "places", "title"];
+const settingsDetail = ["listen", "places", "title", "save", "test"];
 /** What a journal entry's action reads as. */
 export function actionLabel(e: Entry) {
   const label = actionLabels[e.kind]?.[e.action ?? ""] ?? e.action ?? "";

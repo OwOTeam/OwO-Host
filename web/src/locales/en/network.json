@@ -56,6 +56,7 @@
   "listenKeep": "Keep",
   "listenRevert": "Switch back",
   "listenUnavailable": "This address or port cannot be used right now; another program may hold it. Nothing was changed.",
+  "listenNotYet": "The panel is not on the new address yet. Open it there, then keep it.",
   "listenUnchanged": "The panel already uses this address and port.",
   "listenInvalid": "One of these addresses is not among the choices.",
   "listenSaveFailed": "Could not save the setting. See the service log.",
