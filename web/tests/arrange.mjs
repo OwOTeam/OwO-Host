@@ -209,7 +209,7 @@ await withPanel(8850, async ({ page, base, password }) => {
   // Gaps: between two cards of a row, between two rows and at the rim of a card; next to itself means back.
   /** Middle of the gap after card a: to its right, or below it. */
   const gap = async (a, b, below) => {
-    await centre(a);
+    await centre(below ? b : a); // a card above may be taller than the window, on a host with many addresses
     const [p, q] = [await card(a).boundingBox(), await card(b).boundingBox()];
     return below ? { x: p.x + p.width / 3, y: (p.y + p.height + q.y) / 2 } : { x: (p.x + p.width + q.x) / 2, y: p.y + 60 };
   };

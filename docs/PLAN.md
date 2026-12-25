@@ -424,9 +424,12 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 | M75 View-only cards | FR-083 | Alerts, coming tasks, recent operations, WireGuard, nodes; offered only when the account can open the page. Go tests for the next start, browser tests for content, empty states, another time zone and an ordinary account; then a look on a real host |
 | M76 Sync the overview | FR-084 | Paired panels, administrators of the same name: automatic or once, appearance and devices to wake optional, missing services listed. Go tests with two TLS panels, `sync.mjs` with two real ones; then two real hosts |
 | M77 Safer defaults | FR-085, NFR-09, NFR-10 | Groups as good as root and the panel's own account only for those who may, fingerprints compared before pairing, limits on connections, forwards, uploads and terminals. Go tests for every rule and the browser tests; then a look on a real host |
+| M78 Second security round | FR-044, FR-045, FR-059, FR-085, NFR-10 | What happens at the same time or after rights were taken, and tests from outside; every fix reviewed by someone who did not write it. Go tests that fail without the fix, and the browser tests; then a look on a real host |
 
 2026-12-25: M74 and M75 implemented; Go and browser tests passed with Chrome on a Linux development machine, with stand-ins for forwards, services, lights, wake packets and the data of the view-only cards. Released with v0.19.0. Still to do: a real phone, a touchpad, Safari, a screen reader, and all these cards on a real host.
 
 2026-12-25: M76 implemented; Go tests and a browser test with two paired panels on one Linux development machine passed. Released with v0.20.0. Accepted on real hosts the same day. Not confirmed separately: a host with other network adapters, Windows.
 
 2026-12-25: M77 implemented; Go and browser tests passed on a Linux development machine, and pairing was tried in both directions with v0.20.0. Released with v0.21.0. Still to do on a real host: installing over the current version, signing in with sudo and SSH, real VMs, and Windows.
+
+2026-12-25: M78 is implemented; the Go and browser tests pass on a Linux development machine, and someone who did not write the fixes reviewed them twice, the last time without a new finding of medium or higher. Not released yet. Still to confirm on a real host: changing accounts and certificates, the firewall and the listening settings, and Windows.
