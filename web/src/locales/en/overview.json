@@ -150,5 +150,12 @@
   "ovPeerLoad": "CPU {cpu} · Memory {memory} · Disk {disk}",
   "ovPeerAlerts": "Alerts: {n}",
   "ovOpenPeer": "Open the panel of {name}",
-  "ovAllOperations": "All operations"
+  "ovAllOperations": "All operations",
+  "ovSyncPreviousBoth": "Your earlier layout and devices were replaced by those from {name} on {time}.",
+  "ovSyncUndoBoth": "Bring both back",
+  "ovSyncUndoneBoth": "Your earlier layout and devices are back.",
+  "ovSyncPreviousDevices": "Your earlier devices were replaced by those from {name} on {time}.",
+  "ovSyncUndoDevices": "Bring the devices back",
+  "ovSyncUndoneDevices": "Your earlier devices are back.",
+  "ovSyncClock": "The clocks of this host and {name} are more than 10 minutes apart, so nothing was synced. Set the time on both hosts, then try again."
 }

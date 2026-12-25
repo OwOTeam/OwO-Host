@@ -41,6 +41,8 @@ func NewOverviewSync(store *overview.Store, peers *peer.Store, accounts auth.Ver
 				return answer, overview.ErrNotLinked
 			case errors.Is(err, peer.ErrTooFast):
 				return answer, overview.ErrTooFast
+			case errors.As(err, &refusal) && refusal.Code == "clockAhead":
+				return answer, overview.ErrClock
 			case errors.As(err, &refusal) && refusal.Code == "syncInvalid":
 				return answer, overview.ErrForeign
 			case errors.As(err, &refusal) && refusal.Status == http.StatusNotFound:
@@ -102,8 +104,8 @@ func RegisterOverview(mux *http.ServeMux, sync *overview.Sync, peers *peer.Store
 			if nodes := sync.View(a.Name); len(nodes) > 0 {
 				body["nodes"] = nodes
 			}
-			if p.Previous != nil {
-				body["previous"] = map[string]any{"from": p.Previous.From, "at": p.Previous.At}
+			if last := p.Replaced(); last != nil {
+				body["previous"] = last
 			}
 		}
 		reply(w, http.StatusOK, body)

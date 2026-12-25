@@ -192,6 +192,20 @@ try {
   await dialog.getByText("在线", { exact: true }).waitFor();
   assert.deepEqual(await layoutOf(beta), ["figures", "vm-power", "wireguard"]);
 
+  // Replaced together, the layout and the devices come back together.
+  const names = async () => (await alpha.api("GET", "overview")).body.devices.map((d) => d.name);
+  await beta.api("PUT", "overview/layout", { widgets: ["trend"].map(card) });
+  await beta.api("PUT", "overview/devices", { devices: [{ name: "Printer", mac: "aa:bb:cc:dd:ee:03" }] });
+  await dialog.getByRole("checkbox", { name: "常用唤醒设备" }).check();
+  await dialog.getByRole("button", { name: "从 beta 复制" }).click();
+  await dialog.getByText(/原来的布局和唤醒设备在 .+ 换成了 beta 的。/).waitFor();
+  assert.deepEqual(await names(), ["Printer", "NAS", "PC"]);
+  if (shots) await alpha.page.screenshot({ path: path.join(shots, "sync-undo-both.png") });
+  await dialog.getByRole("button", { name: "换回原来的布局和设备" }).click();
+  await alpha.page.getByText("已换回原来的布局和唤醒设备。").waitFor();
+  assert.deepEqual(await names(), ["NAS", "PC"]);
+  assert.deepEqual(await layoutOf(alpha), ["figures", "vm-power", "wireguard"]);
+
   // The other host has no such administrator any more: refused, with the reason, nothing changed.
   beta.helper.forget("admin");
   await alpha.api("PUT", "overview/layout", { widgets: ["network"].map(card) });

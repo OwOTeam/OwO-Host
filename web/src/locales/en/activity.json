@@ -445,5 +445,6 @@
   "opDnsGroupChange": "Change DNS group",
   "opDnsGroupDelete": "Remove DNS group",
   "mailPasswordRetype": "You changed the server, port, encryption or username, so type the password again. The saved one is only used for {host} as it was set up.",
-  "opPasswordNeeded": "The password has to be typed again"
+  "opPasswordNeeded": "The password has to be typed again",
+  "opSyncClock": "The clocks of the two hosts are too far apart"
 }

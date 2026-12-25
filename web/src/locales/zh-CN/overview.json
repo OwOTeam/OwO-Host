@@ -150,5 +150,12 @@
   "ovPeerLoad": "CPU {cpu} · 内存 {memory} · 硬盘 {disk}",
   "ovPeerAlerts": "{n} 条告警",
   "ovOpenPeer": "打开 {name} 的面板",
-  "ovAllOperations": "全部记录"
+  "ovAllOperations": "全部记录",
+  "ovSyncPreviousBoth": "原来的布局和唤醒设备在 {time} 换成了 {name} 的。",
+  "ovSyncUndoBoth": "换回原来的布局和设备",
+  "ovSyncUndoneBoth": "已换回原来的布局和唤醒设备。",
+  "ovSyncPreviousDevices": "原来的唤醒设备在 {time} 换成了 {name} 的。",
+  "ovSyncUndoDevices": "换回原来的设备",
+  "ovSyncUndoneDevices": "已换回原来的唤醒设备。",
+  "ovSyncClock": "这台主机和 {name} 的时间相差 10 分钟以上，所以没有同步。先校准两台主机的时间，再试一次。"
 }

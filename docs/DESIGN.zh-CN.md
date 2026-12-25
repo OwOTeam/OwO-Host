@@ -1502,7 +1502,7 @@ DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应�
 
 |编号|需求|模块|验证|
 |---|---|---|---|
-|FR-084|管理员让已配对面板（FR-070）上的概览保持一致，可以自动同步，也可以只复制一次；外观和常用唤醒设备可选；这台主机显示不了的组件连同缺少的服务一起列出|overview（sync）、peer、httpapi（overview、peers、permissions）、OverviewSync、lookSync、Overview|`sync_test.go`：后改的为准、时钟不准、可选内容、同步结束；`overview_sync_test.go`：两个 TLS 面板、拒绝、陌生人、无效内容、旧版面板；`sync.mjs`：浏览器里的两台真实面板|
+|FR-084|管理员让已配对面板（FR-070）上的概览保持一致，可以自动同步，也可以只复制一次；外观和常用唤醒设备可选；这台主机显示不了的组件连同缺少的服务一起列出|overview（sync）、peer、httpapi（overview、peers、permissions）、OverviewSync、lookSync、Overview|`sync_test.go`：后改的为准、时钟不准、可选内容、换回、同步结束；`overview_sync_test.go`：两个 TLS 面板、拒绝、陌生人、无效内容、旧版面板；`sync.mjs`：浏览器里的两台真实面板|
 
 |方面|规则|
 |---|---|
@@ -1512,25 +1512,25 @@ DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应�
 |复制一次|“从…复制”和“复制到…”只传当前内容，不建立同步|
 |内容|布局必选。外观（深浅色、界面风格、语言、选中的网卡）默认勾选，常用唤醒设备默认不勾，各有复选框|
 |第一次|布局或外观不同时，先问用哪一份，并显示各自上次改动的时间。唤醒设备在开始同步和复制时按 MAC 地址合并|
-|冲突|每部分各记上次改动的时间，后改的为准。新改动的时间总比它替换的那次晚，所以某台主机时钟偏快也不会让页面改不动|
-|换回|上一次被别的面板替换掉的布局保留一份，可以换回来，同步的面板跟着变|
+|冲突|每部分各记上次改动的时间，后改的为准。新改动的时间总比它替换的那次晚，所以某台主机时钟偏快也不会让页面改不动。对方给的时间比本机超前 10 分钟以上时整个请求都拒绝（`clockAhead`），页面提示校准时间；已经存下的这类时间，读取时改成当前时间并存回|
+|换回|上一次被别的面板替换掉的布局和唤醒设备各保留一份，可以换回来，同步的面板跟着变。同时被替换的一起换回；不同时的先换回最近的，再点一次换回更早的|
 |外观|平时只属于浏览器。同步期间，这个账户的所有浏览器都跟着变：`owo-look-at` 记录浏览器现有外观的时间。别处选的网卡，只有这台主机有同名网卡时才采用|
 |缺少的服务|布局正在同步或来自别的面板时，概览按原因列出显示不了的组件：没有安装 VMware Workstation 或 WireGuard、没有开启主机访问管理、当前等级不包含、账户没有权限。点“知道了”后收起，名单变化时再出现；位置保留|
 
-`overview.json` 里每个账户另有 `look`、`changed`（`widgets`、`devices`、`look`）、`links`（`{"<节点 id>":{"look","devices"}}`）、`previous` 和 `from`。已取消配对的面板，对应的同步会清掉。
+`overview.json` 里每个账户另有 `look`、`changed`（`widgets`、`devices`、`look`）、`links`（`{"<节点 id>":{"look","devices"}}`）、`previous`、`previousDevices` 和 `from`。已取消配对的面板，对应的同步会清掉。
 
 |接口|内容|
 |---|---|
-|`GET /api/v1/overview`|另有 `look`、`lookAt`、`from`；管理员有已配对的面板时还有 `nodes`（`id`、`name`、`online`、`auto`、`look`、`devices`、`problem`、`at`）和 `previous`（`from`、`at`）|
+|`GET /api/v1/overview`|另有 `look`、`lookAt`、`from`；管理员有已配对的面板时还有 `nodes`（`id`、`name`、`online`、`auto`、`look`、`devices`、`problem`、`at`）和 `previous`（`from`、`at`，以及换回时包含哪些：`layout`、`devices`）|
 |`PUT /api/v1/overview/look`|`{"theme","style","lang","adapter"}`，登录即可用，只改自己的|
 |`POST /api/v1/overview/sync`|立即交换，最多等 4 秒|
 |`PUT /api/v1/overview/sync/{id}`|`{"look","devices","use":"" 或 "mine" 或 "theirs"}`；两边不同而没写 `use` 时返回 409 `differs`，带 `mineAt`、`theirsAt`|
 |`DELETE /api/v1/overview/sync/{id}`|两边都停止；对方离线时，它下次交换时得知|
 |`POST /api/v1/overview/sync/{id}`|`{"look","devices","to"}`：复制一次，`to` 为真时复制到对方|
-|`POST /api/v1/overview/undo`|换回被替换的布局|
+|`POST /api/v1/overview/undo`|换回最近一次被替换的布局、唤醒设备，或两者|
 |`POST /peer/v1/overview`|`{"op","account","link","parts"}`，`op` 为 `read`、`link`、`exchange`、`copy`、`unlink`；返回概览的各部分。每个面板可连发 60 次，之后每秒 2 次；其中写操作记录的 `link`、`copy`、`unlink` 另限连发 30 次，之后每 20 秒 1 次；超出回 429 `tooFast`|
 
-错误码：`noAccount`、`notLinked`、`outdated`（对方返回 404）、`unreached`、`notFound`、`syncInvalid`、`tooFast`、`differs`、`saveFailed`。打开、关闭和复制写进两边的操作记录，定时交换不写。不改动主机，所以不要求再次输入密码。
+错误码：`noAccount`、`notLinked`、`outdated`（对方返回 404）、`unreached`、`notFound`、`syncInvalid`、`clockAhead`、`tooFast`、`differs`、`saveFailed`。打开、关闭和复制写进两边的操作记录，定时交换不写。不改动主机，所以不要求再次输入密码。
 
 ## Windows 11 自动安装（FR-080）
 

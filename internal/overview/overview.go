@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -58,8 +59,9 @@ type Page struct {
 	Changed Changed  `json:"changed,omitzero"`
 	// Links are the paired panels that keep this page the same, by the panel's ID here.
 	Links map[string]Link `json:"links,omitempty"`
-	// Previous is the layout another panel's replaced last.
-	Previous *Former `json:"previous,omitempty"`
+	// Previous is the layout another panel's replaced last, PreviousDevices the devices.
+	Previous        *Former        `json:"previous,omitempty"`
+	PreviousDevices *FormerDevices `json:"previousDevices,omitempty"`
 	// From is that panel's name until the account arranges the page here again.
 	From string `json:"from,omitempty"`
 }
@@ -84,6 +86,32 @@ type Former struct {
 	Widgets []Widget  `json:"widgets"`
 	From    string    `json:"from"` // the panel whose layout took its place
 	At      time.Time `json:"at"`
+}
+
+// FormerDevices are devices that were replaced. With the same time as a Former both went at once.
+type FormerDevices struct {
+	Devices []Device  `json:"devices"`
+	From    string    `json:"from"`
+	At      time.Time `json:"at"`
+}
+
+// Replaced says what Undo brings back: the parts another panel replaced last.
+type Replaced struct {
+	At      time.Time `json:"at"`
+	From    string    `json:"from"`
+	Layout  bool      `json:"layout"`
+	Devices bool      `json:"devices"`
+}
+
+func (p Page) Replaced() *Replaced {
+	layout, devices := p.Previous, p.PreviousDevices
+	switch {
+	case layout == nil && devices == nil:
+		return nil
+	case devices == nil || layout != nil && layout.At.After(devices.At):
+		return &Replaced{layout.At, layout.From, true, false}
+	}
+	return &Replaced{devices.At, devices.From, layout != nil && layout.At.Equal(devices.At), true}
 }
 
 type file struct {
@@ -122,7 +150,32 @@ func Open(dir string) (*Store, error) {
 func (s *Store) Get(account string) Page {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.accounts[account]
+	return s.page(account)
+}
+
+// maxAhead is how far the clock of another panel may be ahead of this one.
+const maxAhead = 10 * time.Minute
+
+// page is the account's page with times this host can believe. One further ahead, from a clock that
+// was wrong, would win over every change made since, so it counts as changed now and is saved so.
+// The caller holds the lock.
+func (s *Store) page(account string) Page {
+	p := s.accounts[account]
+	now, wrong := time.Now().UTC(), false
+	for _, t := range []*time.Time{&p.Changed.Widgets, &p.Changed.Devices, &p.Changed.Look} {
+		if t.After(now.Add(maxAhead)) {
+			*t, wrong = now, true
+		}
+	}
+	if wrong {
+		next := maps.Clone(s.accounts)
+		next[account] = p
+		s.accounts = next
+		if err := s.save(next); err != nil {
+			slog.Error("save the overview", "error", err)
+		}
+	}
+	return p
 }
 
 // SetWidgets saves the account's layout; nil goes back to the default.
@@ -212,8 +265,8 @@ func after(before ...time.Time) time.Time {
 func (s *Store) change(account string, edit func(*Page) bool) (Page, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	p := s.page(account)
 	next := maps.Clone(s.accounts)
-	p := next[account]
 	if !edit(&p) {
 		return s.accounts[account], nil
 	}

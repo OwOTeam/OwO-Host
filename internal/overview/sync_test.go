@@ -3,6 +3,7 @@ package overview
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -95,12 +96,13 @@ func TestTheLastChangeWinsAfterTimeApart(t *testing.T) {
 	b.shows(t, "first")
 }
 
+// A clock may be a little ahead: the last change made still wins.
 func TestAClockAheadDoesNotFreezeThePage(t *testing.T) {
 	a, b := newHost(t, "a"), newHost(t, "b")
 	pair(a, b)
 	a.Connect(ctx, "alice", "b", Link{}, "")
 	a.Store.change("alice", func(p *Page) bool {
-		p.Widgets, p.Changed.Widgets = []Widget{{"ahead", "half"}}, time.Now().Add(90*24*time.Hour)
+		p.Widgets, p.Changed.Widgets = []Widget{{"ahead", "half"}}, time.Now().Add(maxAhead-time.Minute)
 		return true
 	})
 	a.Exchange(ctx, "alice")
@@ -108,6 +110,95 @@ func TestAClockAheadDoesNotFreezeThePage(t *testing.T) {
 	b.layout(t, "later")
 	a.Exchange(ctx, "alice")
 	a.shows(t, "later")
+}
+
+// Further ahead is refused, in either direction, and says why.
+func TestAClockFarAheadIsRefused(t *testing.T) {
+	a, b := newHost(t, "a"), newHost(t, "b")
+	pair(a, b)
+	b.layout(t, "mine")
+	late := Parts{Widgets: []Widget{{"ahead", "half"}}, Changed: Changed{Widgets: time.Now().Add(maxAhead + time.Minute)}}
+	if _, err := b.Answer(ctx, Node{ID: "a", Name: "a"}, Request{Op: "copy", Account: "alice", Parts: late}); !errors.Is(err, ErrClock) {
+		t.Fatal(err)
+	}
+	ask := b.Ask
+	b.Ask = func(context.Context, string, Request) (Parts, error) { return late, nil }
+	if _, err := b.CopyFrom(ctx, "alice", "a", Link{}); !errors.Is(err, ErrClock) {
+		t.Fatal(err)
+	}
+	b.Ask = ask
+	b.shows(t, "mine")
+}
+
+// A time from a wrong clock that is already in the file does not keep the page from syncing.
+func TestASavedTimeFarAheadRepairsItself(t *testing.T) {
+	a, b := newHost(t, "a"), newHost(t, "b")
+	pair(a, b)
+	ahead := time.Now().UTC().AddDate(6900, 0, 0)
+	a.Store.accounts["alice"] = Page{Widgets: []Widget{{"ahead", "half"}}, Changed: Changed{Widgets: ahead, Devices: ahead, Look: ahead}}
+	if err := a.Store.save(a.Store.accounts); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(a.Store.path)
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Store.accounts = reopened.accounts
+	if _, _, err := a.Connect(ctx, "alice", "b", everything, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	b.shows(t, "ahead")
+	b.layout(t, "later")
+	a.Exchange(ctx, "alice")
+	a.shows(t, "later")
+	again, _ := Open(dir)
+	for _, at := range []time.Time{again.accounts["alice"].Changed.Widgets, again.accounts["alice"].Changed.Devices, again.accounts["alice"].Changed.Look} {
+		if at.After(time.Now().Add(maxAhead)) {
+			t.Fatalf("still in the file: %v", at)
+		}
+	}
+}
+
+// Undo takes back the last replacement, whatever it covered, then the one before it.
+func TestUndoCoversWhatWasReplaced(t *testing.T) {
+	h := newHost(t, "b")
+	from := Node{ID: "a", Name: "a"}
+	nas := []Device{{"NAS", "aa:bb:cc:dd:ee:01"}}
+	h.layout(t, "mine")
+	h.Store.SetDevices("alice", nas)
+	give := func(parts Parts, link Link) {
+		t.Helper()
+		if _, err := h.Answer(ctx, from, Request{Op: "copy", Account: "alice", Link: link, Parts: parts}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	give(Parts{Widgets: []Widget{}, Changed: Changed{Widgets: time.Now().UTC(), Devices: time.Now().UTC()}}, Link{Devices: true})
+	if r := h.Store.Get("alice").Replaced(); r == nil || !r.Layout || !r.Devices || r.From != "a" {
+		t.Fatalf("%+v", r)
+	}
+	h.Undo("alice")
+	h.shows(t, "mine")
+	if p := h.Store.Get("alice"); !reflect.DeepEqual(p.Devices, nas) || p.Replaced() != nil {
+		t.Fatalf("%+v", p)
+	}
+	// The layout first and the devices later: two steps back.
+	give(Parts{Widgets: []Widget{{"theirs", "half"}}, Changed: Changed{Widgets: time.Now().UTC()}}, Link{})
+	h.Store.change("alice", func(p *Page) bool {
+		p.Previous = &Former{p.Previous.Widgets, p.Previous.From, p.Previous.At.Add(-time.Hour)}
+		return true
+	})
+	give(Parts{Changed: Changed{Devices: time.Now().UTC()}}, Link{Devices: true})
+	if r := h.Store.Get("alice").Replaced(); r == nil || r.Layout || !r.Devices {
+		t.Fatalf("%+v", r)
+	}
+	h.Undo("alice")
+	h.shows(t, "theirs")
+	if p := h.Store.Get("alice"); !reflect.DeepEqual(p.Devices, nas) {
+		t.Fatalf("%+v", p.Devices)
+	}
+	h.Undo("alice")
+	h.shows(t, "mine")
 }
 
 func TestOptionalPartsStayWhereTheyAreUnlessChosen(t *testing.T) {

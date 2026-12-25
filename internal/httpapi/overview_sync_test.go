@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"owohost/internal/auth"
 )
@@ -118,13 +119,40 @@ func TestAPeerCannotReachOrdinaryAccountsOrSendNonsense(t *testing.T) {
 		{"widgets": []map[string]string{{"id": "../x", "size": "full"}}, "changed": at},
 		{"devices": []map[string]string{{"name": "NAS", "mac": "nonsense"}}, "changed": at},
 		{"look": map[string]string{"theme": "pink"}, "changed": at},
-		{"changed": map[string]string{"widgets": "9999-01-01T00:00:00Z"}},
 	} {
 		if got := ask(copyOf(parts)); !strings.Contains(got, "syncInvalid") {
 			t.Errorf("%v: %q", parts, got)
 		}
 	}
+	for _, part := range []string{"widgets", "devices", "look"} {
+		late := map[string]any{"changed": map[string]string{part: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}
+		if got := ask(copyOf(late)); !strings.Contains(got, "clockAhead") {
+			t.Errorf("%s changed in an hour: %q", part, got)
+		}
+	}
 	b.do(t, 200, `"widgets":null`, "GET", "/api/v1/overview", "")
+}
+
+// What another panel replaced comes back as a whole.
+func TestUndoBringsBackTheDevicesToo(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	pairPanels(t, a, b)
+	const page = "/api/v1/overview"
+	const nas, wake = `"devices":[{"name":"NAS","mac":"02:00:00:00:00:01"}]`, `"widgets":[{"id":"wake","size":"half"}]`
+	b.do(t, 200, "", "PUT", page+"/devices", "{"+nas+"}")
+	b.do(t, 200, "", "PUT", page+"/layout", "{"+wake+"}")
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	err := a.store.Ask(context.Background(), onlyPeer(t, a).ID, "/peer/v1/overview", map[string]any{"op": "copy", "account": "alice", "link": map[string]bool{"devices": true},
+		"parts": map[string]any{"widgets": []any{}, "devices": []any{}, "changed": map[string]string{"widgets": now, "devices": now}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, 200, `"devices":[]`, "GET", page, "")
+	b.do(t, 200, `"layout":true,"devices":true`, "GET", page, "")
+	got := b.do(t, 200, nas, "POST", page+"/undo", "")
+	if !strings.Contains(got, wake) || strings.Contains(got, `"previous"`) {
+		t.Fatal(got)
+	}
 }
 
 // A panel from before the sync answers its unknown path like an empty server.

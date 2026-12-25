@@ -1500,7 +1500,7 @@ Only for the signed-in account itself; any signed-in account may use it, protect
 
 | No. | Requirement | Modules | Verification |
 |---|---|---|---|
-| FR-084 | An administrator keeps the overview the same on paired panels (FR-070), automatically or by copying once; appearance and devices to wake are optional; cards this host cannot show are listed with what is missing | overview (sync), peer, httpapi (overview, peers, permissions), OverviewSync, lookSync, Overview | `sync_test.go`: last change, clocks, optional parts, ends of a link; `overview_sync_test.go`: two TLS panels, refusals, strangers, nonsense, older panel; `sync.mjs`: two real panels in the browser |
+| FR-084 | An administrator keeps the overview the same on paired panels (FR-070), automatically or by copying once; appearance and devices to wake are optional; cards this host cannot show are listed with what is missing | overview (sync), peer, httpapi (overview, peers, permissions), OverviewSync, lookSync, Overview | `sync_test.go`: last change, clocks, optional parts, undo, ends of a link; `overview_sync_test.go`: two TLS panels, refusals, strangers, nonsense, older panel; `sync.mjs`: two real panels in the browser |
 
 | Aspect | Rule |
 |---|---|
@@ -1510,25 +1510,25 @@ Only for the signed-in account itself; any signed-in account may use it, protect
 | Once | "Copy from" and "Copy to" transfer the current state and leave no link |
 | What | Layout always. Appearance (theme, interface style, language, chosen adapter) on by default, devices to wake off by default, each with its own checkbox |
 | First time | If layouts or appearances differ, the panel asks whose to keep, with the time of the last change. Device lists are joined by MAC address when their syncing starts and when copying |
-| Conflicts | Each part carries the time of its last change; the later one wins. A change is always dated after the one it replaces, so a clock that is ahead does not freeze the page |
-| Undo | The layout another panel's replaced last is kept once and can be brought back; linked panels follow |
+| Conflicts | Each part carries the time of its last change; the later one wins. A change is always dated after the one it replaces, so a clock that is ahead does not freeze the page. A request with a time more than 10 minutes ahead of this host is refused as a whole (`clockAhead`), and the page says to set the clocks; such a time already saved counts as now when it is read, and is saved so |
+| Undo | The layout and the devices to wake that another panel's replaced last are each kept once and can be brought back; linked panels follow. What was replaced together comes back together; otherwise the latest first, and another click brings back the one before |
 | Appearance | Belongs to the browser otherwise. While it is synced, all browsers of the account follow it: `owo-look-at` holds the time of the look a browser has. An adapter chosen elsewhere counts only where this host has one of that name |
 | Missing | While a layout is synced or came from another panel, the overview lists its cards that cannot be shown by reason: VMware Workstation or WireGuard not installed, host access management off, left out by the account's level, not permitted. "Got it" hides the list until it changes; places are kept |
 
-`overview.json` additionally holds per account `look`, `changed` (`widgets`, `devices`, `look`), `links` (`{"<peer id>":{"look","devices"}}`), `previous` and `from`. Links to panels no longer paired are dropped.
+`overview.json` additionally holds per account `look`, `changed` (`widgets`, `devices`, `look`), `links` (`{"<peer id>":{"look","devices"}}`), `previous`, `previousDevices` and `from`. Links to panels no longer paired are dropped.
 
 | Endpoint | Content |
 |---|---|
-| `GET /api/v1/overview` | Also `look`, `lookAt`, `from`; for administrators with a paired panel `nodes` (`id`, `name`, `online`, `auto`, `look`, `devices`, `problem`, `at`) and `previous` (`from`, `at`) |
+| `GET /api/v1/overview` | Also `look`, `lookAt`, `from`; for administrators with a paired panel `nodes` (`id`, `name`, `online`, `auto`, `look`, `devices`, `problem`, `at`) and `previous` (`from`, `at`, and what undoing covers: `layout`, `devices`) |
 | `PUT /api/v1/overview/look` | `{"theme","style","lang","adapter"}`; any signed-in account, its own |
 | `POST /api/v1/overview/sync` | Exchanges now, for at most 4 s |
 | `PUT /api/v1/overview/sync/{id}` | `{"look","devices","use":"" or "mine" or "theirs"}`; without `use`, 409 `differs` with `mineAt`, `theirsAt` |
 | `DELETE /api/v1/overview/sync/{id}` | Ends it on both panels; one that is away learns it at its next exchange |
 | `POST /api/v1/overview/sync/{id}` | `{"look","devices","to"}`: copies once, to the node if `to` |
-| `POST /api/v1/overview/undo` | Brings the replaced layout back |
+| `POST /api/v1/overview/undo` | Brings back the layout, the devices or both, whichever was replaced last |
 | `POST /peer/v1/overview` | `{"op","account","link","parts"}` with `op` `read`, `link`, `exchange`, `copy` or `unlink`; answers with the parts of the page. Each panel may ask 60 times at once, then twice a second; `link`, `copy` and `unlink`, which the operation history records, 30 times at once, then once every 20 s; beyond that 429 `tooFast` |
 
-Error codes: `noAccount`, `notLinked`, `outdated` (the other panel answers 404), `unreached`, `notFound`, `syncInvalid`, `tooFast`, `differs`, `saveFailed`. Switching on and off and copying are in the operation history of both panels; regular exchanges are not. No password is asked again, as nothing on the host changes.
+Error codes: `noAccount`, `notLinked`, `outdated` (the other panel answers 404), `unreached`, `notFound`, `syncInvalid`, `clockAhead`, `tooFast`, `differs`, `saveFailed`. Switching on and off and copying are in the operation history of both panels; regular exchanges are not. No password is asked again, as nothing on the host changes.
 
 ## Unattended Windows 11 (FR-080)
 

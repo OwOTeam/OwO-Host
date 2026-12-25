@@ -59,6 +59,7 @@ const problems: Record<string, string> = {
   outdated: t.ovSyncOutdated,
   unreached: t.ovSyncUnreached,
   tooFast: t.prErrTooFast,
+  clockAhead: t.ovSyncClock,
   notFound: t.prErrGone,
   syncInvalid: t.opSyncInvalid,
 };
@@ -201,11 +202,20 @@ interface Props {
   onPage: (page: Saved) => void;
   onClose: () => void;
 }
+/** The words for undoing, by what was replaced. */
+const undoing = (previous: NonNullable<Saved["previous"]>) =>
+  !previous.devices
+    ? { was: t.ovSyncPrevious, undo: t.ovSyncUndo, done: t.ovSyncUndone }
+    : previous.layout
+      ? { was: t.ovSyncPreviousBoth, undo: t.ovSyncUndoBoth, done: t.ovSyncUndoneBoth }
+      : { was: t.ovSyncPreviousDevices, undo: t.ovSyncUndoDevices, done: t.ovSyncUndoneDevices };
+
 export function SyncDialog({ page, unsaved, lost, onPage, onClose }: Props) {
+  const words = page.previous && undoing(page.previous);
   async function undo() {
     const { page: next } = await askSync("POST", "undo");
     if (next) onPage(next);
-    notify(next ? t.ovSyncUndone : t.ovSaveFailed, !next);
+    notify((next && words?.done) || t.ovSaveFailed, !next);
   }
   return (
     <Modal title={t.ovSyncTitle} onClose={onClose}>
@@ -221,11 +231,11 @@ export function SyncDialog({ page, unsaved, lost, onPage, onClose }: Props) {
           <Node key={node.id} node={node} onPage={onPage} />
         ))}
       </ul>
-      {page.previous && (
+      {page.previous && words && (
         <div className="ov-once">
-          <span>{fmt(t.ovSyncPrevious, { name: page.previous.from, time: time(page.previous.at) })}</span>
+          <span>{fmt(words.was, { name: page.previous.from, time: time(page.previous.at) })}</span>
           <button type="button" onClick={() => void undo()}>
-            {t.ovSyncUndo}
+            {words.undo}
           </button>
         </div>
       )}

@@ -475,9 +475,10 @@ For super administrators with the same user name on both hosts, once the panels 
 |---|---|
 | No administrator with your user name | Nothing was transferred. Create the account on that host and give it sudo (Windows: Administrators), then try again |
 | The other panel is too old | Update it first |
+| The clocks are more than 10 minutes apart | Nothing was transferred. Set the time on both hosts, then try again |
 | This host lacks what these cards need | The list names the cards and what is missing. Their places are kept, and they appear once it is there |
 
-If a layout was replaced by mistake, "Bring it back" in the same dialog restores the one before. A panel that is offline catches up later.
+If the layout or the devices to wake were replaced by mistake, "Bring … back" in the same dialog restores what was there before. A panel that is offline catches up later.
 
 ### Missing components
 

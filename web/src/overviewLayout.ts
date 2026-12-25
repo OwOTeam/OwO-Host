@@ -23,8 +23,8 @@ export interface Saved {
   lookAt?: string;
   /** The paired panels an administrator may sync with; absent for everyone else. */
   nodes?: SyncNode[];
-  /** The layout another panel's replaced last. */
-  previous?: { from: string; at: string };
+  /** What another panel's replaced last. */
+  previous?: { from: string; at: string; layout: boolean; devices: boolean };
 }
 /** How the account's browsers look; adapter is the network card on show. */
 export interface SyncedLook {

@@ -58,6 +58,7 @@ var (
 	ErrTooFast   = errors.New("the other panel takes no more for now")
 	ErrNoNode    = errors.New("no such paired panel")
 	ErrForeign   = errors.New("the other panel sent something this one does not understand")
+	ErrClock     = errors.New("the clocks of the two hosts are too far apart")
 	ErrDiffers   = errors.New("the pages differ and nobody said which to keep")
 )
 
@@ -119,6 +120,8 @@ func Code(err error) string {
 		return "tooFast"
 	case errors.Is(err, ErrNoNode):
 		return "notFound"
+	case errors.Is(err, ErrClock):
+		return "clockAhead"
 	case errors.Is(err, ErrForeign):
 		return "syncInvalid"
 	case errors.Is(err, ErrInvalid):
@@ -198,9 +201,10 @@ func (in *Parts) check() error {
 		return ErrForeign
 	}
 	in.Devices = devices
+	latest := time.Now().Add(maxAhead)
 	for _, t := range []time.Time{in.Changed.Widgets, in.Changed.Devices, in.Changed.Look} {
-		if t.Year() > 9000 { // it could not be saved, nor followed by a later one
-			return ErrForeign
+		if t.After(latest) { // it would win over every change made here until then
+			return ErrClock
 		}
 	}
 	return nil
@@ -212,9 +216,10 @@ func sameLayout(a, b []Widget) bool { return (a == nil) == (b == nil) && slices.
 // take replaces the parts that are newer in in, and says whether there were any.
 func (p *Page) take(in Parts, link Link, from string) bool {
 	changed := false
+	now := time.Now().UTC().Truncate(time.Second)
 	if in.Changed.Widgets.After(p.Changed.Widgets) {
 		if !sameLayout(p.Widgets, in.Widgets) {
-			p.Previous = &Former{Widgets: p.Widgets, From: from, At: time.Now().UTC().Truncate(time.Second)}
+			p.Previous = &Former{Widgets: p.Widgets, From: from, At: now}
 			p.From = from
 		}
 		p.Widgets, p.Changed.Widgets, changed = in.Widgets, in.Changed.Widgets, true
@@ -223,6 +228,9 @@ func (p *Page) take(in Parts, link Link, from string) bool {
 		p.Look, p.Changed.Look, changed = in.Look, in.Changed.Look, true
 	}
 	if link.Devices && in.Changed.Devices.After(p.Changed.Devices) {
+		if !slices.Equal(p.Devices, in.Devices) {
+			p.PreviousDevices = &FormerDevices{Devices: p.Devices, From: from, At: now}
+		}
 		p.Devices, p.Changed.Devices, changed = in.Devices, in.Changed.Devices, true
 	}
 	return changed
@@ -360,13 +368,19 @@ func (s *Sync) CopyTo(ctx context.Context, account, node string, link Link) erro
 	return err
 }
 
-// Undo brings back the layout another panel's replaced; linked panels follow.
+// Undo brings back what another panel replaced last, see Replaced; linked panels follow.
 func (s *Sync) Undo(account string) (Page, error) {
 	page, err := s.Store.change(account, func(p *Page) bool {
-		if p.Previous == nil {
+		last := p.Replaced()
+		if last == nil {
 			return false
 		}
-		p.Widgets, p.Previous, p.From, p.Changed.Widgets = p.Previous.Widgets, nil, "", after(p.Changed.Widgets)
+		if last.Layout {
+			p.Widgets, p.Previous, p.From, p.Changed.Widgets = p.Previous.Widgets, nil, "", after(p.Changed.Widgets)
+		}
+		if last.Devices {
+			p.Devices, p.PreviousDevices, p.Changed.Devices = p.PreviousDevices.Devices, nil, after(p.Changed.Devices)
+		}
 		return true
 	})
 	s.Kick()
