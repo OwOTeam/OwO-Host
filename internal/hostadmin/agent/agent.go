@@ -162,7 +162,7 @@ type Agent struct {
 	ask      func(ctx context.Context, server netip.Addr, name string, kind uint16) (dnsAnswer, error)
 	dnsWait  time.Duration      // how long a restarted DNS service may take to answer
 	mu       sync.Mutex         // one change at a time
-	guessed  map[string]guesses // wrong passwords for sudo accounts, by account; under mu
+	guessed  map[string]guesses // wrong passwords for privileged accounts, by account; under mu
 
 	packages    sync.Mutex      // one package job at a time, beside the other changes
 	packageWait time.Duration   // how long a request waits for its package job

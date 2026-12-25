@@ -20,11 +20,34 @@ import (
 // system's own groups count: one with an ordinary number says nothing about sudo.
 var superGroups = []string{"sudo", "wheel"}
 
+// rootGroups are the names that are as good as root on a usual system, whatever number the group has:
+// sudo's and polkit's own rules, a daemon's socket and a device's file go by the name. The panel
+// neither makes such a group nor changes who is in it. They do not make a full administrator of the
+// panel, only superGroups do.
+var rootGroups = append([]string{
+	"admin",                                 // sudo and polkit on Ubuntu
+	"docker", "lxd", "incus-admin", "incus", // containers that may mount the host's disk
+	"libvirt", "libvirtd", // system virtual machines with any disk or folder of the host
+	"microk8s", // the cluster's administrators
+	"disk",     // the raw disks
+	"shadow",   // the password hashes
+	"kmem",     // the memory
+	"staff",    // writes to /usr/local on Debian, which stands first in root's PATH
+}, superGroups...)
+
 // sudoGroups are the groups through which u can use sudo, whatever their number.
 func (f accountsFile) sudoGroups(u hostadmin.Account) []hostadmin.Group {
+	return f.among(u, superGroups)
+}
+
+// privileged says whether u is in a group that is as good as root.
+func (f accountsFile) privileged(u hostadmin.Account) bool { return len(f.among(u, rootGroups)) > 0 }
+
+// among are the groups with one of these names that u is in.
+func (f accountsFile) among(u hostadmin.Account, names []string) []hostadmin.Group {
 	var list []hostadmin.Group
 	for _, g := range f.groups {
-		if slices.Contains(superGroups, g.Name) && f.in(u, g) {
+		if slices.Contains(names, g.Name) && f.in(u, g) {
 			list = append(list, g)
 		}
 	}
@@ -161,11 +184,11 @@ type guesses struct {
 
 const maxGuesses, guessPause = 5, time.Minute
 
-// confirmSudo guards an account that can use sudo: whoever can sign in as it is root, so a change
-// that opens it needs its current password. The check is here because the panel may be the one
+// confirmPrivileged guards an account in one of rootGroups: whoever can sign in as it is root, so a
+// change that opens it needs its current password. The check is here because the panel may be the one
 // asking on its own. The caller holds the lock.
-func (a *Agent) confirmSudo(ctx context.Context, f accountsFile, u hostadmin.Account, password string) error {
-	if len(f.sudoGroups(u)) == 0 {
+func (a *Agent) confirmPrivileged(ctx context.Context, f accountsFile, u hostadmin.Account, password string) error {
+	if !f.privileged(u) {
 		return nil
 	}
 	shadow, err := os.ReadFile(a.Paths.Shadow)

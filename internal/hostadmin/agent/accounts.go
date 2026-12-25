@@ -16,9 +16,10 @@ type userView struct {
 	Groups      []string `json:"groups"`
 	HasPassword bool     `json:"hasPassword"`
 	SSH         string   `json:"ssh"`
-	Keys        *int     `json:"keys"` // lines in authorized_keys; null when it cannot be read
-	Self        bool     `json:"self"` // the panel's own user: only its password and keys change
-	Sudo        bool     `json:"sudo"` // can use sudo: changes need its current password
+	Keys        *int     `json:"keys"`       // lines in authorized_keys; null when it cannot be read
+	Self        bool     `json:"self"`       // the panel's own user: only its password and keys change
+	Sudo        bool     `json:"sudo"`       // can use sudo
+	Privileged  bool     `json:"privileged"` // in a group as good as root, sudo included: changes need its current password
 }
 
 // sshState is the panel's record of each user's login mode; the drop-in file is written from it.
@@ -82,10 +83,10 @@ func (a *Agent) changeableUser(f accountsFile, name string) (hostadmin.Account, 
 	return u, err
 }
 
-// managedGroup is an ordinary group. One called sudo or wheel is not, even with an ordinary number:
-// sudo goes by the name.
+// managedGroup is an ordinary group. One of rootGroups is not, even with an ordinary number: what
+// gives it its power goes by the name.
 func managedGroup(g hostadmin.Group) bool {
-	return hostadmin.Ordinary(g.GID) && !slices.Contains(superGroups, g.Name)
+	return hostadmin.Ordinary(g.GID) && !slices.Contains(rootGroups, g.Name)
 }
 
 func changeableGroup(f accountsFile, name string) (hostadmin.Group, error) {
@@ -120,7 +121,7 @@ func (a *Agent) accounts(r *http.Request) (any, error) {
 		if !hostadmin.Ordinary(u.UID) {
 			continue
 		}
-		v := userView{Account: u, Groups: []string{}, HasPassword: withPassword[u.Name], SSH: hostadmin.SSHSystem, Self: u.Name == a.Self, Sudo: len(f.sudoGroups(u)) > 0}
+		v := userView{Account: u, Groups: []string{}, HasPassword: withPassword[u.Name], SSH: hostadmin.SSHSystem, Self: u.Name == a.Self, Sudo: len(f.sudoGroups(u)) > 0, Privileged: f.privileged(u)}
 		if mode, ok := ssh.Users[u.Name]; ok {
 			v.SSH = mode
 		}
@@ -167,7 +168,7 @@ func (a *Agent) createUser(r *http.Request) (any, error) {
 	case !hostadmin.ValidAccount(body.Name):
 		return nil, hostadmin.Fail(http.StatusBadRequest, "name")
 	// Its own group would be one of these, or a group still lists a deleted user of this name.
-	case slices.Contains(superGroups, body.Name), len(f.sudoGroups(hostadmin.Account{Name: body.Name, GID: -1})) > 0:
+	case slices.Contains(rootGroups, body.Name), f.privileged(hostadmin.Account{Name: body.Name, GID: -1}):
 		return nil, hostadmin.Fail(http.StatusForbidden, "protected")
 	case body.Password != "" && !hostadmin.ValidSecret(body.Password):
 		return nil, hostadmin.Fail(http.StatusBadRequest, "password")
@@ -229,7 +230,7 @@ func (a *Agent) deleteUser(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
+	if err := a.confirmPrivileged(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	args := []string{u.Name}
@@ -274,7 +275,7 @@ func (a *Agent) setSSH(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
+	if err := a.confirmPrivileged(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	return map[string]string{"name": u.Name}, a.changeSSH(r.Context(), u.Name, body.Mode)
@@ -359,7 +360,7 @@ func (a *Agent) createGroup(r *http.Request) (any, error) {
 	if !hostadmin.ValidAccount(body.Name) {
 		return nil, hostadmin.Fail(http.StatusBadRequest, "name")
 	}
-	if slices.Contains(superGroups, body.Name) {
+	if slices.Contains(rootGroups, body.Name) {
 		return nil, hostadmin.Fail(http.StatusForbidden, "protected")
 	}
 	f, err := a.readAccounts()

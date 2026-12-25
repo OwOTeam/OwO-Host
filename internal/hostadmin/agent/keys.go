@@ -119,7 +119,7 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
+	if err := a.confirmPrivileged(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	file, err := keysFile(u)
@@ -149,8 +149,8 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	return map[string]any{"name": u.Name, "keys": keys}, nil
 }
 
-// setPassword sets a new password for any ordinary user, the panel's own included. An account that
-// can use sudo also needs its current one.
+// setPassword sets a new password for any ordinary user, the panel's own included. An account in
+// one of rootGroups also needs its current one.
 func (a *Agent) setPassword(r *http.Request) (any, error) {
 	var body struct{ Password, Current string }
 	if err := decode(r, &body); err != nil {
@@ -167,7 +167,7 @@ func (a *Agent) setPassword(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.confirmSudo(r.Context(), f, u, body.Current); err != nil {
+	if err := a.confirmPrivileged(r.Context(), f, u, body.Current); err != nil {
 		return nil, err
 	}
 	// On standard input, never as an argument other users could see.

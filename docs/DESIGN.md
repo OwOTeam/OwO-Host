@@ -477,13 +477,13 @@ The panel runs as the VM user with `NoNewPrivileges` and cannot edit `/etc`. Ins
 |---|---|
 | Channel | Listens only on Unix socket `/run/owohost-admin/agent.sock`, owned by panel user, mode `0600`; verifies every connection via `SO_PEERCRED` as panel user or root, dropping anything else. |
 | Allowlist | Exposes only the operations below, invoking OS tools with fixed arguments and no shell, never arbitrary commands or paths; inputs are validated inside the helper (the true trust boundary). |
-| Account scope | Manages regular users and groups with UID/GID 1000–59999 only; root, system accounts and system groups like `sudo` cannot be edited, and nothing named `sudo` or `wheel` can be created or managed. The panel's own user can only change password and public keys, never be deleted or have SSH disabled. |
-| Accounts that can use sudo | Members of `sudo` or `wheel` (primary or supplementary group). Setting the password, keys or SSH mode, issuing a certificate and deleting need that account's current password in `current`; the helper checks it itself with `unix_chkpwd`, as whoever can sign in as this account is root. Refusals: `sudoPassword` (missing), `sudoWrongPassword`, `sudoNoPassword` (the account has none, so change it on the host), `sudoLocked` (429: 5 wrong ones for an account lock it for 1 minute). Reading public keys stays open. |
+| Account scope | Manages regular users and groups with UID/GID 1000–59999 only; root, system accounts and system groups like `sudo` cannot be edited, and nothing with a name that is as good as root can be created or managed, whatever its number: `sudo`, `wheel`, `admin`, `docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`, `shadow`, `kmem`, `staff` (`rootGroups` in the helper). None of these but `sudo` and `wheel` makes a super administrator (FR-059). The panel's own user can only change password and public keys, never be deleted or have SSH disabled. |
+| Accounts as good as root | Members of one of the groups above (primary or supplementary group). Setting the password, keys or SSH mode, issuing a certificate and deleting need that account's current password in `current`; the helper checks it itself with `unix_chkpwd`, as whoever can sign in as this account is root. Refusals: `sudoPassword` (missing), `sudoWrongPassword`, `sudoNoPassword` (the account has none, so change it on the host), `sudoLocked` (429: 5 wrong ones for an account lock it for 1 minute). Reading public keys stays open. |
 | Panel side | Routes require sign-in and matching permissions (FR-060), and writes require elevation (5-minute window); every write logs to operation history without passwords or private keys. |
 | Serialization | Helper executes at most one write operation at a time. Package jobs (component and Cockpit install, package cleanup) are apart: one at a time among themselves, and other changes do not wait for them (FR-075). |
 | Limits | A program that runs out of time is ended with all its children; output is capped at 64 MiB. When stopped, the helper takes no new requests and lets running changes finish, up to 80 seconds (`KillMode=mixed`, `TimeoutStopSec=90`). |
 
-Threat change: if the panel is compromised, an attacker can create an SSH-capable user via these operations, but cannot gain root (cannot touch system groups or root, nor accounts that can use sudo without their password). Compared to the web terminal (already panel-user access), this adds "create user" and "edit sshd" — hence it is disabled by default just like the terminal.
+Threat change: if the panel is compromised, an attacker can create an SSH-capable user via these operations, but cannot gain root (cannot touch system groups or root, nor the groups that are as good as root and the accounts in them without their password). Compared to the web terminal (already panel-user access), this adds "create user" and "edit sshd" — hence it is disabled by default just like the terminal.
 
 ### WireGuard
 
@@ -572,7 +572,7 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `PUT …/interfaces/{iface}` | `{"endpoint","listenPort","dns","routes"}` |
 | `GET`, `POST …/interfaces/{iface}/adopt` | Adoption preview; adopt `{"endpoint","dns","routes"}` |
 | `GET`, `POST …/interfaces/{iface}/diagnose`, `POST …/repair` | Diagnostics and logs; repair |
-| `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode, `sudo`), groups, sshd state |
+| `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode, `sudo`, `privileged`: in a group as good as root), groups, sshd state |
 | `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh"}`; `{"removeHome","current?"}` |
 | `PUT …/users/{name}/ssh` | `{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}` |
 | `PUT …/users/{name}/password` | `{"password","current?"}` |
@@ -583,7 +583,7 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 
 ### Pages
 
-Sidebar pages (grouped under "Network" and "Accounts and security" since FR-082): Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals. Accounts that can use sudo show a field for their current password in each of these dialogs and on the certificate form; others do not.
+Sidebar pages (grouped under "Network" and "Accounts and security" since FR-082): Host accounts (`/accounts`), SSH certificates (`/ssh-certs`), WireGuard (`/wireguard`). Shown only on Linux to users with "Host access" permission; displays `sudo owohostctl admin on` when helper is off. SSH certificate private keys and WireGuard configs open in result cards with download and copy buttons; cert card notes the private key cannot be retrieved after closing. Deleting users, deleting interfaces and denying SSH require confirmation; deleting users and interfaces requires typing the name. Host accounts table puts one fact per column on wide screens with password/key edit buttons beside their status; below 70 rem each user renders as a card. Password and public key edits happen in modals. Accounts that are as good as root show a field for their current password in each of these dialogs and on the certificate form; others do not.
 
 ## v0.8: Firewall
 

@@ -230,6 +230,76 @@ func TestSudoAccountsChangeOnlyWithTheirOwnPassword(t *testing.T) {
 	}
 }
 
+// A group such as admin or docker gives root by its name, whatever its number. The panel does not
+// make one or change who is in it, and an account in one changes only with its own password. None
+// of this makes a full administrator of the panel.
+func TestGroupsAsGoodAsRootAreOffLimits(t *testing.T) {
+	names := []string{"admin", "docker", "lxd", "incus", "incus-admin", "libvirt", "libvirtd", "microk8s", "disk", "shadow", "kmem", "staff", "sudo", "wheel"}
+	for _, name := range names {
+		a, f := signIn(t)
+		groups, _ := os.ReadFile(a.Paths.Group)
+		for path, body := range map[string]string{"/v1/accounts/groups": `{"name":"` + name + `"}`, "/v1/accounts/users": `{"name":"` + name + `","password":"correct horse 1"}`} {
+			os.WriteFile(a.Paths.Group, []byte("bob:x:1002:\n"), 0o644)
+			if code, answer := call(t, a, "POST", path, body); code != 403 || answer["error"] != "protected" {
+				t.Errorf("%s %s: %d %v", path, name, code, answer)
+			}
+		}
+		if name == "sudo" || name == "wheel" {
+			continue // see TestSudoAccountsChangeOnlyWithTheirOwnPassword
+		}
+		if code, answer := call(t, a, "POST", "/v1/certs/ca", ""); code != 200 {
+			t.Fatalf("%d %v", code, answer)
+		}
+		f.calls = nil
+		os.WriteFile(a.Paths.Group, append(groups, name+":x:1050:bob,gone\n"...), 0o644)
+		for _, c := range [][3]string{
+			{"POST", "/v1/accounts/groups/" + name + "/members", `{"user":"alice","member":true}`},
+			{"POST", "/v1/accounts/groups/" + name + "/members", `{"user":"bob","member":false}`},
+			{"DELETE", "/v1/accounts/groups/" + name, ""},
+			{"POST", "/v1/accounts/users", `{"name":"gone"}`}, // it would inherit the leftover membership
+		} {
+			if code, answer := call(t, a, c[0], c[1], c[2]); code != 403 || answer["error"] != "protected" {
+				t.Errorf("%s %v: %d %v", name, c, code, answer)
+			}
+		}
+		if _, answer := call(t, a, "POST", "/v1/accounts/users", `{"name":"eve","groups":["`+name+`"]}`); answer["error"] != "group" {
+			t.Errorf("a new user in %s: %v", name, answer)
+		}
+		at := "/v1/accounts/users/bob"
+		for _, c := range [][3]string{
+			{"PUT", at + "/password", `{"password":"correct horse 2"}`},
+			{"PUT", at + "/keys", `{"keys":""}`},
+			{"PUT", at + "/ssh", `{"mode":"deny"}`},
+			{"DELETE", at, `{"removeHome":false}`},
+			{"POST", "/v1/certs", `{"user":"bob","days":1,"passphrase":"a long passphrase"}`},
+		} {
+			if code, answer := call(t, a, c[0], c[1], c[2]); code != 403 || answer["error"] != "sudoPassword" {
+				t.Errorf("%s %v: %d %v", name, c, code, answer)
+			}
+		}
+		for _, program := range []string{"useradd", "groupadd", "groupdel", "gpasswd", "chpasswd", "userdel", "systemctl"} {
+			if f.ran(program) {
+				t.Fatalf("%s: ran %v", name, f.calls)
+			}
+		}
+		if code, answer := call(t, a, "PUT", at+"/password", `{"password":"correct horse 2","current":"right"}`); code != 200 {
+			t.Errorf("%s with the account's password: %d %v", name, code, answer)
+		}
+		if _, answer := call(t, a, "GET", "/v1/auth/users/bob", ""); answer["super"] != false {
+			t.Errorf("%s made a full administrator", name)
+		}
+		_, list := call(t, a, "GET", "/v1/accounts", "")
+		for _, u := range list["users"].([]any) {
+			if u := u.(map[string]any); u["name"] == "bob" && (u["privileged"] != true || u["sudo"] != false) {
+				t.Errorf("%s: %v", name, u)
+			}
+		}
+		if s, _ := json.Marshal(list["groups"]); strings.Contains(string(s), `"`+name+`"`) {
+			t.Errorf("offered for managing: %s", s)
+		}
+	}
+}
+
 func TestOnlySignInWithoutAdminOn(t *testing.T) {
 	a, _ := signIn(t)
 	a.Full = false

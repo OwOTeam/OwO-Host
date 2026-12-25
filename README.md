@@ -449,7 +449,7 @@ A permission group grants one of "None, View, Operate, Manage" in each of four a
 
 The terminal, SSH connections and access control are for super administrators only. The terminal is off by default; turn it on with `owohostctl config set terminal on` and restart the panel. A session lasts 12 hours and ends when the panel restarts; if an account is deleted, locked or removed from its groups it is signed out within 15 seconds, and changing a permission group signs out at once; terminals, consoles and live pages that are open end within seconds. 5 wrong attempts in a row from one source are rate limited for 1 minute. Actions that change the host ask for your password again, then not for 5 minutes.
 
-On "Host accounts" and "SSH certificates", changes to an account that can use sudo also need that account's own current password. If it has none, change it on the host, for example with `sudo passwd <name>`. Only super administrators can add accounts to a system group that a permission group lists.
+On "Host accounts" and "SSH certificates", changes to an account that can become root, through sudo or a group such as admin, docker, lxd, libvirt or disk, also need that account's own current password. These groups themselves are changed on the host, not in the panel. If it has none, change it on the host, for example with `sudo passwd <name>`. Only super administrators can add accounts to a system group that a permission group lists.
 
 ### Levels and the new-user guide
 

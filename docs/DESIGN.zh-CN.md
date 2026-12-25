@@ -477,13 +477,13 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |---|---|
 |通道|只监听 Unix 套接字 `/run/owohost-admin/agent.sock`，属于面板用户、权限 0600；每个连接再按 `SO_PEERCRED` 核对对方是面板用户或 root，否则直接断开|
 |白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
-|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改，名为 `sudo`、`wheel` 的用户和组也不能新建或管理。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
+|账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改，名字等同 root 的用户和组，不论编号，也不能新建或管理：`sudo`、`wheel`、`admin`、`docker`、`lxd`、`incus`、`incus-admin`、`libvirt`、`libvirtd`、`microk8s`、`disk`、`shadow`、`kmem`、`staff`（辅助服务里的 `rootGroups`）。其中只有 `sudo` 和 `wheel` 让成员成为超级管理员（FR-059）。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
 |面板一侧|接口都要登录并有相应权限（FR-060），写操作还要再次输入自己的密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
-|能用 sudo 的账户|`sudo` 或 `wheel` 组的成员（主组或附加组都算）。设置密码、公钥、SSH 登录方式，签发证书和删除，都要在 `current` 里带上该账户的当前密码，由辅助服务自己用 `unix_chkpwd` 核对，因为能以这个账户登录就等于 root。拒绝时返回：`sudoPassword`（没带）、`sudoWrongPassword`、`sudoNoPassword`（账户没有密码，只能在宿主机上改）、`sudoLocked`（429：同一账户输错 5 次锁定 1 分钟）。查看公钥不受限|
+|等同 root 的账户|上面这些组的成员（主组或附加组都算）。设置密码、公钥、SSH 登录方式，签发证书和删除，都要在 `current` 里带上该账户的当前密码，由辅助服务自己用 `unix_chkpwd` 核对，因为能以这个账户登录就等于 root。拒绝时返回：`sudoPassword`（没带）、`sudoWrongPassword`、`sudoNoPassword`（账户没有密码，只能在宿主机上改）、`sudoLocked`（429：同一账户输错 5 次锁定 1 分钟）。查看公钥不受限|
 |串行|辅助服务同一时间只执行一个写操作。软件包任务（安装组件和 Cockpit、清理软件包）另算：彼此之间一次一个，其他修改不用等它们（FR-075）|
 |限制|程序超时时连同子进程一起结束；输出最多读 64 MiB。停止时不再接新请求，等正在执行的修改做完，最多 80 秒（`KillMode=mixed`、`TimeoutStopSec=90`）|
 
-威胁变化：面板被攻破时，攻击者能借这些操作建一个能 SSH 登录的用户，但拿不到 root（不能动系统组和 root，没有密码也动不了能用 sudo 的账户）。这比网页终端（已是面板用户权限）多出的就是“新建用户”和“改 sshd”。所以它和终端一样默认关闭。
+威胁变化：面板被攻破时，攻击者能借这些操作建一个能 SSH 登录的用户，但拿不到 root（不能动系统组、root 和等同 root 的组，没有密码也动不了这些组里的账户）。这比网页终端（已是面板用户权限）多出的就是“新建用户”和“改 sshd”。所以它和终端一样默认关闭。
 
 ### WireGuard
 
@@ -573,7 +573,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`PUT …/interfaces/{接口}`|`{"endpoint","listenPort","dns","routes"}`|
 |`GET`、`POST …/interfaces/{接口}/adopt`|接管预览；接管 `{"endpoint","dns","routes"}`|
 |`GET …/interfaces/{接口}/diagnose`、`POST …/repair`|诊断与日志；修复|
-|`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式、`sudo`）、组、sshd 状态|
+|`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式、`sudo`、`privileged`：在等同 root 的组里）、组、sshd 状态|
 |`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome","current?"}`|
 |`PUT …/users/{名称}/ssh`|`{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}`|
 |`PUT …/users/{名称}/password`|`{"password","current?"}`|
@@ -584,7 +584,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 ### 页面
 
-侧栏页面（FR-082 起分在“网络”和“账户与安全”两组）：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 上、对有“主机访问”权限的账户出现；辅助服务没启用时页面给出 `sudo owohostctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。能用 sudo 的账户，这几个对话框和签发证书的表单里多一栏“当前密码”，其他账户没有。
+侧栏页面（FR-082 起分在“网络”和“账户与安全”两组）：主机账户（`/accounts`）、SSH 证书（`/ssh-certs`）、WireGuard（`/wireguard`）。只在 Linux 上、对有“主机访问”权限的账户出现；辅助服务没启用时页面给出 `sudo owohostctl admin on`。SSH 证书的私钥和 WireGuard 配置显示在结果卡片里，有下载和复制按钮；证书私钥关闭后不能再取，卡片上写明这一点。删除用户、删除接口、禁止 SSH 要确认；删除用户和接口要输入名称。主机账户的用户表在宽屏上每项一列，密码和公钥的修改按钮紧挨着各自的状态；区块窄于 70rem 时每个用户变成一张卡片。设置密码和管理公钥在对话框里完成。等同 root 的账户，这几个对话框和签发证书的表单里多一栏“当前密码”，其他账户没有。
 
 ## v0.8：防火墙
 

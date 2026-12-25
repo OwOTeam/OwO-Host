@@ -30,7 +30,7 @@ const state = {
   users: [
     { name: "vmowner", uid: 1000, gid: 1000, home: "/home/vmowner", shell: "/bin/bash", groups: ["vmowner", "sudo"], hasPassword: true, ssh: "system", keys: 1, self: true, sudo: true },
     { name: "alice", uid: 1001, gid: 1001, home: "/home/alice", shell: "/bin/bash", groups: ["alice", "dev"], hasPassword: false, ssh: "system", keys: 0, self: false },
-    { name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "sudo"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: true },
+    { name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "docker"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: false, privileged: true },
     { name: "keyonly", uid: 1007, gid: 1007, home: "/home/keyonly", shell: "/bin/bash", groups: ["keyonly", "sudo"], hasPassword: false, ssh: "system", keys: 1, self: false, sudo: true },
     // Long enough to be cut in every column: the cells must stay one line and show it all on hover.
     { name: "svc_nightly_backup_archiver", uid: 1005, gid: 1005, home: "/srv/backup/service-accounts/svc_nightly_backup_archiver/home", shell: "/bin/bash", groups: ["svc_nightly_backup_archiver", "dev", "ops"], hasPassword: true, ssh: "key", keys: 12, self: false },
@@ -82,9 +82,9 @@ const fake = async (route) => {
     return ok({ name: body.name });
   }
   let m;
-  // Like the helper: an account that can use sudo changes only with its own password.
+  // Like the helper: an account that is as good as root changes only with its own password.
   const target = state.users.find((u) => u.name === (p.match(/^\/accounts\/users\/(\w+)/)?.[1] ?? (p === "/certs" && body.user)));
-  if (target?.sudo && body.current !== "carol's own") return route.fulfill({ status: 403, json: { error: body.current ? "sudoWrongPassword" : "sudoPassword" } });
+  if ((target?.sudo || target?.privileged) && body.current !== "carol's own") return route.fulfill({ status: 403, json: { error: body.current ? "sudoWrongPassword" : "sudoPassword" } });
   if ((m = p.match(/^\/accounts\/users\/(\w+)\/password$/))) {
     state.users.find((u) => u.name === m[1]).hasPassword = true;
     return ok({ name: m[1] });
@@ -310,7 +310,7 @@ try {
   await keys.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // An account that can use sudo asks for its own password with every change, once a wrong one is
+  // An account that is as good as root (sudo, docker) asks for its own password with every change, once a wrong one is
   // refused again; one without a password cannot be changed here, and others are never asked.
   const own = "carol 的当前密码";
   await users.getByRole("button", { name: "重设 carol 的密码" }).click();
@@ -376,7 +376,7 @@ try {
   await removeSudo.getByRole("button", { name: "删除" }).click();
   await page.locator(".toasts").getByText("已删除用户 carol").waitFor();
   assert.deepEqual(sent.at(-1).body, { removeHome: false, current: "carol's own" });
-  state.users.push({ name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "sudo"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: true });
+  state.users.push({ name: "carol", uid: 1006, gid: 1006, home: "/home/carol", shell: "/bin/bash", groups: ["carol", "docker"], hasPassword: true, ssh: "system", keys: 0, self: false, sudo: false, privileged: true });
 
   // SSH certificates: create the CA, then issue with a passphrase that is required.
   await nav.getByRole("link", { name: "SSH 证书" }).click();

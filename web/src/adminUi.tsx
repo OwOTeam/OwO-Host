@@ -36,20 +36,25 @@ export function ResultLine({ message }: { message: Message }) {
   return <Outcome report={message} className="result wide" />;
 }
 
-/** What a page needs to know about an account to change it; sudo is missing from an older helper. */
+/** What a page needs to know about an account to change it; an older helper leaves out sudo or privileged. */
 export interface SudoUser {
   name: string;
   hasPassword?: boolean;
   sudo?: boolean;
+  /** in a group as good as root, sudo included */
+  privileged?: boolean;
 }
 
-/** Whether a change to the account may be sent: one that can use sudo needs its own password. */
-export const confirmed = (user: SudoUser, current: string) => !user.sudo || (!!user.hasPassword && current !== "");
+/** Whoever can sign in as the account is root, so changing it takes its own password. */
+export const asRoot = (user: SudoUser) => !!(user.sudo || user.privileged);
 
-/** The account's current password, asked for only when it can use sudo. */
+/** Whether a change to the account may be sent: one that is as good as root needs its own password. */
+export const confirmed = (user: SudoUser, current: string) => !asRoot(user) || (!!user.hasPassword && current !== "");
+
+/** The account's current password, asked for only when it is as good as root. */
 export function OwnPassword({ user, value, onChange }: { user: SudoUser; value: string; onChange: (value: string) => void }) {
   const id = useId();
-  if (!user.sudo) return null;
+  if (!asRoot(user)) return null;
   if (!user.hasPassword) return <p className="warn">{t.admErrSudoNoPassword}</p>;
   return (
     <div className="field">

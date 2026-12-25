@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { adminChange, useAdmin } from "./adminApi";
-import { AdminState, confirmed, OwnPassword, ResultLine } from "./adminUi";
+import { AdminState, asRoot, confirmed, OwnPassword, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
@@ -18,6 +18,7 @@ interface User {
   keys: number | null;
   self: boolean;
   sudo?: boolean;
+  privileged?: boolean;
 }
 interface Group {
   name: string;
@@ -68,7 +69,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
   const [message, setMessage] = useState(none);
   const [removing, setRemoving] = useState<User | null>(null);
   const [removeHome, setRemoveHome] = useState(false);
-  // A login mode that asks first: denying, or any change to an account that can use sudo.
+  // A login mode that asks first: denying, or any change to an account that is as good as root.
   const [switching, setSwitching] = useState<{ user: User; mode: string } | null>(null);
   const [current, setCurrent] = useState("");
   const [passwordFor, setPasswordFor] = useState<User | null>(null);
@@ -161,7 +162,7 @@ function Users({ view, send, reload }: { view: View; send: Send; reload: Reload 
                     disabled={u.self || !sshReady}
                     onChange={(e) => {
                       const mode = e.target.value;
-                      if (mode === "deny" || u.sudo) {
+                      if (mode === "deny" || asRoot(u)) {
                         setCurrent("");
                         setSwitching({ user: u, mode });
                       } else void setSSH(u, mode);

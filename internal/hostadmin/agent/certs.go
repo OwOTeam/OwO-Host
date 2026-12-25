@@ -122,7 +122,7 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 		User       string
 		Days       int
 		Passphrase string
-		Current    string // the user's own password, for an account that can use sudo
+		Current    string // the user's own password, for an account in one of rootGroups
 	}
 	if err := decode(r, &body); err != nil {
 		return nil, err
@@ -145,7 +145,7 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := a.confirmSudo(r.Context(), accounts, u, body.Current); err != nil {
+	if err := a.confirmPrivileged(r.Context(), accounts, u, body.Current); err != nil {
 		return nil, err
 	}
 	records, err := a.loadCerts()
