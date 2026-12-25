@@ -64,6 +64,7 @@ func TestAMissingWorkstationIsNoProblem(t *testing.T) {
 		t.Fatalf("%+v", in)
 	}
 	release()
+	inputs("offline") // one unanswered read keeps the last state
 	if in := inputs("offline"); in.InventoryStatus != "offline" || in.Machines[0].Busy {
 		t.Fatalf("%+v", in)
 	}

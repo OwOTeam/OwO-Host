@@ -45,7 +45,9 @@ OwO! Host 运行在 Windows 或 Linux x64 宿主机上。用户通过浏览器�
 
 ## 运行时与边界
 
-后台读取 VMware 清单，再逐台查询配置和电源状态。每轮结束后等 5 秒再采集。单台查询失败只影响该行；整个清单读取失败时保留上次结果。虚拟机页面和概览中的 VMware 摘要每 2 秒读取同一份 VM 清单。
+后台读取 VMware 清单，再逐台查询配置和电源状态。每轮结束后等 5 秒再采集。单台查询失败只影响该行；整个清单读取失败时保留上次结果；vmrest 第一次没有回应时连状态也保留，连续第二次才显示离线。虚拟机页面和概览中的 VMware 摘要每 2 秒读取同一份 VM 清单。
+
+Linux 上 vmrest 在本机时，有 `vmware-vmx` 进程的虚拟机不向 vmrest 查询：处理器和内存读 `.vmx`，电源状态是开机，`vmware.log` 最后一条 `Pause: pause = ` 为 `TRUE` 时是暂停；任一文件读不到就照旧问 vmrest。原因：每次查询运行中的虚拟机，vmrest 都建一条连接，Workstation 26.0.0 几秒后释放它时偶尔段错误。也不能用 `--cnx-ttl` 保住连接：面板一直在查，缓存不会过期，vmrest 发现不了别处做的改动，没有 VMware Tools 的虚拟机从系统内关机时提示框也一直挂着。详情页的网络信息、电源操作和改配置仍经过 vmrest。
 
 `GET /api/v1/inventory` 返回 schemaVersion、source、status、updatedAt 和 vms。updatedAt 是最近取得清单的 UTC 时间，首次取得前为 null。
 
@@ -158,7 +160,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 |服务|作用|
 |---|---|
-|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。套接字在 `/tmp` 下，所以面板每次连接都用 `SO_PEERCRED` 核对它是自己的用户或 root 打开的；不是就什么也不发，显示 vmrest 离线，并在日志里写明是哪个用户。`owohostctl doctor` 不论由谁运行，都按面板的用户核对。TCP 地址没有这个信息，不受影响。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会每 5 秒重启（FR-075）|
+|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。套接字在 `/tmp` 下，所以面板每次连接都用 `SO_PEERCRED` 核对它是自己的用户或 root 打开的；不是就什么也不发，显示 vmrest 离线，并在日志里写明是哪个用户。`owohostctl doctor` 不论由谁运行，都按面板的用户核对。TCP 地址没有这个信息，不受影响。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会反复重启（FR-075）。`RestartSec=1`、`StartLimitIntervalSec=0`：崩溃后在下一轮读取前回来，起不来时一直重试|
 |owohost|面板。vmrest 凭据来自仅 root 可读的环境文件。对 owohost-vmrest 只用 `Wants=`，不用 `Requires=`：vmrest 起不来时面板照常运行|
 |owohost-guests|宿主机关机时，对仍在运行的虚拟机同时执行正常关机，Tools 没在运行的改为挂起（FR-086），最多等 10 分钟|
 

@@ -288,3 +288,14 @@ FR-086 on a Linux development machine, Workstation 26.0.0, temporary VMs without
 | Not verified | A VM with Tools (`checkToolsState` should say `running`), a real host shutdown, a Windows host, old Workstation without `vmcli`. |
 
 Found on the way: `vmrun checkToolsState` exits with 254 when the state is `unknown`; the panel goes by what it prints.
+
+## vmrest segfaults with a running VM (2026-12-25)
+
+Linux development machine, Workstation 26.0.0, a private `vmrest` with temporary VMs without an operating system. The host's `owohost-vmrest` service and existing VMs were not touched.
+
+| Item | Result |
+|---|---|
+| Before | The service segfaulted 36 times in about three hours with one VM running. A private `vmrest` with default options and 4 running VMs crashed 4 times in 200 seconds, with the same stack (`cnxCache.gcLoop` → `VigorOnline_Release`) |
+| `--cnx-ttl 60` | No crash, but vmrest served the old configuration and power state after changes made elsewhere, and the hint dialog of a VM shut down from inside stayed open. Not used |
+| After | New list reading against a private `vmrest`, 3 running VMs, 227 rounds in 240 seconds: no connection opened, no crash. Paused (by `vmrun` and by the panel's call), suspended, started and stopped elsewhere all read correctly. With vmrest stopped, the first read kept the state, the second showed offline, and it recovered |
+| Not verified | The installed service running the new program and unit, pausing from the Workstation window, a Windows host, a vmrest on another computer |

@@ -45,7 +45,9 @@ Kept for one release, then removed: reads `OWOVM_*` environment variables (and s
 
 ## Runtime and Boundaries
 
-The background loop reads the VMware inventory and queries config and power state per VM, waiting 5 seconds after each round before sampling again. A single VM query failure affects only that row; when the whole inventory fails, the last successful result is retained. The VMs page and Overview VMware summary read this shared inventory every 2 seconds.
+The background loop reads the VMware inventory and queries config and power state per VM, waiting 5 seconds after each round before sampling again. A single VM query failure affects only that row; when the whole inventory fails, the last successful result is retained. The first time vmrest gives no answer the status is retained too, and the second time in a row shows offline. The VMs page and Overview VMware summary read this shared inventory every 2 seconds.
+
+On Linux, with vmrest on this computer, a VM that has a `vmware-vmx` process is not asked about: CPU and memory come from its `.vmx`, and the power state is on, or paused when the last `Pause: pause = ` line of `vmware.log` says `TRUE`. If either file cannot be read, vmrest is asked as before. Why: each question about a running VM makes vmrest open a connection to it, and Workstation 26.0.0 now and then segfaults when it drops that connection seconds later. `--cnx-ttl` cannot keep the connection open instead: asked all the time, the cache never expires, vmrest misses changes made elsewhere, and the hint dialog of a VM without VMware Tools that is shut down from inside stays open. The network card on the details page, power actions and settings changes still go through vmrest.
 
 `GET /api/v1/inventory` returns `schemaVersion`, `source`, `status`, `updatedAt` and `vms`. `updatedAt` is the UTC timestamp of the last successful inventory fetch, or `null` before the first fetch.
 
@@ -157,7 +159,7 @@ Measured 2026-12-25 (Workstation 26.0.0, Linux): with Tools not running, VMware 
 
 | Service | Purpose |
 |---|---|
-| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. The socket lies in `/tmp`, so on every connection the panel checks with `SO_PEERCRED` that its own user or root opened it; otherwise it sends nothing, shows vmrest as offline and names the other user in the log. `owohostctl doctor` checks for the panel's user, whoever runs it. TCP addresses carry no such information. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted every 5 seconds, when Workstation is not installed (FR-075). |
+| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. The socket lies in `/tmp`, so on every connection the panel checks with `SO_PEERCRED` that its own user or root opened it; otherwise it sends nothing, shows vmrest as offline and names the other user in the log. `owohostctl doctor` checks for the panel's user, whoever runs it. TCP addresses carry no such information. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted over and over, when Workstation is not installed (FR-075). `RestartSec=1`, `StartLimitIntervalSec=0`: back before the next read after a crash, and retrying for as long as it cannot start. |
 | `owohost` | Panel. Reads vmrest credentials from a root-only environment file. Only `Wants=` `owohost-vmrest`, never `Requires=`: the panel keeps running when vmrest cannot start. |
 | `owohost-guests` | On host shutdown, shuts down all running VMs in parallel, suspending those without Tools running (FR-086), waiting up to 10 minutes. |
 

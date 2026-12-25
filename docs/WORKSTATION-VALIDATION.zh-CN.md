@@ -289,3 +289,14 @@ FR-086，Linux 开发机，Workstation 26.0.0，只用没装系统、不带硬�
 |没有验证|装了 Tools 的虚拟机（`checkToolsState` 应为 `running`）、真实宿主机整机关机、Windows 宿主机、没有 `vmcli` 的旧版 Workstation|
 
 实测发现：`vmrun checkToolsState` 在状态为 `unknown` 时退出码是 254，面板按它打印的状态判断。
+
+## 有虚拟机运行时 vmrest 段错误（2026-12-25）
+
+Linux 开发机，Workstation 26.0.0，私有 `vmrest` 加没装系统的临时虚拟机；宿主机的 `owohost-vmrest` 服务和已有虚拟机没有动。
+
+|项目|结果|
+|---|---|
+|改之前|有一台虚拟机运行时，系统服务约三小时段错误 36 次。私有 `vmrest` 默认参数、4 台虚拟机运行，200 秒崩 4 次，堆栈相同（`cnxCache.gcLoop` → `VigorOnline_Release`）|
+|`--cnx-ttl 60`|不崩，但别处做了改动后 vmrest 仍报旧配置和旧电源状态，从系统内关机的提示框一直挂着。不采用|
+|改之后|新的清单读法接私有 `vmrest`，3 台运行，240 秒 227 轮：没有建连接，没崩。暂停（`vmrun` 和面板接口）、挂起、别处开机和关机都读对。vmrest 停掉时第一次读保留状态，第二次离线，起来后恢复|
+|没有验证|装好的服务上跑新程序和新服务文件、在 Workstation 窗口里暂停、Windows 宿主机、别的电脑上的 vmrest|

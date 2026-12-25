@@ -16,6 +16,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 - Powering off or suspending a VM without VMware Tools that has run for over 10 minutes no longer hangs. The details page of a VM that is already stuck says so and can release it.
 - The mouse now works in the web console. Update the panel and give existing VMs the mouse settings; the keyboard was not affected.
+- On Linux, VMware's `vmrest` service no longer crashes every few minutes while a VM is running, which showed as vmrest being offline. The list now reads a running VM from its own files instead of asking vmrest, one unanswered read no longer counts as offline, and the service restarts after 1 second instead of 5. On an existing install, `sudo owohostctl install` brings the new service file.
 
 ## v0.21.1 — 2026-12-25
 

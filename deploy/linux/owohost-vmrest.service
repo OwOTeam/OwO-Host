@@ -2,7 +2,9 @@
 Description=VMware REST API for OwO! Host
 Wants=vmware.service
 After=vmware.service
-# Skipped, not restarted every 5 seconds, while VMware Workstation is not installed. Once it is:
+# No start limit: with a short RestartSec, five failures in a row would leave the service down.
+StartLimitIntervalSec=0
+# Skipped, not restarted over and over, while VMware Workstation is not installed. Once it is:
 # sudo systemctl start owohost-vmrest
 ConditionFileIsExecutable=/usr/bin/vmrest
 
@@ -15,7 +17,9 @@ KillMode=process
 # "always", not "on-failure": vmrest exits with status 0 when it is sent SIGTERM, and a service that
 # someone stopped by accident (pkill vmrest) would otherwise stay down and the panel would go blind.
 Restart=always
-RestartSec=5
+# vmrest can segfault while it drops a connection to a running machine: be back before the panel's
+# next read.
+RestartSec=1
 
 [Install]
 WantedBy=multi-user.target

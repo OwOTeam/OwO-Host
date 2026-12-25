@@ -29,6 +29,7 @@ type Monitor struct {
 	mu     sync.RWMutex
 	snap   Snapshot
 	reader Reader
+	missed bool // the last read got no answer and the state before it is still shown
 }
 
 func New(source string, r Reader) *Monitor {
@@ -43,6 +44,14 @@ func (m *Monitor) Refresh(ctx context.Context) {
 	rows, status := m.reader.Read(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// vmrest can end on its own and systemd brings it back within seconds, so one unanswered read
+	// keeps the last state. The second in a row reports it.
+	answered := m.snap.Status == "connected" || m.snap.Status == "partial"
+	if status == "offline" && answered && !m.missed {
+		m.missed = true
+		return
+	}
+	m.missed = false
 	if m.snap.Status != status {
 		slog.Info("inventory status", "source", m.snap.Source, "status", status)
 	}

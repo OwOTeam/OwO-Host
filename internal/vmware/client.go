@@ -36,6 +36,7 @@ type Client struct {
 	user, password string
 	http, writer   *http.Client // writer waits longer for power changes
 	failures       sync.Map     // route -> last logged cause
+	pauses         pauseLogs    // what running machines' logs say about pausing
 	VMRun          string       // vmrun executable: restarts and snapshots
 	Inventory      string       // Workstation's list of machines, made when missing; "" leaves it alone
 	VDiskManager   string       // vmware-vdiskmanager executable: creates and grows disks
@@ -163,15 +164,19 @@ type powerState struct {
 	Power string `json:"power_state"`
 }
 
-func (c *Client) machine(ctx context.Context, item entry) inventory.Machine {
+func (c *Client) machine(ctx context.Context, item entry, running map[string]int) inventory.Machine {
 	name := path.Base(strings.ReplaceAll(item.Path, "\\", "/"))
 	name = strings.TrimSuffix(name, path.Ext(name))
 	if name == "." || name == "" {
 		name = item.ID
 	}
 	m := inventory.Machine{ID: item.ID, Path: item.Path, Name: name, File: name, Power: "unknown"}
-	if shown := displayName(item.Path); shown != "" {
+	settings := readVMX(item.Path)
+	if shown := displayName(settings); shown != "" {
 		m.Name = shown
+	}
+	if running[item.Path] != 0 && c.fromFiles(&m, settings) {
+		return m
 	}
 	route := "/api/vms/" + url.PathEscape(item.ID)
 	var info struct {
@@ -209,6 +214,10 @@ func (c *Client) Read(ctx context.Context) ([]inventory.Machine, string) {
 		}
 		seen[v.ID] = true
 	}
+	var running map[string]int // empty for a vmrest elsewhere: only this computer's processes tell
+	if c.Local() {
+		running, _ = vmxProcesses() // unreadable: vmrest is asked, as for any other machine
+	}
 	rows := make([]inventory.Machine, len(list))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -217,7 +226,7 @@ func (c *Client) Read(ctx context.Context) ([]inventory.Machine, string) {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				rows[i] = c.machine(ctx, list[i])
+				rows[i] = c.machine(ctx, list[i], running)
 			}
 		}()
 	}
@@ -234,16 +243,24 @@ func (c *Client) Read(ctx context.Context) ([]inventory.Machine, string) {
 	return rows, "connected"
 }
 
-// displayName reads the name Workstation shows from the .vmx, or "" when the file cannot be read here.
-func displayName(vmxPath string) string {
+// readVMX reads a machine's .vmx, or nil when it cannot be read here.
+func readVMX(vmxPath string) *vmx.File {
 	if !strings.EqualFold(path.Ext(strings.ReplaceAll(vmxPath, "\\", "/")), ".vmx") {
-		return ""
+		return nil
 	}
 	raw, err := os.ReadFile(vmxPath)
 	if err != nil || len(raw) > 1<<20 {
+		return nil
+	}
+	return vmx.Parse(string(raw))
+}
+
+// displayName is the name Workstation shows, or "" when the file cannot be read here.
+func displayName(settings *vmx.File) string {
+	if settings == nil {
 		return ""
 	}
-	name, _ := vmx.Parse(string(raw)).Get("displayName")
+	name, _ := settings.Get("displayName")
 	if strings.ContainsRune(name, utf8.RuneError) {
 		return "" // an encoding that cannot be read here; nobody could type such a name to confirm
 	}
