@@ -72,12 +72,15 @@ for unit in owohost-vmrest owohost owohost-guests; do
   fi
   printf '%s\n' "$text" >"$units/$unit.service"
 done
-# Without a desktop session this file never exists, and vmrest cannot register VMs without it.
+# Without a desktop session this file never exists, and vmrest cannot register VMs without it. The
+# user makes it, not root, and without this terminal: what lies in their home is theirs to arrange.
+# excl only ever writes a new file.
 inventory=$(getent passwd "$user" | cut -d: -f6)/.vmware/inventory.vmls
-if [[ ! -f $inventory ]]; then
-  install -d -o "$user" -m 755 "$(dirname "$inventory")"
-  printf '.encoding = "UTF-8"\n' >"$inventory"
-  chown "$user" "$inventory"
+if ! setsid -w runuser -u "$user" -- sh -c '
+  umask 022; [ -e "$1" ] || [ -L "$1" ] || {
+    mkdir -p -m 755 "$(dirname "$1")" && printf ".encoding = \"UTF-8\"\n" | dd of="$1" conv=excl status=none
+  }' sh "$inventory" </dev/null; then
+  echo "Note: $user could not create $inventory. Without it vmrest cannot register VMs; check who owns the folder, then install again."
 fi
 install -d -m 700 /etc/owohost
 install -d -m 700 -o "$user" /var/lib/owohost

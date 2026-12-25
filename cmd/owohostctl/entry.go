@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"owohost/internal/i18n"
-	"path/filepath"
 
 	"owohost/internal/ctl"
 	"owohost/internal/entry"
@@ -72,10 +71,6 @@ func (a *app) entry(args []string) error {
 		case errors.Is(err, entry.ErrTaken):
 			return i18n.Errorf("the panel uses this path itself; choose another")
 		}
-		return err
-	}
-	// Written as root, the file must still belong to the panel's user, like the folder it is in.
-	if err := sameOwner(dir, filepath.Join(dir, entry.FileName)); err != nil {
 		return err
 	}
 	if st, _ := a.svc.State(); st.Running {

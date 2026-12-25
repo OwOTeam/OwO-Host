@@ -53,6 +53,8 @@ for unit; do :; done
 case $1 in is-active) [ -e "`+h.root+`/active/$unit" ];; is-enabled) [ -e "`+h.root+`/enabled/$unit" ];; esac
 `)
 	h.write("stubs/getent", "#!/bin/sh\necho \"x:x:1:1::"+h.root+"/home:/bin/sh\"\n")
+	// Not root here: write down for whom it runs, then run it.
+	h.write("stubs/runuser", "#!/bin/sh\necho \"$2\" >>\""+h.root+"/asUser\"\n[ \"$1 $3\" = \"-u --\" ] || exit 1\nshift 3\nexec \"$@\"\n")
 	for _, dir := range []string{"etc/systemd/system", "usr/local/bin", "var/lib", "home", "active", "enabled"} {
 		os.MkdirAll(filepath.Join(h.root, dir), 0o755)
 	}
@@ -109,6 +111,35 @@ func TestInstallScriptRestartsWhatRuns(t *testing.T) {
 	calls, _ = h.run("--no-restart", binary, h.user)
 	if slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "restart") }) {
 		t.Fatalf("owohostctl restarts after saving the settings: %v", calls)
+	}
+}
+
+// The user's home is the user's: the list of machines is made as them, only where nothing is yet,
+// and the installation goes on when that fails.
+func TestInstallScriptMakesTheInventoryAsTheUser(t *testing.T) {
+	h := newScriptHost(t)
+	binary := filepath.Join(h.root, "package/owohost")
+	const file = "home/.vmware/inventory.vmls"
+	h.run(binary, h.user)
+	if h.read(file) != ".encoding = \"UTF-8\"\n" || h.read("asUser") != h.user+"\n" {
+		t.Fatalf("%q as %q", h.read(file), h.read("asUser"))
+	}
+	h.write(file, "mine")
+	h.run(binary, h.user)
+	if h.read(file) != "mine" {
+		t.Fatal("an existing list was replaced")
+	}
+	os.Remove(filepath.Join(h.root, file))
+	elsewhere := filepath.Join(h.root, "elsewhere")
+	os.Symlink(elsewhere, filepath.Join(h.root, file))
+	h.run(binary, h.user)
+	if _, err := os.Lstat(elsewhere); err == nil {
+		t.Fatal("a link was followed")
+	}
+	os.RemoveAll(filepath.Join(h.root, "home"))
+	h.write("home", "not a folder")
+	if _, out := h.run(binary, h.user); !strings.Contains(out, "could not create") || !strings.Contains(out, "Installed, not started yet") {
+		t.Fatalf("%s", out)
 	}
 }
 

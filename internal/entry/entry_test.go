@@ -22,6 +22,31 @@ func TestTheFirstStartMakesAnEntryThatSurvivesARestart(t *testing.T) {
 	}
 }
 
+// The folder is the panel user's, and owohostctl writes there as root: whatever lies under a name
+// that could be guessed is neither followed nor written to.
+func TestWritingFollowsNoLinks(t *testing.T) {
+	dir, outside := t.TempDir(), filepath.Join(t.TempDir(), "elsewhere")
+	for _, name := range []string{FileName, FileName + ".tmp"} {
+		if err := os.Symlink(outside, filepath.Join(dir, name)); err != nil {
+			t.Skip(err)
+		}
+	}
+	f, err := Write(dir, "my-secret-door")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(outside); err == nil {
+		t.Fatal("a link was followed")
+	}
+	info, err := os.Lstat(filepath.Join(dir, FileName))
+	if got, _ := Read(dir); err != nil || !info.Mode().IsRegular() || got != f {
+		t.Fatalf("%v %v %+v", err, info, got)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 2 {
+		t.Fatalf("temporary files stay behind: %v", left)
+	}
+}
+
 func TestTheCookieWorksOnlyForTheCurrentEntry(t *testing.T) {
 	g, _ := Open(t.TempDir())
 	old := g.Token()

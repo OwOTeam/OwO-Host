@@ -85,7 +85,9 @@ func Read(dir string) (File, error) {
 	return f, nil
 }
 
-// Write stores the entry through a temporary file. A new key comes with every new path.
+// Write stores the entry through a temporary file. A new key comes with every new path. owohostctl
+// calls it as root in a folder where the panel's user may put anything, so the temporary file is
+// always a new one, and it gets its owner through the open file, never by name.
 func Write(dir, path string) (File, error) {
 	if err := Check(path); err != nil {
 		return File{}, err
@@ -96,11 +98,22 @@ func Write(dir, path string) (File, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return File{}, err
 	}
-	tmp := filepath.Join(dir, FileName+".tmp")
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir, FileName+".*.tmp") // created 0600
+	if err != nil {
 		return File{}, err
 	}
-	return f, os.Rename(tmp, filepath.Join(dir, FileName))
+	defer os.Remove(tmp.Name()) // gone already when all went well
+	_, err = tmp.Write(raw)
+	if err == nil {
+		err = ownerOf(dir, tmp)
+	}
+	if closed := tmp.Close(); err == nil {
+		err = closed
+	}
+	if err != nil {
+		return File{}, err
+	}
+	return f, os.Rename(tmp.Name(), filepath.Join(dir, FileName))
 }
 
 // Gate checks requests against the entry. An empty path turns it off (development and tests).

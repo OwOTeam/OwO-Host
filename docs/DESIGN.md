@@ -105,7 +105,7 @@ Target host is headless Debian 13 (Workstation 26). Open the panel in a browser 
 | 014 | Protected VMs require typing the name before shut down, restart or suspend; every action recorded | power, httpapi | API tests, journal check |
 | 015 | Linux systemd services start at boot; VMs shut down gracefully on host poweroff | deploy/linux | Full host reboot |
 
-NFR-05 Security: unauthenticated LAN clients can neither read data nor act; passwords, sessions and vmrest credentials never appear in logs. NFR-06 Reliability: stopping or upgrading the panel or vmrest never affects running VMs.
+NFR-05 Security: unauthenticated LAN clients can neither read data nor act; passwords, sessions and vmrest credentials never appear in logs. NFR-06 Reliability: stopping or upgrading the panel or vmrest never affects running VMs. NFR-09 Root in the panel user's folders: what the installation and `owohostctl` write there as root follows no link. It is written as that user (`runuser`), or to a new file with a random name that gets its owner through the open file and is then renamed into place.
 
 ### Access and Sign-In
 
@@ -159,7 +159,7 @@ Moving from local read-only to LAN writable stays at tier A, adding: mandatory t
 
 2026-12-11 on Debian 13.8, Workstation 26.0.0, vmrest 1.3.1:
 
-1. Registration works, provided `~/.vmware/inventory.vmls` exists first. Headless setups lack it and fail with error 146; creating a file with `.encoding = "UTF-8"` makes `POST /api/vms/registration` succeed. The install script creates it.
+1. Registration works, provided `~/.vmware/inventory.vmls` exists first. Headless setups lack it and fail with error 146; creating a file with `.encoding = "UTF-8"` makes `POST /api/vms/registration` succeed. The install script creates it as the panel's user when nothing is there, and goes on with a note when that fails.
 2. VMs started via vmrest do not depend on the vmrest process and need no display. Graceful shutdown with Tools takes ~20 s. Response without Tools not yet tested.
 3. Killing `vmrest` leaves VMs started by either vmrest or `vmrun` running. systemd `KillMode=process` behavior remains to be tested on hardware.
 
@@ -874,7 +874,7 @@ Terminal, Connections & Keys, and Access control are restricted to super adminis
 
 ### Sign-In Entry (FR-061)
 
-Entry path is a 6–64 char segment (`[A-Za-z0-9_-]`) stored in `entry.json` in the data dir, randomly generated to 10 chars on first start. Middleware checks entry right after `Host` validation:
+Entry path is a 6–64 char segment (`[A-Za-z0-9_-]`) stored in `entry.json` in the data dir, randomly generated to 10 chars on first start. `owohostctl` replaces the file as NFR-09 says. Middleware checks entry right after `Host` validation:
 
 - Visiting `/<entry>` issues an `owohost_entry` cookie (HMAC of the entry with `entry.json` key, `HttpOnly`, `SameSite=Lax`, 30 days) and redirects to `/`.
 - Requests without a valid cookie — pages, static assets, APIs and login — return Go's default `404 page not found`, indistinguishable from missing paths. So does a request with an unknown `Host`, except on the entry itself, which explains it (421).
