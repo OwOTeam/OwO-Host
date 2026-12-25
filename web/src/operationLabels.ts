@@ -212,6 +212,7 @@ export const ownResults: Record<string, Record<string, string>> = {
     tooFast: t.prErrTooFast,
     clockAhead: t.opSyncClock,
     certChanged: t.prErrChanged,
+    certMismatch: t.prErrMismatch,
     notFound: t.prErrGone,
     noAccount: t.opSyncNoAccount,
     notLinked: t.opSyncNotLinked,

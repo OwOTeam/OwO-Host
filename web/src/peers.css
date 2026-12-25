@@ -36,6 +36,36 @@ code.pr-code-inline {
   color: var(--text);
   font-size: var(--fs);
 }
+/* Four groups a line at every width, so that two panels show it in the same shape. */
+code.pr-fp {
+  display: block;
+  max-width: 20ch;
+}
+.pr-steps,
+.pr-steps section {
+  display: grid;
+  gap: var(--s3);
+}
+.pr-steps {
+  gap: var(--s6);
+}
+.pr-steps h4 {
+  margin: 0;
+}
+.pr-steps .check {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text);
+}
+.pr-steps .field {
+  display: grid;
+  gap: var(--s1);
+}
+.pr-steps .buttons {
+  justify-content: flex-end;
+  margin: 0;
+}
 .pr-pair-bar {
   display: flex;
   flex-wrap: wrap;

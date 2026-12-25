@@ -1,5 +1,6 @@
 // Package peer pairs OwO! Host panels on a network so each can show the others' status. Pairing
-// needs a one-time code shown on the other panel; afterwards each side pins the other's TLS
+// needs a one-time code shown on the other panel, which is sent only to the certificate an
+// administrator compared with that panel's own page; afterwards each side pins the other's TLS
 // key and calls it with a token of its own. A panel may renew its certificate with the same key;
 // one with another key is refused until an administrator accepts it. What a peer may read is a fixed, read-only
 // summary; it can also leave a text message for the administrators.
@@ -20,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -124,6 +126,7 @@ var (
 	ErrRefused   = errors.New("the other panel refused")
 	ErrTooFast   = errors.New("the other panel takes no more for now")
 	ErrPaired    = errors.New("already paired")
+	ErrMismatch  = errors.New("the other panel shows another certificate than it announced")
 	ErrChanged   = errors.New("the other panel shows another certificate")
 )
 
@@ -338,7 +341,8 @@ func (s *Store) replace(p *Peer) {
 type identity struct{ certificate, key string }
 
 // accepts compares keys, so that a certificate renewed with the same key still passes. A pairing
-// whose key is not known yet compares the certificate; an empty identity, while pairing, takes any.
+// whose key is not known yet compares the certificate; an empty identity, which only looks at the
+// certificate and sends nothing, takes any.
 func (want identity) accepts(got identity) bool {
 	if want.key != "" {
 		return got.key == want.key
@@ -351,6 +355,28 @@ func fingerprint(der []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// pinned accepts only the certificate want does, and reports the one it saw. A handshake that shows
+// another one fails before anything is sent.
+func pinned(want identity, seen *identity) *tls.Config {
+	return &tls.Config{
+		InsecureSkipVerify: true, // replaced by the pin below: these certificates are self-signed
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("no certificate")
+			}
+			cert, err := x509.ParseCertificate(raw[0])
+			if err != nil {
+				return err
+			}
+			*seen = identity{fingerprint(cert.Raw), fingerprint(cert.RawSubjectPublicKeyInfo)}
+			if !want.accepts(*seen) {
+				return ErrChanged
+			}
+			return nil
+		},
+	}
+}
+
 // client calls one panel once, accepts only the certificate want does, and reports the one it saw.
 func client(want identity, seen *identity) *http.Client {
 	return &http.Client{
@@ -360,31 +386,48 @@ func client(want identity, seen *identity) *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives: true, // every call has its own client: a kept connection would never be used again
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // replaced by the pin below: these certificates are self-signed
-				VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-					if len(raw) == 0 {
-						return errors.New("no certificate")
-					}
-					cert, err := x509.ParseCertificate(raw[0])
-					if err != nil {
-						return err
-					}
-					*seen = identity{fingerprint(cert.Raw), fingerprint(cert.RawSubjectPublicKeyInfo)}
-					if !want.accepts(*seen) {
-						return ErrChanged
-					}
-					return nil
-				},
-			},
+			TLSClientConfig:   pinned(want, seen),
 		},
 	}
 }
 
-// PairWith asks the panel at address to pair, with the code its administrator shows.
-func (s *Store) PairWith(ctx context.Context, now time.Time, address, code string) (Peer, error) {
+// Certificate connects to the panel at address and says which certificate it shows, for the
+// administrator to compare with that panel's own page. It sends nothing. announced is the fingerprint
+// the panel gave when it was found on the network, "" for an address typed in: another certificate
+// than the announced one is an ErrMismatch.
+func (s *Store) Certificate(ctx context.Context, address, announced string) (origin, shown string, err error) {
+	origin = Origin(address)
+	if origin == "" {
+		return "", "", ErrInvalid
+	}
+	u, _ := url.Parse(origin)
+	host := u.Host
+	if u.Port() == "" {
+		host = net.JoinHostPort(u.Hostname(), "443")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var seen identity
+	conn, err := (&tls.Dialer{Config: pinned(identity{}, &seen)}).DialContext(ctx, "tcp", host)
+	if err != nil {
+		return origin, "", fmt.Errorf("%w: %v", ErrUnreached, err)
+	}
+	conn.Close()
+	if _, own := s.opt.Self(); seen.certificate == own {
+		return origin, "", ErrSelf
+	}
+	if announced != "" && announced != seen.certificate {
+		return origin, "", ErrMismatch
+	}
+	return origin, seen.certificate, nil
+}
+
+// PairWith asks the panel at address to pair, with the code its administrator shows. The code goes
+// only to the certificate with the fingerprint the administrator compared, see Certificate; when
+// another one answers, nothing is sent and the error is ErrChanged.
+func (s *Store) PairWith(ctx context.Context, now time.Time, address, compared, code string) (Peer, error) {
 	address = Origin(address)
-	if address == "" || strings.TrimSpace(code) == "" {
+	if address == "" || len(compared) != 64 || strings.TrimSpace(code) == "" {
 		return Peer{}, ErrInvalid
 	}
 	ownURL, own := s.opt.Self()
@@ -392,7 +435,10 @@ func (s *Store) PairWith(ctx context.Context, now time.Time, address, code strin
 	body, _ := json.Marshal(PairRequest{Code: code, Name: s.opt.Name(), URL: ownURL, Fingerprint: own, Token: token})
 	var seen identity
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, address+"/peer/v1/pair", bytes.NewReader(body))
-	res, err := client(identity{}, &seen).Do(req)
+	res, err := client(identity{certificate: compared}, &seen).Do(req)
+	if errors.Is(err, ErrChanged) {
+		return Peer{}, ErrChanged
+	}
 	if err != nil {
 		return Peer{}, fmt.Errorf("%w: %v", ErrUnreached, err)
 	}

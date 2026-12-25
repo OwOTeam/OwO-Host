@@ -97,7 +97,9 @@ try {
   assert.equal(await alpha.page.getByRole("button", { name: "同步", exact: true }).count(), 0);
 
   const { code } = (await alpha.api("POST", "peers/code")).body;
-  assert.equal((await beta.api("POST", "peers", { url: alpha.url, code })).status, 200);
+  const { fingerprint } = (await beta.api("POST", "peers/check", { url: alpha.url })).body;
+  assert.equal(fingerprint, (await alpha.api("GET", "peers")).body.self.fingerprint);
+  assert.equal((await beta.api("POST", "peers", { url: alpha.url, fingerprint, code })).status, 200);
   const card = (id) => ({ id, size: "half" });
   await alpha.api("PUT", "overview/layout", { widgets: ["figures", "vm-power", "wireguard", "storage"].map(card) });
   await beta.api("PUT", "overview/layout", { widgets: ["storage", "figures"].map(card) });

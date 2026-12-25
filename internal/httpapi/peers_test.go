@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"math/big"
@@ -175,12 +176,12 @@ func TestPanelsPairReadEachOtherAndTalk(t *testing.T) {
 	if code, _ := stranger(t, a, "POST", "/peer/v1/pair", `{"code":"AAAAAAAA"}`, ""); code != 404 {
 		t.Fatalf("pairing without a code: %d", code)
 	}
-	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"AAAAAAAA"}`)
+	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"AAAAAAAA"}`)
 	codeBody := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
 	code := strings.Split(strings.Split(codeBody, `"code":"`)[1], `"`)[0]
 	a.do(t, 200, `"codeActive":true`, "GET", "/api/v1/peers", "")
-	b.do(t, 200, `"name":"t200"`, "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+strings.ToLower(code)+`"}`)
-	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`) // used once
+	b.do(t, 200, `"name":"t200"`, "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"`+strings.ToLower(code)+`"}`)
+	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"`+code+`"}`) // used once
 	a.do(t, 200, `"codeActive":false`, "GET", "/api/v1/peers", "")
 
 	// Both poll each other; each sees the other's read-only summary.
@@ -225,10 +226,96 @@ func TestPairingCodeGivesUpAfterFiveWrongGuesses(t *testing.T) {
 	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
 	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
 	for range 5 {
-		b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"WRONG234"}`)
+		b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"WRONG234"}`)
 	}
-	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`)
-	b.do(t, 400, "samePanel", "POST", "/api/v1/peers", `{"url":"`+b.server.URL+`","code":"X"}`)
+	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"`+code+`"}`)
+	b.do(t, 400, "samePanel", "POST", "/api/v1/peers", `{"url":"`+b.server.URL+`","fingerprint":"`+b.fingerprint()+`","code":"X"}`)
+}
+
+// The code goes only to the certificate the administrator compared, whatever the page sends.
+func TestTheCodeGoesOnlyToTheComparedCertificate(t *testing.T) {
+	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
+	var asked atomic.Int32
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		json.NewEncoder(w).Encode(peer.PairReply{Name: "t200", Token: strings.Repeat("x", 64)})
+	}))
+	defer other.Close()
+	sum := sha256.Sum256(other.Certificate().Raw)
+	shown := hex.EncodeToString(sum[:])
+
+	// The first step shows what answers there and sends nothing.
+	b.do(t, 200, `"fingerprint":"`+shown+`"`, "POST", "/api/v1/peers/check", `{"url":"`+other.URL+`"}`)
+	b.do(t, 200, `"url":"`+a.server.URL+`"`, "POST", "/api/v1/peers/check", `{"url":"`+a.server.URL+`/k3f9x2ab"}`)
+	b.do(t, 200, a.fingerprint(), "POST", "/api/v1/peers/check", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`"}`)
+	b.do(t, 400, "samePanel", "POST", "/api/v1/peers/check", `{"url":"`+b.server.URL+`"}`)
+	b.do(t, 400, "invalid", "POST", "/api/v1/peers/check", `{"url":"http://127.0.0.1:1"}`)
+	b.do(t, 502, "unreachable", "POST", "/api/v1/peers/check", `{"url":"https://127.0.0.1:1"}`)
+
+	// One found on the network has to show the certificate it announced.
+	b.do(t, 409, "certMismatch", "POST", "/api/v1/peers/check", `{"url":"`+other.URL+`","fingerprint":"`+a.fingerprint()+`"}`)
+	if e := b.record.Recent("", 1)[0]; e.Action != "pair" || e.Result != "certMismatch" || e.Detail != other.URL {
+		t.Fatalf("%+v", e)
+	}
+
+	b.do(t, 409, "certChanged", "POST", "/api/v1/peers", `{"url":"`+other.URL+`","fingerprint":"`+a.fingerprint()+`","code":"AAAAAAAA"}`)
+	for _, missing := range []string{"", `"fingerprint":"",`, `"fingerprint":"abcd",`} {
+		b.do(t, 400, "invalid", "POST", "/api/v1/peers", `{"url":"`+other.URL+`",`+missing+`"code":"AAAAAAAA"}`)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("%d requests reached a panel nobody compared", n)
+	}
+
+	// Another certificate since the comparison: compared again, it pairs.
+	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
+	compared := a.fingerprint()
+	a.show(ownCertificate(t, newKey(t)))
+	pair := func(fingerprint string) string {
+		return `{"url":"` + a.server.URL + `","fingerprint":"` + fingerprint + `","code":"` + code + `"}`
+	}
+	b.do(t, 409, "certChanged", "POST", "/api/v1/peers", pair(compared))
+	b.do(t, 200, "t200", "POST", "/api/v1/peers", pair(a.fingerprint()))
+	if v := onlyPeer(t, b); v.Fingerprint != a.fingerprint() {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// Reading a certificate makes the host connect somewhere, so it asks for the password like pairing.
+func TestComparingNeedsThePasswordAgain(t *testing.T) {
+	p := newPanel(t, "t200")
+	p.do(t, 200, "", "POST", "/api/v1/logout", "")
+	p.do(t, 401, "loginRequired", "POST", "/api/v1/peers/check", `{"url":"https://127.0.0.1:1"}`)
+	p.do(t, 200, "", "POST", "/api/v1/login", signIn)
+	p.do(t, 403, "elevationRequired", "POST", "/api/v1/peers/check", `{"url":"https://127.0.0.1:1"}`)
+}
+
+// Panels up to v0.20.0 send and expect exactly this, in both roles.
+func TestPairingWithAnEarlierVersion(t *testing.T) {
+	p := newPanel(t, "new")
+	body := p.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
+	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
+	status, answer := stranger(t, p, "POST", "/peer/v1/pair", `{"code":"`+code+`","name":"old","url":"https://192.168.0.5:8780","fingerprint":"`+strings.Repeat("a", 64)+`","token":"`+strings.Repeat("b", 64)+`"}`, "")
+	var reply map[string]string
+	if json.Unmarshal([]byte(answer), &reply); status != 200 || reply["name"] != "new" || len(reply["token"]) != 64 || len(reply) != 2 {
+		t.Fatalf("%d %s", status, answer)
+	}
+
+	var got map[string]string
+	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/peer/v1/pair" {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewDecoder(r.Body).Decode(&got)
+		io.WriteString(w, `{"name":"old","token":"`+strings.Repeat("c", 64)+`"}`)
+	}))
+	defer old.Close()
+	sum := sha256.Sum256(old.Certificate().Raw)
+	p.do(t, 200, `"name":"old"`, "POST", "/api/v1/peers", `{"url":"`+old.URL+`","fingerprint":"`+hex.EncodeToString(sum[:])+`","code":"K7Q2M9XB"}`)
+	if len(got) != 5 || got["code"] != "K7Q2M9XB" || got["name"] != "new" || got["url"] != p.server.URL || got["fingerprint"] != p.fingerprint() || len(got["token"]) != 64 {
+		t.Fatalf("%v", got)
+	}
 }
 
 // refusedPairings sends pairing requests that carry no code, and says how many the panel answered
@@ -322,7 +409,7 @@ func pairPanels(t *testing.T, a, b *panel) {
 	t.Helper()
 	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
 	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
-	b.do(t, 200, "", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","code":"`+code+`"}`)
+	b.do(t, 200, "", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`","fingerprint":"`+a.fingerprint()+`","code":"`+code+`"}`)
 	a.store.Poll(context.Background(), time.Now())
 	b.store.Poll(context.Background(), time.Now())
 }
@@ -442,11 +529,11 @@ func TestPollingClosesItsConnections(t *testing.T) {
 // stays out of the operation history, which more people can read.
 func TestPairingWithAPastedSignInAddress(t *testing.T) {
 	a, b := newPanel(t, "t200"), newPanel(t, "ubuntu")
-	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","code":"AAAAAAAA"}`)
-	b.do(t, 400, "invalid", "POST", "/api/v1/peers", `{"url":"http://127.0.0.1:1/k3f9x2ab","code":"AAAAAAAA"}`)
+	b.do(t, 400, "wrongCode", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","fingerprint":"`+a.fingerprint()+`","code":"AAAAAAAA"}`)
+	b.do(t, 400, "invalid", "POST", "/api/v1/peers", `{"url":"http://127.0.0.1:1/k3f9x2ab","fingerprint":"`+a.fingerprint()+`","code":"AAAAAAAA"}`)
 	body := a.do(t, 200, `"code"`, "POST", "/api/v1/peers/code", "")
 	code := strings.Split(strings.Split(body, `"code":"`)[1], `"`)[0]
-	b.do(t, 200, "t200", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","code":"`+code+`"}`)
+	b.do(t, 200, "t200", "POST", "/api/v1/peers", `{"url":"`+a.server.URL+`/k3f9x2ab","fingerprint":"`+a.fingerprint()+`","code":"`+code+`"}`)
 	if v := onlyPeer(t, b); v.URL != a.server.URL {
 		t.Fatal(v.URL)
 	}

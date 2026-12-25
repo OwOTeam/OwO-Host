@@ -1,4 +1,5 @@
-// Peers page with its API stood in by the page's routes: a code, a discovered panel, pairing, a
+// Peers page with its API stood in by the page's routes: a code, a discovered panel, comparing its
+// fingerprint, pairing, a
 // peer's status, a message and unpairing. Needs a panel from devpanel.mjs.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -8,19 +9,22 @@ import { base, devPassword, signedIn } from "./session.mjs";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const page = await (await signedIn(browser)).newPage();
-  const fp = "ab".repeat(32);
+  const fp = "3f9a0c27b81e64d5".repeat(4);
   const GiB = 2 ** 30;
   const state = {
     schemaVersion: 1,
     enabled: true,
     self: { name: "debian", url: "https://192.168.0.15:8780", fingerprint: "cd".repeat(32) },
     peers: [],
-    messages: [{ id: "m1", peerId: "p1", peerName: "ubuntu", from: "hanskijay", text: "今晚维护", at: "2026-12-18T01:00:00Z", incoming: true, read: false }],
+    messages: [{ id: "m1", peerId: "p1", peerName: "ubuntu", from: "alice", text: "今晚维护", at: "2026-12-18T01:00:00Z", incoming: true, read: false }],
     unread: 1,
     found: [{ name: "ubuntu", url: "https://192.168.0.5:8780", fingerprint: fp }],
     codeActive: false,
   };
   const sent = [];
+  const checks = [];
+  const pairings = [];
+  let refusal = "";
   const accepted = [];
   let elevated = false;
   await page.route(/\/api\/v1\/(peers|elevate)/, (route) => {
@@ -58,6 +62,11 @@ try {
       return ok({ result: "ok" });
     }
     const body = JSON.parse(req.postData());
+    if (url.pathname === "/api/v1/peers/check") {
+      checks.push(body);
+      return refusal ? ok({ error: refusal }, 409) : ok({ schemaVersion: 1, url: "https://192.168.0.5:8780", fingerprint: fp });
+    }
+    pairings.push(body);
     if (body.code !== "K7Q2M9XB") return ok({ error: "wrongCode" }, 400);
     state.found = [];
     state.peers = [{
@@ -76,15 +85,64 @@ try {
   await page.getByRole("textbox", { name: "密码", exact: true }).fill(devPassword);
   await page.getByRole("button", { name: "确认" }).click();
   await page.getByText("K7Q2M9XB").waitFor();
+  await page.getByText("另一个面板会先显示一串证书指纹，和上面的一致才继续。").waitFor();
+  assert.equal((await page.locator(".pr-self .pr-fp").innerText()).replace(/\s/g, ""), state.self.fingerprint, "this panel's fingerprint in full");
 
   const form = page.getByRole("form", { name: "添加节点" });
-  await form.getByRole("button", { name: "填入地址" }).click();
-  assert.equal(await form.getByLabel("对方面板地址").inputValue(), "https://192.168.0.5:8780");
-  await form.getByLabel("对方的配对码").fill("WRONG");
-  await form.getByRole("button", { name: "配对" }).click();
-  await page.getByText("配对码不对或已过期").waitFor();
-  await form.getByLabel("对方的配对码").fill("K7Q2M9XB");
-  await form.getByRole("button", { name: "配对" }).click();
+  const compare = page.getByRole("dialog", { name: /^和 .+ 配对$/ });
+  assert.equal(await form.getByLabel("对方的配对码").count(), 0, "the code is asked for after comparing");
+  // One that shows another certificate than it announced goes no further, and the page keeps saying why.
+  refusal = "certMismatch";
+  await form.getByRole("button", { name: "核对指纹 · ubuntu" }).click();
+  await form.getByText("对方出示的证书和它在局域网里广播的不一样").waitFor();
+  assert.deepEqual(checks.at(-1), { url: "https://192.168.0.5:8780", fingerprint: fp }, "what it announced goes along");
+  assert.equal(await compare.count(), 0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mismatch.png`, fullPage: true });
+  refusal = "";
+
+  // Typed by hand.
+  await form.getByLabel("对方面板地址").fill("https://192.168.0.5:8780/k3f9x2ab");
+  await form.getByRole("button", { name: "下一步：核对指纹" }).click();
+  await page.getByRole("dialog", { name: "和 192.168.0.5:8780 配对" }).waitFor();
+  assert.deepEqual(checks.at(-1), { url: "https://192.168.0.5:8780/k3f9x2ab" });
+  await compare.getByRole("button", { name: "取消" }).click();
+  await compare.waitFor({ state: "detached" });
+  assert.deepEqual(pairings, []);
+
+  // Found on the network: the whole fingerprint, where to find the other one, what to do if they differ.
+  await form.getByRole("button", { name: "核对指纹 · ubuntu" }).click();
+  await page.getByRole("dialog", { name: "和 ubuntu 配对" }).waitFor();
+  assert.equal((await compare.locator(".pr-fp").innerText()).replace(/\s/g, ""), fp);
+  await compare.getByText("找到“本面板”里的“证书指纹”").waitFor();
+  await compare.getByText("有一组不同，就关掉这个窗口").waitFor();
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const box = await compare.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width, `the pairing dialog fits ${width}`);
+      assert(await compare.evaluate((d) => [...d.querySelectorAll("*")].every((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === "inline")), `nothing is cut at ${width}`);
+      const lines = await page.locator(".pr-fp").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))));
+      assert.deepEqual(lines, [4, 4], `both fingerprints have the same shape at ${width}`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/compare-${theme}-${width}.png` });
+    }
+    await loadAxe(page);
+    const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] } }));
+    assert.deepEqual(result.violations.map((v) => `${theme} ${v.id} ${v.nodes.map((n) => n.target).join(" ")}`), []);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  // Without having compared, the code stays here.
+  await compare.getByLabel("对方的配对码").fill("WRONG");
+  await compare.getByRole("button", { name: "配对" }).click();
+  assert(await compare.getByRole("checkbox", { name: "两边每一组都相同" }).evaluate((box) => box.validity.valueMissing));
+  assert.deepEqual(pairings, []);
+  await compare.getByRole("checkbox", { name: "两边每一组都相同" }).check();
+  await compare.getByRole("button", { name: "配对" }).click();
+  await compare.getByText("配对码不对或已过期").waitFor();
+  await compare.getByLabel("对方的配对码").fill("K7Q2M9XB");
+  await compare.getByRole("button", { name: "配对" }).click();
+  await compare.waitFor({ state: "detached" });
+  assert.deepEqual(pairings.at(-1), { url: "https://192.168.0.5:8780", fingerprint: fp, code: "K7Q2M9XB" });
   await page.getByText("已和 ubuntu 配对。").waitFor();
 
   const card = page.locator(".pr-peer");
@@ -183,7 +241,7 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "取消配对" }).click();
   await page.getByText("已和 ubuntu 取消配对。").waitFor();
   await page.getByText("还没有配对的节点。").waitFor();
-  console.log("Peers: message, code, discovered address, wrong and right code, status card, message, widths, axe, new certificate and unpair passed");
+  console.log("Peers: message, code, announced and shown certificate, comparing the fingerprint, wrong and right code, status card, message, widths, axe, new certificate and unpair passed");
 } finally {
   await browser.close();
 }

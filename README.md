@@ -463,9 +463,19 @@ The first time an account signs in, the guide opens: choose the language, the ap
 
 A level only decides what the panel shows; it is not a permission. To limit what someone may do, use permission groups. It belongs to the account, so it is the same in every browser. To switch it or open the guide again, click the user name at the top right. Opening a page above the level first explains its use and risk, and can show it just this once. Scheduled tasks, WireGuard, internal DNS, the firewall, port forwarding and dynamic DNS that are already in use also show at lower levels, view only. Accounts that signed in before the upgrade, or are in a permission group, start at Full.
 
+### Pair with another panel
+
+Both panels must listen on a LAN address. Call the one to be added A and the other B:
+
+1. On A's "Nodes" page, choose "Generate pairing code". It is valid for 10 minutes.
+2. On B's "Nodes" page, pick A in the list with "Compare fingerprint", or type A's address and choose "Next".
+3. B shows a certificate fingerprint. Compare it group by group with "Certificate fingerprint" under "This panel" on A's "Nodes" page. Tick the box only if all of it is the same, then enter A's code.
+
+If any group differs, stop: this may not be A. Check the address; if A's certificate was just replaced, reload its page and compare again. Panels of earlier versions can be paired too; when adding from the earlier version, it does not ask you to compare.
+
 ### Sync the overview with a paired panel
 
-For super administrators with the same user name on both hosts, once the panels are [paired](#features) on the "Nodes" page. Both need v0.20.0 or later.
+For super administrators with the same user name on both hosts, once the panels are [paired](#pair-with-another-panel) on the "Nodes" page. Both need v0.20.0 or later.
 
 1. On the overview, click "Edit view", then "Sync".
 2. Tick "Sync automatically" for the other panel; doing this at one end is enough. If the two overviews differ, choose which one to keep. Or use "Copy from" or "Copy to" to transfer it once.

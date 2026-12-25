@@ -1,9 +1,11 @@
 package peer
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +19,7 @@ import (
 const DiscoveryPort = 8781
 
 // Beacon is one announcement. It carries nothing secret: who and where, and the certificate the
-// other side will see, so a mismatch shows before pairing.
+// other side will see, so a mismatch ends the pairing before the code is sent.
 type Beacon struct {
 	OwOHost     int    `json:"owohost"` // always 1
 	Name        string `json:"name"`
@@ -34,10 +36,23 @@ type Found struct {
 type Discovery struct {
 	store *Store
 	mu    sync.Mutex
-	found map[string]Found // by URL
+	// found is by address and fingerprint: two panels that claim one address are both listed.
+	found map[[2]string]heard
 }
 
-func NewDiscovery(s *Store) *Discovery { return &Discovery{store: s, found: map[string]Found{}} }
+type heard struct {
+	Found
+	from string // who sent it
+}
+
+const (
+	maxFound = 64
+	perHost  = 4 // a host runs one panel; the rest leaves room for restarts on another port
+)
+
+func NewDiscovery(s *Store) *Discovery {
+	return &Discovery{store: s, found: map[[2]string]heard{}}
+}
 
 // Found lists the panels heard in the last minute that are not paired yet and are not this one.
 func (d *Discovery) Found(now time.Time) []Found {
@@ -46,32 +61,69 @@ func (d *Discovery) Found(now time.Time) []Found {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := []Found{}
-	for url, f := range d.found {
+	for key, f := range d.found {
 		if now.Sub(f.Seen) > time.Minute {
-			delete(d.found, url)
+			delete(d.found, key)
 			continue
 		}
 		paired := slices.ContainsFunc(views, func(v View) bool { return v.Fingerprint == f.Fingerprint })
 		if !paired && f.Fingerprint != own {
-			out = append(out, f)
+			out = append(out, f.Found)
 		}
 	}
-	slices.SortFunc(out, func(a, b Found) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(out, func(a, b Found) int { return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.URL, b.URL)) })
 	return out
 }
 
-// hear records one datagram if it is a well-formed announcement.
-func (d *Discovery) hear(data []byte, now time.Time) {
+// onLAN says whether address is what a panel announces: https://, a private address and a port.
+func onLAN(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && Origin(address) == address && net.ParseIP(u.Hostname()).IsPrivate()
+}
+
+// hear records one datagram if it is a well-formed announcement that came from the LAN and leads
+// there. A full list drops the one not heard for the longest; one sender cannot fill it.
+func (d *Discovery) hear(data []byte, from net.IP, now time.Time) {
+	if !from.IsPrivate() {
+		return
+	}
 	var b Beacon
 	if json.Unmarshal(data, &b) != nil || b.OwOHost != 1 || !validName(b.Name) ||
-		!strings.HasPrefix(b.URL, "https://") || len(b.URL) > 200 || len(b.Fingerprint) != 64 {
+		len(b.URL) > 200 || !onLAN(b.URL) || len(b.Fingerprint) != 64 {
 		return
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(d.found) < 64 {
-		d.found[b.URL] = Found{b, now}
+	key, sender := [2]string{b.URL, b.Fingerprint}, from.String()
+	if _, known := d.found[key]; !known {
+		if d.count(sender) >= perHost {
+			d.dropOldest(sender)
+		} else if len(d.found) >= maxFound {
+			d.dropOldest("")
+		}
 	}
+	d.found[key] = heard{Found{b, now}, sender}
+}
+
+func (d *Discovery) count(sender string) (n int) {
+	for _, f := range d.found {
+		if f.from == sender {
+			n++
+		}
+	}
+	return n
+}
+
+// dropOldest removes what was not heard for the longest, from one sender or, with "", from any.
+func (d *Discovery) dropOldest(sender string) {
+	var oldest [2]string
+	var at time.Time
+	for key, f := range d.found {
+		if (sender == "" || f.from == sender) && (at.IsZero() || f.Seen.Before(at)) {
+			oldest, at = key, f.Seen
+		}
+	}
+	delete(d.found, oldest)
 }
 
 // Run listens for announcements, and announces this panel every 5 seconds while a pairing code is
@@ -95,11 +147,11 @@ func (d *Discovery) Run(ctx context.Context) {
 	go func() {
 		buf := make([]byte, 2048)
 		for {
-			n, _, err := conn.ReadFromUDP(buf)
+			n, from, err := conn.ReadFromUDP(buf)
 			if err != nil {
 				return
 			}
-			rescue.Do("node discovery", func() { d.hear(buf[:n], time.Now()) })
+			rescue.Do("node discovery", func() { d.hear(buf[:n], from.IP, time.Now()) })
 		}
 	}()
 	target := &net.UDPAddr{IP: net.IPv4bcast, Port: DiscoveryPort}

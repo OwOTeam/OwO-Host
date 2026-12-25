@@ -2,11 +2,11 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Modal } from "./adminUi";
 import { Bar, levelOf } from "./charts";
 import { Confirm } from "./Confirm";
-import { change, json, PasswordDialog, useElevation } from "./Elevate";
+import { change, json, PasswordDialog, useElevation, type Send } from "./Elevate";
 import { bytes, percent } from "./format";
 import { fmt, t, locale } from "./i18n";
 import { usePoll } from "./poll";
-import { notify } from "./toast";
+import { notify, Outcome, type Report } from "./toast";
 import { Clip, CopyButton, Dot, Notice, PageHeader } from "./ui";
 import "./peers.css";
 
@@ -63,6 +63,7 @@ const errors = {
   refused: t.prErrRefused,
   tooFast: t.prErrTooFast,
   certChanged: t.prErrChanged,
+  certMismatch: t.prErrMismatch,
   notFound: t.prErrGone,
   peersOff: t.prOff,
   saveFailed: t.prErrSave,
@@ -70,6 +71,11 @@ const errors = {
 const grouped = (fp: string) => fp.replace(/(.{4})/g, "$1 ").trim();
 const short = (fp: string) => grouped(fp.slice(0, 16));
 const time = (s?: string) => (s ? new Date(s).toLocaleString(locale) : "—");
+
+/** A whole fingerprint, broken into the same lines wherever two of them are compared. */
+function Fingerprint({ fp }: { fp: string }) {
+  return <code className="pr-code-inline pr-fp">{grouped(fp)}</code>;
+}
 
 function Gauge({ label, value, unavailable }: { label: string; value: number | null; unavailable?: boolean }) {
   return (
@@ -186,6 +192,61 @@ function PeerCard({ peer, onMessage, onRemove, onAccept }: { peer: Peer; onMessa
   );
 }
 
+interface Found {
+  name?: string;
+  url: string;
+  fingerprint: string;
+}
+/** The second step of pairing: the code goes only to the certificate compared here. */
+function PairDialog({ found, send, onDone }: { found: Found; send: Send; onDone: (name?: string) => void }) {
+  const id = useId();
+  const [code, setCode] = useState("");
+  const [same, setSame] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Report>({ text: "", failed: false });
+  async function pair(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const result = await change(send, "/api/v1/peers", json("POST", { url: found.url, fingerprint: found.fingerprint, code: code.trim() }), errors, "");
+    setBusy(false);
+    if (result.ok) onDone((result.body as { name: string }).name);
+    else setMessage(result.message);
+  }
+  return (
+    <Modal title={fmt(t.prPairWith, { name: found.name ?? found.url.replace("https://", "") })} onClose={() => onDone()}>
+      <form className="pr-steps" onSubmit={pair}>
+        <section aria-labelledby={id + "compare"}>
+          <h4 id={id + "compare"}>{t.prStepCompare}</h4>
+          <p>{t.prCompareWhere}</p>
+          <Fingerprint fp={found.fingerprint} />
+          <p className="pr-muted">{t.prCompareNo}</p>
+          <label className="check">
+            <input type="checkbox" required checked={same} onChange={(e) => setSame(e.target.checked)} />
+            {t.prCompareYes}
+          </label>
+        </section>
+        <section aria-labelledby={id + "code"}>
+          <h4 id={id + "code"}>{t.prStepCode}</h4>
+          <div className="field">
+            <label htmlFor={id + "given"}>{t.prCode}</label>
+            <input id={id + "given"} required spellCheck={false} autoComplete="off" maxLength={16} value={code} onChange={(e) => setCode(e.target.value)} aria-describedby={id + "where"} />
+            <small id={id + "where"}>{t.prCodeWhere}</small>
+          </div>
+        </section>
+        <Outcome report={message} />
+        <div className="buttons">
+          <button type="button" onClick={() => onDone()}>
+            {t.cancel}
+          </button>
+          <button className="primary" disabled={busy}>
+            {t.prPair}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 /** Other OwO! Host panels on the network: pair with a code, then see their status read-only. */
 export function Peers() {
   const id = useId();
@@ -193,7 +254,8 @@ export function Peers() {
   const { send, dialog } = useElevation();
   const [code, setCode] = useState<{ code: string; until: string } | null>(null);
   const [address, setAddress] = useState("");
-  const [given, setGiven] = useState("");
+  const [checked, setChecked] = useState<Found | null>(null);
+  const [checking, setChecking] = useState<Report>({ text: "", failed: false });
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<Peer | null>(null);
   const [accepting, setAccepting] = useState<Peer | null>(null);
@@ -216,14 +278,21 @@ export function Peers() {
     const result = await run("/api/v1/peers/code", "POST", {}, "");
     if (result.ok) setCode(result.body as { code: string; until: string });
   }
-  async function pair(e: FormEvent) {
-    e.preventDefault();
-    const result = await run("/api/v1/peers", "POST", { url: address.trim(), code: given.trim() }, "");
-    if (result.ok) {
-      notify(fmt(t.prPaired, { name: (result.body as { name: string }).name }));
-      setAddress("");
-      setGiven("");
-    }
+  /** Reads the certificate at an address; one found on the network has to show the one it announced. */
+  async function check(url: string, found?: Found) {
+    setBusy(true);
+    setChecking({ text: t.prChecking, failed: false, busy: true });
+    const result = await change(send, "/api/v1/peers/check", json("POST", { url, fingerprint: found?.fingerprint }), errors, "");
+    setBusy(false);
+    setChecking(result.message);
+    if (result.ok) setChecked({ ...(result.body as Found), name: found?.name });
+  }
+  async function paired(name?: string) {
+    setChecked(null);
+    if (name === undefined) return;
+    notify(fmt(t.prPaired, { name }));
+    setAddress("");
+    await reload();
   }
   function write(to: Peer) {
     setText(""); // what was meant for another node stays out of this message
@@ -268,7 +337,7 @@ export function Peers() {
                 <div>
                   <dt>{t.prSelfFingerprint}</dt>
                   <dd>
-                    <code className="pr-code-inline">{grouped(data.self.fingerprint)}</code>
+                    <Fingerprint fp={data.self.fingerprint} />
                   </dd>
                 </div>
               </dl>
@@ -278,6 +347,7 @@ export function Peers() {
                     <span>{t.prCodeIs}</span>
                     <strong>{codeShown.code}</strong>
                     <small>{fmt(t.prCodeUntil, { time: new Date(codeShown.until).toLocaleTimeString(locale) })}</small>
+                    <small>{t.prCodeCompare}</small>
                   </div>
                 ) : (
                   <p className="pr-muted">{t.prCodeHint}</p>
@@ -295,13 +365,20 @@ export function Peers() {
             <div className="listHead">
               <h2 id={id + "add"}>{t.prAdd}</h2>
             </div>
-            <form className="card-body form-grid" onSubmit={pair} aria-labelledby={id + "add"}>
+            <form
+              className="card-body form-grid"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void check(address.trim());
+              }}
+              aria-labelledby={id + "add"}
+            >
               {data.found.length > 0 ? (
                 <ul className="wide pr-found">
                   {data.found.map((f) => (
-                    <li key={f.url}>
+                    <li key={f.url + f.fingerprint}>
                       <Clip text={`${f.name} · ${f.url} · ${short(f.fingerprint)}`} />
-                      <button type="button" onClick={() => setAddress(f.url)}>
+                      <button type="button" disabled={busy} aria-label={t.prUse + " · " + f.name} onClick={() => void check(f.url, f)}>
                         {t.prUse}
                       </button>
                     </li>
@@ -314,15 +391,12 @@ export function Peers() {
                 <label htmlFor={id + "url"}>{t.prAddress}</label>
                 <input id={id + "url"} required spellCheck={false} placeholder="https://192.168.0.5:8780" value={address} onChange={(e) => setAddress(e.target.value)} />
               </div>
-              <div className="field">
-                <label htmlFor={id + "code"}>{t.prCode}</label>
-                <input id={id + "code"} required spellCheck={false} autoComplete="off" maxLength={16} value={given} onChange={(e) => setGiven(e.target.value)} />
-              </div>
               <div className="buttons wide">
                 <button type="submit" className="primary" disabled={busy}>
-                  {t.prPair}
+                  {t.prNext}
                 </button>
               </div>
+              <Outcome report={checking} className="result wide" />
             </form>
           </section>
 
@@ -362,6 +436,7 @@ export function Peers() {
           </section>
         </>
       )}
+      {checked && <PairDialog found={checked} send={send} onDone={(name) => void paired(name)} />}
       {writing && (
         <Modal title={fmt(t.prWriteTo, { name: writing.name })} onClose={() => setWriting(null)}>
           <form onSubmit={sendMessage}>
@@ -410,11 +485,11 @@ export function Peers() {
           <dl className="pr-compare">
             <dt>{t.prOldFingerprint}</dt>
             <dd>
-              <code className="pr-code-inline">{grouped(accepting.fingerprint)}</code>
+              <Fingerprint fp={accepting.fingerprint} />
             </dd>
             <dt>{t.prNewFingerprint}</dt>
             <dd>
-              <code className="pr-code-inline">{grouped(accepting.newFingerprint ?? "")}</code>
+              <Fingerprint fp={accepting.newFingerprint ?? ""} />
             </dd>
           </dl>
         </PasswordDialog>

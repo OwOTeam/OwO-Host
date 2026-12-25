@@ -98,7 +98,11 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	if _, err := s.Send(ctx, time.Now(), "p", "admin", "hello"); !errors.Is(err, ErrRefused) {
 		t.Fatal(err)
 	}
-	if _, err := s.PairWith(ctx, time.Now(), s.list[0].URL, "CODE"); !errors.Is(err, ErrRefused) {
+	_, shown, err := s.Certificate(ctx, s.list[0].URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PairWith(ctx, time.Now(), s.list[0].URL, shown, "CODE"); !errors.Is(err, ErrRefused) {
 		t.Fatal(err)
 	}
 	s.Remove(ctx, "p")

@@ -124,8 +124,26 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", Action: "code", Result: "ok"})
 		reply(w, http.StatusOK, map[string]any{"code": code, "until": until})
 	})
+	// The first step of pairing: which certificate answers at an address. fingerprint is the one a
+	// panel found on the network announced.
+	mux.HandleFunc("POST /api/v1/peers/check", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ URL, Fingerprint string }
+		if !elevated(gate, w, r) || !decode(w, r, 1<<10, &body) {
+			return
+		}
+		address, shown, err := store.Certificate(r.Context(), body.URL, body.Fingerprint)
+		if code := peerCode(err); code != "" {
+			if errors.Is(err, peer.ErrMismatch) {
+				record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", Action: "pair", Detail: address, Result: "certMismatch"})
+			}
+			reply(w, peerStatus(code), map[string]string{"error": code})
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "url": address, "fingerprint": shown})
+	})
+	// The second: fingerprint is the one the administrator compared with the other panel's page.
 	mux.HandleFunc("POST /api/v1/peers", func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ URL, Code string }
+		var body struct{ URL, Fingerprint, Code string }
 		if !elevated(gate, w, r) || !decode(w, r, 1<<10, &body) {
 			return
 		}
@@ -133,7 +151,7 @@ func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found
 			reply(w, http.StatusConflict, map[string]string{"error": "peersOff"})
 			return
 		}
-		p, err := store.PairWith(r.Context(), time.Now().UTC(), body.URL, body.Code)
+		p, err := store.PairWith(r.Context(), time.Now().UTC(), body.URL, body.Fingerprint, body.Code)
 		code := peerCode(err)
 		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "peer", VM: p.Name, Action: "pair", Detail: peer.Origin(body.URL), Result: resultOf(code)})
 		if code != "" {
@@ -207,6 +225,8 @@ func peerCode(err error) string {
 		return "notFound"
 	case errors.Is(err, peer.ErrSelf):
 		return "samePanel"
+	case errors.Is(err, peer.ErrMismatch):
+		return "certMismatch"
 	case errors.Is(err, peer.ErrChanged):
 		return "certChanged"
 	case errors.Is(err, peer.ErrUnreached):
@@ -235,7 +255,7 @@ func peerStatus(code string) int {
 		return http.StatusBadRequest
 	case "notFound":
 		return http.StatusNotFound
-	case "certChanged":
+	case "certChanged", "certMismatch":
 		return http.StatusConflict
 	case "tooFast":
 		return http.StatusTooManyRequests
