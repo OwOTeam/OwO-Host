@@ -114,7 +114,7 @@
   "accKeysSaved": "已保存 {name} 的公钥，共 {count} 把",
   "accSave": "保存",
   "accNoUsers": "还没有普通用户。",
-  "accSSHHint": "证书登录算“密钥”。修改后 sshd 重新加载，已经建立的连接不会断开。面板用户的登录方式只能在宿主机上改，密码和公钥可以在这里改。",
+  "accSSHHint": "证书登录算“密钥”。修改后 sshd 重新加载，已经建立的连接不会断开。面板用户的登录方式只能在宿主机上改；它的密码和公钥，超级管理员可以在这里改。",
   "accSSHChanged": "已把 {name} 的 SSH 登录改为“{mode}”",
   "accDeleted": "已删除用户 {name}",
   "accDeleteTitle": "删除用户 {name}？",

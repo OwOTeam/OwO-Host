@@ -857,7 +857,7 @@ Endpoints: `POST /api/v1/login {"user","password"}` returning 401 `wrongPassword
 
 ### Permission Groups (FR-060)
 
-Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Only super administrators can add an account to an OS group listed here, or create an account whose name or group is listed (403 `superOnly`); otherwise anyone managing Host access could grant themselves more. For the same reason only they can set the password of another account that is in a permission group. Users must belong to at least one group (or be super admin) to sign in.
+Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Only super administrators can add an account to an OS group listed here, or create an account whose name or group is listed (403 `superOnly`); otherwise anyone managing Host access could grant themselves more. For the same reason only they can set the password or public keys of, or issue an SSH certificate for, another account that is in a permission group or the panel's own system user, who owns the data dir; one check in `httpapi/admin.go` covers all three. Users must belong to at least one group (or be super admin) to sign in.
 
 | Area | View | Operate | Manage |
 |---|---|---|---|

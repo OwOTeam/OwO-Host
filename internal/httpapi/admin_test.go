@@ -234,9 +234,10 @@ func TestOnlySuperUsersPutAccountsIntoPermissionGroups(t *testing.T) {
 	}
 }
 
-// Setting someone's password lets one sign in as them, so an account that holds rights in the panel
-// is a super user's to change. One's own password and accounts without rights stay open.
-func TestAdminPasswordOfAccountWithRights(t *testing.T) {
+// A new password, new keys or a certificate let one sign in as the account, so for the panel's own
+// user and for an account that holds rights in the panel they are a super user's to give. One's own
+// account and accounts without rights stay open.
+func TestAdminOpensAccountsWithRightsOnlyForSuperUsers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the helper's socket is a Unix one here")
 	}
@@ -245,13 +246,24 @@ func TestAdminPasswordOfAccountWithRights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var mu sync.Mutex
 	var changed []string
+	reached := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := changed
+		changed = nil
+		return out
+	}
 	helper := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			w.Write([]byte(`{"users":[{"name":"bob","groups":["bob"]},{"name":"carol","groups":["carol","ops"]},{"name":"dave","groups":["dave"]}]}`))
+			w.Write([]byte(`{"users":[{"name":"bob","groups":["bob"]},{"name":"carol","groups":["carol","ops"]},{"name":"dave","groups":["dave"]},{"name":"vmowner","groups":["vmowner"],"self":true}]}`))
 			return
 		}
-		changed = append(changed, r.URL.Path)
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		changed = append(changed, r.URL.Path+" "+string(body))
+		mu.Unlock()
 		w.Write([]byte(`{}`))
 	})}
 	go helper.Serve(ln)
@@ -268,32 +280,63 @@ func TestAdminPasswordOfAccountWithRights(t *testing.T) {
 	RegisterAdmin(mux, NewAdmin(gate, policy, journal.Open(""), hostadmin.NewClient(socket)))
 	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, journal.Open("")))
 	defer server.Close()
-	set := func(as, name string) int {
-		t.Helper()
+	client := func(user string) func(method, path, body string) (int, string) {
 		jar, _ := cookiejar.New(nil)
 		c := &http.Client{Jar: jar}
-		var code int
-		for _, step := range [][3]string{
-			{"POST", "/api/v1/login", `{"user":"` + as + `","password":"` + testPassword + `"}`},
-			{"POST", "/api/v1/elevate", `{"password":"` + testPassword + `"}`},
-			{"PUT", "/api/v1/admin/accounts/users/" + name + "/password", `{"password":"another long one"}`},
-		} {
-			req, _ := http.NewRequest(step[0], server.URL+step[1], strings.NewReader(step[2]))
+		do := func(method, path, body string) (int, string) {
+			t.Helper()
+			req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
 			res, err := c.Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
-			res.Body.Close()
-			code = res.StatusCode
+			defer res.Body.Close()
+			data, _ := io.ReadAll(res.Body)
+			return res.StatusCode, string(data)
 		}
-		return code
-	}
-	if code := set("bob", "carol"); code != 403 || len(changed) != 0 {
-		t.Fatalf("%d %v", code, changed)
-	}
-	for _, c := range [][2]string{{"bob", "dave"}, {"bob", "bob"}, {"alice", "carol"}} {
-		if code := set(c[0], c[1]); code != 200 {
-			t.Errorf("%v: %d", c, code)
+		do("POST", "/api/v1/login", `{"user":"`+user+`","password":"`+testPassword+`"}`)
+		if code, body := do("POST", "/api/v1/elevate", `{"password":"`+testPassword+`"}`); code != 200 {
+			t.Fatalf("%d %s", code, body)
 		}
+		return do
+	}
+	const admin = "/api/v1/admin"
+	changes := func(name string) [][3]string {
+		return [][3]string{
+			{"PUT", admin + "/accounts/users/" + name + "/password", `{"password":"another long one"}`},
+			{"PUT", admin + "/accounts/users/" + name + "/keys", `{"keys":""}`},
+			{"POST", admin + "/certs", `{"User":"dave","user":"` + name + `","days":1,"passphrase":"another long one"}`},
+		}
+	}
+	bob, alice := client("bob"), client("alice")
+	for _, name := range []string{"carol", "vmowner"} {
+		for _, c := range changes(name) {
+			if code, body := bob(c[0], c[1], c[2]); code != 403 || !strings.Contains(body, "superOnly") {
+				t.Errorf("bob, %v: %d %s", c, code, body)
+			}
+		}
+	}
+	if code, body := bob("POST", admin+"/certs", `{"user":"dave","days":1} {"user":"vmowner"}`); code != 400 {
+		t.Errorf("a body with something after it: %d %s", code, body)
+	}
+	if got := reached(); len(got) != 0 {
+		t.Fatalf("the helper was asked for %v", got)
+	}
+	for _, name := range []string{"dave", "bob"} {
+		for _, c := range changes(name) {
+			if code, body := bob(c[0], c[1], c[2]); code != 200 {
+				t.Errorf("bob, %v: %d %s", c, code, body)
+			}
+		}
+	}
+	for _, name := range []string{"carol", "vmowner"} {
+		for _, c := range changes(name) {
+			if code, body := alice(c[0], c[1], c[2]); code != 200 {
+				t.Errorf("a super user, %v: %d %s", c, code, body)
+			}
+		}
+	}
+	if got := reached(); len(got) != 12 {
+		t.Errorf("the helper was asked for %v", got)
 	}
 }

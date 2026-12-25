@@ -156,8 +156,13 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 				return
 			}
-			if name := r.PathValue("name"); route.action == "userPassword" && name != account.Name {
-				if grants, err = a.holdsRights(r.Context(), name); err != nil {
+			name, ok := opensAccount(route.action, r.PathValue("name"), body)
+			if !ok {
+				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+				return
+			}
+			if name != "" && name != account.Name {
+				if grants, err = a.superOnly(r.Context(), name); err != nil {
 					reply(w, http.StatusServiceUnavailable, map[string]string{"error": "agentOff"})
 					return
 				}
@@ -225,13 +230,28 @@ func givesRights(action, group string, body []byte, p access.Policy) (grants, ok
 	return p.MaySignIn(listed), true
 }
 
-// holdsRights says whether the account belongs to a permission group. Whoever sets its password can
-// sign in as it, so for someone else's account only a super user may.
-func (a *Admin) holdsRights(ctx context.Context, name string) (bool, error) {
+// opensAccount names the account a change lets one sign in as: by its password, its public keys or a
+// certificate. "" is a change that opens none; ok is false for a body that cannot be read.
+func opensAccount(action, name string, body []byte) (account string, ok bool) {
+	switch action {
+	case "userPassword", "userKeys":
+		return name, true
+	case "certIssue":
+		var cert struct{ User string }
+		err := json.Unmarshal(body, &cert)
+		return cert.User, err == nil
+	}
+	return "", true
+}
+
+// superOnly says whether only a super user may open the account for someone else: the panel's own
+// user, who owns the panel's files, and accounts in a permission group.
+func (a *Admin) superOnly(ctx context.Context, name string) (bool, error) {
 	var view struct {
 		Users []struct {
 			Name   string
 			Groups []string
+			Self   bool
 		}
 	}
 	if err := a.client.Get(ctx, "/accounts", &view); err != nil {
@@ -239,7 +259,7 @@ func (a *Admin) holdsRights(ctx context.Context, name string) (bool, error) {
 	}
 	for _, u := range view.Users {
 		if u.Name == name {
-			return a.policy.Get().MaySignIn(auth.Account{Name: u.Name, Groups: u.Groups}), nil
+			return u.Self || a.policy.Get().MaySignIn(auth.Account{Name: u.Name, Groups: u.Groups}), nil
 		}
 	}
 	return false, nil // the helper answers for a name it does not know

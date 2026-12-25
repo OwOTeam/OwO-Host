@@ -114,7 +114,7 @@
   "accKeysSaved": "Saved the keys of {name}: {count} in total",
   "accSave": "Save",
   "accNoUsers": "No regular users yet.",
-  "accSSHHint": "Certificate sign-in counts as \"key\". sshd reloads after a change; existing connections stay open. The panel user's sign-in method can only be changed on the host; password and keys can be changed here.",
+  "accSSHHint": "Certificate sign-in counts as \"key\". sshd reloads after a change; existing connections stay open. The panel user's sign-in method can only be changed on the host; a super administrator can change its password and keys here.",
   "accSSHChanged": "SSH sign-in for {name} changed to \"{mode}\"",
   "accDeleted": "Deleted user {name}",
   "accDeleteTitle": "Delete user {name}?",
