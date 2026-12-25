@@ -233,6 +233,8 @@ Debian 宿主机（13.8、Workstation 26.0.0、vmrest 1.3.1）上，经 unix soc
 
 2026-12-17 实现与自动验收：Go 测试（含竞态检测）、`go vet`（Linux 与 Windows）、前端类型检查与构建、样式作用域检查、`npm audit` 通过；浏览器测试新增 `console.mjs`，`manage.mjs` 加了开关，`layout`、`ops`、`browser`、`power`、`usage` 照常通过。本机临时虚拟机上的结果见 [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.zh-CN.md#网页控制台2026-12-17本机-ubuntuworkstation-2600)。
 
+2026-12-25：控制台加了“发送按键”“粘贴文字”和全屏接管键盘（M80，FR-087），浏览器测试和临时虚拟机验收通过。剪贴板共享做不了：VMware 的 VNC 不传递。
+
 2026-12-25：鼠标在试过的 Windows 客户机里不起作用。已修复（页面声明指针类型编码、开控制台时带上鼠标设置、旧虚拟机可以补上），并用真实控制台页面在临时虚拟机上验收，见 [WORKSTATION-VALIDATION.zh-CN.md](WORKSTATION-VALIDATION.zh-CN.md#控制台鼠标2026-12-25)。装好的 Windows 11 桌面已用装好的面板试过，通过。还没做：Linux 桌面客户机、装有 VMware Tools 的客户机、Windows 宿主机。
 
 ## RGB 灯光（实验性）

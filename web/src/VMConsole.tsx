@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type RFB from "@novnc/novnc";
+import { SendKeys, TypeText } from "./ConsoleKeys";
 import { ConsoleMouse } from "./ConsoleMouse";
 import { fmt, t } from "./i18n";
 import { useInventory } from "./Inventory";
+import { shift, type Stroke } from "./keymap";
 import { setPageTitle } from "./panelTitle";
 import { GuestSize, useGuestSize } from "./consoleSize";
 import { Dot, Notice } from "./ui";
@@ -41,6 +43,15 @@ const notices: Partial<Record<Phase, string>> = {
   failed: t.consoleFailed,
   lost: t.consoleLost,
 };
+
+/** Chrome and Edge can hand a full-screen page the keys the system would take, Alt+Tab among them. */
+const keyboard = (navigator as Navigator & { keyboard?: { lock?: () => Promise<void>; unlock?: () => void } }).keyboard;
+
+/** Holds the keys down in order and lets go in the reverse order. */
+function press(rfb: RFB, keys: Stroke[]) {
+  for (const k of keys) rfb.sendKey(k.keysym, k.code, true);
+  for (const k of [...keys].reverse()) rfb.sendKey(k.keysym, k.code, false);
+}
 
 export function VMConsole({ id }: { id: string }) {
   const { snapshot } = useInventory();
@@ -109,10 +120,39 @@ export function VMConsole({ id }: { id: string }) {
   }, [fit, phase]);
 
   useEffect(() => {
-    const change = () => setFull(document.fullscreenElement === stage.current);
+    const change = () => {
+      const shown = document.fullscreenElement === stage.current;
+      setFull(shown);
+      if (!shown) keyboard?.unlock?.();
+    };
     document.addEventListener("fullscreenchange", change);
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
+
+  async function enterFullscreen() {
+    await stage.current?.requestFullscreen();
+    // A long press on Esc still leaves. Refused or missing, the picture is full screen all the same.
+    await keyboard?.lock?.().catch(() => undefined);
+    client.current?.focus();
+  }
+
+  function send(keys: Stroke[]) {
+    const rfb = client.current;
+    if (!rfb) return;
+    press(rfb, keys);
+    rfb.focus();
+  }
+
+  /** One key after another with a pause, so the machine does not drop any. */
+  async function type(keys: Stroke[]) {
+    const rfb = client.current;
+    for (const k of keys) {
+      if (!rfb || client.current !== rfb) return;
+      press(rfb, k.shift ? [shift, k] : [k]);
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    rfb?.focus();
+  }
 
   const live = phase === "connected";
   const size = useGuestSize(id, live, stage);
@@ -134,10 +174,12 @@ export function VMConsole({ id }: { id: string }) {
           <button type="button" disabled={!live} onClick={() => client.current?.sendCtrlAltDel()}>
             {t.consoleCtrlAltDel}
           </button>
+          <SendKeys disabled={!live} onSend={send} />
+          <TypeText disabled={!live} onSend={(keys) => void type(keys)} />
           <button type="button" aria-pressed={fit} onClick={() => setFit(!fit)}>
             {t.consoleFit}
           </button>
-          <button type="button" aria-pressed={full} disabled={!live && !full} onClick={() => (full ? document.exitFullscreen() : stage.current?.requestFullscreen())}>
+          <button type="button" aria-pressed={full} disabled={!live && !full} onClick={() => (full ? document.exitFullscreen() : void enterFullscreen())}>
             {t.consoleFullscreen}
           </button>
           <button type="button" disabled={busy} onClick={() => setAttempt((n) => n + 1)}>
@@ -145,7 +187,14 @@ export function VMConsole({ id }: { id: string }) {
           </button>
         </div>
       </div>
-      {notice ? <Notice>{notice}</Notice> : <p className="console-hint">{t.consoleKeys}</p>}
+      {notice ? (
+        <Notice>{notice}</Notice>
+      ) : (
+        <p className="console-hint">
+          {t.consoleKeys}
+          {keyboard?.lock && t.consoleKeysFull}
+        </p>
+      )}
       {vm && noMouse && (live || phase === "stopped") && <ConsoleMouse vm={vm} onAdded={() => setNoMouse(false)} />}
       {live && size.message && <Notice role="status">{size.message}</Notice>}
       <div className="console-stage" ref={stage}>

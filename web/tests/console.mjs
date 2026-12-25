@@ -199,6 +199,48 @@ try {
   assert(pressed.includes(0x61), "the a key: " + pressed);
   for (const keysym of [0xffe3, 0xffe9, 0xffff]) assert(pressed.includes(keysym), "Ctrl+Alt+Del: " + pressed.map((k) => k.toString(16)));
 
+  // Keys the browser would keep for itself come from a menu, and are let go in the reverse order.
+  const sent = async (count) => {
+    for (let i = 0; i < 100 && keys.length < count; i++) await new Promise((done) => setTimeout(done, 50));
+    return keys.map((k) => (k.down ? "+" : "-") + k.keysym.toString(16)).join(" ");
+  };
+  keys.length = 0;
+  const sendKeys = page.getByRole("button", { name: "发送按键" });
+  await sendKeys.click();
+  // The menu opens under its button, right edges in line.
+  await page.waitForTimeout(300);
+  const [from, list] = [await sendKeys.boundingBox(), await page.getByRole("menu", { name: "发送按键" }).boundingBox()];
+  assert(Math.abs(list.y - from.y - from.height - 4) < 2 && Math.abs(list.x + list.width - from.x - from.width) < 2, JSON.stringify({ from, list }));
+  await accessible("send keys");
+  await page.getByRole("menuitem", { name: "Win + R" }).click();
+  assert.equal(await sent(4), "+ffeb +72 -72 -ffeb");
+
+  // Text goes in key by key, with Shift held where the key needs it; what no key types is refused.
+  await page.getByRole("button", { name: "粘贴文字" }).click();
+  const text = page.getByLabel("要打进虚拟机的文字");
+  const typeIt = page.getByRole("button", { name: "打进虚拟机" });
+  await text.fill("中");
+  await page.getByText("这些字符打不进去：中").waitFor();
+  assert(await typeIt.isDisabled());
+  await text.fill("aB!\n");
+  await accessible("type text");
+  keys.length = 0;
+  await typeIt.click();
+  assert.equal(await sent(12), "+61 -61 +ffe1 +42 -42 -ffe1 +ffe1 +21 -21 -ffe1 +ff0d -ff0d");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+
+  // Full screen hands the page the system's keys where the browser can, and gives them back.
+  await page.getByText("全屏后可以直接按").waitFor();
+  await page.evaluate(() => {
+    window.keyLocks = [];
+    navigator.keyboard.lock = async () => void window.keyLocks.push("lock");
+    navigator.keyboard.unlock = () => void window.keyLocks.push("unlock");
+  });
+  await page.getByRole("button", { name: "全屏" }).click();
+  await page.waitForFunction(() => window.keyLocks.includes("lock"));
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => window.keyLocks.includes("unlock"));
+
   // Original size shows the guest's own pixels.
   const fit = page.getByRole("button", { name: "适应窗口" });
   assert.equal(await fit.getAttribute("aria-pressed"), "true");

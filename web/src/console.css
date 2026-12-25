@@ -48,3 +48,22 @@
   flex: 1;
   min-width: 0;
 }
+.console-type {
+  display: grid;
+  gap: var(--s3);
+}
+.console-type textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: var(--fs-s) / 1.5 var(--mono);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--small);
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+}
+.console-type p {
+  margin: 0;
+}

@@ -976,9 +976,23 @@ VMware's VNC passes the mouse on only when both of the first two rules hold; the
 
 ### Page
 
-`/vms/<id>/console`: single toolbar row (Back, status, Resolution, Ctrl+Alt+Del, Fit/Actual size, Full screen, Reconnect) with display filling the rest. Linked from Details "Console" button and row "More actions" only when running and permitted. Guides to Edit page when disabled.
+`/vms/<id>/console`: single toolbar row (Back, status, Resolution, Ctrl+Alt+Del, Send keys, Paste text, Fit/Actual size, Full screen, Reconnect) with display filling the rest. Linked from Details "Console" button and row "More actions" only when running and permitted. Guides to Edit page when disabled.
 
-When focused, keys route to the guest; browser/OS shortcuts (Ctrl+W, Alt+Tab) stay local, with a toolbar button for Ctrl+Alt+Del.
+When focused, keys route to the guest. For the keys the browser and the system keep, see "Keys and text" below.
+
+### Keys and Text (FR-087)
+
+| ID | Requirement | Modules | Verification |
+|---|---|---|---|
+| 087 | Press the keys the computer or browser keeps for itself, and type a piece of text into the VM, both without VMware Tools | VMConsole, ConsoleKeys, keymap | Browser test; a throwaway VM |
+
+VMware's VNC tells the guest which key was pressed, not which character was meant: without Shift held, capitals and symbols arrive as small letters and digits (verified on Workstation 26.0.0).
+
+| Item | Rules |
+|---|---|
+| Send keys | The combinations of the menu are pressed in order and let go in reverse: Win, Win+R, Win+E, Alt+Tab, Alt+F4, Ctrl+Shift+Esc, Ctrl+W, Ctrl+Alt+F3, PrintScreen. Ctrl+Alt+Del keeps its own button. |
+| Paste text | Up to 2000 characters, pressed one key after another as on a US keyboard, with Shift where needed and Enter for a new line. Characters no key types (Chinese, for example) are listed and nothing is sent. The guest needs the US layout with Caps Lock off. The text stays in the dialog, with spell checking off. |
+| Keyboard lock | Where the browser has Keyboard Lock (Chrome, Edge), full screen hands the VM the system's keys too; a long press on Esc leaves. Without it, or refused, full screen works as before. The system still handles Ctrl+Alt+Del and the like. |
 
 ### Resolution (FR-081)
 
@@ -1008,7 +1022,7 @@ When focused, keys route to the guest; browser/OS shortcuts (Ctrl+W, Alt+Tab) st
 
 ### Limitations
 
-No clipboard sync; keyboard layout assumes VMware's default `us`.
+No shared clipboard: VMware's VNC does not carry it, with VMware Tools running either (tried 2026-12-25); "Paste text" types into the VM instead; keyboard layout assumes VMware's default `us`.
 
 ## RGB Lighting (Experimental, FR-064)
 

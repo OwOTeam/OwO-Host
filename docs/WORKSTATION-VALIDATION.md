@@ -299,3 +299,16 @@ Linux development machine, Workstation 26.0.0, a private `vmrest` with temporary
 | `--cnx-ttl 60` | No crash, but vmrest served the old configuration and power state after changes made elsewhere, and the hint dialog of a VM shut down from inside stayed open. Not used |
 | After | New list reading against a private `vmrest`, 3 running VMs, 227 rounds in 240 seconds: no connection opened, no crash. Paused (by `vmrun` and by the panel's call), suspended, started and stopped elsewhere all read correctly. With vmrest stopped, the first read kept the state, the second showed offline, and it recovered |
 | Not verified | The installed service running the new program and unit, pausing from the Workstation window, a Windows host, a vmrest on another computer |
+
+## Console Keys (2026-12-25)
+
+FR-087 on `ubuntu.owoserver.com`, Workstation 26.0.0, a throwaway VM booted from the Windows 11 ISO, with the built console page; the panel's relay was replaced by a plain pipe.
+
+| Item | Result |
+|---|---|
+| Keys pressed in the browser | Passed: Shift and Caps Lock, symbols, Ctrl+C, Shift+F10, Alt+Space, Alt+F4, F7, arrows. |
+| Without Shift held | Capitals and symbols arrived as small letters and digits, so typed text holds Shift itself. |
+| Paste text | Passed: all printable ASCII characters and three lines arrived exactly. |
+| Send keys | Alt+F4 closed the window. The Win combinations were not tried: Windows Setup has no Start menu. |
+| Shared clipboard | Not possible. A second viewer offered text to a Windows 11 VM with VMware Tools running: Ctrl+V in the guest gave nothing, and no copied text came back. |
+| Not tried | Keyboard lock with a real system (the browser test stands in for it), Linux guests, a Windows host. |

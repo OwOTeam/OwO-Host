@@ -231,6 +231,8 @@ Design in [DESIGN.md](DESIGN.md#vm-web-console-fr-063).
 
 2026-12-17 implementation and automated acceptance: Go tests (with race detector), `go vet` (Linux and Windows), frontend type check/build, CSS scoping and `npm audit` passed; added `console.mjs`, added toggle assertions to `manage.mjs`, and `layout`, `ops`, `browser`, `power`, `usage` all passed. Local throwaway VM results in [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#web-console-2026-12-17-local-ubuntu-workstation-2600).
 
+2026-12-25: the console got "Send keys", "Paste text" and keyboard lock in full screen (M80, FR-087); the browser test and a throwaway VM passed. A shared clipboard is not possible: VMware's VNC does not carry it.
+
 2026-12-25: the mouse did not work in the Windows guests tried. Fixed (the page announces the pointer-type encoding, the console brings its mouse, older VMs can be given it) and checked with the real console page on a throwaway VM, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#console-mouse-2026-12-25). An installed Windows 11 desktop passed with the installed panel. Still to do: a Linux desktop guest, a guest with VMware Tools, a Windows host.
 
 ## RGB Lighting (Experimental)
