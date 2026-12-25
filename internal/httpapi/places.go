@@ -10,7 +10,7 @@ import (
 )
 
 // RegisterPlaces serves the folders new machines can go to, one per disk. main registers it with
-// the other management routes, only behind a password. Choosing a folder asks for it again.
+// the other management routes, only behind a password. Choosing a folder is for super users and asks for it again.
 func RegisterPlaces(mux *http.ServeMux, gate *auth.Gate, p *places.Places, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/places", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "places": p.List()})

@@ -409,6 +409,9 @@ try {
   await dialog.getByLabel(".vmx 文件路径").fill("C:\\elsewhere\\x.vmx");
   await dialog.getByRole("button", { name: "登记" }).click();
   await dialog.getByText("只能登记虚拟机目录里的 .vmx 文件。").waitFor();
+  registerAnswer = { status: 409, json: { error: "notOwned" } };
+  await dialog.getByRole("button", { name: "登记" }).click();
+  await dialog.getByText("这个 .vmx 文件或它所在的文件夹属于别的用户").waitFor();
   registerAnswer = { status: 200, json: { id: "vm-02" } };
   await dialog.getByLabel(".vmx 文件路径").fill(path.join(vmDir, "Studio", "Studio.vmx"));
   await dialog.getByRole("button", { name: "登记" }).click();
@@ -575,6 +578,20 @@ try {
   await accessible("places");
   await row.getByRole("button", { name: "恢复 " + main.volume + " 的默认文件夹" }).click();
   await row.getByText("来自启动参数 -vm-dir").waitFor();
+
+  // Whoever manages the machines and the settings without being a super user sees the folders only.
+  const ordinary = async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), user: { name: "viewer", super: false }, permissions: { monitor: "view", vms: "manage", access: "none", system: "manage" } } });
+  };
+  await page.route("**/api/v1/session", ordinary);
+  await page.reload();
+  await card.getByText("只有超级管理员能更改文件夹。").waitFor();
+  assert.equal(await field.inputValue(), vmDir);
+  assert.equal(await field.getAttribute("readonly"), "");
+  assert.equal(await card.getByRole("button").count(), 0);
+  await accessible("places, to look at");
+  await page.unroute("**/api/v1/session", ordinary);
 
   // The real image calls are in the journal, refusals included; the faked VMware calls are not.
   const log = await page.evaluate(() => fetch("/api/v1/operations").then((r) => r.text()));

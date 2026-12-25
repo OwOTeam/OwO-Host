@@ -465,7 +465,7 @@ Status: implemented; Go and browser tests pass (Windows dev box); Linux real-hos
 
 Drives are sampled every 5 seconds. Multiple mounts of the same device appear once; Linux loop devices (snap, etc.) and `squashfs` are excluded. Read/write speed is the delta of OS counters between two samples. Network shares are excluded, except the one `-vm-dir` is on: it is offered as a drive of its own and is the default while it can be written.
 
-Each drive has one VM folder resolved in order: Settings override, `-vm-dir` (if on that drive), most common parent directory of registered VMs on that drive, `<drive>/OwOHost` (created on first VM creation). Drives where the panel user cannot create folders are marked unwritable. The browser sends only drive letter or mount point, never paths; only Settings overrides (requiring elevation and constrained to that drive) add custom paths, persisted in `places.json` in the data dir. Creation defaults to the drive of `-vm-dir`, else the first writable drive; cloning defaults to the source VM's drive. Registering an existing `.vmx` works from any drive's folder. Thus New VM works even without `-vm-dir` (amending v0.4).
+Each drive has one VM folder resolved in order: Settings override, `-vm-dir` (if on that drive), most common parent directory of registered VMs on that drive, `<drive>/OwOHost` (created on first VM creation). Drives where the panel user cannot create folders are marked unwritable. The browser sends only drive letter or mount point, never paths; only Settings overrides (super administrators only, requiring elevation and constrained to that drive) add custom paths; other accounts see the folders, persisted in `places.json` in the data dir. Creation defaults to the drive of `-vm-dir`, else the first writable drive; cloning defaults to the source VM's drive. Registering an existing `.vmx` works from any drive's folder; on Linux the file must belong to the user the panel runs as, and its folder to that user or root, else 409 `notOwned`. Thus New VM works even without `-vm-dir` (amending v0.4).
 
 Endpoints: `GET /api/v1/places`; `PUT /api/v1/places` (`{"volume","dir"}`, empty `dir` restores default); `POST /api/v1/vms` and `…/clone` accept optional `location`.
 
@@ -876,7 +876,7 @@ Super administrators (FR-059) manage permission groups at `/access`, stored in `
 | Area | View | Operate | Manage |
 |---|---|---|---|
 | Monitor `monitor` | Overview, Devices, Alerts, System health, Processes & services | Mount/eject USB storage, start/stop allowlisted services | — |
-| Virtual machines `vms` | VMs, Images, Networks, Operation history | Power actions, notes, categories | Create, edit config, snapshots, maintenance, delete, images, virtual networks, VM folders |
+| Virtual machines `vms` | VMs, Images, Networks, Operation history | Power actions, notes, categories | Create, edit config, snapshots, maintenance, delete, images, virtual networks |
 | Host access `access` | Host accounts, SSH certs, WireGuard, Firewall, Port forwarding, DDNS | — | Modify any of them |
 | System `system` | Settings, Software update | — | Edit settings, alert channels and email, panel title, sign-in entry, listen address, check and install updates |
 

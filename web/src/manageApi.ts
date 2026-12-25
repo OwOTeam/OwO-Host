@@ -82,6 +82,7 @@ export const manageMessages: Record<string, string> = {
   noSuchDisk: t.placeNone,
   readOnlyDisk: t.placeNotWritable,
   outsideVMDir: t.mgOutsideVMDir,
+  notOwned: t.mgNotOwned,
 };
 export const manageError = (code: string) => failure(code, manageMessages);
 

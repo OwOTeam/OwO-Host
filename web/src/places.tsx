@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useContext, useEffect, useId, useState, type FormEvent } from "react";
 import { useElevation } from "./Elevate";
 import { failure } from "./failure";
 import { bytes } from "./format";
 import { fmt, t } from "./i18n";
+import { SessionContext } from "./session";
 import { Outcome, type Report } from "./toast";
 
 export interface Place {
@@ -62,13 +63,14 @@ const errors: Record<string, string> = {
   saveFailed: t.listenSaveFailed,
 };
 
-/** On the settings page: the folder of each disk, which the administrator may change. */
+/** On the settings page: the folder of each disk. A super user may change it, others see it. */
 export function PlacesCard() {
   const { places, reload } = usePlaces();
   const [edit, setEdit] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const { send, dialog } = useElevation();
   const id = useId();
+  const { super: mayChange } = useContext(SessionContext);
   if (!places) return null;
 
   async function save(volume: string, dir: string) {
@@ -98,7 +100,7 @@ export function PlacesCard() {
         <h2 id={id}>{t.placeTitle}</h2>
       </div>
       <div className="card-body">
-        <p>{t.placeHint}</p>
+        <p>{mayChange ? t.placeHint : t.placeHintView}</p>
       </div>
       <ul className="place-list">
         {places.map((p) => {
@@ -114,11 +116,13 @@ export function PlacesCard() {
                 <label htmlFor={id + p.volume}>
                   <strong>{p.volume}</strong> <small>{fmt(t.placeSpace, { free: bytes(p.free), total: bytes(p.total) })}</small>
                 </label>
-                <input id={id + p.volume} spellCheck={false} value={value} onChange={(e) => setEdit((all) => ({ ...all, [p.volume]: e.target.value }))} />
-                <button disabled={value.trim() === p.dir || value.trim() === ""} aria-label={fmt(t.placeSaveFor, { volume: p.volume })}>
-                  {t.placeSave}
-                </button>
-                {p.source === "custom" && (
+                <input id={id + p.volume} spellCheck={false} value={value} readOnly={!mayChange} onChange={(e) => setEdit((all) => ({ ...all, [p.volume]: e.target.value }))} />
+                {mayChange && (
+                  <button disabled={value.trim() === p.dir || value.trim() === ""} aria-label={fmt(t.placeSaveFor, { volume: p.volume })}>
+                    {t.placeSave}
+                  </button>
+                )}
+                {mayChange && p.source === "custom" && (
                   <button type="button" aria-label={fmt(t.placeResetFor, { volume: p.volume })} onClick={() => void save(p.volume, "")}>
                     {t.placeReset}
                   </button>

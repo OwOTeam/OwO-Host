@@ -111,7 +111,7 @@ func (s *Service) Clone(ctx context.Context, id string, spec CloneSpec, done fun
 }
 
 // RegisterExisting adds a .vmx inside a virtual machine folder to Workstation's library, for
-// example one copied in from another host.
+// example one copied in from another host. On Linux the file has to belong to the panel user.
 func (s *Service) RegisterExisting(ctx context.Context, path string) (string, string) {
 	clean := filepath.Clean(path)
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(clean), ".vmx") || !s.places.Contains(clean) {
@@ -119,6 +119,9 @@ func (s *Service) RegisterExisting(ctx context.Context, path string) (string, st
 	}
 	if info, err := os.Stat(clean); err != nil || !info.Mode().IsRegular() {
 		return "", "notFound"
+	}
+	if !trusted(clean) {
+		return "", "notOwned"
 	}
 	if slices.ContainsFunc(s.machines.Snapshot().Machines, func(m inventory.Machine) bool { return samePath(m.Path, clean) }) {
 		return "", "exists"

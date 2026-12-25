@@ -46,6 +46,7 @@ var manageStatus = map[string]int{
 	"noSuchDisk":        http.StatusBadRequest,
 	"readOnlyDisk":      http.StatusConflict,
 	"outsideVMDir":      http.StatusBadRequest,
+	"notOwned":          http.StatusConflict,
 	"tooLarge":          http.StatusRequestEntityTooLarge,
 	"stalled":           http.StatusBadRequest, // some browsers would repeat a request that gets 408
 	"tooManyUploads":    http.StatusTooManyRequests,

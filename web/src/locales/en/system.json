@@ -435,5 +435,6 @@
   "setPartPanel": "Panel",
   "setPartNotices": "Notifications",
   "setPartVMs": "Virtual machines",
-  "setPartComponents": "Components"
+  "setPartComponents": "Components",
+  "placeHintView": "New VMs and clones can go on any disk, in the folder below. Only a super administrator can change the folders."
 }

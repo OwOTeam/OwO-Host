@@ -244,5 +244,6 @@
   "maintDone": "{action} · 完成。",
   "deletedVM": "已删除虚拟机 {name}。",
   "createdVM": "已创建虚拟机 {name}。",
-  "registeredVM": "已登记虚拟机。"
+  "registeredVM": "已登记虚拟机。",
+  "mgNotOwned": "这个 .vmx 文件或它所在的文件夹属于别的用户，不能登记。请在宿主机上把这台虚拟机的文件夹改给运行面板的用户（chown -R），再试一次。"
 }

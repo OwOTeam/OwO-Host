@@ -435,5 +435,6 @@
   "setPartPanel": "面板",
   "setPartNotices": "通知",
   "setPartVMs": "虚拟机",
-  "setPartComponents": "组件"
+  "setPartComponents": "组件",
+  "placeHintView": "新建和克隆时可以选任一硬盘，每块盘上用下面的文件夹。只有超级管理员能更改文件夹。"
 }

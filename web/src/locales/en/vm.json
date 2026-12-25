@@ -244,5 +244,6 @@
   "maintDone": "{action} · done.",
   "deletedVM": "Deleted VM {name}.",
   "createdVM": "Created VM {name}.",
-  "registeredVM": "VM registered."
+  "registeredVM": "VM registered.",
+  "mgNotOwned": "This .vmx file or its folder belongs to another user, so it cannot be registered. On the host, give the VM's folder to the user the panel runs as (chown -R), then try again."
 }
