@@ -9,7 +9,7 @@ import { notify } from "./toast";
 import { Clip, Notice, PageHeader } from "./ui";
 import "./schedules.css";
 
-interface Task {
+export interface Task {
   id: string;
   name: string;
   kind: "vm" | "wol";
@@ -29,7 +29,7 @@ interface VM {
   protected: boolean;
 }
 
-const dayNames = [t.scSun, t.scMon, t.scTue, t.scWed, t.scThu, t.scFri, t.scSat];
+export const dayNames = [t.scSun, t.scMon, t.scTue, t.scWed, t.scThu, t.scFri, t.scSat];
 const actionNames: Record<string, string> = { on: t.scOn, shutdown: t.scShutdown, suspend: t.scSuspend, restart: t.scRestart };
 const results: Record<string, string> = {
   ok: t.scOk,
@@ -42,7 +42,7 @@ const results: Record<string, string> = {
 const errors = { invalid: t.scErrInvalid, notFound: t.scErrGone, confirmRequired: t.scErrConfirm, saveFailed: t.scErrSave, wakeFailed: t.scErrWake };
 const blank = { name: "", kind: "vm" as const, vmId: "", action: "on", mac: "", at: "08:00", days: [1, 2, 3, 4, 5], enabled: true };
 
-const target = (task: Task) => (task.kind === "wol" ? fmt(t.scWakeTarget, { mac: task.mac ?? "" }) : `${actionNames[task.action ?? ""] ?? task.action} · ${task.vmName}`);
+export const target = (task: Task) => (task.kind === "wol" ? fmt(t.scWakeTarget, { mac: task.mac ?? "" }) : `${actionNames[task.action ?? ""] ?? task.action} · ${task.vmName}`);
 const when = (task: Task) => (task.days.length === 7 ? t.scEveryDay : task.days.map((d) => dayNames[d]).join(" ")) + " " + task.at;
 
 /** Scheduled power tasks for virtual machines, and Wake-on-LAN for other machines. */

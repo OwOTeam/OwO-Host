@@ -225,3 +225,30 @@ func TestASaveThatFailsChangesNothing(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestNextStart(t *testing.T) {
+	zone, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Friday 18 December 2026.
+	now := time.Date(2026, 12, 18, 7, 30, 5, 0, zone)
+	for _, c := range []struct {
+		at   string
+		days []int
+		want string
+	}{
+		{"08:00", []int{5}, "2026-12-18T08:00:00+01:00"},
+		{"07:30", []int{5}, "2026-12-25T07:30:00+01:00"}, // this minute has begun: a week later
+		{"07:00", []int{1, 5}, "2026-12-21T07:00:00+01:00"},
+		{"07:00", []int{0, 1, 2, 3, 4, 5, 6}, "2026-12-19T07:00:00+01:00"},
+	} {
+		next := Task{At: c.at, Days: c.days, Enabled: true}.Next(now)
+		if next == nil || next.Format(time.RFC3339) != c.want {
+			t.Errorf("%s %v: %v, want %s", c.at, c.days, next, c.want)
+		}
+	}
+	if next := (Task{At: "08:00", Days: []int{5}}).Next(now); next != nil {
+		t.Errorf("paused: %v", next)
+	}
+}

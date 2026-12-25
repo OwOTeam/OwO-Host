@@ -1086,7 +1086,7 @@ Linux only.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/schedules` | `{"tasks":[…]}` |
+| `GET /api/v1/schedules` | `{"tasks":[…],"now","next":{"<task id>":"<time>"}}`; `next` is when a task starts next, missing while it is paused. Both carry the host's offset, since tasks run by its clock |
 | `POST /api/v1/schedules`, `PUT /api/v1/schedules/{id}` | Task: `name`, `kind` (`vm` or `wol`), `vmId` + `action` or `mac`; `at`, `days`, `enabled`; `confirm` when protected |
 | `DELETE /api/v1/schedules/{id}` | Delete |
 | `POST /api/v1/schedules/wake` | `{"mac"}`, wake immediately |
@@ -1457,12 +1457,13 @@ Each account arranges its own overview. An account that never does sees it as be
 
 | No. | Requirement | Modules | Verification |
 |---|---|---|---|
-| FR-083 | The overview's cards can be added, removed, moved, resized and reset, saved per account; five cards act directly: VM power, port forwards, Wake-on-LAN, services, lights | overview, httpapi (overview, permissions), Overview, OverviewCards, OverviewEdit, QuickCards, overviewLayout | Go unit and API tests; `arrange.mjs`: mouse, touch, keyboard, picker, confirmation before removing, saving per account, the actions of the five cards, widths and axe; `access.mjs`: an ordinary account is offered only what it may use |
+| FR-083 | The overview's cards can be added, removed, moved, resized and reset, saved per account; five cards act directly: VM power, port forwards, Wake-on-LAN, services, lights; five more only show state: alerts, coming tasks, recent operations, WireGuard, nodes | overview, httpapi (overview, permissions), Overview, OverviewCards, OverviewEdit, QuickCards, ViewCards, overviewLayout, schedule | Go unit and API tests; `arrange.mjs`: mouse, touch, keyboard, picker, confirmation before removing, saving per account, the actions of the five cards, the content and empty states of the view-only ones, widths and axe; `access.mjs`: an ordinary account is offered only what it may use |
 
 | Aspect | Rule |
 |---|---|
-| Cards | Key figures, last 5 minutes, network, storage, VM summary, running VMs' usage, virtual machines, Wake-on-LAN, port forwards, services, lights; registered in `kinds` in `overviewLayout.ts`, one of each at most. "Needs attention" always stays on top and cannot be removed |
-| What is offered | A card is neither shown nor offered when the account may not use it, its level leaves the page out or the host lacks the function; its saved place is kept for when it returns. Needed: VMs operate for VM power; VMs manage for Wake-on-LAN; host access manage for forwards and lights; monitor operate and the privileged helper for services |
+| Cards | Key figures, last 5 minutes, network, storage, VM summary, running VMs' usage, virtual machines, Wake-on-LAN, port forwards, services, lights, alerts, coming tasks, recent operations, WireGuard, nodes; registered in `kinds` in `overviewLayout.ts`, one of each at most. "Needs attention" always stays on top and cannot be removed |
+| What is offered | A card is neither shown nor offered when the account may not use it, its level leaves the page out or the host lacks the function; its saved place is kept for when it returns. Needed: VMs operate for VM power; VMs manage for Wake-on-LAN; host access manage for forwards and lights; monitor operate and the privileged helper for services. View-only cards follow their page: who can open it can place the card; WireGuard must also be installed |
+| View-only cards | They read the endpoints of their page and link to it beside the title. Alerts lists the active ones, or names the latest when there are none. Tasks are sorted by their next start, with "Today" and "Tomorrow" by the host's calendar; without VMware only those that wake other machines are listed. Recent operations shows 8 and marks only what did not succeed. When no new data can be read, the last known state stays with a note |
 | Widths | Narrow, half and full on a grid of 6 columns (2, 3, 6). The last card of a row takes what is left. Below 66 rem of content, narrow and half take half a row and charts a full one; below 44 rem there is one column and no width buttons |
 | Editing | "Edit view" starts it; the cards' own controls rest. Click to pick up and click to put down, or drag. On a card means swap (a new card takes the place and the rest move back), at its edge means in between. The card in the hand and the one to be swapped shake; the bar at the bottom says in words what will happen. Keyboard: "Pick up", arrows to choose, Enter to place, Esc to put back, and buttons to move a card back or forth by one |
 | Picker | A blurred veil fades in over the page and a lamp lights the chosen card while the others are dimmed. Jump by the sidebar's groups, filter by typing, drag sideways, or use the arrows and Enter. Cards already on the page are marked; choosing one moves it |

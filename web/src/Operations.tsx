@@ -17,15 +17,15 @@ export interface Entry {
 // Settings entries that name what was set; the detail of the others is not worth showing.
 const settingsDetail = ["listen", "places", "title"];
 /** What a journal entry's action reads as. */
-function actionLabel(e: Entry) {
+export function actionLabel(e: Entry) {
   const label = actionLabels[e.kind]?.[e.action ?? ""] ?? e.action ?? "";
   return e.detail && (e.kind !== "settings" || settingsDetail.includes(e.action ?? "")) ? label + " · " + e.detail : label;
 }
-const resultLabel = (e: Entry) => ownResults[e.kind]?.[e.result] ?? resultLabels[e.result] ?? t.opFailed + " · " + e.result;
+export const resultLabel = (e: Entry) => ownResults[e.kind]?.[e.result] ?? resultLabels[e.result] ?? t.opFailed + " · " + e.result;
 
 /** Settings entries name their target by code; older journals hold the words themselves. */
 const settingsTargets: Record<string, string> = { "": t.opUpdateTarget, notices: t.opNotices, email: t.opMailTarget, access: t.accessTitle, thresholds: t.thTitle };
-function targetLabel(e: Entry) {
+export function targetLabel(e: Entry) {
   const name = e.vm ?? "";
   switch (e.kind) {
     case "login":
@@ -57,7 +57,7 @@ function targetLabel(e: Entry) {
   }
 }
 /** Who did it: an account, the schedule, a paired panel, or nobody for the panel's own work. */
-function userLabel(e: Entry) {
+export function userLabel(e: Entry) {
   if (e.user === "schedule" && !e.client) return t.opScheduler;
   if (e.user === "peer" && e.kind === "peer") return t.opPeerPanel;
   return e.user || "—";

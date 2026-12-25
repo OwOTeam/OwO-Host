@@ -53,7 +53,8 @@ await withPanel(8832, async ({ page, base, password }) => {
   await viewer.getByRole("button", { name: "添加组件" }).click();
   await viewer.locator('[data-pick="vm-power"]').waitFor();
   const offered = await viewer.locator("[data-pick]").evaluateAll((all) => all.map((el) => el.dataset.pick));
-  for (const id of ["wake", "forwards", "services", "lights"]) assert(!offered.includes(id), `viewer must not be offered ${id}: ${offered}`);
+  for (const id of ["alerts", "schedules", "operations"]) assert(offered.includes(id), `viewer should be offered ${id}: ${offered}`);
+  for (const id of ["wake", "forwards", "services", "lights", "wireguard", "peers"]) assert(!offered.includes(id), `viewer must not be offered ${id}: ${offered}`);
   await viewer.goto(base + "/access");
   await viewer.getByText("你的账户没有这个页面的权限").waitFor();
   assert.equal(await viewer.evaluate(async () => (await fetch("/api/v1/access")).status), 403);

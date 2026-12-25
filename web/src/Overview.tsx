@@ -14,6 +14,7 @@ import { ScopeTag } from "./scope";
 import { OffersContext, useCan } from "./session";
 import { notify } from "./toast";
 import { Connection, Notice, PageHeader } from "./ui";
+import { AlertsCard, OperationsCard, PeersCard, PlanCard, TunnelsCard } from "./ViewCards";
 import { VMComparison } from "./VMUsage";
 
 /** The host's Cockpit console, when one answers; the panel links to it rather than doing package
@@ -40,7 +41,8 @@ const faulty = new Set([
 export function Overview() {
   const panelTitle = usePanelTitle();
   const { view, offline } = useHost();
-  const noVMware = !!missing(useNeeds(), "vmware");
+  const needs = useNeeds();
+  const noVMware = !!missing(needs, "vmware");
   const mayVMs = useCan("vms");
   const reminder = useContext(VMwareReminder);
   const seesVMs = mayVMs && !noVMware;
@@ -101,8 +103,13 @@ export function Overview() {
     forwards: managesHost && pages.includes("/forwards"),
     services: operatesHost && pages.includes("/processes") && features.includes("services"),
     lights: managesHost && pages.includes("/lighting"),
+    alerts: pages.includes("/alerts"),
+    schedules: pages.includes("/schedules"),
+    operations: pages.includes("/operations"),
+    wireguard: pages.includes("/wireguard") && !missing(needs, "wireguard"),
+    peers: pages.includes("/peers"),
   };
-  const samples = useSamples(editing, offers);
+  const samples = useSamples(editing, offers, !noVMware);
   const vms = inventory.snapshot?.vms ?? [];
   const anyRunning = vms.some((vm) => vm.power === "poweredOn");
   const all = draft ?? saved?.widgets ?? standard;
@@ -152,6 +159,11 @@ export function Overview() {
     forwards: () => <ForwardsCard />,
     services: () => <ServicesCard />,
     lights: () => <LightsCard />,
+    alerts: () => <AlertsCard />,
+    schedules: () => <PlanCard vmware={!noVMware} />,
+    operations: () => <OperationsCard />,
+    wireguard: () => <TunnelsCard />,
+    peers: () => <PeersCard />,
   };
   const traffic = selected && point?.rates[selected.name];
   /** What the picker shows of a card: its first values or lines, or nothing when there are none. */

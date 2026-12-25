@@ -48,7 +48,7 @@ interface Iface {
   /** The file was edited outside the panel; it must be taken over before anything changes here. */
   changedOutside?: boolean;
 }
-interface View {
+export interface View {
   installed: boolean;
   qr: boolean;
   resolvconf: boolean;

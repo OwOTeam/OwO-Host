@@ -115,8 +115,7 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 649px) {
-  .vm-summary,
-  .ov-quick .ov-list {
+  .vm-summary {
     padding-inline: var(--s3);
   }
   .overview .panel label {
@@ -234,6 +233,11 @@
   max-height: 22rem;
   padding-inline: var(--s6);
   overflow: auto;
+}
+@media (max-width: 649px) {
+  .ov-quick .ov-list {
+    padding-inline: var(--s3);
+  }
 }
 .ov-list {
   margin: 0;

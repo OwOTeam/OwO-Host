@@ -28,7 +28,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 
 | Page | Path | Content |
 |---|---|---|
-| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of the network adapter you choose (remembered in the browser); "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background). "Edit view" lets you arrange the cards and add ones that act directly: VM power, port forwards, Wake-on-LAN, services and lights; the layout is saved with your account |
+| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of the network adapter you choose (remembered in the browser); "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background). "Edit view" lets you arrange the cards and add ones that act directly: VM power, port forwards, Wake-on-LAN, services and lights, or show the state of alerts, coming tasks, recent operations, WireGuard and nodes; the layout is saved with your account |
 | Devices | `/devices` | USB and PCI/PCIe devices, refreshed every 5 seconds, searchable; devices without a name or permission are marked. On Linux, mount, unmount and safely eject USB sticks and external drives; every page shows a notice when a USB device is plugged in or removed |
 | System health | `/health` | Drive health and temperature, SMART attributes and self-test log of each drive, recent serious system errors, number of unclean shutdowns |
 | System logs | `/logs` | Linux only: SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes, boot history |
@@ -752,7 +752,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/terminal.mjs` | Starts its own panel with `-terminal` and a temporary home; the local `authorized_keys` is untouched |
 | `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs`, `dns.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
 | `web/tests/guide.mjs` | Starts its own panel and simulator with new accounts that have not seen the guide; it fails if the tour sends a request that changes the host |
-| `web/tests/arrange.mjs` | Starts its own panel and simulator; forwards, services, lights and wake packets are stubbed in the page, so the host is not changed |
+| `web/tests/arrange.mjs` | Starts its own panel and simulator; whatever would change the host, and the data of the view-only cards, is stubbed in the page, so the host is not changed |
 | `web/tests/settings.mjs` | Starts its own panel and simulator; needs a LAN address; uses a temporary home |
 | `web/tests/markdown.mjs`, `css-scope.mjs` | No browser or panel |
 

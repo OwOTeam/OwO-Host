@@ -94,7 +94,14 @@ func (s *Schedules) task(id string) (schedule.Task, bool) {
 
 func RegisterSchedules(mux *http.ServeMux, s *Schedules) {
 	mux.HandleFunc("GET /api/v1/schedules", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tasks": s.Store.List()})
+		// Times carry the host's offset: tasks run by its clock, wherever the browser is.
+		tasks, now, next := s.Store.List(), s.Store.Now(), map[string]time.Time{}
+		for _, t := range tasks {
+			if at := t.Next(now); at != nil {
+				next[t.ID] = *at
+			}
+		}
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "tasks": tasks, "now": now, "next": next})
 	})
 	put := func(w http.ResponseWriter, r *http.Request, id string) {
 		var body struct {

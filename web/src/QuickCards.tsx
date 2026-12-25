@@ -20,7 +20,7 @@ import { PowerDialog, QuickAction, usePower, useTransition } from "./VMPower";
 
 const tell = ({ text, failed }: Message) => text && notify(text, failed);
 
-function Quick({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
+export function Quick({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
     <section className="card ov-quick" aria-labelledby={id}>
@@ -33,7 +33,7 @@ function Quick({ title, more, children }: { title: string; more?: ReactNode; chi
   );
 }
 
-function Line({ name, children, actions }: { name: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+export function Line({ name, children, actions }: { name: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   return (
     <li>
       <div>
@@ -45,7 +45,7 @@ function Line({ name, children, actions }: { name: ReactNode; children?: ReactNo
   );
 }
 
-function State({ tone, text }: { tone: string; text: string }) {
+export function State({ tone, text }: { tone: string; text: string }) {
   return (
     <span className={"pill " + tone}>
       <Dot />

@@ -69,6 +69,7 @@ func TestSchedulesAreGuarded(t *testing.T) {
 	expect(400, "confirmRequired", "POST", "/api/v1/schedules", stop)
 	var task schedule.Task
 	json.Unmarshal([]byte(expect(200, `"vmName":"prod"`, "POST", "/api/v1/schedules", strings.Replace(stop, `"enabled":true`, `"enabled":true,"confirm":"prod"`, 1))), &task)
+	expect(200, `"next":{"`+task.ID+`":"`, "GET", "/api/v1/schedules", "")
 	expect(200, `"name":"start"`, "POST", "/api/v1/schedules", `{"name":"start","kind":"vm","vmId":"1","action":"on","at":"07:00","days":[1],"enabled":true}`)
 	expect(404, "notFound", "POST", "/api/v1/schedules", `{"name":"x","kind":"vm","vmId":"9","action":"on","at":"07:00","days":[1]}`)
 	expect(400, "invalid", "POST", "/api/v1/schedules", `{"name":"x","kind":"wol","mac":"nas","at":"07:00","days":[1]}`)

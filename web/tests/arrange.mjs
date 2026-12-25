@@ -1,6 +1,6 @@
 // The overview as each account arranges it: the picker, picking up and putting down with mouse, touch
 // and keyboard, widths, removing, the default, what is saved and for whom, and the cards that do
-// something. Starts its own panel; forwards, services and lights are stubbed in the page, so nothing
+// something or show another page's state. Starts its own panel; forwards, services and lights are stubbed in the page, so nothing
 // on this host is switched and no wake packet leaves it. Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -48,6 +48,37 @@ await withPanel(8850, async ({ page, base, password }) => {
     });
     await target.route(/\/api\/v1\/admin\/services(\/.*)?$/, (route) => (route.request().method() === "POST" ? guarded(route) : answer(route, { services, logs: true })));
     await target.route(/\/api\/v1\/schedules\/wake$/, (route) => guarded(route));
+    // The pages behind the cards that only show something; states replaces what they answer.
+    for (const [url, name] of [["alerts", "alerts"], ["schedules", "schedules"], ["operations", "operations"], ["admin/wireguard", "wireguard"], ["peers", "peers"]])
+      await target.route((u) => u.pathname === "/api/v1/" + url, (route) => (states[name] ? answer(route, states[name]) : route.fulfill({ status: 500, body: "{}" })));
+  };
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const task = (id, name, more) => ({ id, name, kind: "wol", mac: "aa:bb:cc:dd:ee:02", at: "08:00", days: [1], enabled: true, ...more });
+  const states = {
+    alerts: { channels: [], active: [{ key: "disk", severity: "critical", title: "磁盘 / 快满了", detail: "", since: ago(30) }], history: [] },
+    schedules: {
+      // The host's clock is far ahead of the browser's: its days count, not the browser's.
+      now: "2026-12-18T06:30:00+14:00",
+      next: { a: "2026-12-25T06:00:00+14:00", b: "2026-12-18T08:00:00+14:00", c: "2026-12-19T00:15:00+14:00", d: "2026-12-21T23:59:00+14:00" },
+      tasks: [task("a", "下周", { at: "06:00" }), task("b", "早班", { kind: "vm", vmId: "1", vmName: "Atlas Linux", action: "on" }), task("c", "夜里", { at: "00:15" }), task("d", "周一晚", { at: "23:59" }), task("e", "停用的", { enabled: false })],
+    },
+    operations: {
+      entries: Array.from({ length: 12 }, (_, i) => ({ at: ago(i + 1), client: "192.0.2.9", user: "admin", ...(i === 2 ? { kind: "login" } : { kind: "power", vm: "Machine " + i, action: "on" }), result: i === 1 ? "timeout" : "ok" })),
+    },
+    wireguard: {
+      installed: true, qr: true, resolvconf: true,
+      interfaces: [
+        { name: "wg0", managed: true, dns: [], routes: [], extra: [], gateway: null, active: true, enabled: true, peers: [ago(1), ago(60), null].map((lastHandshake, i) => ({ publicKey: "k" + i, address: "", disabled: i === 2, lastHandshake, received: 0, sent: 0 })) },
+        { name: "wg1", managed: true, dns: [], routes: [], extra: [], gateway: null, active: false, enabled: false, peers: [] },
+      ],
+      clients: [{ name: "office", managed: true, addresses: [], dns: [], peer: null, fullTunnel: false, active: true, enabled: true, status: { lastHandshake: ago(1), received: 0, sent: 0 } }],
+    },
+    peers: {
+      peers: [
+        { id: "p1", name: "nas", url: "https://192.0.2.30:8780", fingerprint: "ab", pairedAt: ago(9000), online: true, status: { name: "nas", version: "", cpu: 12, memory: 40, disk: 71.5, gpus: [], vms: [], alerts: [{ severity: "warning", title: "x" }] } },
+        { id: "p2", name: "lab", url: "https://192.0.2.31:8780", fingerprint: "cd", pairedAt: ago(9000), online: false, lastSeen: ago(90) },
+      ],
+    },
   };
   await stub(page);
   await page.goto(base + "/");
@@ -90,8 +121,8 @@ await withPanel(8850, async ({ page, base, password }) => {
   // The picker: groups like the sidebar's, a search, the lamp over one card, keys, Escape.
   await button("添加组件").click();
   await picker.waitFor();
-  assert.deepEqual(await picker.getByRole("group", { name: "按功能查看" }).getByRole("button").allInnerTexts(), ["常用", "宿主机", "虚拟化", "网络"]);
-  assert.equal(await picker.locator("[data-pick]").count(), 11);
+  assert.deepEqual(await picker.getByRole("group", { name: "按功能查看" }).getByRole("button").allInnerTexts(), ["常用", "宿主机", "虚拟化", "网络", "系统"]);
+  assert.equal(await picker.locator("[data-pick]").count(), 16);
   await picker.getByRole("button", { name: "移动 存储：" }).waitFor(); // it is on the page already
   const underLamp = () =>
     page.waitForFunction(() => {
@@ -268,6 +299,53 @@ await withPanel(8850, async ({ page, base, password }) => {
   await confirm.getByRole("button", { name: "取消" }).click();
   await accessible(page, "arrange-quick");
 
+  // The cards that only show something: the state of the other page, in its words, with the way there.
+  const mineAgain = (await saved()).widgets;
+  const put = (widgets) => page.evaluate((body) => fetch("/api/v1/overview/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body }).then((r) => r.status), JSON.stringify({ widgets }));
+  assert.equal(await put([["alerts", "narrow"], ["schedules", "narrow"], ["wireguard", "narrow"], ["operations", "half"], ["peers", "half"]].map(([id, size]) => ({ id, size }))), 200);
+  await page.reload();
+  const lines = async (id, count) => {
+    await page.waitForFunction(([id, count]) => document.querySelectorAll(`[data-card="${id}"] .ov-list li`).length === count, [id, count]);
+    return card(id).locator(".ov-list li").evaluateAll((all) => all.map((li) => li.innerText.replace(/\s+/g, " ")));
+  };
+  assert.match((await lines("alerts", 1))[0], /^磁盘 \/ 快满了 严重 自 \d/);
+  assert.deepEqual(await lines("schedules", 4), ["早班 今天 08:00 · 开机 · Atlas Linux", "夜里 明天 00:15 · 唤醒 aa:bb:cc:dd:ee:02", "周一晚 周一 23:59 · 唤醒 aa:bb:cc:dd:ee:02", "下周 周五 12/25 06:00 · 唤醒 aa:bb:cc:dd:ee:02"]);
+  const tunnels = await lines("wireguard", 3);
+  assert.deepEqual(tunnels.slice(0, 2), ["wg0 运行中 2 个用户，1 个在线", "wg1 已停止"]);
+  assert.match(tunnels[2], /^office 已连接 最近握手 /);
+  const nodes = await lines("peers", 2);
+  assert.match(nodes[0], /^nas 在线 · 1 条告警 CPU 12\.0% · 内存 40\.0% · 硬盘 71\.5% 打开面板$/);
+  assert.match(nodes[1], /^lab 失联 最后联系 [^—]+$/);
+  assert.equal(await card("peers").getByRole("link", { name: "打开 nas 的面板" }).getAttribute("href"), "https://192.0.2.30:8780");
+  const done = await lines("operations", 8);
+  assert.match(done[0], /Machine 0 .*admin$/);
+  assert.match(done[2], /^登录 \d/, "said once");
+  assert.equal(await card("operations").locator(".pill").count(), 1, "only what went wrong is marked");
+  assert.deepEqual(await page.locator(".ov-quick .listHead a").evaluateAll((all) => all.map((a) => a.getAttribute("href"))), ["/alerts", "/schedules", "/wireguard", "/operations", "/peers"]);
+  await accessible(page, "arrange-view");
+  // The picker shows their first lines.
+  await button("编辑视图").click();
+  await button("添加组件").click();
+  await picker.locator('[data-pick="schedules"]').getByText("早班").waitFor();
+  await picker.locator('[data-pick="peers"]').getByText("nas").waitFor();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "detached" });
+  await button("取消").click();
+  // Nothing to show, and nothing to read.
+  Object.assign(states, { alerts: { channels: [], active: [], history: [{ key: "cpu", severity: "warning", title: "CPU 偏高", detail: "", since: ago(90), kind: "resolved", at: ago(80), delivered: 0, failed: 0 }] }, schedules: { tasks: [], now: ago(0), next: {} }, operations: { entries: [] }, wireguard: { ...states.wireguard, interfaces: [], clients: [] }, peers: null });
+  await page.reload();
+  await card("alerts").getByText("没有活动告警").waitFor();
+  await card("alerts").getByText("最近一次：CPU 偏高").waitFor();
+  await card("schedules").getByText("没有等待运行的计划。").waitFor();
+  await card("operations").getByText("尚无记录").waitFor();
+  await card("wireguard").getByText("还没有接口。").waitFor();
+  await card("peers").locator(".empty").waitFor();
+  assert.notEqual(await card("peers").locator(".empty").innerText(), "还没有配对的节点。", "an error is not an empty list");
+  await shot("arrange-view-empty");
+  await put(mineAgain);
+  await page.reload();
+  await card("lights").waitFor();
+
   // The layout belongs to the account: another browser has it, another account does not.
   const elsewhere = await page.context().browser().newContext({ locale: "zh-CN", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const phone = await elsewhere.newPage();
@@ -313,5 +391,5 @@ await withPanel(8850, async ({ page, base, password }) => {
   assert.equal(after.widgets, null);
   assert.equal(after.devices.length, 1);
 
-  console.log("Arranging: picker, mouse, keyboard, touch, widths, removing, saving per account, quick cards and accessibility passed");
+  console.log("Arranging: picker, mouse, keyboard, touch, widths, removing, saving per account, quick cards, view-only cards and accessibility passed");
 });

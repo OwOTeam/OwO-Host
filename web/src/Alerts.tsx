@@ -54,7 +54,7 @@ export function useAlerts() {
   return { view, failed, refresh };
 }
 
-const severity: Record<string, string> = {
+export const severity: Record<string, string> = {
   critical: t.sevCritical,
   warning: t.sevWarning,
   info: t.sevInfo,
@@ -67,7 +67,7 @@ const when = new Intl.DateTimeFormat(locale, {
   second: "2-digit",
   hour12: false,
 });
-const tone = (s: string) => (s === "info" ? "idle" : "hold");
+export const tone = (s: string) => (s === "info" ? "idle" : "hold");
 
 function delivery(r: HistoryEntry) {
   if (r.pending) return t.alertDelivering;

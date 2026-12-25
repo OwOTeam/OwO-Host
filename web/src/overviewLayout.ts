@@ -31,6 +31,7 @@ export interface Kind {
 export const kinds: Kind[] = [
   { id: "figures", name: t.ovFigures, purpose: t.ovForFigures, group: t.ovCommon, size: "full" },
   { id: "trend", name: t.fiveMinutes, purpose: t.ovForTrend, group: t.ovCommon, size: "half" },
+  { id: "alerts", name: t.alerts, purpose: t.ovForAlerts, group: t.ovCommon, size: "narrow" },
   { id: "storage", name: t.storage, purpose: t.ovForStorage, group: t.navHost, size: "full" },
   { id: "services", name: t.svTab, purpose: t.ovForServices, group: t.navHost, size: "narrow" },
   { id: "lights", name: t.lighting, purpose: t.ovForLights, group: t.navHost, size: "narrow" },
@@ -38,8 +39,12 @@ export const kinds: Kind[] = [
   { id: "vm-summary", name: t.ovVmSummary, purpose: t.ovForSummary, group: t.navVirtual, size: "full" },
   { id: "vm-usage", name: t.vuCompare, purpose: t.ovForUsage, group: t.navVirtual, size: "full" },
   { id: "wake", name: t.ovWake, purpose: t.ovForWake, group: t.navVirtual, size: "narrow" },
+  { id: "schedules", name: t.ovPlan, purpose: t.ovForPlan, group: t.navVirtual, size: "narrow" },
+  { id: "operations", name: t.ovOperations, purpose: t.ovForOperations, group: t.navVirtual, size: "half" },
   { id: "network", name: t.network, purpose: t.ovForNetwork, group: t.navNetwork, size: "half" },
   { id: "forwards", name: t.forwards, purpose: t.ovForForwards, group: t.navNetwork, size: "half" },
+  { id: "wireguard", name: t.wireguard, purpose: t.ovForTunnels, group: t.navNetwork, size: "narrow" },
+  { id: "peers", name: t.peers, purpose: t.ovForPeers, group: t.navSystem, size: "half" },
 ];
 export const kindOf = (id: string) => kinds.find((k) => k.id === id)!;
 

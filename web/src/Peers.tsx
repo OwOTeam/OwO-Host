@@ -22,7 +22,7 @@ interface Status {
   alerts: { severity: string; title: string }[];
   cockpit?: string;
 }
-interface Peer {
+export interface Peer {
   id: string;
   name: string;
   url: string;

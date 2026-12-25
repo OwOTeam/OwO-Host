@@ -90,6 +90,21 @@ func (t Task) due(minute time.Time) bool {
 	return at.Format(day) != minute.Format(day) || at.Format(wall) < t.At
 }
 
+// Next is when the task starts next after now, in now's time zone; nil while it is paused.
+func (t Task) Next(now time.Time) *time.Time {
+	at, err := time.Parse("15:04", t.At)
+	if !t.Enabled || err != nil {
+		return nil
+	}
+	for day := range 8 { // today's time may have passed, so the same weekday again
+		next := time.Date(now.Year(), now.Month(), now.Day()+day, at.Hour(), at.Minute(), 0, 0, now.Location())
+		if next.After(now) && slices.Contains(t.Days, int(next.Weekday())) {
+			return &next
+		}
+	}
+	return nil
+}
+
 // Runner carries out a task and answers "" or an error code.
 type Runner func(ctx context.Context, t Task) string
 
