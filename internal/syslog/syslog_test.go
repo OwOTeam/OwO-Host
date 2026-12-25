@@ -15,12 +15,12 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func TestJournalAndSSH(t *testing.T) {
 	out := strings.Join([]string{
-		line(1, "sshd-session", "Accepted publickey for hanskijay from 192.168.0.10 port 56296 ssh2: ED25519 SHA256:abc"),
+		line(1, "sshd-session", "Accepted publickey for robin from 192.168.0.10 port 56296 ssh2: ED25519 SHA256:abc"),
 		line(2, "sshd-session", "Invalid user admin from 203.0.113.9 port 40000"),
 		line(3, "sshd-session", "Failed password for invalid user admin from 203.0.113.9 port 40000 ssh2"),
 		line(4, "sshd-session", "Failed password for root from 203.0.113.9 port 40002 ssh2"),
 		line(5, "sshd-session", "Connection closed by authenticating user root 198.51.100.4 port 5000 [preauth]"),
-		line(6, "sshd-session", "Disconnected from user hanskijay 192.168.0.10 port 56296"),
+		line(6, "sshd-session", "Disconnected from user robin 192.168.0.10 port 56296"),
 		line(7, "sshd-session", "Server listening on 0.0.0.0 port 2045."),
 		`not json`,
 		`{"__REALTIME_TIMESTAMP":"8","PRIORITY":"3","_SYSTEMD_UNIT":"x.service","MESSAGE":[104,105,255]}`,
@@ -36,7 +36,7 @@ func TestJournalAndSSH(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	c := r.Connections[2]
-	if c.User != "hanskijay" || c.IP != "192.168.0.10" || c.Method != "publickey" || c.Start == nil || c.End == nil || c.End.Sub(*c.Start) != 5*time.Microsecond || c.Failed {
+	if c.User != "robin" || c.IP != "192.168.0.10" || c.Method != "publickey" || c.Start == nil || c.End == nil || c.End.Sub(*c.Start) != 5*time.Microsecond || c.Failed {
 		t.Fatalf("the connection: %+v", c)
 	}
 	if f := r.Connections[1]; !f.Failed || f.User != "admin" || f.Method != "password" {
@@ -75,11 +75,11 @@ func TestSSHConnectionsAcrossThePeriod(t *testing.T) {
 
 func TestSudoAndSessions(t *testing.T) {
 	entries := ParseJournal(strings.Join([]string{
-		line(1, "sudo", "hanskijay : TTY=pts/0 ; PWD=/home/hanskijay ; USER=root ; COMMAND=/usr/bin/apt-get clean"),
-		line(2, "sudo", "pam_unix(sudo:auth): authentication failure; logname=hanskijay uid=1000 euid=0 tty=/dev/pts/0 ruser=hanskijay rhost=  user=hanskijay"),
+		line(1, "sudo", "robin : TTY=pts/0 ; PWD=/home/robin ; USER=root ; COMMAND=/usr/bin/apt-get clean"),
+		line(2, "sudo", "pam_unix(sudo:auth): authentication failure; logname=robin uid=1000 euid=0 tty=/dev/pts/0 ruser=robin rhost=  user=robin"),
 		line(3, "sudo", "    alice : user NOT in sudoers ; TTY=pts/1 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/bash"),
-		line(4, "sudo", "pam_unix(sudo:session): session opened for user root(uid=0) by hanskijay(uid=1000)"),
-		line(5, "systemd-logind", "New session 12 of user hanskijay."),
+		line(4, "sudo", "pam_unix(sudo:session): session opened for user root(uid=0) by robin(uid=1000)"),
+		line(5, "systemd-logind", "New session 12 of user robin."),
 		line(6, "systemd-logind", "Removed session 12."),
 	}, "\n"))
 	s := Sudo(entries)
@@ -90,7 +90,7 @@ func TestSudoAndSessions(t *testing.T) {
 		t.Fatalf("%+v", s[:2])
 	}
 	sessions := Sessions(entries)
-	if len(sessions) != 1 || sessions[0].ID != "12" || sessions[0].User != "hanskijay" || sessions[0].Start == nil || sessions[0].End == nil {
+	if len(sessions) != 1 || sessions[0].ID != "12" || sessions[0].User != "robin" || sessions[0].Start == nil || sessions[0].End == nil {
 		t.Fatalf("%+v", sessions)
 	}
 }
@@ -121,7 +121,7 @@ func TestPackagesAndBoots(t *testing.T) {
 	history := `
 Start-Date: 2026-12-17  02:53:10
 Commandline: apt-get install -y libegl1 libglx0
-Requested-By: hanskijay (1000)
+Requested-By: robin (1000)
 Install: libegl1:amd64 (1.7.0-1+b2), libglvnd0:amd64 (1.7.0-1+b2, automatic)
 Upgrade: libc6:amd64 (2.41-12+deb13u5, 2.41-12+deb13u6)
 End-Date: 2026-12-17  02:53:20
@@ -133,7 +133,7 @@ End-Date: 2026-12-18  00:40:30
 `
 	zone := time.FixedZone("CET", 3600)
 	list := Packages(history, zone)
-	if len(list) != 2 || list[0].Remove[0] != "linux-image-6.12.100-amd64 6.12.100-1" || list[1].RequestedBy != "hanskijay (1000)" {
+	if len(list) != 2 || list[0].Remove[0] != "linux-image-6.12.100-amd64 6.12.100-1" || list[1].RequestedBy != "robin (1000)" {
 		t.Fatalf("%+v", list)
 	}
 	if strings.Join(list[1].Install, ",") != "libegl1 1.7.0-1+b2,libglvnd0 1.7.0-1+b2" || list[1].Upgrade[0] != "libc6 2.41-12+deb13u6" {
@@ -151,13 +151,13 @@ End-Date: 2026-12-18  00:40:30
 // A wrong password takes the command of sudo's next line for that user, whether the retry worked
 // or sudo gave up; sudo's own "incorrect password attempts" line is then not listed twice.
 func TestSudoFailureNamesTheCommand(t *testing.T) {
-	fail := "pam_unix(sudo:auth): authentication failure; logname=hanskijay uid=1000 euid=0 tty=/dev/pts/0 ruser=hanskijay rhost=  user=hanskijay"
+	fail := "pam_unix(sudo:auth): authentication failure; logname=robin uid=1000 euid=0 tty=/dev/pts/0 ruser=robin rhost=  user=robin"
 	s := Sudo(ParseJournal(strings.Join([]string{
 		line(1_000_000, "sudo", fail),
-		line(5_000_000, "sudo", "hanskijay : TTY=pts/0 ; PWD=/home/hanskijay ; USER=root ; COMMAND=/usr/bin/bash switch.sh"),
+		line(5_000_000, "sudo", "robin : TTY=pts/0 ; PWD=/home/robin ; USER=root ; COMMAND=/usr/bin/bash switch.sh"),
 		line(10_000_000, "sudo", fail),
 		line(12_000_000, "sudo", fail),
-		line(14_000_000, "sudo", "hanskijay : 2 incorrect password attempts ; TTY=pts/0 ; PWD=/home/hanskijay ; USER=root ; COMMAND=/usr/bin/apt-get upgrade"),
+		line(14_000_000, "sudo", "robin : 2 incorrect password attempts ; TTY=pts/0 ; PWD=/home/robin ; USER=root ; COMMAND=/usr/bin/apt-get upgrade"),
 		line(900_000_000, "sudo", fail),
 	}, "\n")))
 	if len(s) != 5 {

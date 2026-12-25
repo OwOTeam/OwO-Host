@@ -11,7 +11,7 @@ try {
   const MiB = 2 ** 20;
   let backups = [
     { id: "deploy/owohost-20261218-2000", kind: "deploy", path: "/var/backups/owohost-20261218-2000", bytes: 30 * MiB, modified: "2026-12-18T19:00:00Z", kept: true },
-    { id: "upload/c547269", kind: "upload", path: "/home/hanskijay/owohost-deploy/c547269", bytes: 30 * MiB, modified: "2026-12-18T18:59:00Z", kept: true },
+    { id: "upload/c547269", kind: "upload", path: "/home/robin/owohost-deploy/c547269", bytes: 30 * MiB, modified: "2026-12-18T18:59:00Z", kept: true },
     { id: "deploy/owohost-20261218-0205", kind: "deploy", path: "/var/backups/owohost-20261218-0205", bytes: 30 * MiB, modified: "2026-12-18T01:05:00Z", kept: false },
     { id: "migrate/20261216-010046", kind: "migrate", path: "/var/backups/owohost-migrate/20261216-010046", bytes: 773 * MiB, modified: "2026-12-16T00:00:46Z", kept: false },
   ];

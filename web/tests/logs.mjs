@@ -19,30 +19,30 @@ try {
       topIps: [{ ip: "203.0.113.9", failed: 40, accepted: 0, last: at }],
       connections: [
         { user: "root", ip: "203.0.113.9", method: "password", start: local(20, 17, 30), end: local(20, 17, 30), failed: true },
-        { user: "hanskijay", ip: "192.168.0.10", method: "publickey", start: local(20, 17, 0), end: local(20, 18, 0) },
-        { user: "hanskijay", ip: "192.168.0.10", method: "publickey", start: local(17, 5, 0), end: local(17, 6, 0) },
+        { user: "robin", ip: "192.168.0.10", method: "publickey", start: local(20, 17, 0), end: local(20, 18, 0) },
+        { user: "robin", ip: "192.168.0.10", method: "publickey", start: local(17, 5, 0), end: local(17, 6, 0) },
       ],
     },
     sudo: {
       events: [
-        { at, user: "hanskijay", as: "root", command: "/usr/bin/apt-get clean", denied: false },
-        { at, user: "hanskijay", as: "root", command: "/usr/bin/bash switch.sh", denied: true, reason: "wrong password", retryOk: true },
+        { at, user: "robin", as: "root", command: "/usr/bin/apt-get clean", denied: false },
+        { at, user: "robin", as: "root", command: "/usr/bin/bash switch.sh", denied: true, reason: "wrong password", retryOk: true },
         { at, user: "alice", as: "root", command: "/bin/bash", denied: true, reason: "user NOT in sudoers" },
         { at, user: "bob", denied: true, reason: "wrong password" },
       ],
     },
     sessions: {
       spans: [
-        { id: "41", user: "hanskijay", start: local(20, 17, 0), end: local(20, 18, 0) },
+        { id: "41", user: "robin", start: local(20, 17, 0), end: local(20, 18, 0) },
         { id: "38", user: "root", start: local(18, 22, 0), end: local(20, 1, 0) },
-        { id: "35", user: "hanskijay", start: local(17, 5, 0), end: local(17, 6, 0) },
+        { id: "35", user: "robin", start: local(17, 5, 0), end: local(17, 6, 0) },
         { id: "20", user: "root", start: null, end: local(16, 3, 0) },
-        { id: "12", user: "hanskijay", start: local(15, 20, 0), end: local(15, 23, 17), shutdown: true },
+        { id: "12", user: "robin", start: local(15, 20, 0), end: local(15, 23, 17), shutdown: true },
       ],
     },
     system: { entries: [{ at, priority: 3, source: "kernel", message: "a very long line ".repeat(30) }] },
     kernel: { entries: [] },
-    packages: { changes: [{ at, command: "apt-get install -y libegl1", requestedBy: "hanskijay (1000)", install: ["libegl1 1.7.0-1+b2"], upgrade: [], remove: [] }] },
+    packages: { changes: [{ at, command: "apt-get install -y libegl1", requestedBy: "robin (1000)", install: ["libegl1 1.7.0-1+b2"], upgrade: [], remove: [] }] },
     boots: {
       boots: [
         { index: 0, first: new Date(Date.now() - 37 * 60000).toISOString(), last: new Date().toISOString() },
