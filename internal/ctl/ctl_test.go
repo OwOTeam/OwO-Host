@@ -143,6 +143,7 @@ type fakeService struct {
 
 func (f fakeService) Name() string                                     { return "fake" }
 func (f fakeService) Paths() Paths                                     { return f.paths }
+func (f fakeService) VMUser() string                                   { return "vmadmin" }
 func (f fakeService) State() (State, error)                            { return f.state, nil }
 func (f fakeService) Install(InstallOptions) error                     { return nil }
 func (f fakeService) Uninstall(bool) error                             { return nil }
@@ -177,7 +178,7 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 		Dial:        func(string) error { return errors.New("refused") },
 		Stat:        func(path string) error { _, err := os.Stat(path); return err },
 		Version:     func(string) (string, error) { return "owohost v1.0.0", nil },
-		VMRest:      func(string, string, string) (string, string) { return "offline", "connection refused" },
+		VMRest:      func(string, string, string, string) (string, string) { return "offline", "connection refused" },
 		Workstation: func() bool { return true },
 	}
 	svc := fakeService{paths: Paths{Binary: binary, Data: data}, state: State{}}
@@ -200,7 +201,10 @@ func TestDoctorSaysWhatIsWrong(t *testing.T) {
 	cfg.Protect = []string{"prod"}
 	probes.Health = func(u string) Health { return Health{OK: true} }
 	probes.Dial = func(string) error { return nil }
-	probes.VMRest = func(_, user, password string) (string, string) {
+	probes.VMRest = func(_, user, password, owner string) (string, string) {
+		if owner != "vmadmin" { // doctor may run as root: vmrest belongs to the panel's user
+			return "offline", "vmrest of " + owner
+		}
 		if user == "api" && password == "Good-pw1" {
 			return "", ""
 		}

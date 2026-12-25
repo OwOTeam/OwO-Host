@@ -131,7 +131,7 @@ Protected VMs are configured via `-protect <name>`, verified server-side. Force 
 
 | Service | Purpose |
 |---|---|
-| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted every 5 seconds, when Workstation is not installed (FR-075). |
+| `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. The socket lies in `/tmp`, so on every connection the panel checks with `SO_PEERCRED` that its own user or root opened it; otherwise it sends nothing, shows vmrest as offline and names the other user in the log. `owohostctl doctor` checks for the panel's user, whoever runs it. TCP addresses carry no such information. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted every 5 seconds, when Workstation is not installed (FR-075). |
 | `owohost` | Panel. Reads vmrest credentials from a root-only environment file. Only `Wants=` `owohost-vmrest`, never `Requires=`: the panel keeps running when vmrest cannot start. |
 | `owohost-guests` | On host shutdown, runs graceful shutdown on all running VMs in parallel, waiting up to 10 minutes. |
 

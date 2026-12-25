@@ -1,4 +1,5 @@
-package agent
+// Package peercred tells who is on the other end of a Unix socket.
+package peercred
 
 import (
 	"errors"
@@ -7,8 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// peerUID is the user id of the process on the other end, from SO_PEERCRED.
-func peerUID(c net.Conn) (int, error) {
+// UID is the user id of the process on the other end, from SO_PEERCRED. For a connection made to a
+// listening socket it is the user who opened that socket.
+func UID(c net.Conn) (int, error) {
 	u, ok := c.(*net.UnixConn)
 	if !ok {
 		return -1, errors.New("not a unix socket")

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/user"
 	"owohost/internal/i18n"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,8 +51,9 @@ type Probes struct {
 	Dial    func(address string) error
 	Stat    func(path string) error
 	Version func(binary string) (string, error)
-	// VMRest signs in to vmrest the way the panel does: status is "" when it answered.
-	VMRest func(endpoint, user, password string) (status, cause string)
+	// VMRest signs in to vmrest the way the panel does: status is "" when it answered. owner is the
+	// system user the panel runs as, "" for this one.
+	VMRest func(endpoint, user, password, owner string) (status, cause string)
 	// Workstation says whether VMware Workstation is installed.
 	Workstation func() bool
 }
@@ -67,10 +70,15 @@ func RealProbes() Probes {
 		},
 		Stat:    func(path string) error { _, err := os.Stat(path); return err },
 		Version: binaryVersion,
-		VMRest: func(endpoint, user, password string) (string, string) {
-			client, err := vmware.New(endpoint, user, password)
+		VMRest: func(endpoint, account, password, owner string) (string, string) {
+			client, err := vmware.New(endpoint, account, password)
 			if err != nil {
 				return "invalid", err.Error()
+			}
+			if u, err := user.Lookup(owner); owner != "" && err == nil {
+				if uid, err := strconv.Atoi(u.Uid); err == nil {
+					client.Owner = uid
+				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -153,7 +161,11 @@ func Diagnose(svc Service, cfg Config, p Probes) []Check {
 			// An account entered on the settings page wins, as it does in the panel.
 			user, password = vmrestaccount.Open(cfg.DataDir).Effective(user, password)
 		}
-		switch status, cause := p.VMRest(cfg.Endpoint, user, password); {
+		owner := ""
+		if host, ok := svc.(interface{ VMUser() string }); ok {
+			owner = host.VMUser()
+		}
+		switch status, cause := p.VMRest(cfg.Endpoint, user, password, owner); {
 		case status == "":
 			add("vmrest", OK, i18n.T("can sign in to %[2]s with account %[1]s", user, cfg.Endpoint), "", "")
 		case status == "unauthorized" && user == "":

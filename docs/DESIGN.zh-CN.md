@@ -132,7 +132,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 
 |服务|作用|
 |---|---|
-|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会每 5 秒重启（FR-075）|
+|owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。套接字在 `/tmp` 下，所以面板每次连接都用 `SO_PEERCRED` 核对它是自己的用户或 root 打开的；不是就什么也不发，显示 vmrest 离线，并在日志里写明是哪个用户。`owohostctl doctor` 不论由谁运行，都按面板的用户核对。TCP 地址没有这个信息，不受影响。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会每 5 秒重启（FR-075）|
 |owohost|面板。vmrest 凭据来自仅 root 可读的环境文件。对 owohost-vmrest 只用 `Wants=`，不用 `Requires=`：vmrest 起不来时面板照常运行|
 |owohost-guests|宿主机关机时，对仍在运行的虚拟机同时执行正常关机，最多等 10 分钟|
 

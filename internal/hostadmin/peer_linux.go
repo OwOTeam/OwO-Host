@@ -5,30 +5,21 @@ import (
 	"net"
 	"os"
 
-	"golang.org/x/sys/unix"
+	"owohost/internal/peercred"
 )
 
 // trusted checks who answers on the helper's socket: root, or this very user (as in tests). Anyone
 // else could pretend to check passwords, so the panel does not talk to them.
 func trusted(c net.Conn) error {
-	u, ok := c.(*net.UnixConn)
-	if !ok {
+	if _, ok := c.(*net.UnixConn); !ok {
 		return nil
 	}
-	raw, err := u.SyscallConn()
+	uid, err := peercred.UID(c)
 	if err != nil {
 		return err
 	}
-	var cred *unix.Ucred
-	var credErr error
-	if err := raw.Control(func(fd uintptr) { cred, credErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil {
-		return err
-	}
-	if credErr != nil {
-		return credErr
-	}
-	if cred.Uid != 0 && int(cred.Uid) != os.Getuid() {
-		return fmt.Errorf("the helper socket belongs to user %d, not root", cred.Uid)
+	if uid != 0 && uid != os.Getuid() {
+		return fmt.Errorf("the helper socket belongs to user %d, not root", uid)
 	}
 	return nil
 }

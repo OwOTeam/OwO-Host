@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"owohost/internal/peercred"
 )
 
 // Listen opens the socket for the panel's user only: the file belongs to that user with mode 0600,
@@ -43,7 +45,7 @@ func (l *peerListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		uid, err := peerUID(c)
+		uid, err := peercred.UID(c)
 		if err == nil && l.allow(uid) {
 			return c, nil
 		}

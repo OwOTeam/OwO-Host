@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"owohost/internal/inventory"
+	"owohost/internal/peercred"
 )
 
 const Media = "application/vnd.vmware.vmw.rest-v1+json"
@@ -38,6 +39,7 @@ type Client struct {
 	VMRun          string       // vmrun executable: restarts and snapshots
 	Inventory      string       // Workstation's list of machines, made when missing; "" leaves it alone
 	VDiskManager   string       // vmware-vdiskmanager executable: creates and grows disks
+	Owner          int          // who may run vmrest on a Unix socket, besides root: this program's user unless set
 }
 
 func New(base, user, password string) (*Client, error) {
@@ -46,6 +48,7 @@ func New(base, user, password string) (*Client, error) {
 		return nil, errors.New("invalid vmrest endpoint")
 	}
 	refuseRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := &Client{user: user, password: password, Owner: os.Getuid()}
 	var transport http.RoundTripper
 	if u.Scheme == "unix" {
 		if runtime.GOOS != "linux" || u.Host != "" || !filepath.IsAbs(u.Path) {
@@ -53,7 +56,15 @@ func New(base, user, password string) (*Client, error) {
 		}
 		var dialer net.Dialer
 		transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", u.Path)
+			c, err := dialer.DialContext(ctx, "unix", u.Path)
+			if err != nil {
+				return nil, err
+			}
+			if err := client.ownVMRest(peerUID(c)); err != nil {
+				c.Close()
+				return nil, err
+			}
+			return c, nil
 		}}
 		base = "http://localhost"
 	} else {
@@ -64,11 +75,24 @@ func New(base, user, password string) (*Client, error) {
 			return nil, errors.New("remote credentials require HTTPS")
 		}
 	}
-	return &Client{
-		base: strings.TrimRight(base, "/"), user: user, password: password,
-		http:   &http.Client{Timeout: 3 * time.Second, Transport: transport, CheckRedirect: refuseRedirect},
-		writer: &http.Client{Timeout: powerTimeout, Transport: transport, CheckRedirect: refuseRedirect},
-	}, nil
+	client.base = strings.TrimRight(base, "/")
+	client.http = &http.Client{Timeout: 3 * time.Second, Transport: transport, CheckRedirect: refuseRedirect}
+	client.writer = &http.Client{Timeout: powerTimeout, Transport: transport, CheckRedirect: refuseRedirect}
+	return client, nil
+}
+
+var peerUID = peercred.UID // tests put another user there
+
+// ownVMRest accepts a vmrest that Owner or root started: its socket lies in /tmp,
+// and every request carries the account's password. The refusal is logged like any other failure.
+func (c *Client) ownVMRest(uid int, err error) error {
+	switch {
+	case err != nil:
+		return fmt.Errorf("cannot tell who runs vmrest: %w", err)
+	case uid != 0 && uid != c.Owner:
+		return fmt.Errorf("vmrest's socket belongs to user %d, neither the panel's user (%d) nor root; not used", uid, c.Owner)
+	}
+	return nil
 }
 
 // get logs a route's failure cause when it changes, so polling does not repeat it.
