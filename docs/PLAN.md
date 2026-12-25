@@ -426,4 +426,4 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 
 2026-12-25: M74 and M75 implemented; Go and browser tests passed with Chrome on a Linux development machine, with stand-ins for forwards, services, lights, wake packets and the data of the view-only cards. Released with v0.19.0. Still to do: a real phone, a touchpad, Safari, a screen reader, and all these cards on a real host.
 
-2026-12-25: M76 implemented; Go tests and a browser test with two paired panels on one Linux development machine passed. Released with v0.20.0. Still to do: two real hosts, one of them with other network adapters or on Windows.
+2026-12-25: M76 implemented; Go tests and a browser test with two paired panels on one Linux development machine passed. Released with v0.20.0. Accepted on real hosts the same day. Not confirmed separately: a host with other network adapters, Windows.
