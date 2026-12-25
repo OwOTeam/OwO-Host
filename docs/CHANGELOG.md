@@ -8,10 +8,32 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 - Arranging the overview: put a card straight into a gap, between two cards of a row or between two rows. A line shows where it will go, so there is no need to swap first and sort afterwards.
 - Arranging the overview: a right-click lets go of the card in your hand. A new card is dropped, one from the page returns to its place, as with Esc.
+- Pairing with another panel takes two steps: it first shows the full fingerprint of the other panel's certificate, to compare with that panel's "Nodes" page, and asks for the pairing code once all of it is the same. The code goes only to the certificate you compared. Panels of earlier versions can still be paired in either direction, and existing pairings stay.
+- A panel picked from the list that shows another certificate than it announced is not paired, and the page says what to do. The list takes only panels on the LAN.
+- Only super administrators can change the VM folders; other accounts can see them.
+- On Linux, an existing VM can be registered only if its `.vmx` file belongs to the user the panel runs as, and its folder to that user or root.
+- After changing the server, port, encryption or username of the email notifications, type the password again to save or to send a test.
+- A pairing code ends after five refused requests, incomplete ones included. A paired panel that sends many messages or syncs very often is asked to wait.
+- Host accounts: groups that are as good as root on the host, such as admin, docker, lxd, incus, libvirt, disk and shadow, are managed on the host only, like sudo and wheel. The panel no longer creates users or groups of these names or changes who is in them, and changing an account in one of them needs that account's own current password. Super administrators are still root and the members of sudo or wheel.
+- Host accounts: only super administrators can set the password or public keys of the panel's own user and of other accounts in a permission group, or issue certificates for them.
+- After an account's password changes, its sessions in the panel end within 15 seconds, and it has to sign in again with the new one. SSH connections stay open.
+- Image uploads: at most three run at the same time, one that does not fit on the volume is refused at the start, and one that brings nothing for a minute ends and leaves no file. The page says which it was.
+- The panel accepts up to 512 connections, 64 from one address, and ends those whose client takes or sends nothing any more. Live figures, consoles, terminals, downloads and uploads go on as long as they need.
 
 ### Fixed
 
 - "Add a card" no longer lets you choose a card that is already on the overview, and marks it as such. Choosing one used to move it, which looked like adding it twice.
+- Bringing back an overview replaced by syncing also brings back the devices to wake.
+- Overviews are no longer synced when the clocks of the two hosts are more than 10 minutes apart, and the panel says to set the time. A wrong time saved earlier corrects itself.
+- Port forwarding, TCP: a connection that one side has left ends after two minutes without data, so forwards no longer run out of places. One client address gets at most 256 of a forward's 512 connections.
+- Port forwarding, UDP: a question with its answer, such as a DNS lookup, gives its place back after 15 seconds, and a new client always gets one.
+- Terminal: closing the page ends the terminal at once, also when its program does not read what was typed or left something running in the background.
+
+### Security
+
+- Signing in: a refused password is answered after at least one second, whether or not the account exists. After five wrong passwords for an account, each further wrong one takes two seconds. The account is not locked, and other accounts are not held up.
+- The installation creates Workstation's list of virtual machines as the panel's user, and `owohostctl entry` replaces the sign-in entry through a new file; neither follows links.
+- The panel talks to vmrest over its Unix socket only when the panel's own user or root runs it. Otherwise it shows vmrest as offline and the log names the user.
 
 ## v0.20.0 — 2026-12-25
 
