@@ -130,14 +130,29 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |操作|可用状态|通道|
 |---|---|---|
 |开机|已关机、已挂起|vmrest `PUT /api/vms/{id}/power`|
-|正常关机|运行中，需 VMware Tools|同上|
+|正常关机|运行中，需 VMware Tools 在运行|同上|
 |挂起|运行中|同上|
 |强制关机|运行中、已暂停|同上|
-|重启|运行中，需 VMware Tools|`vmrun reset <vmx> soft`|
+|重启|运行中，需 VMware Tools 在运行|`vmrun reset <vmx> soft`|
 
 接口是 `POST /api/v1/vms/{id}/power`，请求体 `{"action":"shutdown","confirm":"名称"}`。目标状态已经达到时直接返回成功。同一台虚拟机同时只执行一个操作，重复请求返回 409。错误沿用 `{"error":"代码"}`。
 
 受保护的虚拟机用启动参数 `-protect <名称>` 指定，名称核对在服务端完成。强制关机对任何虚拟机都要二次确认。页面不预先改状态，等下一轮采集结果。
+
+#### 没有 VMware Tools（FR-086）
+
+|FR|交付物与验收|模块|验证|
+|---|---|---|---|
+|086|Tools 没在运行时不静默断电、不卡死；页面说明原因并给出办法；已经卡住的能从面板释放|vmware、vmrestaccount、httpapi、VMPower、VMStuck、deploy/linux|单元与接口测试、浏览器冒烟、临时虚拟机实测|
+
+实测（2026-12-25，Workstation 26.0.0，Linux）：Tools 没在运行时，vmrest 的 `shutdown` 被 VMware 改成强制断电并返回成功。开机超过 10 分钟且 `.vmx` 里 `tools.remindInstall` 不是 `TRUE` 时，断电途中还会弹 `msg.tools.toolsImage` 提示；提示发给了正在等断电完成的那条 vmrest 连接，两边互相等，`shutdown`、`off` 和 `suspend` 都卡死。`vmrun reset soft`、`stop soft` 则一直等待；`vmrun suspend` 和回滚快照不卡。
+
+- 判断 Tools 用 `vmrun checkToolsState`，只有 `running` 算在运行（`vmcli Tools Query` 会把开机时的固件当成在运行）。状态是 `unknown` 时它退出码非零，按打印的状态判断。
+- 正常关机、重启：没在运行就返回 409 `noTools`，不向 VMware 发任何请求。页面弹窗给出：打开网页控制台、安装 VMware Tools（`manage` 权限）、强制关机（完整等级）。定时任务记 `noTools`。
+- 强制关机、挂起：没在运行时先用 `vmcli <vmx> ConfigParams SetEntry tools.remindInstall TRUE`，运行中即生效并写入 `.vmx`。没有 `vmcli` 的旧版 Workstation 做不到，可能仍会卡住，走下面的释放。
+- 识别卡住：`GET /api/v1/vms/{id}/prompt`（`view`）读 `vmware.log` 末尾，CPU 停止之后出现、还没有回答的 `MsgHint`/`MsgQuestion`，且 `vmrun list` 里还有它。详情页每 10 秒查一次。
+- 释放：`POST /api/v1/vms/{id}/release`（`operate`），`{"action":"release"}` 结束 vmrest（SIGTERM，10 秒后 SIGKILL），systemd 再拉起，提示随连接断开而取消；30 秒内提示还在返回 `stillStuck`。`{"action":"end","confirm"}` 对这台虚拟机的 `vmware-vmx` 发 SIGTERM（仅 Linux；受保护的要输入名称）。没在等提示返回 `notStuck`，面板不管理 vmrest 返回 `vmrestUnmanaged`。两种操作都记日志。
+- 不做：代点提示（VMware 没有接口）、`msg.autoAnswer`（会自动回答所有问题）。
 
 ### 系统服务
 
@@ -145,7 +160,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |---|---|
 |owohost-vmrest|以虚拟机所有者身份运行 vmrest，只开 Unix 套接字。套接字在 `/tmp` 下，所以面板每次连接都用 `SO_PEERCRED` 核对它是自己的用户或 root 打开的；不是就什么也不发，显示 vmrest 离线，并在日志里写明是哪个用户。`owohostctl doctor` 不论由谁运行，都按面板的用户核对。TCP 地址没有这个信息，不受影响。`KillMode=process`，停止它不波及虚拟机。`ConditionFileIsExecutable=/usr/bin/vmrest`：没装 Workstation 时被跳过，不会每 5 秒重启（FR-075）|
 |owohost|面板。vmrest 凭据来自仅 root 可读的环境文件。对 owohost-vmrest 只用 `Wants=`，不用 `Requires=`：vmrest 起不来时面板照常运行|
-|owohost-guests|宿主机关机时，对仍在运行的虚拟机同时执行正常关机，最多等 10 分钟|
+|owohost-guests|宿主机关机时，对仍在运行的虚拟机同时执行正常关机，Tools 没在运行的改为挂起（FR-086），最多等 10 分钟|
 
 宿主机上现有的 `owo-vm-production`、`owo-vm-test` 继续负责开机自启。它们显示 `active` 不代表虚拟机在运行，面板显示的是 vmrest 报告的实际状态。从面板开的虚拟机由 owohost-guests 在关机时兜底。
 
@@ -172,7 +187,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 2026-12-11 在 Debian 13.8、Workstation 26.0.0、vmrest 1.3.1 上：
 
 1. 能登记，但要先有 `~/.vmware/inventory.vmls`。无桌面时它不存在，登记返回错误码 146；建一个只含 `.encoding = "UTF-8"` 的文件后，`POST /api/vms/registration` 成功。那里还没有东西时，安装脚本以面板用户的身份建这个文件；建不成就提示一句，继续安装。
-2. 经 vmrest 开机，虚拟机进程不依附于 vmrest，也不需要显示。有 Tools 时正常关机约 20 秒完成。没有 Tools 时的返回值尚未测。
+2. 经 vmrest 开机，虚拟机进程不依附于 vmrest，也不需要显示。有 Tools 时正常关机约 20 秒完成。没有 Tools 时的行为见[没有 VMware Tools](#没有-vmware-toolsfr-086)。
 3. 终止 vmrest 进程后，由它启动的虚拟机和 vmrun 启动的虚拟机都继续运行。systemd 的 `KillMode=process` 尚未实测。
 
 ## 虚拟机 CPU 占用

@@ -18,6 +18,7 @@ var powerStatus = map[string]int{
 	"notFound":        http.StatusNotFound,
 	"busy":            http.StatusConflict,
 	"stateConflict":   http.StatusConflict,
+	"noTools":         http.StatusConflict,
 	"unsupported":     http.StatusNotImplemented,
 }
 

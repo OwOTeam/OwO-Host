@@ -273,3 +273,19 @@ FR-063，在 `ubuntu.owoserver.com`（Workstation 26.0.0）上，用从 Windows 
 |修复后|通过：用新代码写出的虚拟机配置、构建出的控制台页面和 noVNC，在 Windows 安装界面里悬停时按钮高亮，点击能展开下拉框。面板的转发没有改动，验收时用直通管道代替|
 |装好的桌面|通过（使用者用装好的面板试过）：一台没装 VMware Tools 的 Windows 11 测试虚拟机，在详情页补上设置后，控制台里鼠标可用|
 |没测|Linux 客户机、装有 VMware Tools 的客户机、Windows 宿主机|
+
+## 没有 VMware Tools 时的电源操作（2026-12-25）
+
+FR-086，Linux 开发机，Workstation 26.0.0，只用没装系统、不带硬盘的临时虚拟机；宿主机上已有的虚拟机没有动。
+
+|项目|结果|
+|---|---|
+|改之前|vmrest `shutdown` 直接断电并返回成功。开机超过 10 分钟后，`shutdown`、`off`、`suspend` 都停在 `msg.tools.toolsImage` 提示上不结束；`vmrun reset soft`、`stop soft` 一直等待|
+|面板接口（新程序 + 私有 vmrest）|开机超过 11 分钟：关机、重启返回 `noTools`，虚拟机照常运行；强制关机、挂起正常结束，没有弹提示，`.vmx` 里写入了 `tools.remindInstall = "TRUE"`，挂起生成 `.vmss`，之后能再开机|
+|卡住的虚拟机|直接向 vmrest 发强制关机造成卡住：`/prompt` 返回提示名，正常运行的虚拟机返回空；不带名称结束受保护的虚拟机被拒绝；结束进程成功，之后能再开机|
+|释放|终止私有 vmrest（SIGTERM、SIGKILL）后提示自动取消，虚拟机自己退出。面板里的“释放”按钮没有在这台机器上点过：它重启的是系统的 `owohost-vmrest`|
+|关机脚本|没有 Tools 的虚拟机被挂起（开机 11 分钟，约 5 秒）|
+|回滚快照|运行中的虚拟机回滚不会卡住|
+|没有验证|装了 Tools 的虚拟机（`checkToolsState` 应为 `running`）、真实宿主机整机关机、Windows 宿主机、没有 `vmcli` 的旧版 Workstation|
+
+实测发现：`vmrun checkToolsState` 在状态为 `unknown` 时退出码是 254，面板按它打印的状态判断。

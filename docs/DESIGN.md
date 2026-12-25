@@ -129,14 +129,29 @@ Sign in with host OS accounts, see [Host Account Sign-In](#host-account-sign-in-
 | Action | Allowed state | Channel |
 |---|---|---|
 | Power on | Powered off, suspended | vmrest `PUT /api/vms/{id}/power` |
-| Shut down | Running (requires VMware Tools) | Same |
+| Shut down | Running (requires VMware Tools running) | Same |
 | Suspend | Running | Same |
 | Force off | Running, paused | Same |
-| Restart | Running (requires VMware Tools) | `vmrun reset <vmx> soft` |
+| Restart | Running (requires VMware Tools running) | `vmrun reset <vmx> soft` |
 
 Endpoint is `POST /api/v1/vms/{id}/power` with body `{"action":"shutdown","confirm":"name"}`. Returns success immediately if already in the target state. Only one operation runs per VM at a time; concurrent requests return 409. Errors use `{"error":"code"}`.
 
 Protected VMs are configured via `-protect <name>`, verified server-side. Force off always requires confirmation on every VM. The UI does not optimistically flip state and waits for the next sample.
+
+#### Without VMware Tools (FR-086)
+
+| FR | Deliverable and acceptance | Module | Verification |
+|---|---|---|---|
+| 086 | With Tools not running: no silent power cut and no hang; the page says why and offers ways; a stuck VM can be released from the panel | vmware, vmrestaccount, httpapi, VMPower, VMStuck, deploy/linux | Unit and API tests, browser smoke, temporary VMs |
+
+Measured 2026-12-25 (Workstation 26.0.0, Linux): with Tools not running, VMware turns vmrest's `shutdown` into a hard power off and reports success. A VM that has run for over 10 minutes without `tools.remindInstall = "TRUE"` also posts the prompt `msg.tools.toolsImage` while powering off; it goes to the vmrest connection that is waiting for the power off, so both wait for ever, with `shutdown`, `off` and `suspend` alike. `vmrun reset soft` and `stop soft` just keep waiting; `vmrun suspend` and reverting a snapshot do not hang.
+
+- Tools are judged by `vmrun checkToolsState`, and only `running` counts (`vmcli Tools Query` reports the firmware at boot as running). It exits non-zero on `unknown`, so the printed state counts.
+- Shut down and restart: without Tools running, 409 `noTools` and nothing is sent to VMware. A dialog offers the web console, installing VMware Tools (`manage`) and force off (full level). Scheduled tasks record `noTools`.
+- Force off and suspend: without Tools running, first `vmcli <vmx> ConfigParams SetEntry tools.remindInstall TRUE`, which applies to a running VM and is written to the `.vmx`. Old Workstation versions without `vmcli` cannot, may still get stuck, and use the release below.
+- Detection: `GET /api/v1/vms/{id}/prompt` (`view`) reads the end of `vmware.log` for an unanswered `MsgHint`/`MsgQuestion` posted after the processors stopped, on a VM still in `vmrun list`. The details page asks every 10 seconds.
+- Release: `POST /api/v1/vms/{id}/release` (`operate`). `{"action":"release"}` ends vmrest (SIGTERM, SIGKILL after 10 s); systemd starts it again and the prompt is dropped with the connection; `stillStuck` if it is still there after 30 s. `{"action":"end","confirm"}` sends SIGTERM to the VM's `vmware-vmx` (Linux only; protected VMs need the name). `notStuck` when nothing waits, `vmrestUnmanaged` when the panel does not manage vmrest. Both are journaled.
+- Not done: clicking the prompt (VMware has no interface for it), `msg.autoAnswer` (it answers every question).
 
 ### System Services
 
@@ -144,7 +159,7 @@ Protected VMs are configured via `-protect <name>`, verified server-side. Force 
 |---|---|
 | `owohost-vmrest` | Runs `vmrest` as the VM owner on a Unix socket only. The socket lies in `/tmp`, so on every connection the panel checks with `SO_PEERCRED` that its own user or root opened it; otherwise it sends nothing, shows vmrest as offline and names the other user in the log. `owohostctl doctor` checks for the panel's user, whoever runs it. TCP addresses carry no such information. `KillMode=process`, so stopping it leaves VMs untouched. `ConditionFileIsExecutable=/usr/bin/vmrest`: skipped, not restarted every 5 seconds, when Workstation is not installed (FR-075). |
 | `owohost` | Panel. Reads vmrest credentials from a root-only environment file. Only `Wants=` `owohost-vmrest`, never `Requires=`: the panel keeps running when vmrest cannot start. |
-| `owohost-guests` | On host shutdown, runs graceful shutdown on all running VMs in parallel, waiting up to 10 minutes. |
+| `owohost-guests` | On host shutdown, shuts down all running VMs in parallel, suspending those without Tools running (FR-086), waiting up to 10 minutes. |
 
 Existing `owo-vm-production` and `owo-vm-test` units continue handling boot auto-start. Their `active` state does not prove the VM is running; the panel shows the live state reported by vmrest. VMs started from the panel are caught at host shutdown by `owohost-guests`.
 
@@ -171,7 +186,7 @@ Moving from local read-only to LAN writable stays at tier A, adding: mandatory t
 2026-12-11 on Debian 13.8, Workstation 26.0.0, vmrest 1.3.1:
 
 1. Registration works, provided `~/.vmware/inventory.vmls` exists first. Headless setups lack it and fail with error 146; creating a file with `.encoding = "UTF-8"` makes `POST /api/vms/registration` succeed. The install script creates it as the panel's user when nothing is there, and goes on with a note when that fails.
-2. VMs started via vmrest do not depend on the vmrest process and need no display. Graceful shutdown with Tools takes ~20 s. Response without Tools not yet tested.
+2. VMs started via vmrest do not depend on the vmrest process and need no display. Graceful shutdown with Tools takes ~20 s. For behaviour without Tools see [Without VMware Tools](#without-vmware-tools-fr-086).
 3. Killing `vmrest` leaves VMs started by either vmrest or `vmrun` running. systemd `KillMode=process` behavior remains to be tested on hardware.
 
 ## VM CPU Usage

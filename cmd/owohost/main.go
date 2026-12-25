@@ -244,6 +244,7 @@ func run() error {
 	if client != nil {
 		operations = power.New(client, protected)
 		httpapi.RegisterPower(mux, m, operations, record)
+		httpapi.RegisterStuck(mux, m, client, vmrestaccount.Restart, operations, record)
 		if *imagesDir == "" {
 			*imagesDir = filepath.Join(*dataDir, "images")
 		}

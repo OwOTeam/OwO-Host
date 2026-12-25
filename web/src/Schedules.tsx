@@ -38,6 +38,7 @@ const results: Record<string, string> = {
   busy: t.scErrBusy,
   stateConflict: t.scErrState,
   unsupported: t.scErrUnsupported,
+  noTools: t.powerNoTools,
 };
 const errors = { invalid: t.scErrInvalid, notFound: t.scErrGone, confirmRequired: t.scErrConfirm, saveFailed: t.scErrSave, wakeFailed: t.scErrWake };
 const blank = { name: "", kind: "vm" as const, vmId: "", action: "on", mac: "", at: "08:00", days: [1, 2, 3, 4, 5], enabled: true };

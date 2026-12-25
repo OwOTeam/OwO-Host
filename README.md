@@ -175,7 +175,7 @@ Installed services:
 |---|---|
 | `owohost` | The panel, running as the VM owner |
 | `owohost-vmrest` | vmrest running as the VM owner, on a Unix socket only |
-| `owohost-guests` | Shuts down all still-running VMs together when the host powers off (needs VMware Tools) |
+| `owohost-guests` | Shuts down all still-running VMs together when the host powers off; VMs without VMware Tools running are suspended instead |
 | `owohost-update.path` | Installs updates the panel has downloaded and verified, see [Update and rollback](#update-and-rollback-linux) |
 | `owohost-admin` | Root service: checks sign-in passwords and, with host access management on, performs the actions of those pages, see below |
 
@@ -252,7 +252,7 @@ In `/etc/owohost/env`, `OWOHOST_LISTEN` is the address browsers use, `OWOHOST_LA
 | The deploy script says npm is missing | This terminal cannot find npm; install Node.js or add npm's directory to `PATH` |
 | A name from "Internal DNS" does not open on a device | Import its WireGuard configuration again, or set the `DNS = …` line shown under "Set up devices". Turn off "Secure DNS" in the browser or "Private DNS" in Android. A service on another port needs the port in the address: `http://git.home.arpa:3000` |
 | "Internal DNS" says port 53 is in use | The message names the program. Stop it, or let it listen only on other addresses |
-| VMs were not shut down cleanly when the host powered off | VMware Tools must be running in the guest |
+| VMs are "Suspended" after the host powered off | VMware Tools was not running in them, so they could not be shut down and were suspended to keep their state; install the Tools |
 
 ---
 
@@ -528,10 +528,14 @@ The listen address is `auto` by default: this host's LAN IPv4 address, network c
 | Action | Available when | Notes |
 |---|---|---|
 | Power on | Powered off, suspended | Runs at once |
-| Shut down | Running | Needs VMware Tools |
-| Restart | Running | Soft reset through `vmrun`, needs VMware Tools |
+| Shut down | Running | Needs VMware Tools running |
+| Restart | Running | Soft reset through `vmrun`, needs VMware Tools running |
 | Suspend | Running | |
 | Force power off | Running, paused | Like pulling the plug; every VM asks for confirmation |
+
+While VMware Tools is not running in a guest (not installed, or the system is still starting), the panel does not shut it down or restart it, because VMware would turn the shutdown into a power cut. The page offers three ways instead: do it inside the guest from the console, install VMware Tools, or force off. A scheduled task in this state is recorded as failed. Before a force off or a suspend the panel turns on `tools.remindInstall` in the VM's `.vmx`; without it, a VM that has run for over 10 minutes stops at a VMware prompt and never finishes. Later power-ons in a Workstation window show a note asking to install the Tools.
+
+When a VM is stuck while powering off or suspending (asked for elsewhere, for example), its details page says which prompt it waits for. Nothing can click that prompt. "Release" restarts vmrest, which drops the prompt so the VM finishes; other VMs keep running. If it is still stuck, "End VM process" is offered (Linux hosts only). Release needs a vmrest the panel manages: any Linux service install, and on Windows only when the panel runs vmrest itself.
 
 The list shows one common button per row; restart, suspend and force power off are under "High-risk actions" on the details page. After a click the status shows "Shutting down" and so on until the next reading sees the real state. One VM runs one operation at a time.
 
@@ -727,7 +731,9 @@ See also [Linux troubleshooting](#linux-troubleshooting) and [Windows troublesho
 | "No VMware data source is configured" | The panel started without `-source vmware`; an installed service does not show this |
 | "The vmrest HTTPS certificate is not trusted" | Make the system trust the certificate, or let vmrest use HTTP |
 | Guest IP shows "The guest reported no IP" | VMware Tools is not running in the guest |
-| Shutdown or restart fails | VMware Tools is needed; see `owohostctl logs` |
+| Shut down or restart says "VMware Tools is not running" | Do it inside the guest from the console, install VMware Tools, or force off |
+| A VM is stuck while powering off or suspending | Open its details page and press "Release", see [Power actions](#power-actions) |
+| Shutdown or restart fails | See `owohostctl logs` |
 | The console says the guest cannot change its resolution | Install VMware Tools in the guest (open-vm-tools-desktop on a Linux desktop) and restart it. Right after a start, wait a moment: the page tries again by itself |
 | Windows 11 hangs at its logo while starting | VMs made by the panel before v0.16.0 lack a timer setting. Power the VM off and add `hpet0.present = "TRUE"` to its `.vmx` |
 | Windows 11 can only be installed by hand | The image is not a 64-bit Windows 11 installer, for example an Arm one; download the x64 ISO from Microsoft |

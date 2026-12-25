@@ -227,6 +227,8 @@
   "opRename": "改名",
   "opUpgrade": "升级硬件兼容性",
   "opInstallTools": "安装 VMware Tools",
+  "opRelease": "释放卡住的关机",
+  "opEndProcess": "结束虚拟机进程",
   "opDefragment": "整理磁盘碎片",
   "opShrink": "压缩磁盘",
   "opSetForward": "设置端口转发",

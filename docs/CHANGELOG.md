@@ -6,12 +6,15 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
+- While VMware Tools is not running in a guest, the panel no longer shuts it down or restarts it; the page says why and offers the console, installing the Tools or a force off, and a scheduled task is recorded as failed. Before, a shutdown cut the power and reported success.
+- At host shutdown, VMs without VMware Tools running are suspended. On an existing install, run `sudo owohostctl install` again to get the new script.
 - Turning on "Web console" also sets up the mouse the console needs, adding a USB 2.0 controller if the VM has none.
 - A VM whose console was set up earlier says that it lacks these settings; while it is off, "Add mouse settings" on its console or details page adds them.
 - The console shows a dot where the guest gives no pointer shape, so the pointer no longer vanishes over the picture.
 
 ### Fixed
 
+- Powering off or suspending a VM without VMware Tools that has run for over 10 minutes no longer hangs. The details page of a VM that is already stuck says so and can release it.
 - The mouse now works in the web console. Update the panel and give existing VMs the mouse settings; the keyboard was not affected.
 
 ## v0.21.1 — 2026-12-25

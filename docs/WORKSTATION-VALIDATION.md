@@ -272,3 +272,19 @@ FR-063 on `ubuntu.owoserver.com`, Workstation 26.0.0, throwaway VMs booted from 
 | The fix | Passed: a VM configuration written by the new code, the built console page with noVNC, hover highlighted a button and a click opened a list in Windows Setup. The panel's relay, unchanged, was replaced by a plain pipe. |
 | Installed desktop | Passed, tried by the owner with the installed panel: a Windows 11 test VM without VMware Tools got the settings from its details page, and the mouse worked in the console. |
 | Not tried | Linux guests, guests with VMware Tools, a Windows host. |
+
+## Power Operations Without VMware Tools (2026-12-25)
+
+FR-086 on a Linux development machine, Workstation 26.0.0, temporary VMs without a system or disk only; the host's own VMs were not touched.
+
+| Item | Result |
+|---|---|
+| Before the change | vmrest `shutdown` cut the power and reported success. After 10 minutes of running, `shutdown`, `off` and `suspend` stopped at the prompt `msg.tools.toolsImage` and never finished; `vmrun reset soft` and `stop soft` kept waiting. |
+| Panel API (new program, private vmrest) | After more than 11 minutes: shut down and restart answered `noTools` and the VM went on running; force off and suspend finished without a prompt, `tools.remindInstall = "TRUE"` was written to the `.vmx`, suspend left a `.vmss`, and the VM started again. |
+| Stuck VM | Made stuck by asking vmrest for a force off directly: `/prompt` named the prompt and was empty for a running VM; ending a protected VM without its name was refused; ending the process worked and the VM started again. |
+| Release | Ending a private vmrest (SIGTERM, SIGKILL) dropped the prompt and the VM exited by itself. The panel's "Release" button was not pressed on this machine: it restarts the system's `owohost-vmrest`. |
+| Shutdown script | A VM without Tools was suspended (11 minutes after power-on, about 5 s). |
+| Revert to snapshot | Reverting a running VM does not hang. |
+| Not verified | A VM with Tools (`checkToolsState` should say `running`), a real host shutdown, a Windows host, old Workstation without `vmcli`. |
+
+Found on the way: `vmrun checkToolsState` exits with 254 when the state is `unknown`; the panel goes by what it prints.

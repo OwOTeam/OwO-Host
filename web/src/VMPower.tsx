@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { call, manageError } from "./manageApi";
 import { failure } from "./failure";
 import { Icon } from "./Icon";
 import { t } from "./i18n";
+import { useCan } from "./session";
 import { useTier } from "./tiers";
 import { Outcome, type Report } from "./toast";
 
@@ -42,6 +44,7 @@ const errors: Record<string, string> = {
   stateConflict: t.powerState,
   confirmRequired: t.powerConfirm,
   unsupported: t.powerUnsupported,
+  noTools: t.powerNoTools,
   vmrestForbidden: t.opVmrestForbidden,
 };
 
@@ -64,10 +67,13 @@ export function usePower(
 ) {
   const [pending, setPending] = useState<Action | null>(null);
   const [typed, setTyped] = useState("");
+  /** The refused action, while the page offers other ways to do it. */
+  const [noTools, setNoTools] = useState<Action | null>(null);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<Report>({ text: "", failed: false });
   const dialog = useRef<HTMLDialogElement>(null);
   const standard = useTier("standard");
+  const mayManage = useCan("vms", "manage");
 
   async function run(action: Action, confirm = "") {
     setRunning(true);
@@ -86,6 +92,7 @@ export function usePower(
           ttl: action === "restart" ? 15000 : 60000,
         });
       } else {
+        if (result.error === "noTools") setNoTools(action);
         setMessage({
           text: labels[action] + " · " + (failure(result.error, errors, t.powerFailed)),
           failed: true,
@@ -106,9 +113,25 @@ export function usePower(
     dialog.current?.showModal();
   }
 
+  async function installTools() {
+    setNoTools(null);
+    setMessage({ text: t.maintTools + " · " + t.powerRunning, failed: false, busy: true });
+    const result = await call("POST", "/api/v1/vms/" + encodeURIComponent(vm.id) + "/maintenance", { action: "installTools" });
+    setMessage(
+      result.ok
+        ? { text: t.maintToolsDone, failed: false }
+        : { text: t.maintTools + " · " + manageError(result.error), failed: true },
+    );
+  }
+
   return {
     vm,
     running,
+    noTools,
+    setNoTools,
+    installTools,
+    canInstallTools: standard && mayManage,
+    canForceOff: standard,
     message,
     pending,
     typed,
@@ -178,49 +201,98 @@ export function RiskActions({ power, stale }: { power: Power; stale: boolean }) 
   );
 }
 
+/** Says why a shutdown or restart was refused without VMware Tools, and what works instead. */
+function NoToolsDialog({ power, action }: { power: Power; action: Action }) {
+  const { vm } = power;
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = "no-tools-" + vm.id;
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog ref={ref} className="confirm" aria-labelledby={titleId} onClose={() => power.setNoTools(null)}>
+      <h3 id={titleId}>
+        {labels[action]} · {vm.name}
+      </h3>
+      <p>{t.noToolsBody}</p>
+      <div className="buttons">
+        <button type="button" onClick={() => power.setNoTools(null)}>
+          {t.cancel}
+        </button>
+        {power.canForceOff && (
+          <button
+            type="button"
+            className="caution"
+            onClick={() => {
+              ref.current?.close();
+              power.choose("off");
+            }}
+          >
+            {labels.off}
+          </button>
+        )}
+        {power.canInstallTools && (
+          <button type="button" onClick={() => void power.installTools()}>
+            {t.maintTools}
+          </button>
+        )}
+        <a className="button primary" href={`/vms/${encodeURIComponent(vm.id)}/console`}>
+          {t.noToolsConsole}
+        </a>
+      </div>
+    </dialog>
+  );
+}
+
+/** The dialogs of one machine's power actions. */
 export function PowerDialog({ power }: { power: Power }) {
   const { vm, pending, typed } = power;
   const titleId = "confirm-" + vm.id;
   return (
-    <dialog
-      ref={power.dialog}
-      className="confirm"
-      aria-labelledby={titleId}
-      onClose={(event) => {
-        if (pending && event.currentTarget.returnValue === "yes")
-          void power.run(pending, typed);
-        event.currentTarget.returnValue = "";
-        power.setPending(null);
-      }}
-    >
-      <form method="dialog">
-        <h3 id={titleId}>
-          {pending && labels[pending]} · {vm.name}
-        </h3>
-        {vm.protected && <p className="notice">{t.protectedWarn}</p>}
-        <p>{pending === "off" ? t.confirmOff : t.confirmInterrupt}</p>
-        {vm.protected && (
-          <label>
-            {t.typeName} <strong>{vm.name}</strong>
-            <input
-              value={typed}
-              onChange={(e) => power.setTyped(e.target.value)}
-              autoComplete="off"
-            />
-          </label>
-        )}
-        <div className="buttons">
-          <button value="">{t.cancel}</button>
-          <button
-            className="danger"
-            value="yes"
-            disabled={vm.protected && typed !== vm.name}
-          >
-            {t.confirm}
-          </button>
-        </div>
-      </form>
-    </dialog>
+    <>
+      {power.noTools && <NoToolsDialog power={power} action={power.noTools} />}
+      <dialog
+        ref={power.dialog}
+        className="confirm"
+        aria-labelledby={titleId}
+        onClose={(event) => {
+          if (pending && event.currentTarget.returnValue === "yes")
+            void power.run(pending, typed);
+          event.currentTarget.returnValue = "";
+          power.setPending(null);
+        }}
+      >
+        <form method="dialog">
+          <h3 id={titleId}>
+            {pending && labels[pending]} · {vm.name}
+          </h3>
+          {vm.protected && <p className="notice">{t.protectedWarn}</p>}
+          <p>{pending === "off" ? t.confirmOff : t.confirmInterrupt}</p>
+          {vm.protected && (
+            <label>
+              {t.typeName} <strong>{vm.name}</strong>
+              <input
+                value={typed}
+                onChange={(e) => power.setTyped(e.target.value)}
+                autoComplete="off"
+              />
+            </label>
+          )}
+          <div className="buttons">
+            <button value="">{t.cancel}</button>
+            <button
+              className="danger"
+              value="yes"
+              disabled={vm.protected && typed !== vm.name}
+            >
+              {t.confirm}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
   );
 }
 

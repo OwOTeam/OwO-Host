@@ -63,6 +63,7 @@ var permissions = map[string]need{
 	// Choosing the folders is left out: it decides which files on the host become machines.
 	"GET /api/v1/places":                {access.VMs, access.View},
 	"POST /api/v1/vms/{id}/power":       {access.VMs, access.Operate},
+	"POST /api/v1/vms/{id}/release":     {access.VMs, access.Operate},
 	"GET /api/v1/vms/{id}/console":      {access.VMs, access.Operate},
 	"GET /api/v1/vms/{id}/console/ws":   {access.VMs, access.Operate},
 	"PUT /api/v1/vms/{id}/console/size": {access.VMs, access.Operate},

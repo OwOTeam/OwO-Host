@@ -22,6 +22,7 @@ import { VMDelete } from "./VMDelete";
 import { VMMaintain } from "./VMMaintain";
 import { VMHardware } from "./VMHardware";
 import { VMSnapshots } from "./VMSnapshots";
+import { VMStuck } from "./VMStuck";
 import { setPageTitle } from "./panelTitle";
 import { useTier } from "./tiers";
 import { PowerDialog, QuickAction, RiskActions, usePower, useTransition } from "./VMPower";
@@ -82,6 +83,7 @@ function Detail({
       </PageHeader>
       <code className="vm-path">{vm.path}</code>
       {vm.partial && <Notice>{t.partialRow}</Notice>}
+      {operable && <VMStuck key={vm.id} vm={vm} />}
       {manageable && vm.power === "poweredOff" && <StoppedConsoleMouse key={vm.id} vm={vm} />}
       <div className="vm-columns">
         <div>

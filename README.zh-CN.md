@@ -175,7 +175,7 @@ sudo owohostctl uninstall [-purge]  卸载；默认保留数据，-purge 连记�
 |---|---|
 | `owohost` | 面板，以虚拟机所属用户运行 |
 | `owohost-vmrest` | 以虚拟机所属用户运行 vmrest，只开 Unix 套接字 |
-| `owohost-guests` | 宿主机关机时，对仍在运行的虚拟机同时正常关机（需要 VMware Tools） |
+| `owohost-guests` | 宿主机关机时，对仍在运行的虚拟机同时正常关机；没有运行 VMware Tools 的改为挂起 |
 | `owohost-update.path` | 安装面板下载并验证过的更新，见[更新与回退](#更新与回退linux) |
 | `owohost-admin` | root 服务：核对登录密码，开启主机访问管理后还做那几页的操作，见下文 |
 
@@ -252,7 +252,7 @@ sudo owohostctl admin on     # off 只关掉这几项，不影响登录
 | 部署脚本提示缺少 npm | 当前终端找不到 npm；装好 Node.js，或把 npm 所在目录加进 `PATH` |
 | “内网 DNS”里的域名在设备上打不开 | 重新导入这台设备的 WireGuard 配置，或照“设置设备”里给出的 `DNS = …` 改一行。关掉浏览器的“安全 DNS”或安卓的“私人 DNS”。服务不在默认端口时，地址里要带端口：`http://git.home.arpa:3000` |
 | “内网 DNS”提示 53 端口被占用 | 提示里有程序名。停用它，或让它只监听其他地址 |
-| 宿主机关机时虚拟机没有正常关闭 | 客户机里需要运行 VMware Tools |
+| 宿主机关机后虚拟机是“已挂起” | 客户机里没有运行 VMware Tools，没法正常关机，所以挂起保住现场；装上 Tools 即可 |
 
 ---
 
@@ -528,10 +528,14 @@ $env:OWOHOST_VMREST_PASSWORD = "密码"
 | 操作 | 可用状态 | 说明 |
 |---|---|---|
 | 开机 | 已关机、已挂起 | 直接执行 |
-| 正常关机 | 运行中 | 需要 VMware Tools |
-| 重启 | 运行中 | 通过 `vmrun` 软重启，需要 VMware Tools |
+| 正常关机 | 运行中 | 需要 VMware Tools 正在运行 |
+| 重启 | 运行中 | 通过 `vmrun` 软重启，需要 VMware Tools 正在运行 |
 | 挂起 | 运行中 | |
 | 强制关机 | 运行中、已暂停 | 相当于断电，任何虚拟机都要二次确认 |
+
+客户机里没有运行 VMware Tools（没装，或系统还没启动完）时，面板不执行正常关机和重启，因为 VMware 会把关机变成直接断电。页面给出三个办法：在控制台里从系统内关机或重启、安装 VMware Tools、强制关机。定时任务遇到这种情况记为失败。强制关机和挂起前，面板会打开该虚拟机 `.vmx` 里的 `tools.remindInstall`，否则开机超过 10 分钟的虚拟机会停在 VMware 的一个提示上，关不掉也挂不起；以后在 Workstation 窗口里开机时会看到“请安装 Tools”。
+
+虚拟机卡在关机或挂起途中时（例如在别处发的关机），详情页会说明它在等哪个提示。提示没有办法代点。“释放”重启 vmrest，提示随之取消，虚拟机自己关完，其他虚拟机照常运行；仍然卡着时可以“结束虚拟机进程”（仅 Linux 宿主机）。释放需要面板管理 vmrest：Linux 服务安装即可，Windows 只在面板自己管理 vmrest 时可用。
 
 列表每行只放一个常用按钮；重启、挂起、强制关机在详情页的“高风险操作”里。点击后状态点显示“正在关机”等，直到下一轮采集看到真实状态。同一台虚拟机同时只执行一个操作。
 
@@ -727,7 +731,9 @@ owohost rollback                           换回更新前的程序
 | 页面“尚未配置 VMware 数据源” | 面板启动时没有用 `-source vmware`；装成服务的不会出现 |
 | 页面“vmrest 的 HTTPS 证书不受信任” | 让系统信任该证书，或让 vmrest 改用 HTTP |
 | 客户机 IP 显示“未报告” | 客户机里没有运行 VMware Tools |
-| 关机、重启失败 | 需要 VMware Tools；详情见 `owohostctl logs` |
+| 关机、重启提示“VMware Tools 没在运行” | 打开控制台在系统里操作，或装上 VMware Tools，或强制关机 |
+| 虚拟机卡在关机或挂起途中 | 打开它的详情页点“释放”，见[电源操作](#电源操作) |
+| 关机、重启失败 | 详情见 `owohostctl logs` |
 | 控制台提示客户机现在不能改分辨率 | 在客户机里安装 VMware Tools（Linux 桌面装 open-vm-tools-desktop）并重启。刚开机时稍等一会儿，页面会自动再试 |
 | Windows 11 启动时卡在徽标 | v0.16.0 之前用面板新建的虚拟机少一项时钟设置。关机后在它的 `.vmx` 里加上 `hpet0.present = "TRUE"` |
 | Windows 11 只能手动安装 | 这个镜像不是 64 位 Windows 11 安装镜像，例如是 Arm 版；请从微软下载 x64 的 ISO |

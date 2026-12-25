@@ -27,7 +27,20 @@ func TestMain(m *testing.M) {
 	if guest == "" && vmrun == "" {
 		os.Exit(m.Run())
 	}
+	// FAKE_CALLS names a file that collects what was asked of the stand-ins.
+	if calls := os.Getenv("FAKE_CALLS"); calls != "" {
+		note(calls, strings.Join(os.Args[1:], " "))
+	}
 	switch call := strings.Join(os.Args[1:], " "); call {
+	case "-T ws checkToolsState /x/Lab.vmx":
+		fmt.Println("vmware: a library warning")
+		fmt.Println(vmrun)
+		if vmrun != "running" {
+			os.Exit(254) // as vmrun does for "unknown"
+		}
+	case "-T ws list":
+		fmt.Printf("Total running VMs: 1\n%s\n", os.Getenv("FAKE_RUNNING"))
+	case "-T ws reset /x/Lab.vmx soft", "/x/Lab.vmx ConfigParams SetEntry tools.remindInstall TRUE":
 	case "/x/Lab.vmx MKS SetGuestResolution 1280 720":
 		if guest != "ready" {
 			os.Exit(127)
@@ -47,6 +60,15 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 	os.Exit(0)
+}
+
+func note(file, line string) {
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		os.Exit(4)
+	}
+	fmt.Fprintln(f, line)
+	f.Close()
 }
 
 // standIn puts copies of the test program where Workstation's programs would be.

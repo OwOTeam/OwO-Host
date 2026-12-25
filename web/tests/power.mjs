@@ -122,11 +122,62 @@ try {
   await confirm.click();
   await becomes("Atlas Linux", "已关机");
 
+  // Without VMware Tools a shutdown is refused, and the page offers what works instead.
+  const refuse = (route) => route.fulfill({ status: 409, json: { error: "noTools" } });
+  await page.route("**/power", refuse);
+  await row("Windows Studio").getByRole("button", { name: "正常关机" }).click();
+  await confirm.click();
+  await dialog.getByText("没法让系统正常关机").waitFor();
+  await dialog.getByRole("link", { name: "打开控制台" }).waitFor();
+  await dialog.getByRole("button", { name: "安装 VMware Tools" }).waitFor();
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await accessible();
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/notools-" + theme + ".png" });
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/notools-wide.png" });
+  await page.unroute("**/power", refuse);
+  await dialog.getByRole("button", { name: "强制关机" }).click();
+  await dialog.getByText("相当于直接断电").waitFor();
+  await confirm.click();
+  await becomes("Windows Studio", "已关机");
+
+  // A machine that waits for an answer nobody can give: release it, then end its process.
+  await row("Windows Studio").getByRole("button", { name: "开机" }).click();
+  await becomes("Windows Studio", "运行中");
+  const id = await page.evaluate(async () => (await (await fetch("/api/v1/inventory")).json()).vms.find((v) => v.name === "Windows Studio").id);
+  await page.route("**/prompt", (route) => route.fulfill({ json: { schemaVersion: 1, prompt: "msg.tools.toolsImage" } }));
+  const asked = [];
+  await page.route("**/release", (route) => {
+    asked.push(route.request().postDataJSON().action);
+    return route.fulfill({ status: 409, json: { error: "stillStuck" } });
+  });
+  await page.goto(base + "/vms/" + id);
+  const stuck = page.getByRole("alert").filter({ hasText: "卡在关机或挂起途中" });
+  await stuck.getByText("要不要提醒安装 VMware Tools").waitFor();
+  assert.equal(await stuck.getByRole("button", { name: "结束虚拟机进程" }).count(), 0);
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/stuck.png" });
+  await stuck.getByRole("button", { name: "释放" }).click();
+  await confirm.click();
+  await stuck.getByRole("button", { name: "结束虚拟机进程" }).click();
+  await dialog.getByText("相当于拔电源").waitFor();
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 320, height: 800 });
+    await accessible();
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await confirm.click();
+  await page.getByText("结束虚拟机进程 · 提示还在").first().waitFor();
+  assert.deepEqual(asked, ["release", "end"]);
+
   await page.locator(".user-menu summary").click();
   await page.getByRole("button", { name: "退出" }).click();
   await page.getByLabel("密码", { exact: true }).waitFor();
   console.log(
-    "Login, protected confirmation, power changes, logout and axe checks passed",
+    "Login, protected confirmation, power changes, missing Tools, stuck power off, logout and axe checks passed",
   );
 } finally {
   await browser.close();

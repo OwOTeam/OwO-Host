@@ -227,6 +227,8 @@
   "opRename": "Rename",
   "opUpgrade": "Upgrade hardware compatibility",
   "opInstallTools": "Install VMware Tools",
+  "opRelease": "Release stuck power off",
+  "opEndProcess": "End VM process",
   "opDefragment": "Defragment disks",
   "opShrink": "Compact disks",
   "opSetForward": "Set port forwarding",

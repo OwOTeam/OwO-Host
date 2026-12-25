@@ -23,8 +23,19 @@ func (c *Client) PowerState(ctx context.Context, id string) (string, string) {
 func (c *Client) Power(ctx context.Context, m inventory.Machine, action string) string {
 	ctx, cancel := context.WithTimeout(ctx, powerTimeout)
 	defer cancel()
-	if action == "restart" {
-		return c.restart(ctx, m.Path)
+	switch action {
+	case "shutdown", "restart":
+		// Without Tools VMware turns a shutdown into a power off, and a restart waits for ever.
+		if code := c.toolsRunning(ctx, m.Path); code != "" {
+			return code
+		}
+		if action == "restart" {
+			return c.restart(ctx, m.Path)
+		}
+	case "off", "suspend":
+		if c.toolsRunning(ctx, m.Path) != "" {
+			c.quietToolsHint(ctx, m.Path)
+		}
 	}
 	route := "/api/vms/" + url.PathEscape(m.ID) + "/power"
 	var state powerState
