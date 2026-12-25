@@ -34,7 +34,11 @@ func (testAccounts) Lookup(_ context.Context, name string) (auth.Account, error)
 }
 
 // testGate lets in the super users, as a fresh panel does.
-func testGate() *auth.Gate { return auth.NewGate(testAccounts{}, auth.SuperOnly) }
+func testGate() *auth.Gate {
+	g := auth.NewGate(testAccounts{}, auth.SuperOnly)
+	g.Refusal = 0
+	return g
+}
 
 // signIn is the login body for alice.
 const signIn = `{"user":"alice","password":"` + testPassword + `"}`

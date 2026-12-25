@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"owohost/internal/turns"
 )
 
 const (
@@ -21,6 +23,8 @@ const (
 	maxFailures  = 5
 	lockout      = time.Minute
 	maxPassword  = 512 // longer than any system accepts; refused before it reaches the system
+	// refusalTime is longer than a system needs to check a password.
+	refusalTime = time.Second
 )
 
 var (
@@ -75,15 +79,18 @@ type Gate struct {
 	verify Verifier
 	allow  func(Account) bool
 	now    func() time.Time
+	// Refusal is how long a refused password takes at least, whether or not the account exists: a
+	// quicker answer would tell. Tests set it to 0.
+	Refusal time.Duration
 
-	guess    sync.Mutex // one password check at a time, so guesses cannot run in parallel
+	guess    turns.Turns // one password check at a time for each origin, so its guesses cannot run in parallel
 	mu       sync.Mutex
 	sessions map[string]session
 	failed   map[string]attempts // by origin
 }
 
 func NewGate(v Verifier, allow func(Account) bool) *Gate {
-	return &Gate{verify: v, allow: allow, now: time.Now, sessions: map[string]session{}, failed: map[string]attempts{}}
+	return &Gate{verify: v, allow: allow, now: time.Now, Refusal: refusalTime, sessions: map[string]session{}, failed: map[string]attempts{}}
 }
 
 // origin is the client address sessions and failures belong to. This machine counts as one address,
@@ -99,12 +106,27 @@ func origin(client string) string {
 	return ip.Unmap().String()
 }
 
-// check verifies a password for client and counts failures; the caller holds g.guess.
+// check verifies a password for client and counts failures. Clients elsewhere do not wait for it.
 func (g *Gate) check(ctx context.Context, client, name, password string) (Account, error) {
 	client = origin(client)
+	done, err := g.guess.Take(ctx, client)
+	if err != nil {
+		return Account{}, errors.Join(ErrUnavailable, err)
+	}
+	defer done()
 	if err := g.locked(client); err != nil {
 		return Account{}, err
 	}
+	start := time.Now()
+	a, err := g.verified(ctx, client, name, password)
+	if errors.Is(err, ErrWrongPassword) {
+		time.Sleep(g.Refusal - time.Since(start))
+	}
+	return a, err
+}
+
+// verified asks the system and notes the outcome; the caller has the client's turn.
+func (g *Gate) verified(ctx context.Context, client, name, password string) (Account, error) {
 	var a Account
 	err := ErrWrongPassword
 	if name != "" && password != "" && len(password) <= maxPassword {
@@ -162,8 +184,6 @@ func (g *Gate) current(token string) (session, bool) {
 
 // Login checks the password and returns a new session token for an account that may use the panel.
 func (g *Gate) Login(ctx context.Context, client, name, password string) (string, Account, error) {
-	g.guess.Lock()
-	defer g.guess.Unlock()
 	a, err := g.check(ctx, client, name, password)
 	if err != nil {
 		return "", Account{}, err
@@ -212,8 +232,6 @@ func (g *Gate) Confirm(ctx context.Context, token, client, password string) erro
 	if !ok {
 		return ErrNoSession
 	}
-	g.guess.Lock()
-	defer g.guess.Unlock()
 	_, err := g.check(ctx, client, a.Name, password)
 	return err
 }

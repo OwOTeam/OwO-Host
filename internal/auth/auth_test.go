@@ -3,9 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -73,6 +75,13 @@ func newHost() *accounts {
 
 var ctx = context.Background()
 
+// newGate is a gate that refuses at once.
+func newGate(v Verifier, allow func(Account) bool) *Gate {
+	g := NewGate(v, allow)
+	g.Refusal = 0
+	return g
+}
+
 func valid(g *Gate, token string) bool {
 	_, ok := g.Owner(token)
 	return ok
@@ -80,7 +89,7 @@ func valid(g *Gate, token string) bool {
 
 func TestOnlyAllowedAccountsSignIn(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	token, a, err := g.Login(ctx, "10.0.0.2", "alice", "alice secret")
 	if err != nil || !a.Super || token == "" {
 		t.Fatalf("%v %+v", err, a)
@@ -102,7 +111,7 @@ func TestOnlyAllowedAccountsSignIn(t *testing.T) {
 
 func TestGuessesAreLockedOutPerClient(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
 	g.now = func() time.Time { return now }
 	for i := 0; i < maxFailures; i++ {
@@ -138,7 +147,7 @@ func TestGuessesAreLockedOutPerClient(t *testing.T) {
 
 func TestElevateAsksTheSignedInUser(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	token, _, _ := g.Login(ctx, "c", "alice", "alice secret")
 	if err := g.Elevate(ctx, token, "c", "root secret"); !errors.Is(err, ErrWrongPassword) || g.Elevated(token) {
 		t.Fatal("another user's password elevates:", err)
@@ -153,7 +162,7 @@ func TestElevateAsksTheSignedInUser(t *testing.T) {
 
 func TestRefreshEndsSessionsOfRemovedOrDemotedUsers(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	alice, _, _ := g.Login(ctx, "c", "alice", "alice secret")
 	root, _, _ := g.Login(ctx, "c", "root", "root secret")
 	h.down = true
@@ -176,7 +185,7 @@ func TestRefreshEndsSessionsOfRemovedOrDemotedUsers(t *testing.T) {
 
 func TestSessionsExpireAndLogoutAllEndsThem(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	now := time.Now()
 	g.now = func() time.Time { return now }
 	a, _, _ := g.Login(ctx, "c", "alice", "alice secret")
@@ -199,7 +208,7 @@ func TestSessionsExpireAndLogoutAllEndsThem(t *testing.T) {
 // A cookie seen by another service on the same host must not work from its address, and trying
 // it must not sign the real user out.
 func TestASessionBelongsToTheAddressThatSignedIn(t *testing.T) {
-	g := NewGate(newHost(), SuperOnly)
+	g := newGate(newHost(), SuperOnly)
 	token, _, _ := g.Login(ctx, "10.0.0.2", "alice", "alice secret")
 	if _, ok := g.Session(token, "10.0.0.3"); ok {
 		t.Fatal("the session works from another address")
@@ -225,7 +234,7 @@ func TestASessionBelongsToTheAddressThatSignedIn(t *testing.T) {
 // Signing in as oneself must not make room for more guesses at somebody else's password.
 func TestASuccessClearsOnlyTheSameAccountsFailures(t *testing.T) {
 	h := newHost()
-	g := NewGate(h, SuperOnly)
+	g := newGate(h, SuperOnly)
 	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
 	g.now = func() time.Time { return now }
 	guessed := 0
@@ -253,7 +262,7 @@ func TestASuccessClearsOnlyTheSameAccountsFailures(t *testing.T) {
 }
 
 func TestOldFailuresExpire(t *testing.T) {
-	g := NewGate(newHost(), SuperOnly)
+	g := newGate(newHost(), SuperOnly)
 	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
 	g.now = func() time.Time { return now }
 	for range 3 * maxFailures {
@@ -270,7 +279,7 @@ func TestOldFailuresExpire(t *testing.T) {
 }
 
 func TestALockoutIsReportedOnce(t *testing.T) {
-	g := NewGate(newHost(), SuperOnly)
+	g := newGate(newHost(), SuperOnly)
 	for range maxFailures {
 		g.Login(ctx, "10.0.0.9", "alice", "guess")
 	}
@@ -282,4 +291,49 @@ func TestALockoutIsReportedOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// checks is a host whose password checks take a while, less for a name it does not know.
+type checks struct{ *accounts }
+
+func (h checks) Verify(ctx context.Context, name, password string) (Account, error) {
+	if _, ok := h.users[name]; ok {
+		time.Sleep(300 * time.Millisecond)
+	}
+	return h.accounts.Verify(ctx, name, password)
+}
+
+// How long a refusal takes must not say whether the account exists, and must not hold up others.
+func TestRefusalsTakeTheSameTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHost()
+		h.set("carol", "") // locked
+		g := NewGate(checks{h}, SuperOnly)
+		for i, try := range [][2]string{{"alice", "guess"}, {"nobody", "guess"}, {"carol", "guess"}, {"alice", ""}, {"", "guess"}, {"nobody", strings.Repeat("x", maxPassword+1)}} {
+			start := time.Now()
+			_, _, err := g.Login(ctx, "10.0.0."+strconv.Itoa(i+1), try[0], try[1])
+			if took := time.Since(start); !errors.Is(err, ErrWrongPassword) || took != refusalTime {
+				t.Errorf("%.20q: %v after %v", try, err, took)
+			}
+		}
+		start := time.Now()
+		for i := range 2 { // the second waits for the first
+			go func() {
+				g.Login(ctx, "10.0.1.1", "nobody", "guess")
+				if took := time.Since(start); took != time.Duration(i+1)*refusalTime {
+					t.Errorf("guess %d of one address after %v", i+1, took)
+				}
+			}()
+			synctest.Wait()
+		}
+		if _, _, err := g.Login(ctx, "10.0.1.2", "alice", "alice secret"); err != nil || time.Since(start) != 300*time.Millisecond {
+			t.Errorf("the right password from another address: %v after %v", err, time.Since(start))
+		}
+		gone, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, _, err := g.Login(gone, "10.0.1.1", "alice", "alice secret"); !errors.Is(err, ErrUnavailable) {
+			t.Error(err)
+		}
+		time.Sleep(3 * refusalTime)
+	})
 }
