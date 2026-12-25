@@ -1,12 +1,15 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -298,6 +301,61 @@ func TestGroupsAsGoodAsRootAreOffLimits(t *testing.T) {
 			t.Errorf("offered for managing: %s", s)
 		}
 	}
+}
+
+// Wrong passwords slow the guesses at one account down and lock nobody out.
+func TestWrongPasswordsSlowOneAccountDown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, f := signIn(t)
+		a.Now = time.Now
+		f.fail["unix_chkpwd alice nonull"] = ""
+		verify := func(user string) (code int, took time.Duration) {
+			start := time.Now()
+			code, _ = call(t, a, "POST", "/v1/auth/verify", `{"user":"`+user+`","password":"x"}`)
+			return code, time.Since(start)
+		}
+		// The same for an account and for a name nobody has.
+		for _, user := range []string{"alice", "nobody"} {
+			for i := range 8 {
+				code, took := verify(user)
+				if want := time.Duration(max(0, min(1, i-maxGuesses+1))) * wrongPause; code != 401 || took != want {
+					t.Fatalf("%s, try %d: %d after %v, want %v", user, i+1, code, took, want)
+				}
+			}
+		}
+		if code, took := verify("bob"); code != 200 || took != 0 {
+			t.Fatalf("another account: %d after %v", code, took)
+		}
+
+		// Guesses sent together take turns, and hanging up does not end a turn sooner; the right
+		// password gets in when it is its turn.
+		start := time.Now()
+		ctx, hangUp := context.WithCancel(t.Context())
+		for range 2 {
+			go func() {
+				r := httptest.NewRequestWithContext(ctx, "POST", "/v1/auth/verify", strings.NewReader(`{"user":"alice","password":"x"}`))
+				a.Handler().ServeHTTP(httptest.NewRecorder(), r)
+			}()
+		}
+		synctest.Wait()
+		hangUp()
+		time.Sleep(time.Second)
+		f.mu.Lock()
+		delete(f.fail, "unix_chkpwd alice nonull")
+		f.mu.Unlock()
+		if code, _ := verify("alice"); code != 200 || time.Since(start) != wrongPause {
+			t.Fatalf("the right password: %d after %v", code, time.Since(start))
+		}
+		// It starts over after a right one, and after a minute without any.
+		f.fail["unix_chkpwd alice nonull"] = ""
+		if _, took := verify("alice"); took != 0 {
+			t.Fatalf("%v", took)
+		}
+		time.Sleep(guessPause)
+		if _, took := verify("nobody"); took != 0 || len(a.wrong) != 1 {
+			t.Fatalf("%v, %d names kept", took, len(a.wrong))
+		}
+	})
 }
 
 func TestOnlySignInWithoutAdminOn(t *testing.T) {

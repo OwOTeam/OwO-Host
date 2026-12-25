@@ -793,6 +793,7 @@ Linux 读 journald：严重级别、内核错误和全部错误分三次查询�
 |059|用宿主机的系统账户登录面板，删除单管理员密码|auth、admin-agent、httpapi、Login|登录、锁定、跨站、会话失效测试|
 |060|权限组与放行名单：按板块授权，成员是系统用户或用户组|auth、httpapi、Access|接口权限覆盖测试、越权测试、浏览器测试|
 |061|登录入口：入口路径以外一律 404|httpapi、ctl、Settings|入口与会话测试、升级测试|
+|085|猜密码很慢，也猜不出别的：每个账户一次只核对一个密码，错 5 次以后每次输错都要 2 秒，不锁定任何人|admin-agent、turns|`auth_test.go`：时间、不存在的名字、同时发来的多次猜测|
 |062|自定义监听端口，试用期内在新端口登录并保留才生效|httpapi、admin-agent、Listen|端口试用、超时退回与防火墙放行测试|
 
 ### USB 接入与移除（FR-058）
@@ -841,13 +842,13 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 |辅助服务调用 `unix_chkpwd <用户> nonull`，密码以 NUL 结尾从标准输入传入|采用。这是 pam_unix 自己用的程序，系统支持的哈希（yescrypt、SHA-512 crypt）都能核对，不需要第三方依赖。以 root 运行时可以核对任何用户|
 |Go 直接读 shadow 核对哈希|不采用。标准库没有 yescrypt（Debian 11、Ubuntu 22.04 起的默认），要引入第三方实现，还要自己跟上哈希算法的变化|
 
-两种做法都只看本地账户，不经过其他 PAM 模块（如 LDAP、faillock）；锁定、过期由辅助服务读 shadow 判断，失败次数由面板自己限制。Windows 上任何进程都能用 `LogonUserW`（网络登录类型）核对本机账户，所以面板直接调用，不需要辅助服务；是否管理员看 `NetUserGetInfo` 的权限级别，用户组来自 `NetUserGetLocalGroups`。微软账户和 Windows Hello PIN 还没有在 Windows 机器上验证。
+两种做法都只看本地账户，不经过其他 PAM 模块（如 LDAP、faillock）；锁定、过期由辅助服务读 shadow 判断，面板按来源地址限制失败次数，辅助服务按账户放慢（FR-085）。Windows 上任何进程都能用 `LogonUserW`（网络登录类型）核对本机账户，所以面板直接调用，不需要辅助服务；是否管理员看 `NetUserGetInfo` 的权限级别，用户组来自 `NetUserGetLocalGroups`。微软账户和 Windows Hello PIN 还没有在 Windows 机器上验证。
 
 **辅助服务分两档。** Linux 上 `owohost-admin` 现在一直运行：`-access auth` 只提供登录相关的三个操作；`owohostctl admin on` 改为 `-access full`，再加上主机访问管理的各页。`admin off` 不再停掉服务，只退回 `auth`。安装、`owohostctl upgrade` 和面板里的在线更新都会让它换上新程序。它没有运行时，登录页提示在宿主机上运行 `sudo owohostctl doctor`，体检会发现并修复。
 
 |接口（辅助服务）|用途|
 |---|---|
-|`POST /v1/auth/verify {"user","password"}`|核对密码，返回账户名、用户组和是否超级管理员；任何拒绝都是 401 `wrongPassword`，不透露用户是否存在|
+|`POST /v1/auth/verify {"user","password"}`|核对密码，返回账户名、用户组和是否超级管理员；任何拒绝都是 401 `wrongPassword`，不透露用户是否存在。同一个名字一次只核对一个，按先后来；错 5 次以后（最后一次过去一分钟，或输对一次，就重新计），每次输错都要 2 秒，对方中途断开也一样。知道密码的人轮到就能进，别的账户不用等。没有对应账户的名字同样放慢（最多记 4096 个，真实账户总会记）|
 |`GET /v1/auth/users/{name}`|不带密码地读一个账户，账户不在或已锁定时 404|
 |`GET /v1/auth/directory`|能登录的用户和他们所在的组，供访问控制页选择|
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -144,7 +145,10 @@ func (a *Agent) loginAccount(name string) (loginAccount, error) {
 	return list[i], nil
 }
 
-// verifyLogin checks a password. Every refusal looks the same, so it tells a guesser nothing.
+// verifyLogin checks a password. Every refusal looks the same, so it tells a guesser nothing. An
+// account is checked one password at a time, and after maxGuesses wrong ones each further wrong one
+// takes wrongPause. Nobody is locked out: whoever knows the password only waits for their turn, and
+// other accounts do not wait at all.
 func (a *Agent) verifyLogin(r *http.Request) (any, error) {
 	var body struct {
 		User     string `json:"user"`
@@ -156,14 +160,47 @@ func (a *Agent) verifyLogin(r *http.Request) (any, error) {
 	if !a.Run.Has("unix_chkpwd") {
 		return nil, hostadmin.Fail(http.StatusServiceUnavailable, "authUnavailable")
 	}
+	done, err := a.signIns.Take(r.Context(), body.User)
+	if err != nil {
+		return nil, hostadmin.Fail(http.StatusServiceUnavailable, "authUnavailable")
+	}
+	defer done()
+	start := time.Now()
 	acc, err := a.loginAccount(body.User)
 	if err != nil && hostadmin.AsError(err) == nil {
 		return nil, err
 	}
-	if err != nil || !a.rightPassword(r.Context(), acc.Name, body.Password) {
-		return nil, hostadmin.Fail(http.StatusUnauthorized, "wrongPassword")
+	// Checked to the end even if the caller hangs up, so that leaving early saves a guesser nothing.
+	if err == nil && a.rightPassword(context.WithoutCancel(r.Context()), acc.Name, body.Password) {
+		a.wrongMu.Lock()
+		delete(a.wrong, acc.Name)
+		a.wrongMu.Unlock()
+		return acc, nil
 	}
-	return acc, nil
+	if a.countWrong(body.User, err == nil) {
+		time.Sleep(wrongPause - time.Since(start))
+	}
+	return nil, hostadmin.Fail(http.StatusUnauthorized, "wrongPassword")
+}
+
+const (
+	wrongPause = 2 * time.Second
+	maxWrong   = 4096 // names remembered; real accounts always are
+	maxLogin   = 256  // no name on Linux is longer, so a longer one need not be remembered
+)
+
+// countWrong notes a wrong password for the name given and says whether to slow down. Names without
+// an account count too, or their quicker answers would tell them apart.
+func (a *Agent) countWrong(name string, exists bool) bool {
+	a.wrongMu.Lock()
+	defer a.wrongMu.Unlock()
+	now := a.Now()
+	maps.DeleteFunc(a.wrong, func(_ string, g guesses) bool { return !now.Before(g.until) })
+	g := a.wrong[name]
+	if exists || (len(name) <= maxLogin && len(a.wrong) < maxWrong) || g.count > 0 {
+		a.wrong[name] = guesses{g.count + 1, now.Add(guessPause)}
+	}
+	return g.count >= maxGuesses
 }
 
 // rightPassword asks unix_chkpwd. name is one from the passwd file.

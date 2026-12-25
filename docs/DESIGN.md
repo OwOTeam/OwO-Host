@@ -791,6 +791,7 @@ Plan in [PLAN.md](PLAN.md#usb-devices-and-host-account-sign-in).
 | 059 | Sign in with host OS accounts; remove single admin password | auth, admin-agent, httpapi, Login | Login, lockout, CSRF and session expiry tests |
 | 060 | Permission groups and allowlist: per-area access levels for system users or groups | auth, httpapi, Access | Route permission coverage, privilege escalation and browser tests |
 | 061 | Sign-in entry: 404 everywhere outside entry path | httpapi, ctl, Settings | Entry and session tests, upgrade tests |
+| 085 | Guessing a password is slow and tells nothing: each account is checked one password at a time, and after 5 wrong ones every further wrong one takes 2 seconds, without locking anyone out | admin-agent, turns | `auth_test.go`: timing, unknown names, guesses sent together |
 | 062 | Custom listen port: takes effect only after signing in on new port and confirming during trial | httpapi, admin-agent, Listen | Port trial, timeout revert and firewall allow tests |
 
 ### USB Plug and Unplug (FR-058)
@@ -839,13 +840,13 @@ The first two are super administrators with full panel rights who cannot be demo
 | Helper invokes `unix_chkpwd <user> nonull` with NUL-terminated password on stdin | Adopted. Standard helper used by `pam_unix`; supports all system hashes (`yescrypt`, SHA-512 crypt) with zero third-party deps and works for any user as root. |
 | Direct Go `/etc/shadow` hash check | Rejected. Standard library lacks `yescrypt` (default since Debian 11 / Ubuntu 22.04), requiring third-party crypto and ongoing hash tracking. |
 
-Both inspect local accounts only without passing through other PAM modules (LDAP, faillock); lock/expiry checks read shadow in the helper while the panel enforces rate limiting. On Windows any process can verify local accounts via `LogonUserW` (network logon) directly without a helper; admin status uses `NetUserGetInfo` privilege level and groups use `NetUserGetLocalGroups`. Microsoft accounts and Windows Hello PIN remain unverified on Windows hardware.
+Both inspect local accounts only without passing through other PAM modules (LDAP, faillock); lock/expiry checks read shadow in the helper while the panel limits attempts per address and the helper slows them per account (FR-085). On Windows any process can verify local accounts via `LogonUserW` (network logon) directly without a helper; admin status uses `NetUserGetInfo` privilege level and groups use `NetUserGetLocalGroups`. Microsoft accounts and Windows Hello PIN remain unverified on Windows hardware.
 
 **Two-tier helper service.** On Linux `owohost-admin` now always runs: `-access auth` exposes only the three auth routes; `owohostctl admin on` switches to `-access full` enabling host-access management. `admin off` reverts to `auth` instead of stopping the service. Install, `owohostctl upgrade` and in-panel updates all upgrade it. If unreachable, the sign-in page points to `sudo owohostctl doctor`, which detects and repairs it.
 
 | Helper endpoint | Purpose |
 |---|---|
-| `POST /v1/auth/verify {"user","password"}` | Verify password, returning username, groups and super-admin flag; every rejection returns 401 `wrongPassword` without leaking user existence |
+| `POST /v1/auth/verify {"user","password"}` | Verify password, returning username, groups and super-admin flag; every rejection returns 401 `wrongPassword` without leaking user existence. One check at a time per name, in order; after 5 wrong ones (forgotten a minute after the last, or with a right one) each wrong one takes 2 seconds, also when the caller hangs up. Whoever has the password gets in when it is their turn, and other accounts do not wait. Names without an account are slowed down alike (up to 4096 are remembered; real accounts always are) |
 | `GET /v1/auth/users/{name}` | Lookup account without password; returns 404 if missing or locked |
 | `GET /v1/auth/directory` | List sign-in-capable users and their groups for Access control page |
 

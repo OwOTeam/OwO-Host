@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"owohost/internal/hostadmin"
+	"owohost/internal/turns"
 )
 
 // Paths are the files the helper reads and writes; tests point them at a scratch directory.
@@ -164,6 +165,10 @@ type Agent struct {
 	mu       sync.Mutex         // one change at a time
 	guessed  map[string]guesses // wrong passwords for privileged accounts, by account; under mu
 
+	signIns turns.Turns // one password check at a time for an account
+	wrongMu sync.Mutex
+	wrong   map[string]guesses // wrong passwords at sign-in, by the name given; under wrongMu
+
 	packages    sync.Mutex      // one package job at a time, beside the other changes
 	packageWait time.Duration   // how long a request waits for its package job
 	stopping    context.Context // ends when the helper is asked to stop
@@ -171,7 +176,7 @@ type Agent struct {
 
 func New(paths Paths, run Runner, self string) *Agent {
 	a := &Agent{Paths: paths, Run: run, Self: self, Now: time.Now, firewall: nftables{}, services: defaultServices(), ask: askDNS, dnsWait: 3 * time.Second,
-		guessed: map[string]guesses{}, packageWait: 15 * time.Minute, stopping: context.Background()}
+		guessed: map[string]guesses{}, wrong: map[string]guesses{}, packageWait: 15 * time.Minute, stopping: context.Background()}
 	if runtime.GOOS == "windows" {
 		a.windows = true
 		a.firewall = windowsFirewall{}
