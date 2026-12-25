@@ -80,17 +80,25 @@ func TestUploadsCutOffByAStopAreRemoved(t *testing.T) {
 }
 
 // blocked is an upload whose sender waits: it brings first at once and the rest after release.
-func blocked(first string, release <-chan struct{}, rest string) (io.Reader, <-chan struct{}) {
-	r, w := io.Pipe()
-	arrived := make(chan struct{})
-	go func() {
-		io.WriteString(w, first)
-		close(arrived)
-		<-release
-		io.WriteString(w, rest)
-		w.Close()
-	}()
-	return r, arrived
+// arrived is closed when the store comes back for more, so first is counted by then.
+type blocked struct {
+	first, rest string
+	arrived     chan struct{}
+	release     <-chan struct{}
+	reads       int
+}
+
+func (b *blocked) Read(p []byte) (int, error) {
+	b.reads++
+	switch b.reads {
+	case 1:
+		return copy(p, b.first), nil
+	case 2:
+		close(b.arrived)
+		<-b.release
+		return copy(p, b.rest), nil
+	}
+	return 0, io.EOF
 }
 
 func TestUploadsAreLimitedInNumberAndSpace(t *testing.T) {
@@ -116,9 +124,9 @@ func TestUploadsAreLimitedInNumberAndSpace(t *testing.T) {
 	}
 	release, done := make(chan struct{}), make(chan error, maxUploads)
 	for i := range maxUploads {
-		r, arrived := blocked("1234", release, "567890")
+		r := &blocked{first: "1234", rest: "567890", arrived: make(chan struct{}), release: release}
 		go func() { done <- s.Upload(string(rune('p'+i))+".iso", r, 10, 100, room(1000)) }()
-		<-arrived
+		<-r.arrived
 		if i == 0 { // 6 bytes of it are still to come
 			if err := upload("b.iso", 10, room(15)); !errors.Is(err, ErrNoSpace) {
 				t.Fatal("room for a running upload was given away:", err)
