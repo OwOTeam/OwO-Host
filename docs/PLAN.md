@@ -432,4 +432,4 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 
 2026-12-25: M77 implemented; Go and browser tests passed on a Linux development machine, and pairing was tried in both directions with v0.20.0. Released with v0.21.0. Still to do on a real host: installing over the current version, signing in with sudo and SSH, real VMs, and Windows.
 
-2026-12-25: M78 is implemented; the Go and browser tests pass on a Linux development machine, and someone who did not write the fixes reviewed them twice, the last time without a new finding of medium or higher. Not released yet. Still to confirm on a real host: changing accounts and certificates, the firewall and the listening settings, and Windows.
+2026-12-25: M78 is implemented; the Go and browser tests pass on a Linux development machine, and someone who did not write the fixes reviewed them twice, the last time without a new finding of medium or higher. Released with v0.21.1. Still to confirm on a real host: changing accounts and certificates, the firewall and the listening settings, and Windows.
