@@ -34,7 +34,7 @@ import { Images } from "./Images";
 import { useManage } from "./manageApi";
 import { missing, useNeeds, VMwareReminder } from "./needs";
 import { NeedPage } from "./NeedViews";
-import { followLinks, go, useCurrentFirst, usePath, useRailLabels, useStartOfPage } from "./nav";
+import { followLinks, go, useCurrentFirst, usePath, useQuietScrollbar, useRailLabels, useStartOfPage } from "./nav";
 import { NewVM } from "./NewVM";
 import { Networks } from "./Networks";
 import { Overview } from "./Overview";
@@ -682,6 +682,7 @@ function App() {
   const nav = useRef<HTMLElement>(null);
   useCurrentFirst(nav, `${path} ${visible.length} ${shown}`);
   useRailLabels(nav, shown);
+  useQuietScrollbar(nav, shown);
   const { status: updates } = useUpdate();
   const { view: alertView } = useAlerts();
   const firing = alertView?.active ?? [];

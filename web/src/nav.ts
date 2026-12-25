@@ -87,6 +87,29 @@ export function useCurrentFirst(nav: RefObject<HTMLElement | null>, changed: str
 }
 
 /**
+ * Shows the navigation's scrollbar while it is used (moved over, scrolled or walked through by keyboard)
+ * and lets it fade a second later. Runs when `shown` changes, as the navigation comes and goes.
+ */
+export function useQuietScrollbar(nav: RefObject<HTMLElement | null>, shown: boolean) {
+  useEffect(() => {
+    const side = nav.current;
+    if (!side) return;
+    let rest = 0;
+    const wake = () => {
+      side.dataset.active = "";
+      clearTimeout(rest);
+      rest = window.setTimeout(() => delete side.dataset.active, 1000);
+    };
+    const events = ["scroll", "pointermove", "focusin"];
+    events.forEach((name) => side.addEventListener(name, wake, { passive: true }));
+    return () => {
+      clearTimeout(rest);
+      events.forEach((name) => side.removeEventListener(name, wake));
+    };
+  }, [nav, shown]);
+}
+
+/**
  * Keeps the names beside the icon rail level with their icons. The rail scrolls when the window is low,
  * which would clip anything inside it, so the names are fixed to the window and need to be told where to go.
  * Runs when `shown` changes, as the navigation comes and goes with the session.

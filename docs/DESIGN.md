@@ -1610,7 +1610,7 @@ NFR-07 Accessibility: body contrast ≥ 4.5:1; status never color-only; touch ta
 | Width | Navigation |
 |---|---|
 | ≥ 1024 px | 216 px left sidebar flush with top bar, group headings and labels, 32 px items; footer toggle collapses to 56 px icon rail and persists choice |
-| 650–1023 px | 56 px left icon rail; shows labels on hover/focus to the right, dividers between groups. In a low window the rail scrolls (also when collapsed at ≥ 1024 px); labels stay outside it, unclipped |
+| 650–1023 px | 56 px left icon rail; shows labels on hover/focus to the right, dividers between groups. In a low window the rail scrolls (also when collapsed at ≥ 1024 px, where the expand button stays at the foot); labels stay outside it, unclipped |
 | < 650 px | Brand in top bar, horizontally scrollable nav row right underneath, fixed height regardless of page length; active item scrolls first and trailing items display cleanly; breadcrumbs hidden |
 
 Overview metric cards and trend charts auto-flow by content width: ≥ ~240 px per metric card and ≥ ~384 px per chart, fitting as many per row as possible with the last row stretching evenly (metric count varies with GPUs, etc.).
@@ -1671,6 +1671,12 @@ Cards: single style with header row (title plus optional action or sample time) 
 Colour budget: selected items and normal states are neutral (`--pick`, `--muted`), one solid blue button per page (`--action`), orange for what needs attention, red for errors and deletion.
 
 Interface styles (FR-082): `data-interface` on `<html>` is `classic` or `glass`, stored as `owo-interface` in the browser and set by `public/theme.js` before the first paint. `style.css` is Classic; `glass.css` only gives the same variables other values and lets the shell float, every rule starting with `:root[data-interface="glass"]`. Page styles use variables only, so new pages work in both. Glass is for the sidebar, top bar, user menu and toasts; cards, tables, charts and modals stay solid. It turns solid with reduced transparency, forced colours, or `data-glass="off"`, which `appearance.ts` sets when scrolling drops frames.
+
+From 650px the Glass top bar and sidebar are both `fixed` to the window. With only one of them `sticky`, they come apart when the page bounces at its end.
+
+Scrollbars: 12px for the page, 8px for areas inside it, with a slimmer rounded thumb coloured by `--thumb`, no arrows and no groove. The standard properties `scrollbar-color` and `scrollbar-width` switch this design off, so only browsers without `::-webkit-scrollbar` get them; touch screens keep the system's own. The sidebar's thumb is transparent at rest: `useQuietScrollbar` shows it on scrolling, pointer movement and keyboard focus, and it fades one second later. Room for it stays free on both sides, so nothing moves. With increased contrast it is always visible.
+
+Buttons in the icon rail do not shrink when pressed: a `transform` would position the `fixed` name beside them relative to the button, the rail would overflow, and its scrollbars would push the button away from the pointer, losing the click.
 
 Surfaces in Classic: top bar, sidebar, cards and modals are all solid (no frosted glass, gradients or glow). Cards use 1 px borders with no shadows; shadows appear only on floating menus, modals, toasts and the sticky edit-apply bar. Increased-contrast mode darkens borders. Radii: 6 px controls, 8 px cards, 12 px modals.
 

@@ -94,6 +94,10 @@
   --fs-m: 1rem;
   --fs-l: 1.375rem;
   --fs-xl: 1.75rem;
+  /* Scrollbars: the page's own is wider than those inside it. */
+  --thumb: var(--line-strong);
+  --bar-page: 12px;
+  --bar-part: 8px;
   --side: 216px;
   /* Height of buttons and fields; touch screens get more. */
   --control: 36px;
@@ -115,6 +119,54 @@
     --control: 44px;
   }
 }
+/* Scrollbars: a slim rounded thumb, no arrows, no groove. The standard properties would switch the
+   detailed ones off, so only browsers without those get them; touch screens keep their own. */
+@property --thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: var(--bar-part);
+    height: var(--bar-part);
+  }
+  /* The page's own: browsers take it from body when body matches a rule. */
+  :is(html, body)::-webkit-scrollbar {
+    width: var(--bar-page);
+    height: var(--bar-page);
+    background: var(--bg);
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: none;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 40px;
+    min-height: 40px;
+    background: var(--thumb) padding-box;
+    border: 2px solid transparent;
+    border-radius: var(--pill);
+  }
+  :is(html, body)::-webkit-scrollbar-thumb {
+    border-width: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--text);
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--thumb) transparent;
+  }
+}
 :root[data-theme="light"] {
   color-scheme: light;
 }
@@ -132,7 +184,6 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  scrollbar-color: var(--line-strong) transparent;
   font: var(--fs)/1.57 var(--body);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -480,6 +531,24 @@ code {
   padding: var(--s3);
   background: var(--side-bg);
   border-right: 1px solid var(--line);
+  transition: --thumb 300ms var(--ease);
+}
+/* Its scrollbar shows only while the sidebar is in use; useQuietScrollbar sets the mark. */
+.side:not([data-active]) {
+  --thumb: transparent;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .side:not([data-active]) {
+    --thumb: var(--line-strong);
+  }
+}
+/* Room for the scrollbar on both sides, so nothing moves or looks off-centre when there is one. */
+@media (min-width: 650px) and (pointer: fine) {
+  .side {
+    padding-inline: calc(var(--s3) - var(--bar-part));
+    overflow-x: hidden;
+    scrollbar-gutter: stable both-edges;
+  }
 }
 .nav-group {
   display: flex;
@@ -1800,7 +1869,6 @@ main.login {
     align-items: center;
     gap: var(--s2);
     padding-inline: 0;
-    scrollbar-width: thin;
   }
   .rail .nav-group + .nav-group {
     padding-top: var(--s2);
@@ -1811,6 +1879,11 @@ main.login {
     width: 40px;
     padding: var(--s2);
     outline-offset: -3px; /* inside the icon, or the rail's edge cuts the focus ring */
+  }
+  /* A transform would tie the fixed name to its button: the rail then overflows, its scrollbars push
+     the button away from the pointer, and the click is lost. */
+  .rail :is(.side-toggle, .side-more):active:enabled {
+    transform: none;
   }
   .rail :is(.side a, .side-toggle, .side-more) span {
     /* Fixed, so the scrolling rail does not clip it; useRailLabels sets --label-y to the icon's middle.
@@ -1833,6 +1906,31 @@ main.login {
   }
   .rail :is(.side a, .side-toggle, .side-more):is(:hover, :focus-visible) span {
     opacity: 1;
+  }
+}
+/* The button that opens the rail again stays at its foot while the icons scroll. Its shadow is a ring in
+   the sidebar's colour, so no icon shows below it. */
+@media (min-width: 1024px) {
+  .rail .side {
+    padding-bottom: var(--s2);
+    scroll-padding-bottom: 60px; /* a focused icon stops above the button */
+  }
+  .rail .side-toggle {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    flex-shrink: 0;
+    background: var(--side-bg);
+    box-shadow: 0 0 0 var(--s2) var(--side-bg);
+  }
+  /* The ring only covers the icons; this takes the clicks there. */
+  .rail .side-toggle::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--s2)) 0;
+  }
+  .rail .side-toggle:hover:enabled {
+    background: linear-gradient(var(--hover), var(--hover)) var(--side-bg);
   }
 }
 

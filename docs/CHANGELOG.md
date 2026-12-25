@@ -2,6 +2,18 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Changed
+
+- Scrollbars are slim and rounded, without arrows or a groove, and darken under the pointer. The sidebar's shows only while you use the sidebar and fades about a second later. Touch screens keep the system's own.
+- With the sidebar collapsed, the expand button stays at the bottom while the icons scroll, so a low window no longer hides it.
+
+### Fixed
+
+- Glass: the logo and the top bar no longer move away from the sidebar when the page bounces at its top or bottom.
+- With the sidebar collapsed, a click near the edge of the expand button is no longer lost now and then. Classic had the same fault.
+
 ## v0.18.0 — 2026-12-25
 
 ### Added

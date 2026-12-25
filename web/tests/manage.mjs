@@ -545,7 +545,7 @@ try {
   await nat.getByRole("button", { name: "删除 tcp/8080" }).click();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
   await page.locator(".toasts").getByText("已删除。").waitFor();
-  assert.equal(await nat.getByText("192.168.80.21:81").count(), 0);
+  await nat.getByText("192.168.80.21:81").waitFor({ state: "detached" }); // the list is read again after the message
 
   // Settings: each disk has a folder; a folder off the disk is refused, a good one is kept.
   await page.goto(base + "/settings?part=vms");

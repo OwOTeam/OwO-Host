@@ -52,6 +52,33 @@ try {
   }), "the menu is on top");
   await page.keyboard.press("Escape");
 
+  // The bar and the sidebar are both fixed, so neither leaves the other when the page bounces at its
+  // end, and scrolling moves neither.
+  const frame = () => page.evaluate(() => [".top", ".side"].map((s) => {
+    const el = document.querySelector(s);
+    return { fixed: getComputedStyle(el).position, top: el.getBoundingClientRect().top };
+  }));
+  const still = await frame();
+  assert.deepEqual(still.map((f) => f.fixed), ["fixed", "fixed"]);
+  await page.setViewportSize({ width: 1440, height: 400 });
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  assert(await page.evaluate(() => scrollY > 0), "the page scrolls");
+  assert.deepEqual(await frame(), still);
+  await page.evaluate(() => scrollTo(0, 0));
+
+  // The sidebar's scrollbar shows while the sidebar is used and fades afterwards.
+  const thumb = (seen) => page.waitForFunction((want) => {
+    const alpha = getComputedStyle(document.querySelector(".side")).getPropertyValue("--thumb");
+    return want === !/^transparent$|, 0\)$|\/ 0\)$/.test(alpha.trim());
+  }, seen, { timeout: 3000 });
+  await page.mouse.move(800, 300);
+  await thumb(false);
+  await page.mouse.move(100, 200);
+  await page.mouse.move(100, 220);
+  await thumb(true);
+  await thumb(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // Where blurring is too slow, or the system wants none, the glass is solid.
   const glass = () => page.evaluate(() => {
     const style = getComputedStyle(document.querySelector(".top"), "::before");
@@ -74,6 +101,46 @@ try {
     return { beside: r.left >= el.getBoundingClientRect().right, whole: [r.left + 3, r.right - 3].every((x) => label.contains(document.elementFromPoint(x, r.top + r.height / 2))) };
   });
   assert.deepEqual(name, { beside: true, whole: true });
+
+  // Pressing the rail's button does not move it: a click near its edge counts, in both interfaces.
+  await page.setViewportSize({ width: 1440, height: 1300 });
+  for (const look of ["classic", "glass"]) {
+    await page.evaluate((l) => (document.documentElement.dataset.interface = l), look);
+    const toggle = page.locator(".side-toggle");
+    const at = await toggle.boundingBox();
+    await page.mouse.move(at.x + at.width - 6, at.y + at.height - 5);
+    await page.mouse.down();
+    await page.waitForTimeout(250);
+    const held = await toggle.boundingBox();
+    assert.deepEqual([held.x, held.y], [at.x, at.y], `${look}: the button stays under the pointer`);
+    await page.mouse.up();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true", `${look}: the sidebar opens`);
+    await toggle.click();
+  }
+
+  // In a low window the icons scroll and the button stays at the foot, with no icon behind it.
+  await page.setViewportSize({ width: 1440, height: 600 });
+  for (const look of ["classic", "glass"]) {
+    await page.evaluate((l) => (document.documentElement.dataset.interface = l), look);
+    const spots = await page.locator("#side-nav").evaluate((side) => {
+      const toggle = side.querySelector(".side-toggle");
+      return [0, 60, side.scrollHeight].map((to) => {
+        side.scrollTop = to;
+        const r = toggle.getBoundingClientRect();
+        const middle = r.left + r.width / 2;
+        return {
+          scrolls: side.scrollHeight > side.clientHeight,
+          top: Math.round(r.top),
+          inside: r.bottom <= innerHeight,
+          free: toggle.contains(document.elementFromPoint(middle, r.top + 4)) && !document.elementFromPoint(middle, r.bottom + 3)?.closest("#side-nav a"),
+        };
+      });
+    });
+    assert.deepEqual(spots.map(({ scrolls, inside, free }) => scrolls && inside && free), [true, true, true], `${look}: ${JSON.stringify(spots)}`);
+    assert.equal(new Set(spots.map(({ top }) => top)).size, 1, `${look}: the button does not scroll away: ${JSON.stringify(spots)}`);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/foot-${look}.png` });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // Groups fold and stay folded; the open page stays in view, and the icon rail shows every page.
   await page.getByRole("button", { name: "展开侧栏" }).click();

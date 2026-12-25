@@ -72,7 +72,8 @@
   background: var(--ambient) fixed, var(--bg);
 }
 
-/* Shell: the bar and the sidebar float, the page scrolls past behind them. */
+/* Shell: the bar and the sidebar float, the page scrolls past behind them. Both are fixed to the
+   window: a sticky bar would leave the sidebar behind when the page bounces at its end. */
 :root[data-interface="glass"] .top {
   top: var(--inset);
   height: var(--bar);
@@ -119,9 +120,38 @@
   }
   :root[data-interface="glass"] .rail {
     --side: 56px;
+    --foot: 52px;
+  }
+  /* Nothing can hide behind glass, so here the icons end above the button that opens the rail. */
+  :root[data-interface="glass"] .rail .side {
+    bottom: calc(var(--inset) + var(--foot));
+    border-radius: 0;
+    scroll-padding-bottom: 0;
+  }
+  :root[data-interface="glass"] .rail .side-toggle {
+    position: fixed;
+    bottom: calc(var(--inset) + var(--s2));
+    left: calc(var(--inset) + (var(--side) - 40px) / 2);
+    background: none;
+    box-shadow: none;
+  }
+  :root[data-interface="glass"] .rail .side-toggle:hover:enabled {
+    background: var(--hover);
+  }
+}
+@media (min-width: 1024px) and (pointer: coarse) {
+  :root[data-interface="glass"] .rail {
+    --foot: 60px;
   }
 }
 @media (min-width: 650px) {
+  :root[data-interface="glass"] .app {
+    padding-top: var(--head);
+  }
+  :root[data-interface="glass"] .top {
+    position: fixed;
+    inset: 0 0 auto;
+  }
   /* The brand belongs to the sidebar, which reaches to the top of the window. */
   :root[data-interface="glass"] .top:not(.locked) .brand-mark {
     position: absolute;
@@ -151,6 +181,9 @@
     background: none;
     border: 0;
     border-radius: 0 0 var(--large) var(--large);
+  }
+  :root[data-interface="glass"] .side::-webkit-scrollbar-track {
+    margin-bottom: var(--large);
   }
   :root[data-interface="glass"] .body:not(.locked) .stage {
     grid-column: 2;
