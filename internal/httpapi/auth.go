@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"owohost/internal/access"
 	"owohost/internal/auth"
+	"owohost/internal/connlimit"
 	"owohost/internal/entry"
 	"owohost/internal/journal"
 	"path"
@@ -58,6 +59,7 @@ func SecureHosts(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		token, client := sessionToken(r), clientAddress(r)
 		account, authenticated := gate.Session(token, client)
+		connlimit.Keep(r.Context(), authenticated)
 		if !authenticated && r.ContentLength != 0 {
 			http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyWait))
 		}

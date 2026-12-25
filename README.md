@@ -516,7 +516,7 @@ The listen address is `auto` by default: this host's LAN IPv4 address, network c
 - Without a certificate a self-signed one is generated, and the browser warns once. It is renewed by itself 30 days before it expires. To use your own, add `-tls-cert certificate -tls-key key` to the panel.
 - To use a domain name, add it to the allow list with `owohostctl config host add <domain>`, otherwise it is refused as an unknown host. The self-signed certificate is then made again with the new name and the same key: browsers warn once more, paired nodes stay connected.
 - Write requests are protected against cross-site requests; cookies carry HttpOnly and SameSite=Strict, plus Secure over HTTPS. Browsers send cookies to every port of the host, also to a VM's web page published there with port forwarding, so a session works only from the address that signed in. When your computer's address changes (another network, a VPN), sign in again.
-- The panel takes up to 512 connections, 64 from one address; a reverse proxy on another host counts as one address. Connections whose client no longer takes or sends anything are closed. Live figures, consoles, terminals, uploads and downloads may take as long as they need.
+- The panel takes up to 512 connections, 64 from one address; a reverse proxy on another host counts as one address. When it is full, a connection nobody has signed in on is given up, so a newcomer can still open the panel; people who are signed in are not affected. Connections whose client no longer takes or sends anything are closed. Live figures, consoles, terminals, uploads and downloads may take as long as they need.
 - The panel cannot be shown inside another web page, and its pages run only its own scripts.
 
 ### Power actions

@@ -10,6 +10,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Fixed
 
+- When the panel's connections are all taken, newcomers can still open it: of the connections nobody has signed in on, the address with the most gives one up. People who are signed in are not affected.
 - An SSH terminal that no longer responds does not keep others open that should close.
 
 ## v0.21.0 — 2026-12-25

@@ -329,6 +329,7 @@ func newServer(ctx context.Context, handler http.Handler, certificate func() *tl
 		Handler: connlimit.UsualStalls.Handler(handler), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
 		HTTP2:       &http.HTTP2Config{MaxConcurrentStreams: connlimit.Streams},
 		BaseContext: func(net.Listener) context.Context { return ctx },
+		ConnContext: connlimit.Remember,
 		TLSConfig: &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			if c := certificate(); c != nil {
 				return c, nil

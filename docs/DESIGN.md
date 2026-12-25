@@ -117,7 +117,7 @@ Sign in with host OS accounts, see [Host Account Sign-In](#host-account-sign-in-
 
 | Item | Rule |
 |---|---|
-| Number | 512 connections in all, 64 from one address; more are closed at once and noted in the log at most once a minute. Loopback counts only toward the 512. A proxy on another host counts as one address. An HTTP/2 connection carries up to 100 requests at the same time |
+| Number | 512 connections in all, 64 from one address and 256 from one IPv6 network (`/64`), since one machine can use any number of its addresses. When it is full, a newcomer still gets in: of the connections nobody has signed in on, the address with the most gives up its newest. An address that already holds as much as the others has its new connection closed at once. Connections someone signed in on are not given up, so no number of addresses throws out people at work; nor do they count against them when they open another. Every request decides anew whether it is signed in, so an account that was locked or removed does not go on holding places. Noted in the log at most once a minute. Loopback counts only toward the 512. A proxy on another host counts as one address. An HTTP/2 connection carries up to 100 requests at the same time |
 | Answers | Ends when the client takes nothing for 30 seconds: over HTTP/1.1 the connection, over HTTP/2 only the request that stalls, or the connection when it takes nothing at all |
 | Request bodies | End when nothing arrives for 60 seconds; without a session the whole body has 30 seconds |
 | Not limited | How long a request takes. Event streams, consoles and terminals may be silent, and downloads and uploads take as long as they need while something moves |

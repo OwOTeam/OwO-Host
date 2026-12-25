@@ -6,11 +6,14 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -344,12 +347,43 @@ func TestConnectionsAreLimited(t *testing.T) {
 			t.Fatal("loopback has no share of its own")
 		}
 	}
-	if open("127.0.0.1:1") != nil || open("192.168.1.6:1") != nil {
+	if open("127.0.0.1:1") != nil {
 		t.Fatal("the limit for all")
+	}
+	// Somebody new still gets in: the address with the most gives up its newest.
+	before := slices.Clone(counter.from[netip.MustParseAddr("192.168.1.5")])
+	if open("192.168.1.6:1") == nil || len(before) != 2 || !isClosed(before[1]) || isClosed(before[0]) || counter.open != 5 {
+		t.Fatal("a newcomer is kept out by the others")
+	}
+	if open("192.168.1.6:2") != nil {
+		t.Fatal("those who hold as much as the others get no more")
+	}
+	// An IPv6 network has a share of its own, however many addresses one machine uses.
+	counter.perNetwork, counter.total = 3, 100
+	for n := range 3 {
+		if open(fmt.Sprintf("[fd00::%d]:1", n+1)) == nil {
+			t.Fatal(n)
+		}
+	}
+	held := counter.open
+	if open("[fd00::9]:1") == nil || counter.open != held || counter.count(netip.MustParsePrefix("fd00::/64")) != 3 {
+		t.Fatal("one more address of the network takes the place of another")
+	}
+	if open("[fd00:0:0:1::1]:1") == nil || open("192.168.1.7:1") == nil || counter.open != held+2 {
+		t.Fatal("other networks have their own")
 	}
 	close(inner.conns)
 	if _, more := <-accepted; more {
 		t.Fatal("the listener's end is passed on")
+	}
+}
+
+func isClosed(c *conn) bool {
+	select {
+	case <-c.Conn.(*fakeConn).closed:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -420,4 +454,83 @@ func TestAHijackedConnectionStaysOpen(t *testing.T) {
 			t.Fatalf("%q %v", line, err)
 		}
 	}
+}
+
+// Whoever signed in keeps their connection, however many others come from however many addresses.
+func TestSignedInConnectionsAreNotGivenUp(t *testing.T) {
+	t.Parallel()
+	c := NewCounter(stall)
+	c.total, c.perNetwork = 20, 10
+	enter := func(from string) (*conn, bool) {
+		n := &conn{Conn: &fakeConn{from: from, closed: make(chan struct{})}, counter: c, from: netip.MustParseAddr(from)}
+		return n, c.enter(n)
+	}
+	var kept []*conn
+	for _, from := range []string{"192.168.1.5", "192.168.1.5", "192.168.1.5", "fd00::5", "fd00::5"} {
+		n, _ := enter(from)
+		n.kept.Store(true)
+		kept = append(kept, n)
+	}
+	for n := range 500 {
+		enter(fmt.Sprintf("192.168.%d.%d", 2+n/200, 1+n%200))
+		enter(fmt.Sprintf("fd00::a:%x", n))
+	}
+	for _, n := range kept {
+		if isClosed(n) {
+			t.Fatal("someone at work was thrown out")
+		}
+	}
+	if _, ok := enter("192.168.1.9"); !ok || c.open > 20 {
+		t.Fatal("a newcomer still gets in", c.open)
+	}
+	// Having connections at work is no reason to be refused another one.
+	if _, ok := enter("192.168.1.5"); !ok || c.open > 20 {
+		t.Fatal("someone at work gets no second page", c.open)
+	}
+	// With nothing to give up, a newcomer has to wait.
+	for _, list := range c.from {
+		for _, n := range list {
+			n.kept.Store(true)
+		}
+	}
+	if _, ok := enter("192.168.1.10"); ok {
+		t.Fatal("someone at work gave way")
+	}
+}
+
+func TestARequestFindsItsConnection(t *testing.T) {
+	t.Parallel()
+	for name, start := range map[string]func(*httptest.Server){
+		"plain":  (*httptest.Server).Start,
+		"TLS":    (*httptest.Server).StartTLS,
+		"HTTP/2": func(s *httptest.Server) { s.EnableHTTP2 = true; s.StartTLS() },
+	} {
+		counter := NewCounter(stall)
+		s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			Keep(r.Context(), r.URL.Path == "/in")
+		}))
+		s.Config.ConnContext = Remember
+		s.Listener = counter.Listen(s.Listener)
+		start(s)
+		// One connection, three requests: signed out, signed in, and signed out again.
+		for _, path := range []string{"/", "/in", "/"} {
+			res, err := s.Client().Get(s.URL + path)
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			res.Body.Close()
+			counter.mu.Lock()
+			if counter.open != 1 {
+				t.Error(name, "not the same connection:", counter.open)
+			}
+			for _, list := range counter.from {
+				if got := list[0].kept.Load(); got != (path == "/in") {
+					t.Error(name, path, got)
+				}
+			}
+			counter.mu.Unlock()
+		}
+		s.Close()
+	}
+	Keep(t.Context(), true) // a request from elsewhere, as in tests, has none
 }
