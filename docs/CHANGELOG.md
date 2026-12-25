@@ -8,7 +8,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 - Arranging the overview: put a card straight into a gap, between two cards of a row or between two rows. A line shows where it will go, so there is no need to swap first and sort afterwards.
 - Arranging the overview: a right-click lets go of the card in your hand. A new card is dropped, one from the page returns to its place, as with Esc.
-- Pairing with another panel takes two steps: it first shows the full fingerprint of the other panel's certificate, to compare with that panel's "Nodes" page, and asks for the pairing code once all of it is the same. The code goes only to the certificate you compared. Panels of earlier versions can still be paired in either direction, and existing pairings stay.
+- Pairing with another panel takes two steps: it first shows the full fingerprint of the other panel's certificate, to compare with that panel's "Nodes" page, and asks for the pairing code once all of it is the same. The code goes only to the certificate you compared. Panels of earlier versions can still be paired in either direction, and existing pairings stay. Scripts that call `POST /api/v1/peers` now have to send the compared `fingerprint` too; `POST /api/v1/peers/check` returns it.
 - A panel picked from the list that shows another certificate than it announced is not paired, and the page says what to do. The list takes only panels on the LAN.
 - Only super administrators can change the VM folders; other accounts can see them.
 - On Linux, an existing VM can be registered only if its `.vmx` file belongs to the user the panel runs as, and its folder to that user or root.

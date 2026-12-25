@@ -429,4 +429,4 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 
 2026-12-25: M76 implemented; Go tests and a browser test with two paired panels on one Linux development machine passed. Released with v0.20.0. Accepted on real hosts the same day. Not confirmed separately: a host with other network adapters, Windows.
 
-2026-12-25: M77 implemented; Go and browser tests passed on a Linux development machine, and pairing was tried in both directions with v0.20.0. Not released yet. Still to do on a real host: installing over the current version, signing in with sudo and SSH, real VMs, and Windows.
+2026-12-25: M77 implemented; Go and browser tests passed on a Linux development machine, and pairing was tried in both directions with v0.20.0. Released with v0.21.0. Still to do on a real host: installing over the current version, signing in with sudo and SSH, real VMs, and Windows.
