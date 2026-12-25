@@ -30,8 +30,19 @@ func (s *Service) Console(id string) (port int, password, code string) {
 	return port, password, ""
 }
 
+// ConsolePointer reports whether the machine has the mouse its console needs.
+func (s *Service) ConsolePointer(id string) bool {
+	m, ok := s.find(id)
+	if !ok {
+		return false
+	}
+	f, err := readVMX(m.Path)
+	return err == nil && f.ConsolePointer()
+}
+
 // consoleAddress gives a machine whose console is on a port that no other machine uses, and a
 // password; self is its id, "" for a new one. A port and password it already has stay as they are.
+// A console that had no password is being set up now, and gets its mouse as well.
 func (s *Service) consoleAddress(f *vmx.File, self string) string {
 	on, port, password := f.Console()
 	if !on {
@@ -49,11 +60,16 @@ func (s *Service) consoleAddress(f *vmx.File, self string) string {
 			return "noConsolePort"
 		}
 	}
-	if password == "" {
+	fresh := password == ""
+	if fresh {
 		// VNC authentication uses 8 characters at most; rand.Text is base32, 5 bits each.
 		password = rand.Text()[:8]
 	}
-	return writeCode(f.SetConsole(port, password))
+	err := f.SetConsole(port, password)
+	if err == nil && fresh {
+		err = f.SetConsolePointer()
+	}
+	return writeCode(err)
 }
 
 // consolePorts are the console ports of every machine but one. A .vmx that cannot be read uses none.

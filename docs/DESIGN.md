@@ -943,8 +943,19 @@ The panel connects to VNC, completes password auth, tells the browser "no authen
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/vms/{id}/console` | `{"enabled","running"}` so the page explains why console cannot open |
+| `GET /api/v1/vms/{id}/console` | `{"enabled","running","pointer"}` so the page explains why console cannot open |
 | `GET /api/v1/vms/{id}/console/ws` | WebSocket carrying raw VNC binary frames; returns 409 `consoleOff` / `notRunning` or 502 `unreachable` / `authFailed` |
+
+### Mouse
+
+VMware's VNC passes the mouse on only when both of the first two rules hold; the keyboard works regardless (verified on Workstation 26.0.0, see [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.md#console-mouse-2026-12-25)).
+
+| Item | Rules |
+|---|---|
+| Announcement | The page announces QEMU's "pointer type" pseudo-encoding (-257), which noVNC does not, and skips that message should it come (`consoleClient.ts`). |
+| Mouse device | A USB controller, `mouse.vusb.enable = "TRUE"` and `mouse.vusb.useBasicMouse = "FALSE"`. Written when the console is first set up (Edit page or Windows 11 wizard), with a USB 2.0 controller if there is none. Later edits leave them alone. |
+| Machines without them | The console page says so, and so does the details page of a stopped one; both offer "Add mouse settings" (the `consolePointer` change of `POST /api/v1/vms/{id}/config`: powered off, "Manage" permission, name required for a protected VM). |
+| Pointer shape | VMware sends an empty pointer when the guest gives no shape; the page shows a 7 × 7 dot instead. |
 
 ### Page
 

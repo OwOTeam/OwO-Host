@@ -40,6 +40,8 @@ type fakeConsole struct {
 
 type fakeConsoles map[string]fakeConsole
 
+func (f fakeConsoles) ConsolePointer(id string) bool { return id == "on" }
+
 func (f fakeConsoles) Console(id string) (int, string, string) {
 	c, ok := f[id]
 	if !ok {
@@ -124,10 +126,10 @@ func TestConsoleRelaysVNCForSignedInBrowsersOnly(t *testing.T) {
 		json.NewDecoder(res.Body).Decode(&out)
 		return res.StatusCode, out
 	}
-	if code, body := status("on"); code != 200 || body["enabled"] != true || body["running"] != true {
+	if code, body := status("on"); code != 200 || body["enabled"] != true || body["running"] != true || body["pointer"] != true {
 		t.Fatalf("%d %v", code, body)
 	}
-	if code, body := status("off"); code != 200 || body["enabled"] != false {
+	if code, body := status("off"); code != 200 || body["enabled"] != false || body["pointer"] != false {
 		t.Fatalf("%d %v", code, body)
 	}
 	if code, _ := status("missing"); code != 404 {

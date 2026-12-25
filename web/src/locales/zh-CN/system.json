@@ -96,7 +96,7 @@
   "optHint_accel3d": "需要客户机装有 VMware Tools。",
   "optHint_bootDelay": "留出按键进入固件设置的时间。",
   "optHint_enterSetup": "只生效一次，进入后 VMware 自动清除。",
-  "optHint_console": "在面板里操作这台虚拟机的画面，下次开机生效。",
+  "optHint_console": "在面板里操作这台虚拟机的画面。开启时一并设置鼠标，没有 USB 控制器会加上。下次开机生效。",
   "vmrestTitle": "vmrest 账号",
   "vmrestHint": "面板用这个账号连接本机的 vmrest，读取和控制虚拟机。保存在面板数据目录里，运行面板的系统用户能读到。",
   "vmrestHow": "设置方式",

@@ -23,6 +23,8 @@ import (
 // Consoles says where a machine's VNC console listens. Codes: notFound, consoleOff, unavailable.
 type Consoles interface {
 	Console(id string) (port int, password, code string)
+	// ConsolePointer reports whether the machine has the mouse the console needs.
+	ConsolePointer(id string) bool
 }
 
 // Console relays VMware's VNC console of a machine to the browser. The panel signs in to VNC
@@ -71,7 +73,8 @@ func RegisterConsole(mux *http.ServeMux, c *Console) {
 			c.fail(w, code)
 			return
 		}
-		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "enabled": code == "", "running": m.Power == "poweredOn"})
+		reply(w, http.StatusOK, map[string]any{"schemaVersion": 1, "enabled": code == "", "running": m.Power == "poweredOn",
+			"pointer": code == "" && c.Consoles.ConsolePointer(m.ID)})
 	})
 
 	// Following a window asks often and changes nothing that lasts, so the journal leaves it out.

@@ -47,6 +47,54 @@ func TestConsoleGetsAFreePortAndPassword(t *testing.T) {
 	}
 }
 
+func TestConsoleComesWithItsMouse(t *testing.T) {
+	s, d, root, _ := setup(t)
+	vmxPath := machineOnDisk(t, s, d, root)
+	ctx := context.Background()
+	option := func(slot, value string) {
+		t.Helper()
+		if code := apply(s, ctx, "a", "", []Change{{Op: "option", Slot: slot, Type: value}}); code != "" {
+			t.Fatal(code)
+		}
+	}
+	text := func() string {
+		b, err := os.ReadFile(vmxPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// Without a console there is nothing to add the mouse to.
+	if code := apply(s, ctx, "a", "", []Change{{Op: "consolePointer"}}); code != "invalidSpec" {
+		t.Fatal(code)
+	}
+	option("console", "on")
+	for _, line := range []string{`mouse.vusb.useBasicMouse = "FALSE"`, `mouse.vusb.enable = "TRUE"`, `usb.present = "TRUE"`, `ehci.present = "TRUE"`} {
+		if !strings.Contains(text(), line) {
+			t.Fatalf("a new console lacks %s:\n%s", line, text())
+		}
+	}
+	if !s.ConsolePointer("a") {
+		t.Fatal("the mouse is there")
+	}
+	// Taking the USB controller away later is the user's choice: other edits leave it alone.
+	option("usb", "off")
+	if s.ConsolePointer("a") || strings.Contains(text(), `usb.present = "TRUE"`) {
+		t.Fatalf("the controller came back:\n%s", text())
+	}
+	if code := apply(s, ctx, "a", "", []Change{{Op: "consolePointer"}}); code != "" {
+		t.Fatal(code)
+	}
+	if !s.ConsolePointer("a") {
+		t.Fatalf("the mouse was not added:\n%s", text())
+	}
+	// A controller that is there stays as it is.
+	option("usb", "3.1")
+	if !s.ConsolePointer("a") || !strings.Contains(text(), `usb_xhci.present = "TRUE"`) {
+		t.Fatalf("USB 3.1 changed:\n%s", text())
+	}
+}
+
 func TestConsoleSkipsPortsInUseOnTheHost(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

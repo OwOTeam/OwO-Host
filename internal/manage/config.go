@@ -31,7 +31,7 @@ type Config struct {
 
 // Change is one edit. Op: rename (Name), option (Slot: option id, Type: value), cpu, memory (Value),
 // addDisk (SizeGiB, Type: bus), nicModel (Slot, Type), nicVMnet (Slot, Name), nicMAC (Slot, Name), growDisk (Slot, SizeGiB), remove (Slot),
-// addCD (Image), setCD (Slot, Image), addNIC (Type), setNIC (Slot, Type).
+// addCD (Image), setCD (Slot, Image), addNIC (Type), setNIC (Slot, Type), consolePointer.
 type Change struct {
 	Op, Slot, Type, Image, Name string
 	Value, SizeGiB              int
@@ -279,6 +279,11 @@ func (s *Service) edit(f *vmx.File, vmxPath string, c Change, create, grow *[]di
 		err = f.SetCD(c.Slot, path)
 	case "addNIC":
 		_, err = f.AddNIC(c.Type)
+	case "consolePointer":
+		if on, _, _ := f.Console(); !on {
+			return "invalidSpec"
+		}
+		err = f.SetConsolePointer()
 	case "setNIC":
 		if !slices.ContainsFunc(h.NICs, func(n vmx.NIC) bool { return n.Slot == c.Slot }) {
 			return "invalidSpec"

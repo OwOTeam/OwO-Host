@@ -259,3 +259,16 @@ On test VMs, the same build and then the repaired programs:
 - **Windows 11 without Workstation**, installed by the panel's unattended setup: installing, signing in, rolling back, the firewall service with its folder permissions, rules with Chinese comments, a trial taken back, uninstalling. 49 of 54 Go test packages passed. The others hold tests that expect Linux, one that is too tight for a slow machine, and one where Windows reports a closed UDP port as unknown.
 
 Found and repaired: a scripted installation left the new panel stopped; on Windows the first installation could fail while the system scanned the program, `uninstall` could not delete itself, and `rollback` without an earlier version stopped the panel.
+
+## Console Mouse (2026-12-25)
+
+FR-063 on `ubuntu.owoserver.com`, Workstation 26.0.0, throwaway VMs booted from the Windows 11 ISO, without disk and network.
+
+| Item | Result |
+|---|---|
+| Before the change | The mouse reached neither Windows Setup nor an installed Windows 11 desktop without a USB controller; the keyboard did. |
+| Mouse device | With the pointer-type encoding announced: no USB controller, USB 2.0 and USB 3.1 with the ordinary mouse did nothing; USB 2.0 or 3.1 with `mouse.vusb.useBasicMouse = "FALSE"` worked. |
+| Announcement | Same VM, same settings: nothing without encoding -257, pointer and clicks with it. |
+| The fix | Passed: a VM configuration written by the new code, the built console page with noVNC, hover highlighted a button and a click opened a list in Windows Setup. The panel's relay, unchanged, was replaced by a plain pipe. |
+| Installed desktop | Passed, tried by the owner with the installed panel: a Windows 11 test VM without VMware Tools got the settings from its details page, and the mouse worked in the console. |
+| Not tried | Linux guests, guests with VMware Tools, a Windows host. |

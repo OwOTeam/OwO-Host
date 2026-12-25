@@ -52,7 +52,7 @@ func TestCreateWindows11Unattended(t *testing.T) {
 	if len(h.CDs) != 2 || !strings.HasSuffix(h.CDs[0].Image, "win11.iso") || h.CDs[1].Image != answerDisc {
 		t.Fatalf("drives: %+v", h.CDs)
 	}
-	if o := f.OptionValues(); o["secureBoot"] != "on" || o["console"] != "on" || h.Firmware != "efi" || h.Disks[0].Slot != "nvme0:0" {
+	if o := f.OptionValues(); !f.ConsolePointer() || o["secureBoot"] != "on" || o["console"] != "on" || h.Firmware != "efi" || h.Disks[0].Slot != "nvme0:0" {
 		t.Fatalf("%v %+v", o, h)
 	}
 	if v, _ := f.Get("hpet0.present"); v != "TRUE" {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type RFB from "@novnc/novnc";
+import { ConsoleMouse } from "./ConsoleMouse";
 import { fmt, t } from "./i18n";
 import { useInventory } from "./Inventory";
 import { setPageTitle } from "./panelTitle";
@@ -10,16 +11,18 @@ import "./console.css";
 /** checking and connecting lead to connected; the rest say why there is no picture. */
 type Phase = "checking" | "connecting" | "connected" | "off" | "stopped" | "failed" | "lost";
 
-/** Whether the console can be opened now, as the panel sees it. */
-async function readiness(id: string): Promise<"ready" | "off" | "stopped" | "failed"> {
+/** Whether the console can be opened now, and whether the machine lacks the mouse for it. */
+async function readiness(id: string): Promise<{ state: "ready" | "off" | "stopped" | "failed"; noMouse: boolean }> {
+  const failed = { state: "failed", noMouse: false } as const;
   try {
     const response = await fetch(`/api/v1/vms/${encodeURIComponent(id)}/console`);
-    if (!response.ok) return "failed";
-    const status: { schemaVersion: number; enabled: boolean; running: boolean } = await response.json();
-    if (status.schemaVersion !== 1) return "failed";
-    return !status.enabled ? "off" : !status.running ? "stopped" : "ready";
+    if (!response.ok) return failed;
+    const status: { schemaVersion: number; enabled: boolean; running: boolean; pointer: boolean } = await response.json();
+    if (status.schemaVersion !== 1) return failed;
+    const state = !status.enabled ? "off" : !status.running ? "stopped" : "ready";
+    return { state, noMouse: status.enabled && !status.pointer };
   } catch {
-    return "failed";
+    return failed;
   }
 }
 
@@ -41,7 +44,8 @@ const notices: Partial<Record<Phase, string>> = {
 
 export function VMConsole({ id }: { id: string }) {
   const { snapshot } = useInventory();
-  const name = snapshot?.vms.find((v) => v.id === id)?.name;
+  const vm = snapshot?.vms.find((v) => v.id === id);
+  const name = vm?.name;
   const stage = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const client = useRef<RFB | null>(null);
@@ -49,6 +53,7 @@ export function VMConsole({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0);
   const [fit, setFit] = useState(true);
   const [full, setFull] = useState(false);
+  const [noMouse, setNoMouse] = useState(false);
 
   useEffect(() => {
     setPageTitle(name ? fmt(t.consoleTitle, { name }) : t.console);
@@ -59,21 +64,23 @@ export function VMConsole({ id }: { id: string }) {
     let rfb: RFB | null = null;
     void (async () => {
       setPhase("checking");
-      const ready = await readiness(id);
+      const { state, noMouse } = await readiness(id);
       if (!active) return;
-      if (ready !== "ready") {
-        setPhase(ready);
+      setNoMouse(noMouse);
+      if (state !== "ready") {
+        setPhase(state);
         return;
       }
       setPhase("connecting");
       // noVNC is only needed here, so it loads with this page.
-      const { default: Client } = await import("@novnc/novnc");
+      const { default: Client } = await import("./consoleClient");
       if (!active || !screen.current) return;
       const url = new URL(`/api/v1/vms/${encodeURIComponent(id)}/console/ws`, location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       rfb = new Client(screen.current, url.href);
       rfb.background = "transparent";
       rfb.scaleViewport = fit;
+      rfb.showDotCursor = true;
       let connected = false;
       rfb.addEventListener("connect", () => {
         connected = true;
@@ -83,7 +90,9 @@ export function VMConsole({ id }: { id: string }) {
         if (!active) return;
         // The relay cannot say why it ended, so ask the panel what changed.
         const now = await readiness(id);
-        if (active) setPhase(now !== "ready" ? now : connected ? "lost" : "failed");
+        if (!active) return;
+        setNoMouse(now.noMouse);
+        setPhase(now.state !== "ready" ? now.state : connected ? "lost" : "failed");
       });
       client.current = rfb;
     })();
@@ -137,6 +146,7 @@ export function VMConsole({ id }: { id: string }) {
         </div>
       </div>
       {notice ? <Notice>{notice}</Notice> : <p className="console-hint">{t.consoleKeys}</p>}
+      {vm && noMouse && (live || phase === "stopped") && <ConsoleMouse vm={vm} onAdded={() => setNoMouse(false)} />}
       {live && size.message && <Notice role="status">{size.message}</Notice>}
       <div className="console-stage" ref={stage}>
         <div className="console-screen" ref={screen} role="application" aria-label={t.consoleScreen} />

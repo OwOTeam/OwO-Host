@@ -1,6 +1,7 @@
 // The VM console page against a private mock and panel. The panel's VNC relay needs a running VMware
 // machine, so the console status and the WebSocket are faked in the browser: a small VNC server that
-// offers no authentication, as the relay does, draws a red screen and records the keys it gets.
+// offers no authentication, as the relay does, draws a red screen and records the keys it gets and the
+// encodings the page announces.
 // Needs bin/owohost and bin/mock-vmrest.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -29,8 +30,8 @@ const servers = [
 const base = "http://127.0.0.1:8822";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
-/** A VNC server after the relay's greeting: no password, one red 64×48 screen, keys recorded. */
-function fakeVNC(ws, keys) {
+/** A VNC server after the relay's greeting: no password, one red 64×48 screen, keys and encodings recorded. */
+function fakeVNC(ws, keys, encodings) {
   const [width, height] = [64, 48];
   let stage = "version";
   let pending = Buffer.alloc(0);
@@ -61,17 +62,21 @@ function fakeVNC(ws, keys) {
         const type = pending[0];
         const size = { 0: 20, 3: 10, 4: 8, 5: 6 }[type] ?? (type === 2 && pending.length >= 4 ? 4 + 4 * pending.readUInt16BE(2) : type === 6 && pending.length >= 8 ? 8 + pending.readUInt32BE(4) : 0);
         if (!size || pending.length < size) break;
+        if (type === 2) for (let i = 4; i < size; i += 4) encodings.push(pending.readInt32BE(i));
         if (type === 4) keys.push({ down: pending[1] === 1, keysym: pending.readUInt32BE(4) });
         if (type === 3 && !drawn) {
           drawn = true;
-          // Raw pixels in the format noVNC asked for: red in the lowest byte.
-          const head = Buffer.alloc(16);
-          head.writeUInt16BE(1, 2);
-          head.writeUInt16BE(width, 8);
-          head.writeUInt16BE(height, 10);
+          // A "pointer type" message, which carries nothing, then raw pixels in the format noVNC asked
+          // for: red in the lowest byte.
+          const update = Buffer.from([0, 0, 0, 2]);
+          const pointer = Buffer.alloc(12);
+          pointer.writeInt32BE(-257, 8);
+          const head = Buffer.alloc(12);
+          head.writeUInt16BE(width, 4);
+          head.writeUInt16BE(height, 6);
           const pixels = Buffer.alloc(width * height * 4);
           for (let i = 0; i < pixels.length; i += 4) pixels[i] = 255;
-          ws.send(Buffer.concat([head, pixels]));
+          ws.send(Buffer.concat([update, pointer, head, pixels]));
         }
         pending = pending.subarray(size);
       } else break;
@@ -135,15 +140,16 @@ try {
   await page.getByText("连不上控制台").waitFor();
   assert.equal(await page.title().then((title) => title.startsWith("Atlas Linux · 控制台")), true);
 
-  let status = { schemaVersion: 1, enabled: false, running: true };
+  let status = { schemaVersion: 1, enabled: false, running: true, pointer: false };
   await page.route("**/api/v1/vms/vm-01/console", (route) => route.fulfill({ json: status }));
   const keys = [];
+  const encodings = [];
   let socket = null;
   let sockets = 0;
   await page.routeWebSocket("**/api/v1/vms/vm-01/console/ws", (ws) => {
     sockets++;
     socket = ws;
-    fakeVNC(ws, keys);
+    fakeVNC(ws, keys, encodings);
   });
   // noVNC checks that the socket has send() on its own prototype; Playwright's stand-in inherits it.
   await page.evaluate(() => {
@@ -167,6 +173,11 @@ try {
   await page.getByRole("button", { name: "重新连接" }).click();
   await page.locator(".console-bar .pill.on", { hasText: "已连接" }).waitFor();
   await page.getByText("点一下画面再操作").waitFor();
+  // The machine lacks the mouse; while it runs there is nothing to press.
+  const missing = page.getByText("缺少网页控制台需要的鼠标设置");
+  const add = page.getByRole("button", { name: "补上鼠标设置" });
+  await missing.waitFor();
+  assert.equal(await add.count(), 0);
   const canvas = page.locator(".console-screen canvas");
   await page.waitForFunction(() => {
     const c = document.querySelector(".console-screen canvas");
@@ -174,6 +185,10 @@ try {
     const [r, g, b] = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
     return r === 255 && g === 0 && b === 0;
   });
+  // VMware passes the mouse on only with this announced, and the pointer stays visible when the
+  // server sends no shape for it.
+  assert(encodings.includes(-257), "pointer type announced: " + encodings);
+  assert((await canvas.evaluate((c) => c.style.cursor)).startsWith("url("), "a dot for the pointer");
   const box = await canvas.boundingBox();
   assert(box.width > 300, "the picture is scaled to the window: " + box.width);
   await canvas.click();
@@ -241,7 +256,27 @@ try {
   assert.equal(await pill.innerText(), "已断开");
   assert.equal(await page.locator(".console-screen canvas").count(), 0);
   await accessible("console stopped");
-  console.log("Console page: entry points, states, picture, keys, scaling, resolution and accessibility ok");
+
+  // A stopped machine without the mouse: its details page offers to add it, as the console is out of reach.
+  let lacks = true;
+  const posted = [];
+  await page.route("**/api/v1/vms/vm-02/console", (route) =>
+    route.fulfill({ json: { schemaVersion: 1, enabled: true, running: false, pointer: !lacks } }));
+  await page.route("**/api/v1/vms/vm-02/config", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted.push(route.request().postDataJSON());
+    lacks = false;
+    return route.fulfill({ json: { result: "ok" } });
+  });
+  await page.goto(base + "/vms/vm-02");
+  await missing.waitFor();
+  await accessible("details without the mouse");
+  await add.click();
+  await page.getByRole("dialog").getByRole("button", { name: "补上鼠标设置" }).click();
+  await page.getByText("鼠标设置已补上").waitFor();
+  await missing.waitFor({ state: "detached" });
+  assert.deepEqual(posted, [{ confirm: "", changes: [{ op: "consolePointer" }] }]);
+  console.log("Console page: entry points, states, picture, keys, pointer, mouse settings, scaling, resolution and accessibility ok");
 } finally {
   await browser.close();
   for (const server of servers) server.kill();

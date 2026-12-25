@@ -96,7 +96,7 @@
   "optHint_accel3d": "Needs VMware Tools in the guest.",
   "optHint_bootDelay": "Leaves time to press a key and enter firmware setup.",
   "optHint_enterSetup": "Applies once; VMware clears it after you enter.",
-  "optHint_console": "Control this VM's screen in the panel; takes effect at the next power-on.",
+  "optHint_console": "Control this VM's screen in the panel. Turning it on also sets up the mouse, adding a USB controller if there is none. Takes effect at the next power-on.",
   "vmrestTitle": "vmrest account",
   "vmrestHint": "The panel uses this account to connect to the local vmrest and read and control VMs. It is stored in the panel's data directory, readable by the system user that runs the panel.",
   "vmrestHow": "Method",

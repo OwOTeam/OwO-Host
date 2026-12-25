@@ -469,7 +469,7 @@ try {
   await page.getByLabel("安全启动").selectOption("on");
   await page.getByLabel("嵌套虚拟化（VT-x / AMD-V）").selectOption("on");
   await page.getByLabel("网页控制台").selectOption("on");
-  await page.getByText("在面板里操作这台虚拟机的画面，下次开机生效。").waitFor();
+  await page.getByText("在面板里操作这台虚拟机的画面。开启时一并设置鼠标，没有 USB 控制器会加上。下次开机生效。").waitFor();
   // A fixed MAC outside VMware's range blocks applying until it is fixed or cleared.
   await page.getByLabel("MAC 地址").fill("00:0c:29:00:00:01");
   assert(await page.getByRole("button", { name: "应用更改" }).isDisabled());

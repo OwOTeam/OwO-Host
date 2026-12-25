@@ -156,6 +156,29 @@ func (f *File) SetConsole(port int, password string) error {
 	return f.Set(vncPort, strconv.Itoa(port))
 }
 
+// VMware's VNC passes the mouse on only to a USB pointing device that reports where it is. The
+// ordinary USB mouse reports movements, and without a USB controller there is only a PS/2 one.
+const (
+	usbMouse      = "mouse.vusb.enable"
+	usbBasicMouse = "mouse.vusb.useBasicMouse"
+)
+
+// ConsolePointer reports whether the mouse works in the web console without help from the guest.
+func (f *File) ConsolePointer() bool {
+	basic, _ := f.Get(usbBasicMouse)
+	return strings.EqualFold(basic, "FALSE") && f.OptionValues()["usb"] != "off"
+}
+
+// SetConsolePointer gives the machine that mouse, with a USB 2.0 controller if it has none.
+func (f *File) SetConsolePointer() error {
+	if f.OptionValues()["usb"] == "off" {
+		if err := f.SetOption("usb", "2.0"); err != nil {
+			return err
+		}
+	}
+	return errors.Join(f.Set(usbMouse, "TRUE"), f.Set(usbBasicMouse, "FALSE"))
+}
+
 // OptionValues reads every option's current value; a value outside the list is shown as it is.
 func (f *File) OptionValues() map[string]string {
 	out := map[string]string{}

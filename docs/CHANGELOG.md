@@ -2,6 +2,18 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Changed
+
+- Turning on "Web console" also sets up the mouse the console needs, adding a USB 2.0 controller if the VM has none.
+- A VM whose console was set up earlier says that it lacks these settings; while it is off, "Add mouse settings" on its console or details page adds them.
+- The console shows a dot where the guest gives no pointer shape, so the pointer no longer vanishes over the picture.
+
+### Fixed
+
+- The mouse now works in the web console. Update the panel and give existing VMs the mouse settings; the keyboard was not affected.
+
 ## v0.21.1 — 2026-12-25
 
 ### Changed

@@ -945,8 +945,19 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 
 |接口|作用|
 |---|---|
-|`GET /api/v1/vms/{id}/console`|`{"enabled","running"}`，页面据此说明为什么打不开|
+|`GET /api/v1/vms/{id}/console`|`{"enabled","running","pointer"}`，页面据此说明为什么打不开|
 |`GET /api/v1/vms/{id}/console/ws`|WebSocket，二进制帧是 VNC 数据。打不开时回 409 `consoleOff`、`notRunning`，或 502 `unreachable`、`authFailed`|
+
+### 鼠标
+
+VMware 的 VNC 只在下面两条都满足时才传鼠标，键盘不受影响（Workstation 26.0.0 实测，见 [WORKSTATION-VALIDATION.md](WORKSTATION-VALIDATION.zh-CN.md#控制台鼠标2026-12-25)）。
+
+|项目|规则|
+|---|---|
+|页面声明|页面声明 QEMU 的“指针类型”伪编码（-257），noVNC 自己不声明；真收到这条消息时跳过（`consoleClient.ts`）|
+|鼠标设备|USB 控制器、`mouse.vusb.enable = "TRUE"`、`mouse.vusb.useBasicMouse = "FALSE"`。控制台第一次设置时写入（编辑页或 Windows 11 向导），没有控制器就加 USB 2.0；之后的编辑不再改它们|
+|缺设置的虚拟机|控制台页会说明，关机的虚拟机在详情页也会说明；两处都能“补上鼠标设置”（`POST /api/v1/vms/{id}/config` 的 `consolePointer` 改动：要关机、“管理”权限，受保护的虚拟机要输名称）|
+|指针图案|客户机不给图案时 VMware 发来全透明的指针，页面改为显示 7 × 7 的圆点|
 
 ### 页面
 
