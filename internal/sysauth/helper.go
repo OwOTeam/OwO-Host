@@ -42,9 +42,13 @@ func answer(status int, data []byte, err error, refused error) (auth.Account, er
 	case status != http.StatusOK:
 		return a, errors.Join(auth.ErrUnavailable, errors.New(string(data)))
 	}
-	if err := json.Unmarshal(data, &a); err != nil || a.Name == "" {
+	var mark struct {
+		Mark string `json:"mark"` // missing from an older helper
+	}
+	if err := errors.Join(json.Unmarshal(data, &a), json.Unmarshal(data, &mark)); err != nil || a.Name == "" {
 		return auth.Account{}, errors.Join(auth.ErrUnavailable, err)
 	}
+	a.Mark = mark.Mark
 	return a, nil
 }
 

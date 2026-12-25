@@ -19,7 +19,7 @@ import (
 const (
 	SessionTTL   = 12 * time.Hour
 	ElevatedTTL  = 5 * time.Minute
-	RecheckEvery = 15 * time.Second // how soon a removed or locked account loses its sessions
+	RecheckEvery = 15 * time.Second // how soon a removed or locked account, or one with a new password, loses its sessions
 	maxFailures  = 5
 	lockout      = time.Minute
 	maxPassword  = 512 // longer than any system accepts; refused before it reaches the system
@@ -44,6 +44,9 @@ type Account struct {
 	// Super is root, a member of sudo or wheel, or of Administrators on Windows: such a user
 	// controls the host anyway, so the panel gives them everything.
 	Super bool `json:"super"`
+	// Mark changes when the account's password does; "" when the system does not say. It stays in
+	// this process: not in an answer, not in a log.
+	Mark string `json:"-"`
 }
 
 // Verifier is the host's own account database.
@@ -272,8 +275,14 @@ func (g *Gate) LogoutAll() {
 	clear(g.sessions)
 }
 
+// passwordChanged says whether now is the account after a new password. Without a mark on both sides,
+// as from an older helper, nothing is known and the session goes on.
+func passwordChanged(then, now Account) bool {
+	return then.Mark != "" && now.Mark != "" && then.Mark != now.Mark
+}
+
 // Refresh reads every signed-in account again: sessions of users who were removed, locked or no
-// longer allowed end, and the others see their new groups. While the system cannot answer,
+// longer allowed end, and those from before a password change; the others see their new groups. While the system cannot answer,
 // sessions stay as they are.
 func (g *Gate) Refresh(ctx context.Context) {
 	g.mu.Lock()
@@ -295,7 +304,10 @@ func (g *Gate) Refresh(ctx context.Context) {
 			if s.account.Name != name {
 				continue
 			}
-			if keep {
+			if keep && !passwordChanged(s.account, a) {
+				if a.Mark == "" {
+					a.Mark = s.account.Mark
+				}
 				s.account = a
 				g.sessions[token] = s
 			} else {

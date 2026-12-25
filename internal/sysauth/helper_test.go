@@ -26,7 +26,10 @@ func TestTheHelpersAnswersBecomeAccountsOrRefusals(t *testing.T) {
 		w.Write([]byte(`{"error":"wrongPassword"}`))
 	})
 	mux.HandleFunc("GET /v1/auth/users/alice", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"name":"alice","uid":1001,"groups":["alice","sudo"],"super":true}`))
+		w.Write([]byte(`{"name":"alice","uid":1001,"groups":["alice","sudo"],"super":true,"mark":"5f"}`))
+	})
+	mux.HandleFunc("GET /v1/auth/users/carol", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"name":"carol","uid":1003,"groups":[],"super":false}`)) // an older helper
 	})
 	mux.HandleFunc("GET /v1/auth/users/bob", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -38,7 +41,10 @@ func TestTheHelpersAnswersBecomeAccountsOrRefusals(t *testing.T) {
 	if _, err := v.Verify(ctx, "alice", "x"); !errors.Is(err, auth.ErrWrongPassword) {
 		t.Fatal(err)
 	}
-	if a, err := v.Lookup(ctx, "alice"); err != nil || !a.Super || len(a.Groups) != 2 {
+	if a, err := v.Lookup(ctx, "alice"); err != nil || !a.Super || len(a.Groups) != 2 || a.Mark != "5f" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if a, err := v.Lookup(ctx, "carol"); err != nil || a.Mark != "" {
 		t.Fatalf("%+v %v", a, err)
 	}
 	if _, err := v.Lookup(ctx, "bob"); !errors.Is(err, auth.ErrNoAccount) {

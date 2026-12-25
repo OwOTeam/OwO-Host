@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -180,6 +181,44 @@ func TestRefreshEndsSessionsOfRemovedOrDemotedUsers(t *testing.T) {
 	g.Refresh(ctx)
 	if valid(g, root) {
 		t.Fatal("a locked account keeps its session")
+	}
+}
+
+func TestRefreshEndsSessionsFromBeforeAPasswordChange(t *testing.T) {
+	h := newHost()
+	g := newGate(h, SuperOnly)
+	mark := func(name, mark string) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		u := h.users[name]
+		u.account.Mark = mark
+		h.users[name] = u
+	}
+	mark("alice", "one")
+	alice, _, _ := g.Login(ctx, "c", "alice", "alice secret")
+	root, _, _ := g.Login(ctx, "c", "root", "root secret") // no mark, as from an older helper
+	g.Refresh(ctx)
+	mark("alice", "") // cannot say for a while
+	g.Refresh(ctx)
+	mark("alice", "one")
+	mark("root", "first")
+	g.Refresh(ctx)
+	if !valid(g, alice) || !valid(g, root) {
+		t.Fatal("nothing changed, but a session ended")
+	}
+	mark("alice", "") // and what was known before still counts
+	g.Refresh(ctx)
+	mark("alice", "two")
+	g.Refresh(ctx)
+	if valid(g, alice) || !valid(g, root) {
+		t.Fatal("the session from before the new password goes on, or another one ended")
+	}
+	again, _, _ := g.Login(ctx, "c", "alice", "alice secret")
+	g.Refresh(ctx)
+	if a, ok := g.Owner(again); !ok || a.Mark != "two" {
+		t.Fatalf("a session with the new password: %+v %v", a, ok)
+	} else if out, _ := json.Marshal(a); strings.Contains(strings.ToLower(string(out)), "mark") || strings.Contains(string(out), "two") {
+		t.Fatalf("the mark leaves the panel: %s", out)
 	}
 }
 

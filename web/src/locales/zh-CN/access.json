@@ -99,7 +99,7 @@
   "accResetPasswordFor": "重设 {name} 的密码",
   "accPasswordTitle": "设置 {name} 的密码",
   "accNewPassword": "新密码",
-  "accPasswordBody": "10 到 128 个字符。已经建立的连接不会断开。",
+  "accPasswordBody": "10 到 128 个字符。SSH 连接不会断开；在面板里要重新登录。",
   "accPasswordSet": "已设置 {name} 的密码",
   "accCurrent": "{name} 的当前密码",
   "accCurrentHint": "这个账户能通过 sudo 或 docker 等组取得 root 权限，需要输入它自己的密码确认。",

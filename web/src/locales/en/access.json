@@ -99,7 +99,7 @@
   "accResetPasswordFor": "Reset the password of {name}",
   "accPasswordTitle": "Set a password for {name}",
   "accNewPassword": "New password",
-  "accPasswordBody": "10 to 128 characters. Existing connections stay open.",
+  "accPasswordBody": "10 to 128 characters. SSH connections stay open; in the panel the user has to sign in again.",
   "accPasswordSet": "Password set for {name}",
   "accCurrent": "Current password of {name}",
   "accCurrentHint": "This account can become root, through sudo or a group such as docker, so confirm with its own password.",

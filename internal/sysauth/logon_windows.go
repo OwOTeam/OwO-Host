@@ -3,6 +3,7 @@ package sysauth
 import (
 	"context"
 	"errors"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,10 +13,10 @@ import (
 )
 
 // On Windows any process may check a local account's password, so the panel asks Windows itself.
-type logon struct{}
+type logon struct{ changed *changes }
 
 // New returns the local accounts of this Windows machine; the helper is not needed for it.
-func New(*hostadmin.Client) auth.Verifier { return logon{} }
+func New(*hostadmin.Client) auth.Verifier { return logon{&changes{}} }
 
 var (
 	procLogonUser             = windows.NewLazySystemDLL("advapi32.dll").NewProc("LogonUserW")
@@ -43,27 +44,30 @@ type userInfo1 struct {
 	ScriptPath     *uint16
 }
 
-func (logon) Verify(ctx context.Context, name, password string) (auth.Account, error) {
+func (l logon) Verify(ctx context.Context, name, password string) (auth.Account, error) {
 	user, err1 := windows.UTF16PtrFromString(name)
 	domain, _ := windows.UTF16PtrFromString(".")
 	secret, err2 := windows.UTF16PtrFromString(password)
 	if err1 != nil || err2 != nil {
 		return auth.Account{}, auth.ErrWrongPassword
 	}
+	// Read before the check: a password changed in between leaves the old mark, and the session ends.
+	before, _ := l.Lookup(ctx, name)
 	var token windows.Token
 	ok, _, _ := procLogonUser.Call(uintptr(unsafe.Pointer(user)), uintptr(unsafe.Pointer(domain)), uintptr(unsafe.Pointer(secret)), logonNetwork, providerDefault, uintptr(unsafe.Pointer(&token)))
 	if ok == 0 {
 		return auth.Account{}, auth.ErrWrongPassword
 	}
 	token.Close()
-	a, err := logon{}.Lookup(ctx, name)
+	a, err := l.Lookup(ctx, name)
 	if errors.Is(err, auth.ErrNoAccount) {
 		return a, auth.ErrWrongPassword
 	}
+	a.Mark = before.Mark
 	return a, err
 }
 
-func (logon) Lookup(_ context.Context, name string) (auth.Account, error) {
+func (l logon) Lookup(_ context.Context, name string) (auth.Account, error) {
 	user, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return auth.Account{}, auth.ErrNoAccount
@@ -74,6 +78,7 @@ func (logon) Lookup(_ context.Context, name string) (auth.Account, error) {
 	}
 	info := (*userInfo1)(unsafe.Pointer(buf))
 	a := auth.Account{Name: windows.UTF16PtrToString(info.Name), Groups: []string{}, Super: info.Priv == privAdmin}
+	a.Mark = l.changed.mark(a.Name, time.Now(), info.PasswordAge)
 	blocked := info.Flags&(accountDisabled|accountLockedOut) != 0
 	windows.NetApiBufferFree(buf)
 	if blocked {

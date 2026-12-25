@@ -79,6 +79,33 @@ func TestLookupAndDirectoryListOnlyAccountsThatCanSignIn(t *testing.T) {
 	}
 }
 
+// The mark tells the panel that a password changed, and nothing about the password.
+func TestTheMarkChangesWithThePassword(t *testing.T) {
+	a, _ := signIn(t)
+	mark := func(method, path, body string) string {
+		t.Helper()
+		code, answer := call(t, a, method, path, body)
+		m, _ := answer["mark"].(string)
+		if code != 200 || len(m) != 16 {
+			t.Fatalf("%d %v", code, answer)
+		}
+		return m
+	}
+	lookup := func(user string) string { return mark("GET", "/v1/auth/users/"+user, "") }
+	alice, bob := lookup("alice"), lookup("bob")
+	if alice == bob || mark("POST", "/v1/auth/verify", `{"user":"alice","password":"x"}`) != alice {
+		t.Fatal("not the account's own mark")
+	}
+	if _, answer := call(t, a, "GET", "/v1/auth/directory", ""); strings.Contains(fmt.Sprint(answer), alice) || strings.Contains(fmt.Sprint(answer), "mark") {
+		t.Fatalf("in the directory: %v", answer)
+	}
+	shadow, _ := os.ReadFile(a.Paths.Shadow)
+	os.WriteFile(a.Paths.Shadow, []byte(strings.Replace(string(shadow), "$y$alice:20000", "$y$another:20000", 1)), 0o600)
+	if lookup("alice") == alice || lookup("bob") != bob {
+		t.Fatal("the mark does not follow the password")
+	}
+}
+
 func TestPasswordAgeAndUnusualNames(t *testing.T) {
 	a, _ := signIn(t)
 	today := int(a.Now().Unix() / 86400)
