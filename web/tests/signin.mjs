@@ -49,7 +49,7 @@ export async function signInHelper(dir, password) {
   server.listen(socket);
   server.unref(); // the test ends when its own work is done
   await once(server, "listening");
-  return { socket, close: () => server.close() };
+  return { socket, close: () => server.close(), forget: (name) => delete users[name] };
 }
 
 /** Fills the login form; the caller clicks 登录 or presses Enter. */

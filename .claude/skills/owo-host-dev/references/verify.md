@@ -26,7 +26,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
 
   | Page | Test |
   |---|---|
-  | `/` overview | `arrange.mjs` (own layout, quick cards), `overview.mjs`, `layout.mjs`, `usage.mjs` |
+  | `/` overview | `arrange.mjs` (own layout, quick cards), `sync.mjs` (two paired panels), `overview.mjs`, `layout.mjs`, `usage.mjs` |
   | `/vms`, `/vms/<id>` | `browser.mjs`, `power.mjs`, `ops.mjs`, `usage.mjs`, `vm-network.mjs`, `manage.mjs` |
   | `/vms/new`, edit, `/images`, `/networks`, VM folders in `/settings` | `manage.mjs` |
   | `/settings`, login, title | `settings.mjs` |
@@ -50,7 +50,7 @@ Before a release also: `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...` 
   | `/cleanup` | `cleanup.mjs` |
   | `/logs` | `logs.mjs` |
   | `/schedules` | `schedules.mjs` |
-  | `/peers` | `peers.mjs` (pairing itself: `internal/httpapi/peers_test.go`, two TLS panels) |
+  | `/peers` | `peers.mjs` (pairing itself: `internal/httpapi/peers_test.go`, two TLS panels, and `sync.mjs`) |
   | buzzer card on `/settings` | `buzzer.mjs` |
   | Cockpit card on `/settings` | `cockpit.mjs` |
   | missing programs (hidden VM pages, install prompts, 组件 card on `/settings`) | `needs.mjs` |

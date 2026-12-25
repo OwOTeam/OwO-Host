@@ -1,5 +1,5 @@
-// Package overview remembers how each account arranged its overview page, and the devices it wakes
-// from there.
+// Package overview remembers how each account arranged its overview page and the devices it wakes
+// from there, and keeps both the same on paired panels when the account asks for it.
 package overview
 
 import (
@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,6 +32,8 @@ var (
 
 	widgetID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	sizes    = []string{"narrow", "half", "full"}
+
+	languageTag = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`)
 )
 
 // Widget is one card of the page. Which IDs exist is the page's business: an unknown one, saved by
@@ -51,6 +54,36 @@ type Device struct {
 type Page struct {
 	Widgets []Widget `json:"widgets"`
 	Devices []Device `json:"devices"`
+	Look    *Look    `json:"look,omitempty"` // known once the account syncs it
+	Changed Changed  `json:"changed,omitzero"`
+	// Links are the paired panels that keep this page the same, by the panel's ID here.
+	Links map[string]Link `json:"links,omitempty"`
+	// Previous is the layout another panel's replaced last.
+	Previous *Former `json:"previous,omitempty"`
+	// From is that panel's name until the account arranges the page here again.
+	From string `json:"from,omitempty"`
+}
+
+// Changed says when each part was last changed, on whichever panel that was.
+type Changed struct {
+	Widgets time.Time `json:"widgets,omitzero"`
+	Devices time.Time `json:"devices,omitzero"`
+	Look    time.Time `json:"look,omitzero"`
+}
+
+// Look is what the browser otherwise remembers for itself.
+type Look struct {
+	Theme   string `json:"theme"`
+	Style   string `json:"style"`
+	Lang    string `json:"lang"`
+	Adapter string `json:"adapter"` // the network card on show; "" for the default one
+}
+
+// Former is a layout that was replaced.
+type Former struct {
+	Widgets []Widget  `json:"widgets"`
+	From    string    `json:"from"` // the panel whose layout took its place
+	At      time.Time `json:"at"`
 }
 
 type file struct {
@@ -94,23 +127,60 @@ func (s *Store) Get(account string) Page {
 
 // SetWidgets saves the account's layout; nil goes back to the default.
 func (s *Store) SetWidgets(account string, widgets []Widget) (Page, error) {
-	if len(widgets) > maxWidgets {
+	if !validWidgets(widgets) {
 		return Page{}, ErrInvalid
 	}
+	return s.change(account, func(p *Page) bool {
+		p.Widgets, p.From, p.Changed.Widgets = widgets, "", after(p.Changed.Widgets)
+		return true
+	})
+}
+
+func validWidgets(widgets []Widget) bool {
 	seen := map[string]bool{}
 	for _, w := range widgets {
 		if !widgetID.MatchString(w.ID) || !slices.Contains(sizes, w.Size) || seen[w.ID] {
-			return Page{}, ErrInvalid
+			return false
 		}
 		seen[w.ID] = true
 	}
-	return s.change(account, func(p *Page) { p.Widgets = widgets })
+	return len(widgets) <= maxWidgets
 }
 
 // SetDevices saves the devices the account wakes.
 func (s *Store) SetDevices(account string, devices []Device) (Page, error) {
-	if len(devices) > maxDevices {
+	list, err := cleanDevices(devices)
+	if err != nil {
+		return Page{}, err
+	}
+	return s.change(account, func(p *Page) bool {
+		p.Devices, p.Changed.Devices = list, after(p.Changed.Devices)
+		return true
+	})
+}
+
+// SetLook saves how the account's browsers look.
+func (s *Store) SetLook(account string, look Look) (Page, error) {
+	if !look.valid() {
 		return Page{}, ErrInvalid
+	}
+	return s.change(account, func(p *Page) bool {
+		if p.Look != nil && *p.Look == look {
+			return false
+		}
+		p.Look, p.Changed.Look = &look, after(p.Changed.Look)
+		return true
+	})
+}
+
+func (l Look) valid() bool {
+	return slices.Contains([]string{"system", "light", "dark"}, l.Theme) && slices.Contains([]string{"classic", "glass"}, l.Style) &&
+		languageTag.MatchString(l.Lang) && utf8.RuneCountInString(l.Adapter) <= maxName && !strings.ContainsFunc(l.Adapter, unicode.IsControl)
+}
+
+func cleanDevices(devices []Device) ([]Device, error) {
+	if len(devices) > maxDevices {
+		return nil, ErrInvalid
 	}
 	list := make([]Device, 0, len(devices))
 	seen := map[string]bool{}
@@ -118,20 +188,35 @@ func (s *Store) SetDevices(account string, devices []Device) (Page, error) {
 		name := strings.TrimSpace(d.Name)
 		mac, err := schedule.ParseMAC(strings.TrimSpace(d.MAC))
 		if err != nil || name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) || seen[mac.String()] {
-			return Page{}, ErrInvalid
+			return nil, ErrInvalid
 		}
 		seen[mac.String()] = true
 		list = append(list, Device{Name: name, MAC: mac.String()})
 	}
-	return s.change(account, func(p *Page) { p.Devices = list })
+	return list, nil
 }
 
-func (s *Store) change(account string, edit func(*Page)) (Page, error) {
+// after is the time of a change made now. It is later than the one before even where that came from
+// a panel whose clock is ahead, so the last change made is the one that stays.
+func after(before ...time.Time) time.Time {
+	now := time.Now().UTC()
+	for _, t := range before {
+		if !now.After(t) {
+			now = t.Add(1)
+		}
+	}
+	return now
+}
+
+// change saves what edit makes of the account's page, unless it says that nothing changed.
+func (s *Store) change(account string, edit func(*Page) bool) (Page, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := maps.Clone(s.accounts)
 	p := next[account]
-	edit(&p)
+	if !edit(&p) {
+		return s.accounts[account], nil
+	}
 	next[account] = p
 	if err := s.save(next); err != nil {
 		return Page{}, err

@@ -13,6 +13,7 @@ import (
 	"owohost/internal/entry"
 	"owohost/internal/journal"
 	"owohost/internal/overview"
+	"owohost/internal/peer"
 )
 
 func TestEachAccountArrangesItsOwnOverview(t *testing.T) {
@@ -25,7 +26,8 @@ func TestEachAccountArrangesItsOwnOverview(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterOverview(mux, store)
+	peers, _ := peer.Open(peer.Options{Dir: t.TempDir()})
+	RegisterOverview(mux, NewOverviewSync(store, peers, testAccounts{}), peers, journal.Open(""))
 	server := httptest.NewServer(Secure(mux, gate, policy, entry.Off(), []string{"127.0.0.1"}, journal.Open("")))
 	defer server.Close()
 	expect := func(c *http.Client, status int, contains, method, path, body string, header ...string) {
@@ -74,4 +76,21 @@ func TestEachAccountArrangesItsOwnOverview(t *testing.T) {
 	expect(bob, 200, `"widgets":[]`, "PUT", "/layout", `{"widgets":[]}`)
 	expect(alice, 200, `"widgets":null`, "PUT", "/layout", `{"widgets":null}`)
 	expect(alice, 200, `"name":"NAS"`, "GET", "", "")
+
+	const look = `{"theme":"dark","style":"glass","lang":"zh-CN","adapter":"eth0"}`
+	expect(http.DefaultClient, 401, "loginRequired", "PUT", "/look", look)
+	expect(alice, 403, "", "PUT", "/look", look, "Sec-Fetch-Site", "cross-site")
+	expect(alice, 200, `"look":`+look, "PUT", "/look", look)
+	expect(alice, 400, "invalid", "PUT", "/look", `{"theme":"pink","style":"glass","lang":"en"}`)
+
+	// Syncing is for administrators, whose name means the same person on several hosts.
+	for _, try := range [][2]string{{"POST", "/sync"}, {"PUT", "/sync/a1"}, {"POST", "/sync/a1"}, {"DELETE", "/sync/a1"}, {"POST", "/undo"}} {
+		expect(http.DefaultClient, 401, "loginRequired", try[0], try[1], "{}")
+		expect(bob, 403, "forbidden", try[0], try[1], "{}")
+		expect(alice, 403, "", try[0], try[1], "{}", "Sec-Fetch-Site", "cross-site")
+	}
+	expect(alice, 404, "notFound", "PUT", "/sync/a1", "{}")
+	expect(alice, 404, "notFound", "POST", "/sync/a1", "{}")
+	expect(alice, 404, "notFound", "POST", "/sync/a1", `{"to":true}`)
+	expect(alice, 400, "invalid", "PUT", "/sync/a1", `{"use":"both"}`)
 }

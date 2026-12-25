@@ -1135,7 +1135,7 @@ Sampled every 2 seconds alongside CPU and RAM inside `history[].gpus` of the hos
 |---|---|---|---|
 | 070 | OwO! Host panels on a LAN pair via one-time code, then poll read-only status every 30 s (CPU, RAM, disks, GPU VRAM, VMs & power states, active alerts) and alert if unreachable; admins can leave messages; pairing panels broadcast on LAN for discovery | peer, httpapi (peers, Secure), alert, agent (firewall), Peers | Two-TLS-panel tests (pair, read, message, unpair, stranger & bad-code 404); Linux helper tests; browser tests (in-page mock); live two-host pairing |
 
-Decisions: strictly read-only (no remote mutations; click "Open panel" to sign into that host directly); auto-discovery plus manual URL entry; includes both status polling and admin messages; independent of any co-located coordinator services.
+Decisions: read-only (the host cannot be changed from the other panel; click "Open panel" to sign into that host directly), with one exception: the overview of an administrator of the same name (FR-084); auto-discovery plus manual URL entry; includes both status polling and admin messages; independent of any co-located coordinator services.
 
 ### Trust and Communication
 
@@ -1161,6 +1161,7 @@ Decisions: strictly read-only (no remote mutations; click "Open panel" to sign i
 | `GET /peer/v1/status` | Read-only summary |
 | `POST /peer/v1/messages` | `{"from","text"}` |
 | `DELETE /peer/v1/pair` | Peer unpaired |
+| `POST /peer/v1/overview` | Reads or exchanges an administrator's overview (FR-084) |
 
 | UI endpoint | Purpose |
 |---|---|
@@ -1481,6 +1482,40 @@ Storage: `overview.json` in the data dir (0600), `{"schemaVersion":1,"accounts":
 
 Only for the signed-in account itself; any signed-in account may use it, protected against cross-site requests, without the password again and without a journal entry. Error codes `invalid`, `saveFailed`.
 
+## Syncing the Overview (FR-084)
+
+| No. | Requirement | Modules | Verification |
+|---|---|---|---|
+| FR-084 | An administrator keeps the overview the same on paired panels (FR-070), automatically or by copying once; appearance and devices to wake are optional; cards this host cannot show are listed with what is missing | overview (sync), peer, httpapi (overview, peers, permissions), OverviewSync, lookSync, Overview | `sync_test.go`: last change, clocks, optional parts, ends of a link; `overview_sync_test.go`: two TLS panels, refusals, strangers, nonsense, older panel; `sync.mjs`: two real panels in the browser |
+
+| Aspect | Rule |
+|---|---|
+| Who | Super administrators only. An account of exactly the same name on the other host counts as the same person. Every request checks that it exists there and is an administrator; if not, nothing is transferred and the panel says so. A peer can therefore read and replace the overview of such an account, and nothing else |
+| Where | "Edit view" → "Sync"; the button shows once a panel is paired |
+| Automatic | Switched on at one end, it counts for both; switched off at either end, both keep what they have. A change goes out at once, and the panels compare every 30 s and when the overview opens. A panel that was away catches up |
+| Once | "Copy from" and "Copy to" transfer the current state and leave no link |
+| What | Layout always. Appearance (theme, interface style, language, chosen adapter) on by default, devices to wake off by default, each with its own checkbox |
+| First time | If layouts or appearances differ, the panel asks whose to keep, with the time of the last change. Device lists are joined by MAC address when their syncing starts and when copying |
+| Conflicts | Each part carries the time of its last change; the later one wins. A change is always dated after the one it replaces, so a clock that is ahead does not freeze the page |
+| Undo | The layout another panel's replaced last is kept once and can be brought back; linked panels follow |
+| Appearance | Belongs to the browser otherwise. While it is synced, all browsers of the account follow it: `owo-look-at` holds the time of the look a browser has. An adapter chosen elsewhere counts only where this host has one of that name |
+| Missing | While a layout is synced or came from another panel, the overview lists its cards that cannot be shown by reason: VMware Workstation or WireGuard not installed, host access management off, left out by the account's level, not permitted. "Got it" hides the list until it changes; places are kept |
+
+`overview.json` additionally holds per account `look`, `changed` (`widgets`, `devices`, `look`), `links` (`{"<peer id>":{"look","devices"}}`), `previous` and `from`. Links to panels no longer paired are dropped.
+
+| Endpoint | Content |
+|---|---|
+| `GET /api/v1/overview` | Also `look`, `lookAt`, `from`; for administrators with a paired panel `nodes` (`id`, `name`, `online`, `auto`, `look`, `devices`, `problem`, `at`) and `previous` (`from`, `at`) |
+| `PUT /api/v1/overview/look` | `{"theme","style","lang","adapter"}`; any signed-in account, its own |
+| `POST /api/v1/overview/sync` | Exchanges now, for at most 4 s |
+| `PUT /api/v1/overview/sync/{id}` | `{"look","devices","use":"" or "mine" or "theirs"}`; without `use`, 409 `differs` with `mineAt`, `theirsAt` |
+| `DELETE /api/v1/overview/sync/{id}` | Ends it on both panels; one that is away learns it at its next exchange |
+| `POST /api/v1/overview/sync/{id}` | `{"look","devices","to"}`: copies once, to the node if `to` |
+| `POST /api/v1/overview/undo` | Brings the replaced layout back |
+| `POST /peer/v1/overview` | `{"op","account","link","parts"}` with `op` `read`, `link`, `exchange`, `copy` or `unlink`; answers with the parts of the page |
+
+Error codes: `noAccount`, `notLinked`, `outdated` (the other panel answers 404), `unreached`, `notFound`, `syncInvalid`, `differs`, `saveFailed`. Switching on and off and copying are in the operation history of both panels; regular exchanges are not. No password is asked again, as nothing on the host changes.
+
 ## Unattended Windows 11 (FR-080)
 
 Windows 11 Setup requires TPM 2.0. Workstation adds a virtual TPM only in its window and only to an encrypted VM, which a host without a desktop cannot do. The panel therefore installs Windows 11 without a TPM, after the user has seen what that costs.
@@ -1661,7 +1696,7 @@ Stored in `title.json` in data dir. `GET /api/v1/title` is public so the sign-in
 
 The four Overview metrics sit in one card divided by hairlines, flowing into rows by content width (≥ ~240 px each; ~192 px from 66 rem, so that five fit one row). From 66 rem the five-minute trends and the network card sit side by side at the same height. Storage shows the share in use like the others.
 
-The network metric shows received (down arrow, brand colour) and sent (up arrow, `--sent`) on a line each; the charts in the network card use the same colours, and screen readers hear the words. The metric and the network card below show the same adapter, chosen in the network card. The choice is remembered in the browser (`owo-overview-interface`); while that adapter is away the default stands in (a connected network card with an address, then any connected adapter with one), and it returns when the adapter does. `virtual` in the interfaces of `GET /api/v1/host` marks adapters of VMware, Docker, bridges and VPNs (`netcfg.Virtual`); the list shows them in a group of their own.
+The network metric shows received (down arrow, brand colour) and sent (up arrow, `--sent`) on a line each; the charts in the network card use the same colours, and screen readers hear the words. The metric and the network card below show the same adapter, chosen in the network card. The choice is remembered in the browser (`owo-overview-interface`) and can be synced (FR-084); while that adapter is away the default stands in (a connected network card with an address, then any connected adapter with one), and it returns when the adapter does. `virtual` in the interfaces of `GET /api/v1/host` marks adapters of VMware, Docker, bridges and VPNs (`netcfg.Virtual`); the list shows them in a group of their own.
 
 Settings has five parts: Panel, Notifications, Virtual machines, Components, Danger zone. `/settings?part=notices` opens one; parts not shown stay mounted, so typed input survives. Without a part, Panel opens.
 

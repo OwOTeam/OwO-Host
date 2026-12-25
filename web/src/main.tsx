@@ -47,6 +47,8 @@ import { notify, Toasts } from "./toast";
 import { Notice } from "./ui";
 import { OffersContext, SessionContext } from "./session";
 import { store, stored } from "./storage";
+import { followLook, forgetLook, onFollowed, reportLook } from "./lookSync";
+import { readOverview } from "./overviewLayout";
 import { applyInterface, applyTheme, interfaces, savedInterface, savedTheme, themes, watchGlass, type Interface, type Theme } from "./appearance";
 import { GatePage, GuideSummary, TierDialog, ViewOnly, type Reach } from "./Guide";
 import { reaches, readGuide, saveGuide, tierNames, TierContext, useInUse, type GuideState, type Tier } from "./tiers";
@@ -572,6 +574,17 @@ function App() {
   const [look, setLook] = useState(savedInterface);
   useEffect(() => applyInterface(look), [look]);
   useEffect(watchGlass, []);
+  // Where the account syncs its look with other panels, this browser follows it.
+  const signedIn = !!session?.authenticated;
+  useEffect(() => {
+    onFollowed((next, style) => {
+      setTheme(next);
+      setLook(style);
+    });
+    if (signedIn) void readOverview().then((page) => page && followLook(page));
+    else forgetLook();
+  }, [signedIn]);
+  useEffect(() => void reportLook(), [theme, look]);
   const [collapsed, setCollapsed] = useState(() => stored("owo-side") === "collapsed");
   useEffect(() => store("owo-side", collapsed ? "collapsed" : "open"), [collapsed]);
   const rail = useMatch(railWidths) || collapsed;
@@ -586,7 +599,7 @@ function App() {
   const manage = useManage(!!session && !locked);
   const terminal = useTerminalEnabled(!!session && !locked);
   const admin = useAdminFeatures(!!session?.authenticated);
-  const features: string[] = [...admin, ...(terminal ? ["terminal"] : [])];
+  const features: string[] = [...(admin ?? []), ...(terminal ? ["terminal"] : [])];
   const needs = useNeeds(!!session?.authenticated);
   const lacking = (page: (typeof pages)[number]) => missing(needs, "needs" in page ? page.needs : undefined);
   // A page whose program is missing shows only how to install it; the navigation leaves it out
@@ -689,7 +702,7 @@ function App() {
   return (
     <SessionContext.Provider value={{ super: !!session?.user?.super, permissions: session?.permissions ?? {} }}>
     <TierContext.Provider value={tier}>
-    <OffersContext.Provider value={{ pages: available.filter((page) => !above.includes(page)).map((page) => page.path), features }}>
+    <OffersContext.Provider value={{ pages: available.filter((page) => !above.includes(page)).map((page) => page.path), above: above.map((page) => page.path), features, settled: !!admin }}>
     <VMwareReminder.Provider value={{ ignored: !!guide?.ignoreVmware, ignore: (on) => void ignoreVMware(on) }}>
       {!locked && (
         <a className="skip" href={sub && allowed && !lacking(current) ? (creating ? "#new-vm" : editId ? "#vm-edit" : consoleId ? "#vm-console" : "#vm-detail") : current.target}>

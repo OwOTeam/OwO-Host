@@ -2,6 +2,16 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+### Added
+
+- Keep the overview the same on two paired panels. "Edit view" → "Sync" lists the paired panels: switch on automatic syncing at one end, or copy the layout once in either direction. It works between administrators of the same name; if the other host has none, nothing is transferred and the panel says why. When the two differ, it asks first which one to keep, and the layout that was replaced can be brought back.
+- Appearance can be synced along (light or dark, Classic or Glass, language, chosen network adapter), and so can the list of devices to wake. Each has a switch of its own; appearance is on and the devices are off at first.
+- When a synced layout has cards this host cannot show, the overview lists them with what is missing, such as VMware Workstation or WireGuard. Their places are kept.
+
+Both panels need this version.
+
 ## v0.19.0 — 2026-12-25
 
 ### Added

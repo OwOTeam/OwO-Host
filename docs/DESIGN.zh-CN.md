@@ -1137,7 +1137,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |---|---|---|---|
 |070|局域网里的 OwO! Host 面板用一次性配对码互相配对，之后每 30 秒互相读取只读状态（CPU、内存、磁盘、显卡显存、虚拟机及电源状态、当前告警），失联时告警；管理员之间可以留言；配对中的面板在局域网里广播自己，方便发现|peer、httpapi（peers、Secure）、alert、agent（防火墙）、Peers|两个 TLS 测试面板的配对、读取、留言、取消配对、陌生人与错误配对码测试；Linux 上的特权服务测试；浏览器测试（页面内替身）；两台真机配对实测|
 
-决定：只读（对方不能操作本机，要操作就“打开面板”用那台主机的账户登录）；自动发现加手动添加；状态问询和留言都做；与同机的其他协调服务无关。
+决定：只读（对方不能操作本机，要操作就“打开面板”用那台主机的账户登录），唯一的例外是同名管理员的概览（FR-084）；自动发现加手动添加；状态问询和留言都做；与同机的其他协调服务无关。
 
 ### 信任与通信
 
@@ -1163,6 +1163,7 @@ Workstation 自带 VNC 服务（26.0.0 上核对过）。面板不自己取画�
 |`GET /peer/v1/status`|只读摘要|
 |`POST /peer/v1/messages`|`{"from","text"}`|
 |`DELETE /peer/v1/pair`|对方取消了配对|
+|`POST /peer/v1/overview`|读取或交换某个管理员的概览（FR-084）|
 
 |页面接口|作用|
 |---|---|
@@ -1482,6 +1483,40 @@ DNS 启用时，面板每分钟问一次特权服务。连续 2 分钟没有应�
 |`PUT /api/v1/overview/devices`|`{"devices":[…]}`，MAC 地址统一成小写加冒号|
 
 只读写当前登录账户自己的，登录即可用，受跨站保护，不需要再次输入密码，不写操作记录。错误码 `invalid`、`saveFailed`。
+
+## 同步概览（FR-084）
+
+|编号|需求|模块|验证|
+|---|---|---|---|
+|FR-084|管理员让已配对面板（FR-070）上的概览保持一致，可以自动同步，也可以只复制一次；外观和常用唤醒设备可选；这台主机显示不了的组件连同缺少的服务一起列出|overview（sync）、peer、httpapi（overview、peers、permissions）、OverviewSync、lookSync、Overview|`sync_test.go`：后改的为准、时钟不准、可选内容、同步结束；`overview_sync_test.go`：两个 TLS 面板、拒绝、陌生人、无效内容、旧版面板；`sync.mjs`：浏览器里的两台真实面板|
+
+|方面|规则|
+|---|---|
+|谁能用|只有超级管理员。对方主机上名称完全相同的账户视为同一个人。每次请求都检查它是否存在、是不是管理员；不是就不传输，并说明原因。因此已配对的面板能读写这类账户的概览，除此以外什么都不能改|
+|入口|“编辑视图 → 同步”；有已配对的面板才出现|
+|自动同步|在一边打开，两边都生效；任意一边关闭，两边都保留现有布局。改动立即发出，另外每 30 秒和打开概览时各比较一次。离线的面板上线后补上|
+|复制一次|“从…复制”和“复制到…”只传当前内容，不建立同步|
+|内容|布局必选。外观（深浅色、界面风格、语言、选中的网卡）默认勾选，常用唤醒设备默认不勾，各有复选框|
+|第一次|布局或外观不同时，先问用哪一份，并显示各自上次改动的时间。唤醒设备在开始同步和复制时按 MAC 地址合并|
+|冲突|每部分各记上次改动的时间，后改的为准。新改动的时间总比它替换的那次晚，所以某台主机时钟偏快也不会让页面改不动|
+|换回|上一次被别的面板替换掉的布局保留一份，可以换回来，同步的面板跟着变|
+|外观|平时只属于浏览器。同步期间，这个账户的所有浏览器都跟着变：`owo-look-at` 记录浏览器现有外观的时间。别处选的网卡，只有这台主机有同名网卡时才采用|
+|缺少的服务|布局正在同步或来自别的面板时，概览按原因列出显示不了的组件：没有安装 VMware Workstation 或 WireGuard、没有开启主机访问管理、当前等级不包含、账户没有权限。点“知道了”后收起，名单变化时再出现；位置保留|
+
+`overview.json` 里每个账户另有 `look`、`changed`（`widgets`、`devices`、`look`）、`links`（`{"<节点 id>":{"look","devices"}}`）、`previous` 和 `from`。已取消配对的面板，对应的同步会清掉。
+
+|接口|内容|
+|---|---|
+|`GET /api/v1/overview`|另有 `look`、`lookAt`、`from`；管理员有已配对的面板时还有 `nodes`（`id`、`name`、`online`、`auto`、`look`、`devices`、`problem`、`at`）和 `previous`（`from`、`at`）|
+|`PUT /api/v1/overview/look`|`{"theme","style","lang","adapter"}`，登录即可用，只改自己的|
+|`POST /api/v1/overview/sync`|立即交换，最多等 4 秒|
+|`PUT /api/v1/overview/sync/{id}`|`{"look","devices","use":"" 或 "mine" 或 "theirs"}`；两边不同而没写 `use` 时返回 409 `differs`，带 `mineAt`、`theirsAt`|
+|`DELETE /api/v1/overview/sync/{id}`|两边都停止；对方离线时，它下次交换时得知|
+|`POST /api/v1/overview/sync/{id}`|`{"look","devices","to"}`：复制一次，`to` 为真时复制到对方|
+|`POST /api/v1/overview/undo`|换回被替换的布局|
+|`POST /peer/v1/overview`|`{"op","account","link","parts"}`，`op` 为 `read`、`link`、`exchange`、`copy`、`unlink`；返回概览的各部分|
+
+错误码：`noAccount`、`notLinked`、`outdated`（对方返回 404）、`unreached`、`notFound`、`syncInvalid`、`differs`、`saveFailed`。打开、关闭和复制写进两边的操作记录，定时交换不写。不改动主机，所以不要求再次输入密码。
 
 ## Windows 11 自动安装（FR-080）
 

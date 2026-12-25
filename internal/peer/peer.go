@@ -456,12 +456,39 @@ func call(ctx context.Context, p Peer, method, path string, body any, out any) (
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return seen, fmt.Errorf("%w: HTTP %d", ErrRefused, res.StatusCode)
+		var answer struct{ Error string }
+		json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&answer)
+		return seen, &Refusal{Status: res.StatusCode, Code: answer.Error}
 	}
 	if out != nil {
 		return seen, json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 	}
 	return seen, nil
+}
+
+// Refusal is an answer other than 200. It is an ErrRefused.
+type Refusal struct {
+	Status int
+	Code   string // the reason the panel gave, if any
+}
+
+func (r *Refusal) Error() string        { return fmt.Sprintf("%v: HTTP %d %s", ErrRefused, r.Status, r.Code) }
+func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+
+// Ask posts body to one of a peer's routes and reads its answer into out.
+func (s *Store) Ask(ctx context.Context, id, path string, body, out any) error {
+	s.mu.Lock()
+	p, ok := s.find(id)
+	var target Peer
+	if ok {
+		target = *p
+	}
+	s.mu.Unlock()
+	if !ok {
+		return ErrNotFound
+	}
+	_, err := call(ctx, target, http.MethodPost, path, body, out)
+	return err
 }
 
 // Remove forgets a peer and tells it, so it forgets this panel too. The other side may be

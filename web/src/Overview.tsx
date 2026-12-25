@@ -3,15 +3,18 @@ import { flushSync } from "react-dom";
 import { bytes, percent } from "./format";
 import { fmt, t } from "./i18n";
 import { stateLabels, useInventory } from "./Inventory";
-import { missing, useNeeds, VMwareReminder } from "./needs";
+import { missing, unknownNeeds, useNeeds, VMwareReminder } from "./needs";
 import { FiguresCard, mainVolume, memoryUse, NetworkCard, StorageCard, TrendCard, useAdapter, useHost, VMwareSummary, vramUse } from "./OverviewCards";
 import { Grid, Picker, useHand } from "./OverviewEdit";
-import { isStandard, kinds, put, readOverview, saveOverview, standard, type Placed, type Saved, type WakeDevice } from "./overviewLayout";
+import { followLook } from "./lookSync";
+import { LostNotice, SyncDialog, useUnseen, type Lost } from "./OverviewSync";
+import { askSync, isStandard, kinds, put, readOverview, saveOverview, standard, type Placed, type Saved, type WakeDevice } from "./overviewLayout";
 import { useSamples } from "./overviewSamples";
 import { usePanelTitle } from "./panelTitle";
 import { ForwardsCard, LightsCard, PowerCard, ServicesCard, WakeCard } from "./QuickCards";
 import { ScopeTag } from "./scope";
 import { OffersContext, useCan } from "./session";
+import { TierContext, tierNames } from "./tiers";
 import { notify } from "./toast";
 import { Connection, Notice, PageHeader } from "./ui";
 import { AlertsCard, OperationsCard, PeersCard, PlanCard, TunnelsCard } from "./ViewCards";
@@ -28,6 +31,18 @@ function useCockpit() {
   }, []);
   return url;
 }
+/** The page behind each card that needs one. */
+const pageOf: Record<string, string> = {
+  wake: "/schedules",
+  forwards: "/forwards",
+  services: "/processes",
+  lights: "/lighting",
+  alerts: "/alerts",
+  schedules: "/schedules",
+  operations: "/operations",
+  wireguard: "/wireguard",
+  peers: "/peers",
+};
 const faulty = new Set([
   "partial",
   "offline",
@@ -81,12 +96,39 @@ export function Overview() {
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const editing = draft !== null;
+  const [syncing, setSyncing] = useState(false);
+  const latest = useRef({ saved, editing });
+  latest.current = { saved, editing };
+  function adopt(next: Saved) {
+    setSaved(next);
+    followLook(next);
+  }
+  /** Takes over what a synced panel changed, but nothing while the page is being arranged. */
+  function arrive(next: Saved | null) {
+    const { saved: old, editing: busy } = latest.current;
+    if (!next || busy) return;
+    if (old && next.from && JSON.stringify(old.widgets) !== JSON.stringify(next.widgets)) notify(fmt(t.ovSyncArrived, { name: next.from }));
+    adopt(next);
+  }
   useEffect(() => {
-    void readOverview().then((answer) => (answer ? setSaved(answer) : setUnread(true)));
+    void readOverview().then(async (answer) => {
+      if (!answer) return setUnread(true);
+      adopt(answer);
+      if (answer.nodes?.some((node) => node.auto)) arrive((await askSync("POST", "sync")).page ?? null);
+    });
   }, []);
+  const linked = !!saved?.nodes?.some((node) => node.auto);
+  useEffect(() => {
+    if (!linked) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !latest.current.editing) void readOverview().then(arrive);
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [linked]);
 
   // What this account may use and this host has; the rest is neither shown nor offered.
-  const { pages, features } = useContext(OffersContext);
+  const { pages, above, features, settled } = useContext(OffersContext);
+  const tier = useContext(TierContext);
   const operatesVMs = useCan("vms", "operate");
   const managesVMs = useCan("vms", "manage");
   const operatesHost = useCan("monitor", "operate");
@@ -109,12 +151,30 @@ export function Overview() {
     wireguard: pages.includes("/wireguard") && !missing(needs, "wireguard"),
     peers: pages.includes("/peers"),
   };
+  /** Why this host or account does not have a card. */
+  function lacks(id: string) {
+    if (id.startsWith("vm-") && noVMware) return t.ovLostVMware;
+    if (id === "wireguard" && missing(needs, "wireguard")) return t.ovLostWireGuard;
+    if (above.includes(pageOf[id])) return fmt(t.ovLostTier, { name: tierNames[tier] });
+    if ((id === "services" && !features.includes("services")) || (id === "wireguard" && !features.includes("wireguard"))) return t.ovLostHelper;
+    return t.ovLostRights;
+  }
   const samples = useSamples(editing, offers, !noVMware);
   const vms = inventory.snapshot?.vms ?? [];
   const anyRunning = vms.some((vm) => vm.power === "poweredOn");
   const all = draft ?? saved?.widgets ?? standard;
   const shown = all.filter((p) => offers[p.id] && (editing || p.id !== "vm-usage" || anyRunning));
   const placed = shown.map((p) => p.id);
+  // A layout made for another host may ask for what this one does not have.
+  const lost: Lost[] = [];
+  if (settled && needs !== unknownNeeds && (saved?.from || linked))
+    for (const { id } of all.filter((p) => p.id in offers && !offers[p.id])) {
+      const why = lacks(id);
+      const group = lost.find((l) => l.why === why);
+      if (group) group.ids.push(id);
+      else lost.push({ why, ids: [id] });
+    }
+  const [unseen, seeLost] = useUnseen(lost);
   const offered = kinds.filter((k) => offers[k.id] && (k.id !== "lights" || samples.lights || placed.includes("lights")));
 
   const change = (edit: (all: Placed[]) => Placed[]) => setDraft((list) => list && edit(list));
@@ -137,13 +197,13 @@ export function Overview() {
     const answer = await saveOverview({ widgets: isStandard(draft) ? null : draft });
     setSaving(false);
     if (!answer) return notify(t.ovSaveFailed, true);
-    setSaved(answer);
+    adopt(answer);
     setDraft(null);
     notify(t.ovSaved);
   }
   async function saveDevices(devices: WakeDevice[]) {
     const answer = await saveOverview({ devices });
-    if (answer) setSaved(answer);
+    if (answer) adopt(answer);
     return !!answer;
   }
 
@@ -235,6 +295,17 @@ export function Overview() {
               >
                 {t.ovReset}
               </button>
+              {saved?.nodes && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hand.drop(null);
+                    setSyncing(true);
+                  }}
+                >
+                  {t.ovSync}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -286,7 +357,7 @@ export function Overview() {
           {editing && <small>{t.ovPinned}</small>}
         </section>
       )}
-      {noVMware && mayVMs && !reminder.ignored && (
+      {noVMware && mayVMs && !reminder.ignored && (editing || !unseen.some(({ why }) => why === t.ovLostVMware)) && (
         <Notice>
           {t.needVmwareMissing} <a href="/vms">{t.needHowTo}</a>{" "}
           <button type="button" onClick={() => reminder.ignore(true)}>
@@ -294,6 +365,7 @@ export function Overview() {
           </button>
         </Notice>
       )}
+      {!editing && unseen.length > 0 && <LostNotice lost={unseen} onSeen={seeLost} />}
       {(saved || unread) && (
         <Grid
           list={shown}
@@ -307,6 +379,18 @@ export function Overview() {
         />
       )}
       {(saved || unread) && !shown.length && <p className="empty">{editing ? t.ovEmptyEditing : t.ovEmpty}</p>}
+      {syncing && saved && (
+        <SyncDialog
+          page={saved}
+          unsaved={!!draft && JSON.stringify(draft) !== JSON.stringify(saved.widgets ?? standard)}
+          lost={lost}
+          onPage={(next) => {
+            if (JSON.stringify(next.widgets) !== JSON.stringify(saved.widgets)) setDraft(next.widgets ?? standard);
+            adopt(next);
+          }}
+          onClose={() => setSyncing(false)}
+        />
+      )}
       {adding && (
         <Picker
           offered={offered}

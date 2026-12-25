@@ -428,3 +428,98 @@ dialog.ov-picker.closing {
     background: Highlight;
   }
 }
+
+/* Syncing with paired panels */
+.ov-lost {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: var(--s1);
+  min-width: 0;
+}
+.ov-lost ul {
+  margin: 0;
+  padding-left: var(--s5);
+}
+.ov-nodes {
+  display: grid;
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-node {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.ov-node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.ov-node h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+}
+.ov-node fieldset {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ov-node legend {
+  margin-bottom: var(--s2);
+  padding: 0;
+  color: var(--muted);
+}
+.ov-node p[role="alert"]:empty {
+  display: none;
+}
+.ov-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: start;
+  color: var(--text);
+}
+.ov-switch input {
+  width: auto;
+  min-height: 0;
+  margin-block: 0.25em 0;
+}
+.ov-switch small {
+  display: block;
+  color: var(--muted);
+}
+.ov-once {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.ov-once .buttons {
+  margin: 0;
+}
+.ov-question {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3);
+  background: var(--surface-2);
+  border-radius: var(--small);
+}
+.ov-question .buttons {
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .ov-switch {
+    min-height: 44px;
+  }
+}

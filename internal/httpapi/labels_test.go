@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"owohost/internal/overview"
 )
 
 // The operation history shows words for what the journal records. These tests collect the actions
@@ -347,6 +349,12 @@ func TestEveryJournaledResultHasWords(t *testing.T) {
 				}
 				return true
 			})
+		}
+	}
+	// The sync names its problems in one place.
+	for _, err := range []error{overview.ErrNoAccount, overview.ErrNotLinked, overview.ErrOutdated, overview.ErrUnreached, overview.ErrNoNode, overview.ErrForeign} {
+		if s := overview.Code(err); !own["peer."+s] {
+			t.Errorf("overview: %q has no words in web/src/operationLabels.ts", s)
 		}
 	}
 	if seen < 100 {

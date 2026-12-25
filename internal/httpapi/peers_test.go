@@ -23,6 +23,7 @@ import (
 
 	"owohost/internal/entry"
 	"owohost/internal/journal"
+	"owohost/internal/overview"
 	"owohost/internal/peer"
 )
 
@@ -34,6 +35,9 @@ type panel struct {
 	client *http.Client
 	shown  atomic.Pointer[tls.Certificate]
 	open   atomic.Int32 // connections to it
+	sync   *overview.Sync
+	gone   atomic.Bool // the host has no alice
+	old    atomic.Bool // a version from before the overview sync
 }
 
 // show changes the certificate the panel answers with, as a restart with a new one does.
@@ -55,7 +59,13 @@ func newPanel(t *testing.T, name string) *panel {
 		t.Fatal(err)
 	}
 	var handler http.Handler
-	p.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	p.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p.old.Load() && r.URL.Path == "/peer/v1/overview" {
+			http.NotFound(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	p.show(ownCertificate(t, newKey(t)))
 	p.server.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		return &tls.Config{Certificates: []tls.Certificate{*p.shown.Load()}}, nil
@@ -74,6 +84,9 @@ func newPanel(t *testing.T, name string) *panel {
 			return peer.Status{Name: name, Version: "test", VMs: []peer.VM{{Name: name + "-vm", Power: "poweredOn"}}, Alerts: []peer.Alert{}, GPUs: []peer.GPU{}}
 		}})
 	RegisterPeers(mux, gate, p.store, peer.NewDiscovery(p.store), p.record)
+	layouts, _ := overview.Open(t.TempDir())
+	p.sync = NewOverviewSync(layouts, p.store, someAccounts{p})
+	RegisterOverview(mux, p.sync, p.store, p.record)
 	handler = Secure(mux, gate, noGroups(), door, []string{"127.0.0.1"}, p.record)
 	jar, _ := cookiejar.New(nil)
 	p.client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}

@@ -17,6 +17,34 @@ export interface Saved {
   /** null: the account never arranged its page and gets the default one. */
   widgets: Placed[] | null;
   devices: WakeDevice[];
+  /** The panel this layout came from, until it is arranged here again. */
+  from?: string;
+  look?: SyncedLook;
+  lookAt?: string;
+  /** The paired panels an administrator may sync with; absent for everyone else. */
+  nodes?: SyncNode[];
+  /** The layout another panel's replaced last. */
+  previous?: { from: string; at: string };
+}
+/** How the account's browsers look; adapter is the network card on show. */
+export interface SyncedLook {
+  theme: string;
+  style: string;
+  lang: string;
+  adapter: string;
+}
+/** What is synced besides the layout. */
+export interface SyncLink {
+  look: boolean;
+  devices: boolean;
+}
+export interface SyncNode extends SyncLink {
+  id: string;
+  name: string;
+  online: boolean;
+  auto: boolean;
+  problem?: string;
+  at?: string;
 }
 export interface Kind {
   id: string;
@@ -110,6 +138,24 @@ export async function readOverview(): Promise<Saved | null> {
     return response.ok ? await response.json() : null;
   } catch {
     return null;
+  }
+}
+/** What a request about syncing came to: the page as it is now, or why not. */
+export interface SyncAnswer {
+  page?: Saved;
+  error?: string;
+  /** With "differs": when each side was last arranged, if it ever was. */
+  mineAt?: string;
+  theirsAt?: string;
+}
+export async function askSync(method: string, path: string, body: unknown = {}): Promise<SyncAnswer> {
+  try {
+    // The other panel is asked up to three times and has ten seconds each time.
+    const response = await fetch("/api/v1/overview/" + path, { ...json(method, body), signal: AbortSignal.timeout(35_000) });
+    const answer = await response.json();
+    return response.ok ? { page: answer } : answer;
+  } catch {
+    return { error: "saveFailed" };
   }
 }
 /** Saves one of the two lists; the answer is the page as it is now, or null when it was not saved. */

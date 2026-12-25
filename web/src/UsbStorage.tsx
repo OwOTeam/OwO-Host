@@ -31,7 +31,7 @@ const partTitle = (p: UsbPart) => (p.label ? withNote(p.label, p.name) : p.name)
 
 /** USB drives on the devices page: shown when the privileged helper offers them (Linux). */
 export function UsbStorage() {
-  const features = useAdminFeatures(true);
+  const features = useAdminFeatures(true) ?? [];
   return features.includes("usb") ? <UsbStorageCard /> : null;
 }
 

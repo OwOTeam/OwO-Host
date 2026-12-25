@@ -349,7 +349,6 @@ func run() error {
 	if err != nil {
 		slog.Warn("the saved overview layouts could not be read; everybody gets the default one", "error", err)
 	}
-	httpapi.RegisterOverview(mux, layouts)
 	system := &httpapi.System{
 		Gate: gate, Record: record, Choices: choices, Listen: listenOption, BasePort: int(*port), Listening: lines.state, TLS: ownCert != nil,
 		Entry: door, Helper: helper,
@@ -430,6 +429,9 @@ func run() error {
 	go peers.Run(ctx)
 	go found.Run(ctx)
 	httpapi.RegisterPeers(mux, gate, peers, found, record)
+	layoutSync := httpapi.NewOverviewSync(layouts, peers, accounts)
+	go layoutSync.Run(ctx)
+	httpapi.RegisterOverview(mux, layoutSync, peers, record)
 	httpapi.RegisterRGB(mux, gate, lights, record)
 	for _, path := range pages {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "index.html") })

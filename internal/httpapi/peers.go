@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"owohost/internal/auth"
@@ -20,12 +19,7 @@ const peerPrefix = "/peer/"
 // RegisterPeers serves both sides: /peer/v1 for other panels, /api/v1/peers for the page.
 func RegisterPeers(mux *http.ServeMux, gate *auth.Gate, store *peer.Store, found *peer.Discovery, record *journal.Journal) {
 	caller := func(w http.ResponseWriter, r *http.Request) (peer.Peer, bool) {
-		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		p, ok := store.Caller(token)
-		if !ok {
-			http.NotFound(w, r) // like the rest of the panel to a stranger
-		}
-		return p, ok
+		return peerCaller(store, w, r)
 	}
 	mux.HandleFunc("POST /peer/v1/pair", func(w http.ResponseWriter, r *http.Request) {
 		// Without a code waiting there is nothing to pair with: answer like an empty server, so a

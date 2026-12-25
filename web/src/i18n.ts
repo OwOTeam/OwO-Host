@@ -18,7 +18,7 @@ function match(tag: string): Language | undefined {
 }
 
 /** The user's own choice, else the first browser language on offer, else English. */
-function detect(): Language {
+export function savedLanguage(): Language {
   try {
     const saved = localStorage.getItem(storageKey);
     if (isLanguage(saved)) return saved;
@@ -32,7 +32,7 @@ function detect(): Language {
   return fallbackLanguage;
 }
 
-export const language: Language = detect();
+export const language: Language = savedLanguage();
 /** For Intl formatting: the browser's regional variant of the language when it has one (en-GB, de-AT). */
 export const locale = navigator.languages.find((tag) => match(tag) === language) ?? language;
 

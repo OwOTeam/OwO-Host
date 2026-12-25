@@ -13,7 +13,7 @@ const installCommand = "sudo apt install --no-install-recommends cockpit cockpit
  * answers, otherwise the command to install it or an install the helper runs in the background. */
 export function CockpitCard() {
   const id = useId();
-  const features = useAdminFeatures(true);
+  const features = useAdminFeatures(true) ?? [];
   const [url, setUrl] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [installing, setInstalling] = useState(false);

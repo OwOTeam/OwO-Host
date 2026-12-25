@@ -8,7 +8,9 @@ export interface Need {
   packages: string[];
 }
 
-let needs: Need[] = [];
+/** Before the panel has answered; its own answer may be empty too. */
+export const unknownNeeds: Need[] = [];
+let needs = unknownNeeds;
 const listeners = new Set<() => void>();
 
 /** Reads what is installed again; every page that uses it follows. */

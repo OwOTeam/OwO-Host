@@ -20,7 +20,7 @@ func TestEachAccountKeepsItsOwnPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, err := s.SetDevices("alice", []Device{{" NAS ", "AA-BB-CC-DD-EE-01"}})
-	if err != nil || !reflect.DeepEqual(page, Page{layout, []Device{{"NAS", "aa:bb:cc:dd:ee:01"}}}) {
+	if err != nil || !reflect.DeepEqual(page.Widgets, layout) || !reflect.DeepEqual(page.Devices, []Device{{"NAS", "aa:bb:cc:dd:ee:01"}}) {
 		t.Fatalf("%+v %v", page, err)
 	}
 	if got := s.Get("bob"); got.Widgets != nil || got.Devices != nil {

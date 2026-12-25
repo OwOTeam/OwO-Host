@@ -4,6 +4,7 @@ import { bytes, clock, percent } from "./format";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
 import type { useInventory } from "./Inventory";
+import { adapterKey, chooseAdapter, useSyncedAdapter } from "./lookSync";
 import { store, stored } from "./storage";
 import { Dot } from "./ui";
 import "./overview.css";
@@ -119,10 +120,19 @@ export function useHost() {
   }, []);
   return { view, offline };
 }
-const interfaceKey = "owo-overview-interface";
-/** The adapter both network cards show: the user's choice, remembered in the browser. */
+/**
+ * The adapter both network cards show: the user's choice, remembered in the browser. A choice synced
+ * from another panel counts where this host has an adapter of that name.
+ */
 export function useAdapter(links: Link[]) {
-  const [choice, setChoice] = useState(() => stored(interfaceKey) ?? "");
+  const [choice, setChoice] = useState(() => stored(adapterKey) ?? "");
+  const synced = useSyncedAdapter();
+  const known = links.some((n) => n.name === synced);
+  useEffect(() => {
+    if (!known) return;
+    setChoice(synced);
+    store(adapterKey, synced);
+  }, [synced, known]);
   const { cards } = sorted(links);
   // Without a choice: a card in use, one with an address first; a bridged card has none of its own.
   const selected =
@@ -133,7 +143,8 @@ export function useAdapter(links: Link[]) {
     links[0];
   const choose = (name: string) => {
     setChoice(name);
-    store(interfaceKey, name);
+    store(adapterKey, name);
+    chooseAdapter(name);
   };
   return [selected, choose] as const;
 }

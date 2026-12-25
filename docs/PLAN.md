@@ -422,5 +422,8 @@ Design: [DESIGN.md](DESIGN.md#arranging-the-overview-fr-083).
 |---|---|---|
 | M74 Arrange the overview | FR-083 | Add, remove, swap, insert, three widths, reset, saved per account; five cards that act directly. Go, API and browser tests with mouse, touch, keyboard and an ordinary account; then a real phone, a touchpad, Safari, and real forwards, services, lights and wake packets on a host |
 | M75 View-only cards | FR-083 | Alerts, coming tasks, recent operations, WireGuard, nodes; offered only when the account can open the page. Go tests for the next start, browser tests for content, empty states, another time zone and an ordinary account; then a look on a real host |
+| M76 Sync the overview | FR-084 | Paired panels, administrators of the same name: automatic or once, appearance and devices to wake optional, missing services listed. Go tests with two TLS panels, `sync.mjs` with two real ones; then two real hosts |
 
 2026-12-25: M74 and M75 implemented; Go and browser tests passed with Chrome on a Linux development machine, with stand-ins for forwards, services, lights, wake packets and the data of the view-only cards. Released with v0.19.0. Still to do: a real phone, a touchpad, Safari, a screen reader, and all these cards on a real host.
+
+2026-12-25: M76 implemented; Go tests and a browser test with two paired panels on one Linux development machine passed. Released with v0.20.0. Still to do: two real hosts, one of them with other network adapters or on Windows.

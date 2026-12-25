@@ -21,19 +21,22 @@ var (
 // permissions classifies every API route. A route that matches no pattern here needs a super
 // user, so a route added later stays closed until someone decides who may use it.
 var permissions = map[string]need{
-	"GET /api/v1/session":    anyone,
-	"POST /api/v1/login":     anyone, // signing in as someone else from a signed-in browser
-	"POST /api/v1/logout":    anyone,
-	"POST /api/v1/elevate":   anyone,
-	"GET /api/v1/title":      anyone,
-	"GET /api/v1/guide":      anyone, // each account its own
-	"PUT /api/v1/guide":      anyone,
-	"GET /api/v1/overview":   anyone, // likewise
-	"PUT /api/v1/overview/":  anyone,
-	"GET /api/v1/settings":   anyone,
-	"GET /api/v1/admin":      anyone, // lists only the pages the account may open
-	"GET /api/v1/cli":        anyone,
-	"GET /api/v1/components": anyone, // decides which pages the navigation shows
+	"GET /api/v1/session":  anyone,
+	"POST /api/v1/login":   anyone, // signing in as someone else from a signed-in browser
+	"POST /api/v1/logout":  anyone,
+	"POST /api/v1/elevate": anyone,
+	"GET /api/v1/title":    anyone,
+	"GET /api/v1/guide":    anyone, // each account its own
+	"PUT /api/v1/guide":    anyone,
+	"GET /api/v1/overview": anyone, // likewise
+	// Its sync routes are left out: only administrators exist on several hosts under one name.
+	"PUT /api/v1/overview/layout":  anyone,
+	"PUT /api/v1/overview/devices": anyone,
+	"PUT /api/v1/overview/look":    anyone,
+	"GET /api/v1/settings":         anyone,
+	"GET /api/v1/admin":            anyone, // lists only the pages the account may open
+	"GET /api/v1/cli":              anyone,
+	"GET /api/v1/components":       anyone, // decides which pages the navigation shows
 
 	"GET /api/v1/host":                  {access.Monitor, access.View},
 	"GET /api/v1/host/":                 {access.Monitor, access.View},

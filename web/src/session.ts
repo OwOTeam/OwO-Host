@@ -10,5 +10,8 @@ export function useCan(section: Section, level: Level = "view") {
   return session.super || levelRank[session.permissions[section] ?? "none"] >= levelRank[level];
 }
 
-/** The pages the account's level and permissions open, and what the privileged helper offers. */
-export const OffersContext = createContext<{ pages: string[]; features: string[] }>({ pages: [], features: [] });
+/**
+ * The pages the account's level and permissions open, those only its level hides, and what the
+ * privileged helper offers; settled once the panel knows the last one.
+ */
+export const OffersContext = createContext<{ pages: string[]; above: string[]; features: string[]; settled: boolean }>({ pages: [], above: [], features: [], settled: false });

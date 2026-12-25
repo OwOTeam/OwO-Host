@@ -123,8 +123,9 @@ export function adminError(body: { error?: string; detail?: string }) {
 }
 
 /** The host access pages this panel offers: none without a password or on other systems. */
+/** What the privileged helper offers; null until the panel has answered. */
 export function useAdminFeatures(enabled: boolean) {
-  const [features, setFeatures] = useState<string[]>([]);
+  const [features, setFeatures] = useState<string[] | null>(null);
   useEffect(() => {
     if (!enabled) return;
     fetch("/api/v1/admin")

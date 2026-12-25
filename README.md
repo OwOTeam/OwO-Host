@@ -28,7 +28,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 
 | Page | Path | Content |
 |---|---|---|
-| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of the network adapter you choose (remembered in the browser); "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background). "Edit view" lets you arrange the cards and add ones that act directly: VM power, port forwards, Wake-on-LAN, services and lights, or show the state of alerts, coming tasks, recent operations, WireGuard and nodes; the layout is saved with your account |
+| Host overview | `/` | CPU, memory, capacity and read/write speed of every disk, live figures and 5-minute trends of the network adapter you choose (remembered in the browser); "Needs attention" appears at the top when something is wrong; VMware summary; running VMs can be ranked by CPU, memory, disk I/O, network or disk space; with a discrete GPU, its memory use, load, temperature and power; with Cockpit installed, one click opens it (otherwise "Settings" gives the install command or installs it in the background). "Edit view" lets you arrange the cards and add ones that act directly: VM power, port forwards, Wake-on-LAN, services and lights, or show the state of alerts, coming tasks, recent operations, WireGuard and nodes; the layout is saved with your account. Administrators with [paired panels](#sync-the-overview-with-a-paired-panel) can keep it the same there |
 | Devices | `/devices` | USB and PCI/PCIe devices, refreshed every 5 seconds, searchable; devices without a name or permission are marked. On Linux, mount, unmount and safely eject USB sticks and external drives; every page shows a notice when a USB device is plugged in or removed |
 | System health | `/health` | Drive health and temperature, SMART attributes and self-test log of each drive, recent serious system errors, number of unclean shutdowns |
 | System logs | `/logs` | Linux only: SSH sign-ins (with the source IPs that failed most), sudo, login sessions, system and kernel logs (filter by level, service, keyword), package changes, boot history |
@@ -55,7 +55,7 @@ The screenshots use mock data (`mock-vmrest`); VM names and paths are examples. 
 | Access control | `/access` | Super administrators only: permission groups that decide which users and groups on the host can sign in and which areas they can use |
 | Lighting (experimental) | `/lighting` | RGB lights of memory, coolers and motherboard through a local OpenRGB: preview, off, single color, effects; settings are applied again when the panel starts. Setup under [Lighting](#lighting-experimental) |
 | Storage cleanup | `/cleanup` | Linux only: size of the package cache, unneeded packages, old system logs and crash reports; clean each category after confirming |
-| Nodes | `/peers` | Pair with other OwO! Host panels on the LAN to see their host, GPU, VM and alert status (read only), get an alert when one is unreachable, leave messages for its administrator |
+| Nodes | `/peers` | Pair with other OwO! Host panels on the LAN to see their host, GPU, VM and alert status (read only), get an alert when one is unreachable, leave messages for its administrator, keep the overview the same on both |
 | Backups | `/backups` | Linux only: the panel's own pre-deploy, update and migration backups and deploy uploads; delete one at a time, with your password each time; the current rollback copy is kept |
 | Settings | `/settings` | Five parts. Panel: title and terminal. Notifications: alert channels, email, USB messages, buzzer alerts (experimental, Linux only, needs the `pcspkr` module and a motherboard buzzer). Virtual machines: VM folders. Components: programs some pages need. Danger zone: sign-in entry, listen address and port, vmrest account |
 
@@ -463,6 +463,22 @@ The first time an account signs in, the guide opens: choose the language, the ap
 
 A level only decides what the panel shows; it is not a permission. To limit what someone may do, use permission groups. It belongs to the account, so it is the same in every browser. To switch it or open the guide again, click the user name at the top right. Opening a page above the level first explains its use and risk, and can show it just this once. Scheduled tasks, WireGuard, internal DNS, the firewall, port forwarding and dynamic DNS that are already in use also show at lower levels, view only. Accounts that signed in before the upgrade, or are in a permission group, start at Full.
 
+### Sync the overview with a paired panel
+
+For super administrators with the same user name on both hosts, once the panels are [paired](#features) on the "Nodes" page. Both need v0.20.0 or later.
+
+1. On the overview, click "Edit view", then "Sync".
+2. Tick "Sync automatically" for the other panel; doing this at one end is enough. If the two overviews differ, choose which one to keep. Or use "Copy from" or "Copy to" to transfer it once.
+3. "Appearance" and "Devices to wake" are synced too when ticked.
+
+| You see | Meaning |
+|---|---|
+| No administrator with your user name | Nothing was transferred. Create the account on that host and give it sudo (Windows: Administrators), then try again |
+| The other panel is too old | Update it first |
+| This host lacks what these cards need | The list names the cards and what is missing. Their places are kept, and they appear once it is there |
+
+If a layout was replaced by mistake, "Bring it back" in the same dialog restores the one before. A panel that is offline catches up later.
+
 ### Missing components
 
 The panel checks for the programs some pages need. When one is missing, the pages that use it show only how to install it, none of their other controls; Settings → Components lists them all:
@@ -629,7 +645,7 @@ Turn checks off with `owohostctl config set update-check off`; the panel then ne
 | `entry.json` | Sign-in entry and the cookie signing key |
 | `access.json` | Permission groups |
 | `guide.json` | Each account's level, and whether it has seen the guide and the notice about the new design |
-| `overview.json` | Each account's overview layout and devices to wake |
+| `overview.json` | Each account's overview layout, devices to wake, and the panels it syncs them with |
 | `notices.json` | Which notices also go to alert channels (USB connect and remove) |
 | `listen.json` | Listen address and port picked on "Settings" |
 | `operations.jsonl` | Operation history; over 1 MiB it moves to `operations.1.jsonl` |
@@ -753,6 +769,7 @@ Browser tests use Playwright. Run `npx playwright install chromium` in the web d
 | `web/tests/firewall.mjs`, `admin.mjs`, `wireguard.mjs`, `dns.mjs` | Linux only (firewall runs on both); the privileged service is stubbed |
 | `web/tests/guide.mjs` | Starts its own panel and simulator with new accounts that have not seen the guide; it fails if the tour sends a request that changes the host |
 | `web/tests/arrange.mjs` | Starts its own panel and simulator; whatever would change the host, and the data of the view-only cards, is stubbed in the page, so the host is not changed |
+| `web/tests/sync.mjs` | Starts two panels and a simulator on this machine's LAN address and pairs them; skipped without one. The host is not changed |
 | `web/tests/settings.mjs` | Starts its own panel and simulator; needs a LAN address; uses a temporary home |
 | `web/tests/markdown.mjs`, `css-scope.mjs` | No browser or panel |
 
