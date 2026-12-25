@@ -63,7 +63,12 @@ func (t *Terminal) elevated(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v) != nil {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v)
+	if errors.Is(err, errSignedOut) {
+		reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
+		return false
+	}
+	if err != nil {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 		return false
 	}

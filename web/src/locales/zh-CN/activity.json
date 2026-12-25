@@ -34,6 +34,7 @@
   "opBlocked": "名称不一致，已拦截",
   "opWrongPassword": "密码错误",
   "opLocked": "被限速",
+  "opLoginFlood": "失败太多，不再逐条记录",
   "opFailed": "失败",
   "opThisVM": "本机的操作记录",
   "opLoadFailed": "无法读取操作记录",

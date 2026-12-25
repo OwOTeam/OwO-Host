@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,9 +13,11 @@ import (
 	"owohost/internal/connlimit"
 	"owohost/internal/entry"
 	"owohost/internal/journal"
+	"owohost/internal/peer"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -106,17 +109,38 @@ func SecureHosts(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, door
 				return
 			}
 			request := r
-			still := func() bool {
-				now, ok := gate.Session(token, client)
-				return ok && allowed(now, policy.Get(), request)
+			now := func() (auth.Account, bool) {
+				a, ok := gate.Session(token, client)
+				return a, ok && allowed(a, policy.Get(), request)
 			}
-			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, signedIn{account, p.Levels(account), still}))
+			still := func() bool { _, ok := now(); return ok }
+			r = r.WithContext(context.WithValue(r.Context(), accountKey{}, signedIn{account, p.Levels(account), now}))
+			if r.ContentLength != 0 {
+				r.Body = &watchedBody{r.Body, still}
+			}
 		} else if strings.HasPrefix(r.URL.Path, "/api/") && !open(r) {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
 			return
 		}
 		protected.ServeHTTP(w, r)
 	})
+}
+
+var errSignedOut = errors.New("the account may not make this request any more")
+
+// watchedBody ends once the account may no longer make the request. The sender decides how long a
+// body takes, so rights that were there when it began may be gone when the last byte arrives.
+type watchedBody struct {
+	io.ReadCloser
+	still func() bool
+}
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if !b.still() {
+		return 0, errSignedOut
+	}
+	return n, err
 }
 
 // open are the API routes the login page needs before anyone is signed in.
@@ -130,13 +154,23 @@ type accountKey struct{}
 type signedIn struct {
 	account auth.Account
 	levels  map[access.Section]access.Level
-	still   func() bool // whether the account could make the same request now
+	now     func() (auth.Account, bool) // the account as it is now, and whether it could make the same request
 }
 
 // accountOf is the signed-in account of a request that passed Secure.
 func accountOf(r *http.Request) (auth.Account, bool) {
 	s, ok := r.Context().Value(accountKey{}).(signedIn)
 	return s.account, ok
+}
+
+// accountNow is the account of a request as it is now, for a decision after the body was read: someone
+// who was a super user when the request began may have less by then, and still be signed in.
+func accountNow(r *http.Request) (auth.Account, bool) {
+	s, ok := r.Context().Value(accountKey{}).(signedIn)
+	if !ok {
+		return auth.Account{}, false
+	}
+	return s.now()
 }
 
 // may says whether the request's account has at least level in section.
@@ -149,7 +183,11 @@ func may(r *http.Request, section access.Section, level access.Level) bool {
 // stays open for long asks again every recheck.
 func stillAllowed(r *http.Request) bool {
 	s, ok := r.Context().Value(accountKey{}).(signedIn)
-	return !ok || s.still() // without an account the route is open to everyone
+	if !ok {
+		return true // without an account the route is open to everyone
+	}
+	_, ok = s.now()
+	return ok
 }
 
 // userName is who made the request, for the operations journal.
@@ -225,7 +263,35 @@ func passwordRefused(w http.ResponseWriter, r *http.Request, record *journal.Jou
 	reply(w, status, map[string]string{"error": code})
 }
 
+// failedLogins bounds what people who are not signed in write into the operation history. Each
+// address is locked out after a few, but there may be many addresses.
+type failedLogins struct {
+	limit *peer.Limit
+	mu    sync.Mutex
+	quiet bool // that there are too many was noted
+}
+
+func newFailedLogins() *failedLogins {
+	return &failedLogins{limit: peer.NewLimit(20, time.Minute)}
+}
+
+// result is what to note for a failure: its own code, once "flood" when there are too many, or "".
+func (f *failedLogins) result(code string, now time.Time) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.limit.Take("", now) {
+		f.quiet = false
+		return code
+	}
+	if f.quiet {
+		return ""
+	}
+	f.quiet = true
+	return "flood"
+}
+
 func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, record *journal.Journal) {
+	failed := newFailedLogins()
 	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
 		account, ok := gate.Session(sessionToken(r), clientAddress(r))
 		answer := map[string]any{"schemaVersion": 1, "authenticated": ok}
@@ -256,7 +322,9 @@ func registerSession(mux *http.ServeMux, gate *auth.Gate, policy *access.Store, 
 			return
 		}
 		// The name someone tried is kept, like sshd does, so a guessing run is visible.
-		record.Add(journal.Entry{Client: clientAddress(r), User: shorten(body.User, 32), Kind: "login", Result: code})
+		if note := failed.result(code, time.Now()); note != "" {
+			record.Add(journal.Entry{Client: clientAddress(r), User: shorten(body.User, 32), Kind: "login", Result: note})
+		}
 		if status >= 500 {
 			slog.Error("login", "client", clientAddress(r), "error", err)
 		} else {

@@ -34,6 +34,7 @@
   "opBlocked": "Blocked: name mismatch",
   "opWrongPassword": "Wrong password",
   "opLocked": "Rate limited",
+  "opLoginFlood": "Too many failures; not every one is listed",
   "opFailed": "Failed",
   "opThisVM": "Operation history of this VM",
   "opLoadFailed": "Cannot read the operation history",

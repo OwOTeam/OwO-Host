@@ -22,6 +22,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Security
 
+- Rights are checked again once a request has arrived in full, so what was taken in the meantime counts at once. When you change your own password, an upload under way ends, and so it does at the moment a sign-in is 12 hours old; sign in again and repeat it.
+- When too many sign-ins fail, the operation history no longer lists every one, so they do not push the rest out. The service log still has them all.
 - What a mail server sends for one message is limited; more ends the connection.
 
 ## v0.21.0 — 2026-12-25

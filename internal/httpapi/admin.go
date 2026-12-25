@@ -150,7 +150,12 @@ func (a *Admin) forward(route adminRoute) http.HandlerFunc {
 			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 			return
 		}
-		if account, _ := accountOf(r); !account.Super {
+		account, ok := accountNow(r)
+		if !ok {
+			reply(w, http.StatusUnauthorized, map[string]string{"error": "loginRequired"})
+			return
+		}
+		if !account.Super {
 			grants, ok := givesRights(route.action, r.PathValue("name"), body, a.policy.Get())
 			if !ok {
 				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid"})

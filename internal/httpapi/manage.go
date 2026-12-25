@@ -49,6 +49,7 @@ var manageStatus = map[string]int{
 	"notOwned":          http.StatusConflict,
 	"tooLarge":          http.StatusRequestEntityTooLarge,
 	"stalled":           http.StatusBadRequest, // some browsers would repeat a request that gets 408
+	"loginRequired":     http.StatusUnauthorized,
 	"tooManyUploads":    http.StatusTooManyRequests,
 	"noSpace":           http.StatusInsufficientStorage,
 	"unsupported":       http.StatusNotImplemented,
@@ -378,6 +379,8 @@ func RegisterManage(mux *http.ServeMux, machines *inventory.Monitor, svc *manage
 				code = "noSpace"
 			case errors.Is(err, os.ErrDeadlineExceeded): // connlimit ended the body
 				code = "stalled"
+			case errors.Is(err, errSignedOut):
+				code = "loginRequired"
 			default:
 				slog.Error("save image", "error", err)
 				code = "saveFailed"
