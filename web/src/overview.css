@@ -288,6 +288,11 @@
   margin: 0;
   color: var(--muted);
 }
+@media (pointer: coarse) {
+  .ov-hint > span {
+    display: none;
+  }
+}
 /* Received and sent: an arrow and a colour each, the same in the figure and in the charts. */
 .overview .flow {
   display: flex;

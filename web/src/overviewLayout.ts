@@ -113,6 +113,8 @@ export const spansOf = (list: Placed[]) => ({ wide: fill(list, (p) => wide[p.siz
 export interface Target {
   id: string;
   how: "swap" | "before" | "after" | "end";
+  /** Between two rows rather than beside a card; only the mark and the words differ. */
+  row?: boolean;
 }
 /** The list after putting `id` there. A card already on the page swaps places; a new one moves the other back. */
 export function put(list: Placed[], id: string, target: Target): Placed[] {

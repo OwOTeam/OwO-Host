@@ -345,7 +345,11 @@ export function Overview() {
               fmt(t.uptimeValue, { h: Math.floor(age / 60), m: age % 60 })}
         </p>
       )}
-      {editing && <p className="ov-hint">{t.ovHint}</p>}
+      {editing && (
+        <p className="ov-hint">
+          {t.ovHint} <span>{t.ovHintBack}</span>
+        </p>
+      )}
       {issues.length > 0 && (
         <section className="attention" aria-labelledby="attention-title">
           <h2 id="attention-title">{t.attention}</h2>

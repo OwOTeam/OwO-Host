@@ -741,12 +741,12 @@ button.primary {
   background: var(--action);
   border-color: var(--action);
 }
-button.primary:hover:enabled {
+button.primary:hover:enabled:not([aria-disabled="true"]) {
   background: var(--action);
   border-color: var(--action);
   filter: brightness(1.1);
 }
-button.primary:disabled {
+button.primary:is(:disabled, [aria-disabled="true"]) {
   color: var(--muted);
   background: var(--surface-2);
   border-color: var(--line);

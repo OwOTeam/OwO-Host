@@ -67,6 +67,7 @@ button.ov-step {
   border-radius: var(--fine);
   inset: 0 auto 0 var(--bar-gap);
   width: 6px;
+  pointer-events: none;
 }
 .ov-edit.after::after {
   inset: 0 var(--bar-gap) 0 auto;
@@ -85,6 +86,15 @@ button.ov-step {
   .ov-edit.after::after {
     inset: auto 0 var(--bar-gap);
   }
+}
+/* Between two rows the bar runs along all of them. */
+.ov-edit.row:is(.before, .after)::after {
+  inset: var(--bar-gap) auto auto -1px;
+  width: var(--row);
+  height: 6px;
+}
+.ov-edit.row.after::after {
+  inset: auto auto var(--bar-gap) -1px;
 }
 .ov-end {
   grid-column: 1 / -1;
@@ -364,6 +374,18 @@ dialog.ov-picker.closing {
 }
 .ov-track .lit .ov-mini {
   box-shadow: 0 20px 50px rgb(0 0 0 / 0.35), 0 0 46px rgb(255 250 230 / 0.55);
+}
+/* On the page already: to look at, not to choose. */
+.ov-track > button[aria-disabled] {
+  cursor: inherit;
+}
+.ov-track > button[aria-disabled].lit {
+  transform: none;
+}
+.ov-track > button[aria-disabled] .ov-mini {
+  background: var(--surface-2);
+  border-style: dashed;
+  box-shadow: none;
 }
 .ov-choose {
   position: relative;

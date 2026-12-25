@@ -123,7 +123,6 @@ await withPanel(8850, async ({ page, base, password }) => {
   await picker.waitFor();
   assert.deepEqual(await picker.getByRole("group", { name: "按功能查看" }).getByRole("button").allInnerTexts(), ["常用", "宿主机", "虚拟化", "网络", "系统"]);
   assert.equal(await picker.locator("[data-pick]").count(), 16);
-  await picker.getByRole("button", { name: "移动 存储：" }).waitFor(); // it is on the page already
   const underLamp = () =>
     page.waitForFunction(() => {
       const mid = (el) => ((r) => r.left + r.width / 2)(el.getBoundingClientRect());
@@ -134,10 +133,28 @@ await withPanel(8850, async ({ page, base, password }) => {
   assert(Math.abs(first.x + first.width / 2 - 640) < 3, "the first suggestion opens in the middle");
   if (shots) await page.waitForTimeout(700);
   await shot("arrange-picker");
+  // What the page has already is only shown: neither a click, nor the button, nor Enter adds it again.
+  assert.deepEqual(await picker.locator("[data-pick][aria-disabled]").evaluateAll((all) => all.map((el) => el.dataset.pick).sort()), [...standard].sort());
+  assert.equal(await picker.locator(".lit").getAttribute("data-pick"), "alerts", "the light starts on a card that can be added");
+  await picker.getByLabel("添加组件").fill("每个卷");
+  await picker.getByRole("button", { name: "存储已在概览：" }).click({ force: true });
+  const taken = picker.getByRole("button", { name: "“存储”已在概览", exact: true });
+  assert.equal(await taken.getAttribute("aria-disabled"), "true");
+  await taken.click({ force: true });
+  await picker.getByLabel("添加组件").press("Enter");
+  await page.waitForTimeout(300);
+  assert(await picker.isVisible(), "it stays open");
+  assert.equal(await page.locator(".ov-ghost").count(), 0, "nothing is in the hand");
+  assert.notEqual(await taken.evaluate((el) => getComputedStyle(el).backgroundColor), await button("完成").evaluate((el) => getComputedStyle(el).backgroundColor), "it does not look like something to press");
+  await shot("arrange-picker-taken");
+  await accessible(page, "arrange-picker");
+  await picker.getByLabel("添加组件").fill("");
+  await picker.getByRole("button", { name: "常用", exact: true }).click();
+  await picker.locator('.lit[data-pick="alerts"]').waitFor();
   await picker.getByRole("button", { name: "网络", exact: true }).click();
-  await picker.locator('.lit[data-pick="network"]').waitFor();
+  await picker.locator('.lit[data-pick="forwards"]').waitFor();
   await underLamp();
-  assert.equal(await picker.locator(".lit").getAttribute("data-pick"), "network", "it keeps the light on its way to the middle");
+  assert.equal(await picker.locator(".lit").getAttribute("data-pick"), "forwards", "it keeps the light on its way to the middle");
   await picker.getByLabel("添加组件").fill("唤醒");
   assert.deepEqual(await picker.locator("[data-pick]").evaluateAll((all) => all.map((el) => el.dataset.pick)), ["wake"]);
   assert(await picker.getByRole("button", { name: "宿主机", exact: true }).isDisabled(), "a group without a match cannot be chosen");
@@ -188,6 +205,94 @@ await withPanel(8850, async ({ page, base, password }) => {
   await bar.getByText("放到“网络”前面").waitFor();
   await page.mouse.click(to.r.x + 8, to.y);
   await expectCards(["figures", "vm-power", "trend", "network", "storage", "vm-summary", "vm-usage"], "the edge puts it in between");
+
+  // Gaps: between two cards of a row, between two rows and at the rim of a card; next to itself means back.
+  /** Middle of the gap after card a: to its right, or below it. */
+  const gap = async (a, b, below) => {
+    await centre(a);
+    const [p, q] = [await card(a).boundingBox(), await card(b).boundingBox()];
+    return below ? { x: p.x + p.width / 3, y: (p.y + p.height + q.y) / 2 } : { x: (p.x + p.width + q.x) / 2, y: p.y + 60 };
+  };
+  const pickUp = async (id) => {
+    const c = await centre(id);
+    await page.mouse.click(c.r.x + 30, c.r.y + 30); // its name, not a button
+    await bar.waitFor();
+  };
+  await pickUp("storage");
+  let g = await gap("vm-power", "trend");
+  await page.mouse.move(g.x, g.y, { steps: 5 });
+  await bar.getByText("放到“最近 5 分钟”前面").waitFor();
+  await page.mouse.click(g.x, g.y);
+  await expectCards(["figures", "vm-power", "storage", "trend", "network", "vm-summary", "vm-usage"], "in the gap of a row");
+  await pickUp("storage");
+  g = await gap("network", "vm-summary", true);
+  await page.mouse.move(g.x, g.y, { steps: 5 });
+  await bar.getByText("插到“虚拟机概况”上面").waitFor();
+  await still();
+  const line = await card("vm-summary").evaluate((el) => [parseFloat(getComputedStyle(el, "::after").width), el.parentElement.clientWidth]);
+  assert(Math.abs(line[0] - line[1]) < 3, "the bar runs along the row: " + line);
+  await shot("arrange-gap");
+  await page.mouse.click(g.x, g.y);
+  await expectCards(["figures", "vm-power", "trend", "network", "storage", "vm-summary", "vm-usage"], "in the gap between two rows");
+  await pickUp("storage");
+  g = await gap("storage", "vm-summary", true);
+  await page.mouse.move(g.x, g.y, { steps: 5 });
+  await bar.getByText("放回原处").waitFor();
+  // Dragged, with the rim of a card in place of the gap: above both cards of its row.
+  await page.keyboard.press("Escape");
+  await bar.waitFor({ state: "detached" });
+  at = await centre("vm-usage");
+  await page.mouse.move(at.x, at.r.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.r.y - 40, { steps: 3 });
+  await card("network").scrollIntoViewIfNeeded();
+  const r2 = await card("network").boundingBox();
+  await page.mouse.move(r2.x + r2.width / 2, r2.y + 8, { steps: 6 });
+  const above = (await bar.getByText("插到“").innerText()).match(/“(.+)”/)[1];
+  await page.mouse.up();
+  await bar.waitFor({ state: "detached" });
+  const now = await cards();
+  const nameOf = (id) => card(id).locator(".ov-tools > strong").innerText();
+  assert.equal(await nameOf(now[now.indexOf("vm-usage") + 1]), above, "it went where the words said");
+  assert.equal(new Set(now).size, now.length);
+  await pickUp("vm-usage");
+  await page.locator("[data-end]").scrollIntoViewIfNeeded();
+  await page.locator("[data-end]").click({ position: { x: 20, y: 20 } });
+  await expectCards(["figures", "vm-power", "trend", "network", "storage", "vm-summary", "vm-usage"], "back to the end");
+
+  // A right-click lets go: a card of the page stays where it was, also while it is dragged; a new one is dropped.
+  const order = await cards();
+  // Clear of the bars at the top and the bottom.
+  await card("trend").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.evaluate(() => addEventListener("contextmenu", (e) => setTimeout(() => (window.menus = [...(window.menus ?? []), e.defaultPrevented]))));
+  await pickUp("trend");
+  to = await centre("vm-power");
+  await page.mouse.move(to.x, to.y, { steps: 3 });
+  await bar.getByText("交换位置").waitFor();
+  await page.mouse.click(to.x, to.y, { button: "right" });
+  await bar.waitFor({ state: "detached" });
+  await expectCards(order, "right-click puts it back");
+  at = await centre("trend");
+  await page.mouse.move(at.r.x + 30, at.r.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "right" });
+  await bar.waitFor({ state: "detached" });
+  await page.mouse.up();
+  await expectCards(order, "also in the middle of a drag");
+  await button("添加组件").click();
+  await picker.getByLabel("添加组件").fill("唤醒");
+  await page.waitForTimeout(500);
+  await picker.locator('[data-pick="wake"]').click();
+  await picker.waitFor({ state: "detached" });
+  await page.mouse.click(to.x, to.y, { button: "right" });
+  await bar.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".ov-ghost").count(), 0);
+  await expectCards(order, "a new card is dropped");
+  await page.mouse.click(to.x, to.y, { button: "right" });
+  await page.waitForFunction(() => window.menus?.length === 4);
+  assert.deepEqual(await page.evaluate(() => window.menus), [true, true, true, false], "the browser's menu only stays away while a card is held");
 
   // Keyboard: pick up, choose with the arrows, Escape puts back, Enter puts down; ↑ and ↓ move by one.
   await button("拿起 存储").focus();

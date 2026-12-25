@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { Confirm } from "./Confirm";
 import { Icon } from "./Icon";
 import { fmt, t } from "./i18n";
-import { kindOf, kinds, sizes, spansOf, type Kind, type Placed, type Target } from "./overviewLayout";
+import { kindOf, kinds, put, sizes, spansOf, type Kind, type Placed, type Target } from "./overviewLayout";
 import "./overviewEdit.css";
 
 /* Arranging the overview: a card is picked up, follows the pointer and is put down on another one.
@@ -11,6 +11,7 @@ import "./overviewEdit.css";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-card="${id}"]`);
+const rim = 16;
 const steps: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
 interface Point {
@@ -43,6 +44,25 @@ function useGlide() {
   return remember;
 }
 
+/** The place in the space around the cards at x and y: between two of a row, between two rows, or the end. */
+function gapAt(grid: HTMLElement, x: number, y: number): Target {
+  const box = grid.getBoundingClientRect();
+  // Offsets, as cards that shake or glide are not where they belong.
+  const cells = [...grid.querySelectorAll<HTMLElement>("[data-card]")].map((el) => ({
+    id: el.dataset.card!,
+    left: box.left + el.offsetLeft - grid.offsetLeft,
+    top: box.top + el.offsetTop - grid.offsetTop,
+    bottom: box.top + el.offsetTop - grid.offsetTop + el.offsetHeight,
+  }));
+  const row = cells.filter((c) => y >= c.top && y <= c.bottom);
+  if (row.length) {
+    const right = row.find((c) => c.left > x);
+    return right ? { id: right.id, how: "before" } : { id: row[row.length - 1].id, how: "after" };
+  }
+  const below = cells.find((c) => c.top > y);
+  return below ? { id: below.id, how: "before", row: true } : { id: "", how: "end" };
+}
+
 /** The card in the hand and where it would go. place() is called once it is put down. */
 export function useHand(shown: Placed[], place: (id: string, target: Target) => void) {
   const remember = useGlide();
@@ -64,7 +84,7 @@ export function useHand(shown: Placed[], place: (id: string, target: Target) => 
   const aim = useCallback(
     (target: Target | null) => {
       const old = latest.current.state.target;
-      if (old?.id !== target?.id || old?.how !== target?.how) set({ ...latest.current.state, target });
+      if (old?.id !== target?.id || old?.how !== target?.how || old?.row !== target?.row) set({ ...latest.current.state, target });
     },
     [set],
   );
@@ -98,15 +118,32 @@ export function useHand(shown: Placed[], place: (id: string, target: Target) => 
         const el = document.elementFromPoint(x, y);
         if (!el || el.closest("[data-hand-bar]")) return;
         if (el.closest("[data-end]")) return aim({ id: "", how: "end" });
+        const grid = el.closest<HTMLElement>("[data-grid]");
+        if (!grid) return aim(null);
+        grid.style.setProperty("--row", grid.clientWidth + "px"); // how long the bar between two rows is
+        /** Next to where the card is already means back to its place. */
+        const insert = (to: Target) => {
+          const list = latest.current.shown;
+          aim(!isNew && put(list, id, to).every((p, i) => p.id === list[i].id) ? { id, how: "swap" } : to);
+        };
         const card = el.closest<HTMLElement>("[data-card]");
-        if (!card) return el.closest("[data-grid]") ? undefined : aim(null);
+        if (!card) return insert(gapAt(grid, x, y));
         const over = card.dataset.card!;
         const r = card.getBoundingClientRect();
         // In one column "before" is above; beside each other it is to the left.
-        const column = r.width > card.parentElement!.clientWidth - 2 && innerWidth < 720;
+        const whole = r.width > grid.clientWidth - 2;
+        const column = whole && innerWidth < 720;
         const [start, size, p] = column ? [r.top, r.height, y] : [r.left, r.width, x];
         const edge = Math.min(48, size * 0.16);
-        aim({ id: over, how: over === id ? "swap" : p < start + edge ? "before" : p > start + size - edge ? "after" : "swap" });
+        if (over === id) return aim({ id, how: "swap" });
+        if (p < start + edge) return insert({ id: over, how: "before", row: whole });
+        if (p > start + size - edge) return insert({ id: over, how: "after", row: whole });
+        // The space between two rows is narrow, so the rim of the cards belongs to it.
+        const top = grid.getBoundingClientRect().top + card.offsetTop - grid.offsetTop;
+        const bottom = top + card.offsetHeight;
+        if (y < top + rim) return insert(gapAt(grid, x, top - 2));
+        if (y > bottom - rim) return insert(gapAt(grid, x, bottom + 2));
+        aim({ id: over, how: "swap" });
       };
       const move = (e: globalThis.PointerEvent) => {
         if (e.pointerType === "touch") return; // a finger scrolls the page and taps the place
@@ -132,6 +169,11 @@ export function useHand(shown: Placed[], place: (id: string, target: Target) => 
       const lost = () => {
         down = false;
         if (pressed) drop(null);
+      };
+      const menu = (e: globalThis.MouseEvent) => {
+        if ((e as globalThis.PointerEvent).pointerType === "touch") return; // a finger that rests on its place
+        e.preventDefault();
+        drop(null);
       };
       const key = (e: globalThis.KeyboardEvent) => {
         if (document.querySelector("dialog[open]")) return;
@@ -178,12 +220,14 @@ export function useHand(shown: Placed[], place: (id: string, target: Target) => 
         removeEventListener("pointerdown", press);
         removeEventListener("pointerup", up);
         removeEventListener("pointercancel", lost);
+        removeEventListener("contextmenu", menu);
         removeEventListener("keydown", key);
       };
       addEventListener("pointermove", move);
       addEventListener("pointerdown", press);
       addEventListener("pointerup", up);
       addEventListener("pointercancel", lost);
+      addEventListener("contextmenu", menu);
       addEventListener("keydown", key);
       set({ held: { id, isNew }, target: isNew ? { id: "", how: "end" } : null });
       frame = requestAnimationFrame(draw);
@@ -210,7 +254,7 @@ function describe({ held, target }: Hand) {
   if (!target) return t.ovToNone;
   if (target.id === held.id) return t.ovToBack;
   if (target.how === "end") return t.ovToEnd;
-  const text = { before: t.ovToBefore, after: t.ovToAfter, swap: held.isNew ? t.ovToTake : t.ovToSwap }[target.how];
+  const text = { before: target.row ? t.ovToAbove : t.ovToBefore, after: t.ovToAfter, swap: held.isNew ? t.ovToTake : t.ovToSwap }[target.how];
   return fmt(text, { name: kindOf(target.id).name });
 }
 
@@ -284,7 +328,7 @@ export function Grid({ list, editing, hand, render, preview, waiting, onChange, 
         {list.map(({ id, size }, i) => {
           const kind = kindOf(id);
           const span = spans.wide[i];
-          const mark = held?.id === id ? " home" : target?.id === id ? (target.how === "swap" ? " swap ov-shake" : " " + target.how) : "";
+          const mark = held?.id === id ? " home" : target?.id === id ? (target.how === "swap" ? " swap ov-shake" : " " + target.how + (target.row ? " row" : "")) : "";
           return (
             <div
               key={id}
@@ -406,7 +450,8 @@ function Mini({ kind, placed = false, children }: { kind: Kind; placed?: boolean
 
 const groups = [...new Set(kinds.map((k) => k.group))];
 
-/** All cards side by side on a dimmed page, the chosen one in the light of a lamp. */
+/** All cards side by side on a dimmed page, the chosen one in the light of a lamp. Those the page has
+ * already are only shown: there is one of each. */
 export function Picker({ offered, placed, preview, onPick, onClose }: {
   offered: Kind[];
   placed: string[];
@@ -422,7 +467,10 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
   const track = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [lit, setLit] = useState(() => (offered.find((k) => !placed.includes(k.id)) ?? offered[0]).id);
+  const has = (k: Kind) => placed.includes(k.id);
+  /** The first that can still be added, or just the first. */
+  const best = (list: Kind[]): Kind | undefined => list.find((k) => !has(k)) ?? list[0];
+  const [lit, setLit] = useState(() => best(offered)!.id);
   const [closing, setClosing] = useState(false);
   const panned = useRef(false);
   const coming = useRef(false); // the lit card is on its way to the middle
@@ -522,7 +570,7 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
     window.setTimeout(() => onClose(picked), calm() ? 0 : 210);
   }
   function pick(name: string, e?: MouseEvent) {
-    if (panned.current || closing) return;
+    if (panned.current || closing || placed.includes(name)) return;
     const r = cardAt(name)!.getBoundingClientRect();
     const byMouse = e && e.detail > 0 && (e.nativeEvent as globalThis.PointerEvent).pointerType !== "touch";
     onPick(name, { x: r.left, y: r.top }, byMouse ? { x: e.clientX, y: e.clientY } : null);
@@ -567,7 +615,8 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
             onChange={(e) => {
               const next = matching(e.target.value);
               setQuery(e.target.value);
-              if (next.length && !next.some((k) => k.id === lit)) setLit(next[0].id);
+              const old = next.find((k) => k.id === lit);
+              if (next.length && (!old || has(old))) setLit(best(next)!.id);
               track.current!.scrollLeft = 0;
             }}
           />
@@ -577,7 +626,7 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
         </div>
         <div role="group" aria-label={t.ovGroups}>
           {groups.map((group) => {
-            const first = found.find((k) => k.group === group);
+            const first = best(found.filter((k) => k.group === group));
             return (
               <button key={group} type="button" aria-pressed={chosen?.group === group} disabled={!first} onClick={() => first && show(first.id)}>
                 {group}
@@ -598,15 +647,16 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
             <button
               key={k.id}
               type="button"
-              className={k.id === lit ? "lit" : ""}
+              className={k.id === lit ? "lit" : undefined}
+              aria-disabled={has(k) || undefined}
               data-pick={k.id}
-              aria-label={fmt(placed.includes(k.id) ? t.ovMoveOf : t.ovAddOf, { name: k.name, purpose: k.purpose })}
+              aria-label={fmt(has(k) ? t.ovPlacedOf : t.ovAddOf, { name: k.name, purpose: k.purpose })}
               // Moving, not entering: a card that scrolls under a resting pointer keeps out of the light.
               onPointerMove={(e) => e.pointerType === "mouse" && !panned.current && setLit(k.id)}
               onFocus={() => setLit(k.id)}
               onClick={(e) => pick(k.id, e)}
             >
-              <Mini kind={k} placed={placed.includes(k.id)}>
+              <Mini kind={k} placed={has(k)}>
                 {preview(k.id)}
               </Mini>
             </button>
@@ -619,8 +669,8 @@ export function Picker({ offered, placed, preview, onPick, onClose }: {
           <button type="button" className="ov-step" aria-label={t.ovPrevious} onClick={() => step(-1)}>
             <Icon name="chevron" />
           </button>
-          <button type="button" className="primary" onClick={(e) => pick(chosen.id, e)}>
-            {fmt(placed.includes(chosen.id) ? t.ovMove : t.ovChoose, { name: chosen.name })}
+          <button type="button" className="primary" aria-disabled={has(chosen) || undefined} onClick={(e) => pick(chosen.id, e)}>
+            {fmt(has(chosen) ? t.ovPlaced : t.ovChoose, { name: chosen.name })}
           </button>
           <button type="button" className="ov-step" aria-label={t.ovNext} onClick={() => step(1)}>
             <Icon name="chevron" />
