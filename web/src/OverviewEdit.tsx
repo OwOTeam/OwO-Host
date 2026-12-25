@@ -328,7 +328,7 @@ export function Grid({ list, editing, hand, render, preview, waiting, onChange, 
         {list.map(({ id, size }, i) => {
           const kind = kindOf(id);
           const span = spans.wide[i];
-          const mark = held?.id === id ? " home" : target?.id === id ? (target.how === "swap" ? " swap ov-shake" : " " + target.how + (target.row ? " row" : "")) : "";
+          const mark = held?.id === id ? " home" : target?.id === id ? (target.how === "swap" ? " swap ov-shake" : " " + target.how + (target.row ? " ov-row" : "")) : "";
           return (
             <div
               key={id}

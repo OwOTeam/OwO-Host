@@ -88,12 +88,12 @@ button.ov-step {
   }
 }
 /* Between two rows the bar runs along all of them. */
-.ov-edit.row:is(.before, .after)::after {
+.ov-edit.ov-row:is(.before, .after)::after {
   inset: var(--bar-gap) auto auto -1px;
   width: var(--row);
   height: 6px;
 }
-.ov-edit.row.after::after {
+.ov-edit.ov-row.after::after {
   inset: auto auto var(--bar-gap) -1px;
 }
 .ov-end {
