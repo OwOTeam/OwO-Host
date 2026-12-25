@@ -342,7 +342,7 @@ interface Key {
 }
 
 function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Done }) {
-  const load = useAdmin<{ text: string; keys: Key[] | null }>(`/accounts/users/${user.name}/keys`);
+  const load = useAdmin<{ text: string; keys: Key[] | null; revision?: string }>(`/accounts/users/${user.name}/keys`);
   const [text, setText] = useState<string | null>(null);
   const [current, setCurrent] = useState("");
   const [busy, setBusy] = useState(false);
@@ -352,7 +352,7 @@ function KeysDialog({ user, send, onDone }: { user: User; send: Send; onDone: Do
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const result = await adminChange(send, `/accounts/users/${user.name}/keys`, "PUT", { keys: value, current: current || undefined });
+    const result = await adminChange(send, `/accounts/users/${user.name}/keys`, "PUT", { keys: value, current: current || undefined, revision: load.data?.revision });
     setBusy(false);
     setCurrent("");
     if (result.ok) onDone(fmt(t.accKeysSaved, { name: user.name, count: (result.body.keys as Key[]).length }));
@@ -413,14 +413,15 @@ function NewUser({ view, send, reload }: { view: View; send: Send; reload: Reloa
   const [ssh, setSSH] = useState("system");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(none);
+  const [homeLeft, setHomeLeft] = useState(false);
   const mismatch = password !== again;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function create(keepHome?: true) {
     setBusy(true);
-    const body = { name: name.trim(), password, groups, ssh };
+    const body = { name: name.trim(), password, groups, ssh, keepHome };
     const result = await adminChange(send, "/accounts/users", "POST", body, fmt(t.accCreated, { name: body.name }));
     setBusy(false);
+    if (result.body.error === "homeExists") return setHomeLeft(true);
     setMessage(result.message);
     setPassword("");
     setAgain("");
@@ -433,53 +434,74 @@ function NewUser({ view, send, reload }: { view: View; send: Send; reload: Reloa
   }
 
   return (
-    <form className="form-grid card-body adm-form" onSubmit={submit}>
-      <h3 className="form-intro">{t.accNew}</h3>
-      <div className="field">
-        <label htmlFor="acc-name">{t.accUser}</label>
-        <input id="acc-name" required maxLength={32} spellCheck={false} autoCapitalize="off" autoComplete="off" pattern="[a-z_][a-z0-9_\-]*" value={name} onChange={(e) => setName(e.target.value)} aria-describedby="acc-name-hint" />
-        <small id="acc-name-hint">{t.accNameHint}</small>
-      </div>
-      <div className="field">
-        <label htmlFor="acc-ssh">{t.accSSH}</label>
-        <select id="acc-ssh" value={ssh} onChange={(e) => setSSH(e.target.value)} disabled={!view.sshd.installed || !view.sshd.includes}>
-          {sshModes.map((m) => (
-            <option key={m} value={m}>
-              {sshLabels[m]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="acc-pass">{t.accPasswordOptional}</label>
-        <input id="acc-pass" type="password" autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="acc-pass-hint" />
-        <small id="acc-pass-hint">{t.accPasswordHint}</small>
-      </div>
-      <div className="field">
-        <label htmlFor="acc-again">{t.admRepeat}</label>
-        <input id="acc-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} aria-invalid={mismatch && again !== ""} aria-describedby="acc-again-hint" />
-        <small id="acc-again-hint" className={mismatch && again !== "" ? "warn" : ""}>
-          {mismatch && again !== "" ? t.admMismatch : " "}
-        </small>
-      </div>
-      {view.groups.length > 0 && (
-        <fieldset className="wide adm-choices">
-          <legend>{t.accJoin}</legend>
-          {view.groups.map((g) => (
-            <label className="check" key={g.name}>
-              <input type="checkbox" checked={groups.includes(g.name)} onChange={(e) => setGroups(e.target.checked ? [...groups, g.name] : groups.filter((n) => n !== g.name))} />
-              {g.name}
-            </label>
-          ))}
-        </fieldset>
+    <>
+      <form
+        className="form-grid card-body adm-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <h3 className="form-intro">{t.accNew}</h3>
+        <div className="field">
+          <label htmlFor="acc-name">{t.accUser}</label>
+          <input id="acc-name" required maxLength={32} spellCheck={false} autoCapitalize="off" autoComplete="off" pattern="[a-z_][a-z0-9_\-]*" value={name} onChange={(e) => setName(e.target.value)} aria-describedby="acc-name-hint" />
+          <small id="acc-name-hint">{t.accNameHint}</small>
+        </div>
+        <div className="field">
+          <label htmlFor="acc-ssh">{t.accSSH}</label>
+          <select id="acc-ssh" value={ssh} onChange={(e) => setSSH(e.target.value)} disabled={!view.sshd.installed || !view.sshd.includes}>
+            {sshModes.map((m) => (
+              <option key={m} value={m}>
+                {sshLabels[m]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="acc-pass">{t.accPasswordOptional}</label>
+          <input id="acc-pass" type="password" autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="acc-pass-hint" />
+          <small id="acc-pass-hint">{t.accPasswordHint}</small>
+        </div>
+        <div className="field">
+          <label htmlFor="acc-again">{t.admRepeat}</label>
+          <input id="acc-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} aria-invalid={mismatch && again !== ""} aria-describedby="acc-again-hint" />
+          <small id="acc-again-hint" className={mismatch && again !== "" ? "warn" : ""}>
+            {mismatch && again !== "" ? t.admMismatch : " "}
+          </small>
+        </div>
+        {view.groups.length > 0 && (
+          <fieldset className="wide adm-choices">
+            <legend>{t.accJoin}</legend>
+            {view.groups.map((g) => (
+              <label className="check" key={g.name}>
+                <input type="checkbox" checked={groups.includes(g.name)} onChange={(e) => setGroups(e.target.checked ? [...groups, g.name] : groups.filter((n) => n !== g.name))} />
+                {g.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <div className="buttons wide">
+          <button className="primary" disabled={busy || mismatch}>
+            {t.accCreate}
+          </button>
+        </div>
+        <ResultLine message={message} />
+      </form>
+      {homeLeft && (
+        <Confirm
+          title={t.accHomeTitle}
+          label={t.accHomeKeep}
+          onYes={() => {
+            setHomeLeft(false);
+            void create(true);
+          }}
+          onNo={() => setHomeLeft(false)}
+        >
+          <p>{fmt(t.accHomeBody, { name: name.trim() })}</p>
+        </Confirm>
       )}
-      <div className="buttons wide">
-        <button className="primary" disabled={busy || mismatch}>
-          {t.accCreate}
-        </button>
-      </div>
-      <ResultLine message={message} />
-    </form>
+    </>
   );
 }
 

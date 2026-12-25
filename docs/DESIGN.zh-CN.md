@@ -490,7 +490,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |白名单|只有下面列出的操作，全部用固定参数调用系统程序，不经过 shell，不接受任意命令或路径；输入只在辅助服务里校验一次（它才是信任边界）|
 |账户范围|只管 UID、GID 在 1000–59999 之间的普通用户和组；root、系统用户和 `sudo` 等系统组不能改，名字等同 root 的用户和组，不论编号，也不能新建或管理：`sudo`、`wheel`、`admin`、`docker`、`lxd`、`incus`、`incus-admin`、`libvirt`、`libvirtd`、`microk8s`、`disk`、`shadow`、`kmem`、`staff`（辅助服务里的 `rootGroups`）。其中只有 `sudo` 和 `wheel` 让成员成为超级管理员（FR-059）。面板自己的运行用户只能改密码和公钥，不能删除或改 SSH 登录方式，免得面板把自己锁在外面|
 |面板一侧|接口都要登录并有相应权限（FR-060），写操作还要再次输入自己的密码（5 分钟内有效）；每次写操作记入操作记录，不含密码和私钥|
-|等同 root 的账户|上面这些组的成员（主组或附加组都算）。设置密码、公钥、SSH 登录方式，签发证书和删除，都要在 `current` 里带上该账户的当前密码，由辅助服务自己用 `unix_chkpwd` 核对，因为能以这个账户登录就等于 root。拒绝时返回：`sudoPassword`（没带）、`sudoWrongPassword`、`sudoNoPassword`（账户没有密码，只能在宿主机上改）、`sudoLocked`（429：同一账户输错 5 次锁定 1 分钟）。查看公钥不受限|
+|等同 root 的账户|上面这些组的成员（主组或附加组都算）。设置密码、公钥、SSH 登录方式，签发证书和删除，都要在 `current` 里带上该账户的当前密码，由辅助服务自己用 `unix_chkpwd` 核对，因为能以这个账户登录就等于 root。拒绝时返回：`sudoPassword`（没带）、`sudoWrongPassword`、`sudoNoPassword`（账户没有密码，只能在宿主机上改）、`sudoLocked`（429：同一账户输错 5 次锁定 1 分钟）。查看公钥不受限。改密码不影响已有的 SSH 证书和公钥。证书签发时账户还不在这些组里、后来才加入的，“SSH 证书”页标为“待核对”，并提示吊销；旧版本签发的没有记录，也一样标出|
 |串行|辅助服务同一时间只执行一个写操作。软件包任务（安装组件和 Cockpit、清理软件包）另算：彼此之间一次一个，其他修改不用等它们（FR-075）|
 |限制|程序超时时连同子进程一起结束；输出最多读 64 MiB。停止时不再接新请求，等正在执行的修改做完，最多 80 秒（`KillMode=mixed`、`TimeoutStopSec=90`）|
 
@@ -540,7 +540,7 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |操作|通道与规则|
 |---|---|
-|新建用户|`useradd --create-home --user-group --shell /bin/bash [--groups …]`；名称 `^[a-z_][a-z0-9_-]{0,31}$`；可选密码 10–128 字，经 `chpasswd` 的标准输入传入；可同时设 SSH 登录方式|
+|新建用户|`useradd --create-home --user-group --shell /bin/bash [--groups …]`；名称 `^[a-z_][a-z0-9_-]{0,31}$`；可选密码 10–128 字，经 `chpasswd` 的标准输入传入；可同时设 SSH 登录方式。`/home` 里已有同名文件夹时先拒绝（409 `homeExists`），带上 `keepHome` 才接着用：以前那个用户留在里面的公钥能登录成新用户|
 |删除用户|输入名称确认；`userdel`，可选一并删除主目录；同时吊销此用户的全部证书并移除 SSH 设置（否则以后同名的新用户会继承）|
 |设置密码|10–128 字，经 `chpasswd` 的标准输入传入；SSH 连接不断开，面板里的会话 15 秒内结束（FR-085）|
 |登录公钥|整体替换 `<主目录>/.ssh/authorized_keys`。每个非空、非 `#` 的行必须是一把公钥（可带选项），最多 100 把；不合格时指出行号，什么也不写。读写都用 `runuser -u <用户> --` 以该用户身份执行（`dd` 读取，最多 64 KiB，也不会卡在管道上，否则返回 `keysTooLarge`；`test -d` 主目录，没有时说明“没有主目录”；`mkdir -p -m 700`、`rm -f` 后用 `dd conv=excl` 写旁边的临时文件、`chmod 600`、`mv -f` 换上），用户在主目录里放的链接因此碰不到别人的文件|
@@ -585,13 +585,13 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 |`GET`、`POST …/interfaces/{接口}/adopt`|接管预览；接管 `{"endpoint","dns","routes"}`|
 |`GET …/interfaces/{接口}/diagnose`、`POST …/repair`|诊断与日志；修复|
 |`GET /api/v1/admin/accounts`|用户（UID、主目录、组、是否有密码、公钥数、SSH 方式、`sudo`、`privileged`：在等同 root 的组里）、组、sshd 状态|
-|`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh"}`；`{"removeHome","current?"}`|
+|`POST …/accounts/users`、`DELETE …/users/{名称}`|`{"name","password?","groups","ssh","keepHome?"}`；`{"removeHome","current?"}`|
 |`PUT …/users/{名称}/ssh`|`{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}`|
 |`PUT …/users/{名称}/password`|`{"password","current?"}`|
-|`GET`、`PUT …/users/{名称}/keys`|公钥文件原文和每把公钥的类型、指纹、备注；`{"keys":"文件全文","current?"}`|
+|`GET`、`PUT …/users/{名称}/keys`|公钥文件原文、版本号 `revision` 和每把公钥的类型、指纹、备注；`{"keys":"文件全文","current?","revision?"}`，文件已被别人改过时 409 `changed`|
 |`POST …/accounts/groups`、`DELETE …/groups/{名称}`、`POST …/groups/{名称}/members`|`{"name"}`；`{"user","member":true\|false}`|
-|`GET`、`POST /api/v1/admin/certs`|CA 与证书列表；签发 `{"user","days","passphrase","current?"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
-|`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销|
+|`GET`、`POST /api/v1/admin/certs`|CA 与证书列表（`promoted`：证书仍有效，账户现在等同 root，而签发时还不是，或者没有记录）；签发 `{"user","days","passphrase","current?"}`，返回一次性的 `privateKey`、`publicKey`、`certificate`|
+|`POST …/certs/ca`、`POST …/certs/{序号}/revoke`|建 CA；吊销。先写 sshd 读的吊销文件，成功后才记下，所以写失败时页面仍显示有效，可以再吊销一次；助手启动时再写一次，补上旧版本没写成的，没有证书记录时不动它|
 
 ### 页面
 
@@ -634,8 +634,8 @@ vmrest 账号：可以“创建新账号”或“使用已有账号”。创建�
 
 |接口|作用|
 |---|---|
-|`GET /api/v1/admin/firewall`|后端、是否可用、其他防火墙、已确认的规则、试用中的规则和剩余秒数、保留规则|
-|`PUT /api/v1/admin/firewall`|`{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`，返回试用秒数|
+|`GET /api/v1/admin/firewall`|后端、是否可用、其他防火墙、已确认的规则和它的版本号 `revision`、试用中的规则和剩余秒数、保留规则|
+|`PUT /api/v1/admin/firewall`|`{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`，返回试用秒数；带上 `revision` 时，规则已被别人改过就回 409 `changed`|
 |`POST …/firewall/confirm`、`…/firewall/revert`|保留；恢复|
 
 `GET /api/v1/admin` 多返回 `features`：Linux 为 WireGuard、账户、证书、防火墙，Windows 只有防火墙。侧栏按它显示页面，新增“防火墙”（`/firewall`）。
@@ -873,7 +873,7 @@ Windows 上暂时只有接入、移除提醒；Windows 会自己挂载 U 盘，�
 
 ### 权限组（FR-060）
 
-超级管理员（见 FR-059）在“访问控制”页 `/access` 管理权限组，存在数据目录的 `access.json`。一个组有名称、四个板块的级别和成员；成员是用户名或系统用户组名，组里的人都算，以后加进系统组的人也算。账户在多个组里时，每个板块取最高的级别。把账户加进这里列出的系统组，或新建名称或所属组已列在这里的账户，只有超级管理员能做（403 `superOnly`），否则能管理“主机访问”的人可以给自己加权限。同理，别人的账户在权限组里，或者是面板自己的系统用户（数据目录归它所有）时，改密码、改公钥和签发 SSH 证书都只有超级管理员能做；三个动作用 `httpapi/admin.go` 里的同一处判断。至少在一个组里的账户才能登录。
+超级管理员（见 FR-059）在“访问控制”页 `/access` 管理权限组，存在数据目录的 `access.json`。一个组有名称、四个板块的级别和成员；成员是用户名或系统用户组名，组里的人都算，以后加进系统组的人也算。账户在多个组里时，每个板块取最高的级别。把账户加进这里列出的系统组，或新建名称或所属组已列在这里的账户，只有超级管理员能做（403 `superOnly`），否则能管理“主机访问”的人可以给自己加权限。同理，别人的账户在权限组里，或者是面板自己的系统用户（数据目录归它所有）时，改密码、改公钥和签发 SSH 证书都只有超级管理员能做；三个动作用 `httpapi/admin.go` 里的同一处判断。至少在一个组里的账户才能登录。`GET /api/v1/access` 返回 `revision`，保存时带回来；别人已经改过就回 409 `changed`，免得旧页面把刚移出的人加回来。不带它的脚本照旧整份覆盖。
 
 |板块|查看|操作|管理|
 |---|---|---|---|

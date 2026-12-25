@@ -26,6 +26,7 @@ const state = {
   trial: null,
   trialSeconds: 90,
   status: {},
+  revision: 1,
 };
 const protectedList = [
   { label: "ICMP", protocol: "icmp" },
@@ -45,11 +46,12 @@ const fake = async (route) => {
     if (state.trial?.until < Date.now()) state.trial = null;
     return ok({
       backend: "nftables", status: { available: true, others: ["ufw"], systemDefault: "accept", ...state.status }, policy: state.policy,
-      protected: protectedList, trial: state.trial, trialSeconds: 90,
+      protected: protectedList, trial: state.trial, trialSeconds: 90, revision: "r" + state.revision,
     });
   }
   sent.push({ method, path: p, body });
   if (p === "/firewall" && method === "PUT") {
+    if (body.revision !== "r" + state.revision) return route.fulfill({ status: 409, json: { error: "changed" } });
     if (body.rules.some((r) => r.action === "deny" && r.ports === "2045" && !r.source) && !body.acceptRisk) {
       return route.fulfill({ status: 409, json: { error: "risky", detail: "SSH" } });
     }
@@ -58,6 +60,7 @@ const fake = async (route) => {
   }
   if (p === "/firewall/confirm") {
     state.policy = state.trial.policy;
+    state.revision++;
     state.trial = null;
     return ok({ result: "ok" });
   }

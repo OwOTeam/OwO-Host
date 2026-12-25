@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,6 +31,16 @@ type Cert struct {
 	ValidBefore time.Time  `json:"validBefore"`
 	Created     time.Time  `json:"created"`
 	RevokedAt   *time.Time `json:"revokedAt"`
+	// Privileged says whether the account was in one of rootGroups when this was issued, and so its
+	// own password was asked for. nil is a record from before this was kept.
+	Privileged *bool `json:"privileged,omitempty"`
+}
+
+// certView is a certificate on the page. Promoted: it still opens an account that is as good as root,
+// and was not when it was issued, or that was not kept. So nobody may have given the account's password.
+type certView struct {
+	Cert
+	Promoted bool `json:"promoted"`
 }
 
 type certFile struct {
@@ -72,8 +83,17 @@ func (a *Agent) certs(*http.Request) (any, error) {
 	} else if hostadmin.AsError(err) == nil {
 		return nil, err
 	}
-	slices.Reverse(f.Certs) // newest first
-	return map[string]any{"ca": ca, "certs": f.Certs}, nil
+	accounts, err := a.readAccounts()
+	if err != nil {
+		return nil, err
+	}
+	list := []certView{}
+	for _, c := range slices.Backward(f.Certs) { // newest first
+		u, there := accounts.user(c.User)
+		open := c.RevokedAt == nil && c.ValidBefore.After(a.Now())
+		list = append(list, certView{c, open && there && (c.Privileged == nil || !*c.Privileged) && accounts.privileged(u)})
+	}
+	return map[string]any{"ca": ca, "certs": list}, nil
 }
 
 // createCA makes the user CA and has sshd trust it. If sshd does not take the new setting, the CA
@@ -182,8 +202,10 @@ func (a *Agent) issueCert(r *http.Request) (any, error) {
 		return nil, err
 	}
 	publicLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	privileged := accounts.privileged(u)
 	record := Cert{
-		Serial: serial, User: body.User, KeyID: cert.KeyId, Fingerprint: ssh.FingerprintSHA256(key), PublicKey: publicLine,
+		Privileged: &privileged,
+		Serial:     serial, User: body.User, KeyID: cert.KeyId, Fingerprint: ssh.FingerprintSHA256(key), PublicKey: publicLine,
 		ValidAfter: time.Unix(int64(cert.ValidAfter), 0).UTC(), ValidBefore: time.Unix(int64(cert.ValidBefore), 0).UTC(), Created: now,
 	}
 	records.Next++
@@ -215,9 +237,10 @@ func (a *Agent) revokeCert(r *http.Request) (any, error) {
 	if records.Certs[i].RevokedAt == nil {
 		now := a.Now().UTC()
 		records.Certs[i].RevokedAt = &now
-		if err := a.saveRevoked(records); err != nil {
-			return nil, err
-		}
+	}
+	// Also when the record says so already: an earlier version could fail between the two files.
+	if err := a.saveRevoked(records); err != nil {
+		return nil, err
 	}
 	return map[string]string{"user": records.Certs[i].User}, nil
 }
@@ -241,11 +264,24 @@ func (a *Agent) revokeUser(user string) error {
 	return a.saveRevoked(records)
 }
 
+// saveRevoked writes the file sshd reads first: if that fails, the page goes on showing the
+// certificate as valid, and it can be revoked again.
 func (a *Agent) saveRevoked(records certFile) error {
-	if err := a.saveJSON("certs.json", records); err != nil {
+	if err := a.writeRevokedOf(records); err != nil {
 		return err
 	}
-	return a.writeRevoked()
+	return a.saveJSON("certs.json", records)
+}
+
+// SettleRevoked writes what is revoked once more when the helper starts, in case that failed before.
+func (a *Agent) SettleRevoked() {
+	// Without the records there is nothing to go by, and an empty file would let every one in again.
+	if _, err := os.Stat(filepath.Join(a.Paths.State, "certs.json")); err != nil {
+		return
+	}
+	if err := a.writeRevoked(); err != nil {
+		slog.Error("write the revoked SSH certificates", "error", err)
+	}
 }
 
 // writeRevoked writes the RevokedKeys file from the records: one revoked key per line. sshd reads
@@ -255,6 +291,10 @@ func (a *Agent) writeRevoked() error {
 	if err != nil {
 		return err
 	}
+	return a.writeRevokedOf(records)
+}
+
+func (a *Agent) writeRevokedOf(records certFile) error {
 	var b strings.Builder
 	b.WriteString("# Written by OwO! Host: keys whose certificates were revoked.\n")
 	for _, c := range records.Certs {

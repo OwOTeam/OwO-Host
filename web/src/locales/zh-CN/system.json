@@ -154,6 +154,8 @@
   "admErrInvalid": "填写的内容不对",
   "admErrName": "名称不符合要求",
   "admErrExists": "已经有同名的了",
+  "admErrChanged": "别人刚改过这里。请重新打开，再改一次。",
+  "admErrHomeExists": "宿主机上还留着同名的主目录",
   "admErrNotFound": "找不到它，可能已被删除",
   "admErrProtected": "系统账户、系统组，以及 sudo、admin、docker 等等同 root 的名字，不能在这里管理；面板自己的运行用户只能改密码和公钥",
   "admErrPassword": "密码要 10 到 128 个字符",

@@ -235,7 +235,7 @@ func (a *Agent) firewallView(r *http.Request) (any, error) {
 		return nil, err
 	}
 	view := map[string]any{
-		"backend": a.firewall.name(), "status": a.firewall.status(ctx, a), "policy": policy,
+		"backend": a.firewall.name(), "status": a.firewall.status(ctx, a), "policy": policy, "revision": revision(policy),
 		"protected": a.protected(ctx), "trial": nil, "trialSeconds": int(a.trialPeriod() / time.Second),
 	}
 	a.fwMu.Lock()
@@ -257,6 +257,7 @@ func (a *Agent) changeFirewall(r *http.Request) (any, error) {
 		DefaultInbound string
 		Rules          []firewall.Rule
 		AcceptRisk     bool
+		Revision       string // of the rules the page showed
 	}
 	if err := decode(r, &body); err != nil {
 		return nil, err
@@ -287,6 +288,9 @@ func (a *Agent) changeFirewall(r *http.Request) (any, error) {
 	previous, err := a.confirmed(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if body.Revision != "" && body.Revision != revision(previous) {
+		return nil, hostadmin.Fail(http.StatusConflict, "changed")
 	}
 	t := &fwTrial{Previous: previous, Next: next, Deadline: a.Now().Add(a.trialPeriod())}
 	// Written before the change, so that a helper that dies halfway still undoes it.

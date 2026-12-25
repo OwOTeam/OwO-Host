@@ -6,6 +6,9 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
+- Permission groups, firewall rules and an account's public keys: if someone else changed them while you had the page open, you are asked to make your change again, and theirs stays.
+- Creating a user asks first when a home folder of that name is still on the host: old public keys in it could let the earlier person sign in.
+- The SSH certificates page marks certificates to check: the account can become root now, through sudo or a group such as docker, and could not when the certificate was issued, or that was not recorded. Every certificate issued for such an account before this update is marked; revoke those you do not recognise.
 - The operation history names the server and port that email settings were changed to.
 - Port forwarding checks the target before every connection: when the host itself has got that address since, it stops forwarding and says why.
 
@@ -13,6 +16,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 - When the panel's connections are all taken, newcomers can still open it: of the connections nobody has signed in on, the address with the most gives one up. People who are signed in are not affected.
 - An SSH terminal that no longer responds does not keep others open that should close.
+- Revoking an SSH certificate again makes up for a write that failed, and until it succeeds the page shows the certificate as valid.
 - When two people save the email settings at once, the panel uses the ones it stored.
 - After changing the listen address, it can be kept only from the new address. Switching back without a trial no longer restarts the panel.
 

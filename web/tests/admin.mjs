@@ -42,7 +42,7 @@ const state = {
     { name: "ops", gid: 1004, members: ["svc_nightly_backup_archiver"] },
     { name: "svc_nightly_backup_archiver", gid: 1005, members: [] },
   ],
-  aliceKeys: "",
+  aliceKeys: "", aliceRevision: "k1",
   ca: { exists: false },
   certs: [],
   installed: false,
@@ -69,7 +69,7 @@ const fake = async (route) => {
   if (method === "GET") {
     if (p === "/accounts") return ok({ users: state.users, groups: state.groups, sshd: { installed: true, includes: true } });
     if (p === "/accounts/users/carol/keys") return ok({ name: "carol", text: "", keys: [] });
-    if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:qgSBOCuomBqPJiotOxsxJnitgBs6elEEPfJ7uRsuXsQ", comment: "alice@laptop" }] : [] });
+    if (p === "/accounts/users/alice/keys") return ok({ name: "alice", text: state.aliceKeys, revision: state.aliceRevision, keys: state.aliceKeys ? [{ type: "ssh-ed25519", fingerprint: "SHA256:qgSBOCuomBqPJiotOxsxJnitgBs6elEEPfJ7uRsuXsQ", comment: "alice@laptop" }] : [] });
     if (p === "/certs") return ok({ ca: state.ca, certs: state.certs });
     if (p === "/wireguard") return ok({ installed: state.installed, canInstall: true, qr: true, version: state.installed ? "wireguard-tools v1.0.20210914" : undefined, interfaces: state.interfaces });
     if (p === "/wireguard/interfaces/home/adopt") return ok(homePreview);
@@ -78,6 +78,7 @@ const fake = async (route) => {
   sent.push({ method, path: p, body });
   if (method === "POST" && p === "/accounts/users") {
     if (body.name === "alice") return route.fulfill({ status: 409, json: { error: "exists" } });
+    if (body.name === "erin" && !body.keepHome) return route.fulfill({ status: 409, json: { error: "homeExists" } });
     state.users.push({ name: body.name, uid: 1003, gid: 1003, home: "/home/" + body.name, shell: "/bin/bash", groups: [body.name, ...body.groups], hasPassword: !!body.password, ssh: body.ssh, keys: 0, self: false });
     return ok({ name: body.name });
   }
@@ -90,6 +91,7 @@ const fake = async (route) => {
     return ok({ name: m[1] });
   }
   if ((m = p.match(/^\/accounts\/users\/(\w+)\/keys$/))) {
+    if (m[1] === "alice" && body.revision !== state.aliceRevision) return route.fulfill({ status: 409, json: { error: "changed" } });
     if (body.keys.includes("not a key")) return route.fulfill({ status: 400, json: { error: "keys", detail: "2" } });
     state.aliceKeys = body.keys;
     state.users.find((u) => u.name === m[1]).keys = 1;
@@ -260,6 +262,20 @@ try {
   assert.deepEqual(sent.at(-1), { method: "POST", path: "/accounts/users", body: { name: "bob", password: "a long password", groups: ["dev"], ssh: "key" } });
   assert.equal(await users.getByLabel("密码（可选）").inputValue(), "", "the password does not stay in the page");
 
+  // A folder an earlier user of that name left is used only when the administrator says so.
+  await users.getByLabel("用户", { exact: true }).fill("erin");
+  await users.getByRole("button", { name: "新建用户" }).click();
+  const left = page.getByRole("dialog", { name: "接着用以前留下的主目录？" });
+  await left.getByText("里面的公钥可能让人登录成新用户").waitFor();
+  await accessible("home folder left");
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "home-left.png") });
+  await left.getByRole("button", { name: "取消" }).click();
+  assert(!state.users.some((u) => u.name === "erin"), "cancelling makes no user");
+  await users.getByRole("button", { name: "新建用户" }).click();
+  await left.getByRole("button", { name: "接着用" }).click();
+  await page.locator(".toasts").getByText("已新建用户 erin").waitFor();
+  assert.equal(sent.at(-1).body.keepHome, true);
+
   // SSH mode: a refused sshd setting shows sshd's own words; denying asks first.
   await users.getByLabel("alice 的 SSH 登录方式").selectOption("password");
   await users.getByText(/sshd 不接受新的设置.*Bad configuration option/).waitFor();
@@ -288,6 +304,12 @@ try {
   await keys.getByLabel("公钥", { exact: true }).fill(key + "\nnot a key");
   await keys.getByRole("button", { name: "保存" }).click();
   await keys.getByText("有一行不是有效的公钥，行号（2）").waitFor();
+  assert.equal(sent.at(-1).body.revision, "k1");
+  state.aliceRevision = "k2"; // someone else saved meanwhile
+  await keys.getByLabel("公钥", { exact: true }).fill(key);
+  await keys.getByRole("button", { name: "保存" }).click();
+  await keys.getByText("别人刚改过这里").waitFor();
+  state.aliceRevision = "k1";
   await keys.getByLabel("公钥", { exact: true }).fill(key);
   await keys.getByRole("button", { name: "保存" }).click();
   await page.locator(".toasts").getByText("已保存 alice 的公钥，共 1 把").waitFor();
@@ -409,6 +431,13 @@ try {
   await once.getByText("id_ed25519_alice-cert.pub").waitFor();
   await accessible("certificates", { oneLine: true });
   await once.getByRole("button", { name: "我已保存，关闭" }).click();
+  // One issued before its account became as good as root is pointed out until it is revoked.
+  state.certs.find((c) => c.serial === 1).promoted = true;
+  await page.reload();
+  await page.getByText("有 1 张有效证书要核对").waitFor();
+  await page.getByRole("row", { name: /#1/ }).getByText("待核对").waitFor();
+  await accessible("certificate to check", { oneLine: true });
+  if (process.env.OWOHOST_TEST_SHOTS) await page.screenshot({ path: path.join(process.env.OWOHOST_TEST_SHOTS, "cert-promoted.png"), fullPage: true });
   await page.getByRole("row", { name: /#1/ }).getByRole("button", { name: "吊销" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "吊销" }).click();
   await page.getByRole("row", { name: /#1/ }).getByText("已吊销").waitFor();

@@ -25,6 +25,7 @@ interface Account {
 }
 interface View {
   policy: { groups: Group[] };
+  revision: string;
   users: Account[] | null;
   groups: string[] | null;
 }
@@ -38,7 +39,7 @@ const levelHints: Record<Section, string> = {
   access: t.accessHostHint,
   system: t.accessSystemHint,
 };
-const errors = { invalid: t.accessErrInvalid, saveFailed: t.accessErrSave };
+const errors = { invalid: t.accessErrInvalid, changed: t.accessErrChanged, saveFailed: t.accessErrSave };
 const blank = (): Group => ({ name: "", permissions: { monitor: "view", vms: "view", access: "none", system: "none" }, users: [], systemGroups: [] });
 const includes = (g: Group, a: Account) => g.users.includes(a.name) || g.systemGroups.some((s) => a.groups.includes(s));
 
@@ -62,9 +63,14 @@ export function Access() {
   useEffect(() => void load(), [load]);
 
   async function save(groups: Group[], done: string) {
-    const result = await change(send, "/api/v1/access", json("PUT", { groups }), errors, done);
+    const result = await change(send, "/api/v1/access", json("PUT", { groups, revision: view?.revision }), errors, done);
     if (result.message.text) notify(result.body.detail && result.message.failed ? withNote(result.message.text, result.body.detail) : result.message.text, result.message.failed);
-    if (result.ok) await load();
+    const stale = result.body.error === "changed";
+    if (stale) {
+      setEditing(null); // it was opened on groups that are gone
+      setRemoving(null);
+    }
+    if (result.ok || stale) await load();
     return result.ok;
   }
 

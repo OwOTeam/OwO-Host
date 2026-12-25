@@ -489,7 +489,7 @@ The panel runs as the VM user with `NoNewPrivileges` and cannot edit `/etc`. Ins
 | Channel | Listens only on Unix socket `/run/owohost-admin/agent.sock`, owned by panel user, mode `0600`; verifies every connection via `SO_PEERCRED` as panel user or root, dropping anything else. |
 | Allowlist | Exposes only the operations below, invoking OS tools with fixed arguments and no shell, never arbitrary commands or paths; inputs are validated inside the helper (the true trust boundary). |
 | Account scope | Manages regular users and groups with UID/GID 1000–59999 only; root, system accounts and system groups like `sudo` cannot be edited, and nothing with a name that is as good as root can be created or managed, whatever its number: `sudo`, `wheel`, `admin`, `docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`, `shadow`, `kmem`, `staff` (`rootGroups` in the helper). None of these but `sudo` and `wheel` makes a super administrator (FR-059). The panel's own user can only change password and public keys, never be deleted or have SSH disabled. |
-| Accounts as good as root | Members of one of the groups above (primary or supplementary group). Setting the password, keys or SSH mode, issuing a certificate and deleting need that account's current password in `current`; the helper checks it itself with `unix_chkpwd`, as whoever can sign in as this account is root. Refusals: `sudoPassword` (missing), `sudoWrongPassword`, `sudoNoPassword` (the account has none, so change it on the host), `sudoLocked` (429: 5 wrong ones for an account lock it for 1 minute). Reading public keys stays open. |
+| Accounts as good as root | Members of one of the groups above (primary or supplementary group). Setting the password, keys or SSH mode, issuing a certificate and deleting need that account's current password in `current`; the helper checks it itself with `unix_chkpwd`, as whoever can sign in as this account is root. Refusals: `sudoPassword` (missing), `sudoWrongPassword`, `sudoNoPassword` (the account has none, so change it on the host), `sudoLocked` (429: 5 wrong ones for an account lock it for 1 minute). Reading public keys stays open. A new password leaves SSH certificates and public keys as they are. A certificate issued before its account joined one of these groups is marked “Check” on the SSH certificates page, with the advice to revoke it; so are those of earlier versions, which did not record this. |
 | Panel side | Routes require sign-in and matching permissions (FR-060), and writes require elevation (5-minute window); every write logs to operation history without passwords or private keys. |
 | Serialization | Helper executes at most one write operation at a time. Package jobs (component and Cockpit install, package cleanup) are apart: one at a time among themselves, and other changes do not wait for them (FR-075). |
 | Limits | A program that runs out of time is ended with all its children; output is capped at 64 MiB. When stopped, the helper takes no new requests and lets running changes finish, up to 80 seconds (`KillMode=mixed`, `TimeoutStopSec=90`). |
@@ -539,7 +539,7 @@ Adopting a manually configured interface:
 
 | Action | Channel and rules |
 |---|---|
-| Create user | `useradd --create-home --user-group --shell /bin/bash [--groups …]`; username `^[a-z_][a-z0-9_-]{0,31}$`; optional password 10–128 chars via `chpasswd` stdin; can set SSH mode together. |
+| Create user | `useradd --create-home --user-group --shell /bin/bash [--groups …]`; username `^[a-z_][a-z0-9_-]{0,31}$`; optional password 10–128 chars via `chpasswd` stdin; can set SSH mode together. A folder of that name in `/home` is refused at first (409 `homeExists`) and used only with `keepHome`: public keys an earlier user left in it would sign in as the new one. |
 | Delete user | Requires typing name; `userdel` with optional home removal; revokes all user certs and clears SSH rules (preventing future name reuse from inheriting access). |
 | Set password | 10–128 chars via `chpasswd` stdin; SSH connections stay open, sessions in the panel end within 15 seconds (FR-085). |
 | Authorized keys | Atomically replaces `<home>/.ssh/authorized_keys`. Every non-empty, non-`#` line must be a valid public key (options allowed), max 100 keys; invalid lines report line number with zero changes. Read/write run via `runuser -u <user> --` as that user (`dd`, at most 64 KiB and without waiting on a pipe, otherwise `keysTooLarge`; `test -d` home returning `noHome` if missing; `mkdir -p -m 700`, `rm -f` and `dd conv=excl` for the adjacent temp file, `chmod 600`, `mv -f`), preventing symlinks in a user's home from touching other users' files. |
@@ -584,13 +584,13 @@ All require sign-in; writes require CSRF protection and elevation. Panel proxies
 | `GET`, `POST …/interfaces/{iface}/adopt` | Adoption preview; adopt `{"endpoint","dns","routes"}` |
 | `GET`, `POST …/interfaces/{iface}/diagnose`, `POST …/repair` | Diagnostics and logs; repair |
 | `GET /api/v1/admin/accounts` | Users (UID, home, groups, hasPassword, keyCount, SSH mode, `sudo`, `privileged`: in a group as good as root), groups, sshd state |
-| `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh"}`; `{"removeHome","current?"}` |
+| `POST …/accounts/users`, `DELETE …/users/{name}` | `{"name","password?","groups","ssh","keepHome?"}`; `{"removeHome","current?"}` |
 | `PUT …/users/{name}/ssh` | `{"mode":"system"\|"deny"\|"key"\|"password"\|"any"\|"both","current?"}` |
 | `PUT …/users/{name}/password` | `{"password","current?"}` |
-| `GET`, `PUT …/users/{name}/keys` | Raw keys file and per-key type, fingerprint and comment; `{"keys":"full file","current?"}` |
+| `GET`, `PUT …/users/{name}/keys` | Raw keys file, its `revision` and per-key type, fingerprint and comment; `{"keys":"full file","current?","revision?"}`, 409 `changed` when someone else changed the file meanwhile |
 | `POST …/accounts/groups`, `DELETE …/groups/{name}`, `POST …/groups/{name}/members` | `{"name"}`; `{"user","member":true\|false}` |
-| `GET`, `POST /api/v1/admin/certs` | CA and cert list; issue `{"user","days","passphrase","current?"}` returning one-time `privateKey`, `publicKey`, `certificate` |
-| `POST …/certs/ca`, `POST …/certs/{serial}/revoke` | Create CA; revoke |
+| `GET`, `POST /api/v1/admin/certs` | CA and cert list (`promoted`: still valid, the account is as good as root, and was not when it was issued, or that was not recorded); issue `{"user","days","passphrase","current?"}` returning one-time `privateKey`, `publicKey`, `certificate` |
+| `POST …/certs/ca`, `POST …/certs/{serial}/revoke` | Create CA; revoke. The file sshd reads is written first and the record after it, so when that fails the page still shows the certificate as valid and it can be revoked again. The helper writes the file once more when it starts, for what an earlier version left out, unless there are no certificate records |
 
 ### Pages
 
@@ -633,8 +633,8 @@ All require sign-in and "Host access" permission; edit, confirm and revert requi
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/admin/firewall` | Backend, availability, other active firewalls, confirmed rules, trial rules with remaining seconds, reserved rules |
-| `PUT /api/v1/admin/firewall` | `{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`, returns trial seconds |
+| `GET /api/v1/admin/firewall` | Backend, availability, other active firewalls, confirmed rules with their `revision`, trial rules with remaining seconds, reserved rules |
+| `PUT /api/v1/admin/firewall` | `{"defaultInbound":"accept"\|"drop","rules":[{"id","action":"allow"\|"deny","protocol":"tcp"\|"udp"\|"any","ports","source","comment","enabled"}]}`, returns trial seconds; with `revision`, 409 `changed` when someone else changed the rules meanwhile |
 | `POST …/firewall/confirm`, `…/firewall/revert` | Keep; revert |
 `GET /api/v1/admin` also returns `features`: WireGuard, Accounts, Certificates and Firewall on Linux; Firewall only on Windows. The sidebar shows the pages accordingly, adding "Firewall" (`/firewall`).
 
@@ -871,7 +871,7 @@ Endpoints: `POST /api/v1/login {"user","password"}` returning 401 `wrongPassword
 
 ### Permission Groups (FR-060)
 
-Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Only super administrators can add an account to an OS group listed here, or create an account whose name or group is listed (403 `superOnly`); otherwise anyone managing Host access could grant themselves more. For the same reason only they can set the password or public keys of, or issue an SSH certificate for, another account that is in a permission group or the panel's own system user, who owns the data dir; one check in `httpapi/admin.go` covers all three. Users must belong to at least one group (or be super admin) to sign in.
+Super administrators (FR-059) manage permission groups at `/access`, stored in `access.json` in the data dir. Each group defines a name, access levels across four areas, and members (usernames or OS group names, applying dynamically to future members of those OS groups). Multi-group users receive the highest level per area. Only super administrators can add an account to an OS group listed here, or create an account whose name or group is listed (403 `superOnly`); otherwise anyone managing Host access could grant themselves more. For the same reason only they can set the password or public keys of, or issue an SSH certificate for, another account that is in a permission group or the panel's own system user, who owns the data dir; one check in `httpapi/admin.go` covers all three. Users must belong to at least one group (or be super admin) to sign in. `GET /api/v1/access` returns a `revision` to send back when saving; if someone else saved meanwhile the answer is 409 `changed`, so an old page does not bring back a member who was just removed. Scripts that leave it out replace everything as before.
 
 | Area | View | Operate | Manage |
 |---|---|---|---|

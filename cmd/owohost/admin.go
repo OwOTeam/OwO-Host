@@ -46,6 +46,7 @@ func runAdminAgent(args []string) error {
 		if a.Full {
 			a.RecoverFirewall(ctx)
 			a.MigrateOldNames(ctx)
+			a.SettleRevoked()
 		}
 		slog.Info("admin helper ready", "socket", *socket, "panelUser", u.Username)
 		return a.Serve(ctx, ln)

@@ -4,7 +4,7 @@ import { AdminState, confirmed, OnceResult, OwnPassword, ResultLine, type OnceFi
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t, locale } from "./i18n";
-import { Clip, CopyButton, Dot, PageHeader } from "./ui";
+import { Clip, CopyButton, Dot, Notice, PageHeader } from "./ui";
 import "./admin.css";
 
 interface Cert {
@@ -16,6 +16,8 @@ interface Cert {
   validBefore: string;
   created: string;
   revokedAt: string | null;
+  /** issued before the account became as good as root, and still valid */
+  promoted?: boolean;
 }
 interface View {
   ca: { exists: boolean; fingerprint?: string; publicKey?: string };
@@ -207,15 +209,17 @@ function Issue({ users, send, reload }: { users: SudoUser[]; send: Send; reload:
   );
 }
 
-function state(c: Cert) {
+function state(c: Cert): { tone: string; text: string; hint?: string } {
   if (c.revokedAt) return { tone: "hold", text: t.certRevoked };
   if (new Date(c.validBefore) < new Date()) return { tone: "", text: t.certExpired };
+  if (c.promoted) return { tone: "hold", text: t.certPromoted, hint: t.certPromotedHint };
   return { tone: "on", text: t.certValid };
 }
 
 function Issued({ certs, send, reload }: { certs: Cert[]; send: Send; reload: Reload }) {
   const [message, setMessage] = useState(none);
   const [revoking, setRevoking] = useState<Cert | null>(null);
+  const early = certs.filter((c) => c.promoted).length;
   async function revoke(c: Cert) {
     const result = await adminChange(send, `/certs/${c.serial}/revoke`, "POST", {}, fmt(t.certRevokedOk, { serial: c.serial }));
     setMessage(result.message);
@@ -226,6 +230,11 @@ function Issued({ certs, send, reload }: { certs: Cert[]; send: Send; reload: Re
       <div className="listHead">
         <h2 id="cert-list">{t.certList}</h2>
       </div>
+      {early > 0 && (
+        <div className="card-body adm-tight">
+          <Notice>{fmt(t.certPromotedNotice, { n: early })}</Notice>
+        </div>
+      )}
       {certs.length === 0 ? (
         <p className="card-body adm-empty">{t.certNone}</p>
       ) : (
@@ -261,7 +270,7 @@ function Issued({ certs, send, reload }: { certs: Cert[]; send: Send; reload: Re
                     <time dateTime={c.validBefore}>{day.format(new Date(c.validBefore))}</time>
                   </td>
                   <td data-label={t.wgState}>
-                    <span className={"pill " + s.tone}>
+                    <span className={"pill " + s.tone} title={s.hint}>
                       <Dot />
                       {s.text}
                     </span>

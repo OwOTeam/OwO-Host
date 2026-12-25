@@ -451,6 +451,10 @@ The terminal, SSH connections, access control and changing the VM folders are fo
 
 On "Host accounts" and "SSH certificates", changes to an account that can become root, through sudo or a group such as admin, docker, lxd, libvirt or disk, also need that account's own current password. If it has none, change it on the host, for example with `sudo passwd <name>`. Those groups themselves are changed on the host, not in the panel. Only super administrators can add accounts to a system group that a permission group lists, and set the password or keys of, or issue a certificate for, the panel's own user or someone else in a permission group.
 
+A new password leaves SSH certificates and public keys as they are. Before adding an account to one of these groups, look through its public keys and certificates: those issued earlier go on working, and the SSH certificates page marks them "Check"; revoke those you do not recognise.
+
+**When someone leaves**: lock their account or take it out of the permission groups (it is signed out within 15 seconds), then look through what does not end by itself: SSH certificates, the public keys of every account, WireGuard users, port forwards, scheduled tasks and nodes.
+
 ### Levels and the new-user guide
 
 The first time an account signs in, the guide opens: choose the language, the appearance and the interface style, choose a level, follow the animated tour of the key functions, then go on to the advanced ones if you like. It can be skipped at any point; skipping before the tour uses Standard. Accounts from before v0.18.0 see a notice about the new design once instead, where both interface styles can be tried.

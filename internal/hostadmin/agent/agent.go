@@ -5,6 +5,8 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -29,6 +31,7 @@ type Paths struct {
 	Passwd      string
 	Group       string
 	Shadow      string
+	Home        string   // where useradd puts new home folders
 	SSHDConfig  string   // the main sshd_config
 	DropIn      string   // the file the panel owns in sshd_config.d
 	CAPublic    string   // TrustedUserCAKeys
@@ -73,7 +76,7 @@ func DefaultPaths(state string) Paths {
 	return Paths{
 		Proc: "/proc", Smartctl: smartctl,
 		State: state, WireGuard: "/etc/wireguard",
-		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow",
+		Passwd: "/etc/passwd", Group: "/etc/group", Shadow: "/etc/shadow", Home: "/home",
 		SSHDConfig: "/etc/ssh/sshd_config", DropIn: "/etc/ssh/sshd_config.d/10-owohost.conf",
 		CAPublic: "/etc/ssh/owohost_user_ca.pub", Revoked: "/etc/ssh/owohost_revoked_keys",
 		WGClients: "/root/wireguard-clients", GuardFile: "/usr/local/sbin/wg-home-firewall.sh",
@@ -386,6 +389,14 @@ func writeFile(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+// revision names this content, so that a page can say what it changed. Everything else about the
+// setting is replaced, which could give back what someone else took away.
+func revision(v any) string {
+	data, _ := json.Marshal(v)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
 }
 
 func (a *Agent) saveJSON(name string, v any) error {

@@ -14,6 +14,8 @@ export const adminMessages: Record<string, string> = {
   invalid: t.admErrInvalid,
   name: t.admErrName,
   exists: t.admErrExists,
+  changed: t.admErrChanged,
+  homeExists: t.admErrHomeExists,
   notFound: t.admErrNotFound,
   protected: t.admErrProtected,
   password: t.admErrPassword,

@@ -94,12 +94,13 @@ func (a *Agent) userKeys(r *http.Request) (any, error) {
 	if err != nil {
 		keys = nil // written by hand: shown as text, checked when saved
 	}
-	return map[string]any{"name": u.Name, "text": text, "keys": keys}, nil
+	return map[string]any{"name": u.Name, "text": text, "keys": keys, "revision": revision(text)}, nil
 }
 
 // setKeys replaces the user's authorized_keys: written next to it, then moved over it in one step.
+// Revision is that of the text the page showed; one that changed meanwhile is not written over.
 func (a *Agent) setKeys(r *http.Request) (any, error) {
-	var body struct{ Keys, Current string }
+	var body struct{ Keys, Current, Revision string }
 	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
@@ -129,6 +130,15 @@ func (a *Agent) setKeys(r *http.Request) (any, error) {
 	// useradd -M leaves no home; say so instead of mkdir's own words.
 	if _, err := a.asUser(r.Context(), u, "", "test", "-d", u.Home); err != nil {
 		return nil, hostadmin.Fail(http.StatusConflict, "noHome")
+	}
+	if body.Revision != "" {
+		now, err := a.readKeys(r.Context(), u)
+		if err != nil {
+			return nil, err
+		}
+		if revision(now) != body.Revision {
+			return nil, hostadmin.Fail(http.StatusConflict, "changed")
+		}
 	}
 	next := file + ".owohost-new"
 	steps := []struct {

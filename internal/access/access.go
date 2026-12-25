@@ -4,6 +4,8 @@
 package access
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -181,14 +183,31 @@ func (s *Store) Get() Policy {
 	return s.cur
 }
 
+// Revision names this content of the policy: whoever saves says which one they changed.
+func (p Policy) Revision() string {
+	raw, _ := json.Marshal(normal(p))
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+// ErrChanged means that someone else saved meanwhile. The whole policy is replaced, so saving over
+// it could give back what they took away.
+var ErrChanged = errors.New("the permission groups were changed meanwhile")
+
 // Save checks the policy and writes it through a temporary file.
-func (s *Store) Save(p Policy) (Policy, error) {
+func (s *Store) Save(p Policy) (Policy, error) { return s.Replace(p, "") }
+
+// Replace saves the policy if the current one still has this revision; "" replaces any.
+func (s *Store) Replace(p Policy, revision string) (Policy, error) {
 	if err := p.Validate(); err != nil {
 		return Policy{}, err
 	}
 	p = normal(p)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if revision != "" && revision != s.cur.Revision() {
+		return Policy{}, ErrChanged
+	}
 	if s.path != "" {
 		raw, _ := json.MarshalIndent(p, "", "  ")
 		tmp := s.path + ".tmp"

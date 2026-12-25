@@ -154,6 +154,8 @@
   "admErrInvalid": "The input is not valid",
   "admErrName": "The name does not meet the rules",
   "admErrExists": "One with the same name exists",
+  "admErrChanged": "Someone else changed this meanwhile. Open it again and make your change once more.",
+  "admErrHomeExists": "A home folder with this name is still on the host",
   "admErrNotFound": "Not found; it may have been deleted",
   "admErrProtected": "System accounts and groups, and names that are as good as root, such as sudo, admin and docker, cannot be managed here; for the panel's own user only the password and keys can be changed",
   "admErrPassword": "The password needs 10 to 128 characters",

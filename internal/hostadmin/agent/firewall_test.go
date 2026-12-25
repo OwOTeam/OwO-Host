@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,4 +188,28 @@ func TestThePanelsPortsStayOpenWhileItMoves(t *testing.T) {
 			t.Errorf("%s: %v", bad, answer)
 		}
 	}
+}
+
+func TestFirewallIsNotSavedOverAnothersChange(t *testing.T) {
+	a, f, _ := firewallAgent(t)
+	_, seen := call(t, a, "GET", "/v1/firewall", "")
+	stale := strings.Replace(dropWithWeb, "{", fmt.Sprintf(`{"revision":%q,`, seen["revision"]), 1)
+	other := `{"defaultInbound":"accept","rules":[{"action":"allow","protocol":"tcp","ports":"8443","enabled":true}]}`
+	if code, answer := call(t, a, "PUT", "/v1/firewall", other); code != 200 {
+		t.Fatal(code, answer)
+	}
+	if code, answer := call(t, a, "POST", "/v1/firewall/confirm", ""); code != 200 {
+		t.Fatal(code, answer)
+	}
+	loads := nftLoads(a, f)
+	if code, answer := call(t, a, "PUT", "/v1/firewall", stale); code != 409 || answer["error"] != "changed" || nftLoads(a, f) != loads {
+		t.Fatal(code, answer)
+	}
+	_, seen = call(t, a, "GET", "/v1/firewall", "")
+	if code, answer := call(t, a, "PUT", "/v1/firewall", strings.Replace(dropWithWeb, "{", fmt.Sprintf(`{"revision":%q,`, seen["revision"]), 1)); code != 200 {
+		t.Fatal(code, answer)
+	}
+	a.fwMu.Lock()
+	a.trial.timer.Stop()
+	a.fwMu.Unlock()
 }

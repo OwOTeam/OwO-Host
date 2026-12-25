@@ -74,7 +74,22 @@ await withPanel(8832, async ({ page, base, password }) => {
   assert.equal(await viewer.getByText(/VMware ·/).count(), 0, "no warning about the VMs");
   assert(!(await nav.getByRole("link").allInnerTexts()).includes("虚拟机"));
 
-  // Deleting the group signs viewer out at once.
+  // Another administrator saves meanwhile: what this page showed is not written over it.
+  await page.getByRole("button", { name: "编辑权限组 运维值班" }).click();
+  const theirs = await page.evaluate(async () => {
+    const { policy, revision } = await (await fetch("/api/v1/access")).json();
+    policy.groups[0].users = [];
+    return (await fetch("/api/v1/access", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...policy, revision }) })).status;
+  });
+  assert.equal(theirs, 200);
+  await edit.getByLabel("设置与更新").or(edit.getByLabel("系统", { exact: true })).first().selectOption("view");
+  await edit.getByRole("button", { name: "保存" }).click();
+  await page.locator(".toast").getByText("别人刚改过权限组").waitFor();
+  assert.equal(await edit.count(), 0, "the editor of the old groups closes");
+  await groups.getByRole("row", { name: /运维值班/ }).filter({ hasNotText: "viewer" }).waitFor();
+  assert.equal(await viewer.evaluate(async () => (await fetch("/api/v1/inventory")).status), 401, "viewer stays out");
+
+  // Deleting the group takes it off the list.
   await page.getByRole("button", { name: "删除权限组 运维值班" }).click();
   await page.getByRole("dialog", { name: "删除权限组 运维值班？" }).getByRole("button", { name: "删除" }).click();
   await page.locator(".toast").getByText("已删除权限组 运维值班").waitFor();

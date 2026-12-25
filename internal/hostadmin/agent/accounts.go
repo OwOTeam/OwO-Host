@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -153,6 +154,7 @@ func (a *Agent) createUser(r *http.Request) (any, error) {
 	var body struct {
 		Name, Password, SSH string
 		Groups              []string
+		KeepHome            bool // the administrator knows of the folder an earlier user left
 	}
 	if err := decode(r, &body); err != nil {
 		return nil, err
@@ -186,6 +188,11 @@ func (a *Agent) createUser(r *http.Request) (any, error) {
 		if _, err := changeableGroup(f, g); err != nil {
 			return nil, hostadmin.Fail(http.StatusBadRequest, "group")
 		}
+	}
+	// useradd takes over a folder that is there, with the public keys an earlier user of this name
+	// may have left in it. They would open the new account.
+	if _, err := os.Lstat(filepath.Join(a.Paths.Home, body.Name)); err == nil && !body.KeepHome {
+		return nil, hostadmin.Fail(http.StatusConflict, "homeExists")
 	}
 	args := []string{"--create-home", "--user-group", "--shell", "/bin/bash"}
 	if len(body.Groups) > 0 {

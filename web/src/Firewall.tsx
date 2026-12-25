@@ -4,6 +4,7 @@ import { AdminState, ResultLine } from "./adminUi";
 import { Confirm } from "./Confirm";
 import { useElevation, type Message, type Send } from "./Elevate";
 import { fmt, t } from "./i18n";
+import { notify } from "./toast";
 import { Dot, Notice, PageHeader } from "./ui";
 import "./admin.css";
 import "./firewall.css";
@@ -29,6 +30,8 @@ interface Protected {
   interface?: string;
 }
 interface View {
+  /** names this content of the policy; missing from an older helper */
+  revision?: string;
   backend: "nftables" | "windows";
   /** off and missing are absent from an older helper. */
   status: { available: boolean; others: string[]; systemDefault: string; off?: string[]; missing?: boolean };
@@ -168,11 +171,15 @@ function Editor({ view, send, reload }: { view: View; send: Send; reload: Reload
     setBusy(true);
     // Rules made on this page are sent without an id; the helper gives them one.
     const rules = draft.rules.map((r) => (r.id.startsWith("new") ? { ...r, id: "" } : r));
-    const result = await adminChange(send, "/firewall", "PUT", { defaultInbound: draft.defaultInbound, rules, acceptRisk });
+    const result = await adminChange(send, "/firewall", "PUT", { defaultInbound: draft.defaultInbound, rules, acceptRisk, revision: view.revision });
     setBusy(false);
     if (result.body.error === "risky") return setRisky(result.body.detail ?? "");
     setMessage(result.ok ? none : result.message);
     if (result.ok) await reload();
+    else if (result.body.error === "changed") {
+      notify(result.message.text, true); // the reload replaces this editor with the rules as they are now
+      await reload();
+    }
   }
 
   return (

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -57,7 +58,7 @@ func newAgent(t *testing.T) (*Agent, *fake, Paths) {
 		State: filepath.Join(dir, "state"), WireGuard: filepath.Join(dir, "wireguard"),
 		Passwd: filepath.Join(dir, "passwd"), Group: filepath.Join(dir, "group"), Shadow: filepath.Join(dir, "shadow"),
 		SSHDConfig: filepath.Join(dir, "sshd_config"), DropIn: filepath.Join(dir, "sshd_config.d", "10-owohost.conf"),
-		CAPublic: filepath.Join(dir, "ca.pub"), Revoked: filepath.Join(dir, "revoked"),
+		CAPublic: filepath.Join(dir, "ca.pub"), Revoked: filepath.Join(dir, "revoked"), Home: filepath.Join(dir, "home"),
 	}
 	os.WriteFile(p.Passwd, []byte(passwd), 0o644)
 	os.WriteFile(p.Group, []byte(group), 0o644)
@@ -520,5 +521,138 @@ func TestSMBIOSIsParsedBeforeItLeaves(t *testing.T) {
 	a.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/v1/smbios", nil))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "OptiPlex 7010") || strings.Contains(w.Body.String(), "SN-SECRET") {
 		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+const issueForAlice = `{"user":"alice","days":365,"passphrase":"a long passphrase"}`
+
+// revokedFor says whether the file sshd reads lists the certificate's key.
+func revokedFor(t *testing.T, p Paths, answer map[string]any) bool {
+	t.Helper()
+	list, err := os.ReadFile(p.Revoked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(list), strings.Fields(answer["publicKey"].(string))[1])
+}
+
+// The page points out certificates that open an account which became as good as root since.
+func TestCertificatesFromBeforeAPromotionArePointedOut(t *testing.T) {
+	a, f, p := newAgent(t)
+	f.has["unix_chkpwd"] = true
+	call(t, a, "POST", "/v1/certs/ca", ``)
+	promoted := func() []any {
+		var out []any
+		_, view := call(t, a, "GET", "/v1/certs", ``)
+		for _, c := range view["certs"].([]any) {
+			out = append(out, c.(map[string]any)["promoted"])
+		}
+		return out
+	}
+	for range 2 {
+		if code, answer := call(t, a, "POST", "/v1/certs", issueForAlice); code != 200 {
+			t.Fatal(code, answer)
+		}
+	}
+	if got := promoted(); !slices.Equal(got, []any{false, false}) {
+		t.Fatal("alice is an ordinary user:", got)
+	}
+	os.WriteFile(p.Group, []byte(group+"docker:x:998:alice\n"), 0o644)
+	if code, answer := call(t, a, "POST", "/v1/certs", strings.Replace(issueForAlice, "{", `{"current":"alice's own",`, 1)); code != 200 {
+		t.Fatal(code, answer)
+	}
+	if got := promoted(); !slices.Equal(got, []any{false, true, true}) { // newest first
+		t.Fatal(got)
+	}
+	call(t, a, "POST", "/v1/certs/1/revoke", ``)
+	if got := promoted(); !slices.Equal(got, []any{false, true, false}) {
+		t.Fatal("a revoked one opens nothing:", got)
+	}
+	a.Now = func() time.Time { return time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC) }
+	if got := promoted(); !slices.Equal(got, []any{false, false, false}) {
+		t.Fatal("nor does an expired one:", got)
+	}
+	// Nobody knows about records from before this was kept, so they are to be checked too.
+	a.Now = func() time.Time { return time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC) }
+	file := filepath.Join(p.State, "certs.json")
+	data, _ := os.ReadFile(file)
+	os.WriteFile(file, []byte(strings.ReplaceAll(string(data), `"privileged"`, `"unknown"`)), 0o600)
+	if got := promoted(); !slices.Equal(got, []any{true, true, false}) { // the revoked one opens nothing
+		t.Fatal(got)
+	}
+}
+
+func TestRevokingAgainWritesWhatFailed(t *testing.T) {
+	a, _, p := newAgent(t)
+	call(t, a, "POST", "/v1/certs/ca", ``)
+	_, first := call(t, a, "POST", "/v1/certs", issueForAlice)
+	_, second := call(t, a, "POST", "/v1/certs", issueForAlice)
+	a.Paths.Revoked = "/proc/none/revoked" // as on a full disk
+	for _, serial := range []string{"1", "2"} {
+		if code, _ := call(t, a, "POST", "/v1/certs/"+serial+"/revoke", ``); code == 200 {
+			t.Fatal("the certificate still works, so this is no success")
+		}
+	}
+	a.Paths.Revoked = p.Revoked
+	if revokedFor(t, p, first) {
+		t.Fatal("the premise does not hold")
+	}
+	_, view := call(t, a, "GET", "/v1/certs", ``)
+	if view["certs"].([]any)[1].(map[string]any)["revokedAt"] != nil {
+		t.Fatal("the page would hide the button to try again")
+	}
+	for _, serial := range []string{"1", "2"} {
+		if code, answer := call(t, a, "POST", "/v1/certs/"+serial+"/revoke", ``); code != 200 {
+			t.Fatal(code, answer)
+		}
+	}
+	if !revokedFor(t, p, first) || !revokedFor(t, p, second) {
+		t.Fatal("not revoked")
+	}
+	// The helper settles it by itself when it starts.
+	os.WriteFile(p.Revoked, nil, 0o644)
+	a.SettleRevoked()
+	if !revokedFor(t, p, first) || !revokedFor(t, p, second) {
+		t.Fatal("not settled")
+	}
+	// Without its records it leaves the file alone.
+	os.Remove(filepath.Join(p.State, "certs.json"))
+	a.SettleRevoked()
+	if !revokedFor(t, p, first) {
+		t.Fatal("revoked certificates work again")
+	}
+}
+
+// The folder may hold public keys of someone else who had this name.
+func TestNewUserDoesNotTakeOverAHomeUnasked(t *testing.T) {
+	a, f, p := newAgent(t)
+	os.MkdirAll(filepath.Join(p.Home, "bob", ".ssh"), 0o755)
+	if code, answer := call(t, a, "POST", "/v1/accounts/users", `{"name":"bob"}`); code != 409 || answer["error"] != "homeExists" || f.ran("useradd") {
+		t.Fatal(code, answer, f.calls)
+	}
+	if code, answer := call(t, a, "POST", "/v1/accounts/users", `{"name":"bob","keepHome":true}`); code != 200 || !f.ran("useradd") {
+		t.Fatal(code, answer)
+	}
+	os.Symlink("/nowhere", filepath.Join(p.Home, "eve"))
+	if _, answer := call(t, a, "POST", "/v1/accounts/users", `{"name":"eve"}`); answer["error"] != "homeExists" {
+		t.Fatal("a link counts too:", answer)
+	}
+}
+
+// Two pages open at once: the second must not bring back a key the first took away.
+func TestKeysAreNotSavedOverAnothersChange(t *testing.T) {
+	a, f, _ := newAgent(t)
+	read := "runuser -u alice -- dd if=/home/alice/.ssh/authorized_keys iflag=nonblock,fullblock bs=65537 count=1 status=none"
+	f.answers[read] = "# laptop\n"
+	_, seen := call(t, a, "GET", "/v1/accounts/users/alice/keys", "")
+	save := fmt.Sprintf(`{"keys":"# laptop and desk","revision":%q}`, seen["revision"])
+	f.answers[read] = ""
+	f.calls = nil
+	if code, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", save); code != 409 || answer["error"] != "changed" || f.ran("runuser -u alice -- mv") {
+		t.Fatal(code, answer, f.calls)
+	}
+	f.answers[read] = "# laptop\n"
+	if code, answer := call(t, a, "PUT", "/v1/accounts/users/alice/keys", save); code != 200 || !f.ran("runuser -u alice -- mv") {
+		t.Fatal(code, answer)
 	}
 }
