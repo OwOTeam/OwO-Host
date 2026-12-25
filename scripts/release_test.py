@@ -1,5 +1,6 @@
 """The parts of release.py that decide something: `python -m unittest scripts/release_test.py`."""
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
@@ -55,6 +56,16 @@ class Release(unittest.TestCase):
         lanes = release.lanes(["settings", "console", "firewall", "usb", "dns"], 2)
         for pair in ({"settings", "console"}, {"firewall", "usb"}):
             self.assertTrue(any(pair <= set(lane) for lane in lanes), lanes)
+
+    def test_private_files_stay_out_of_commits(self):
+        def ignored(name):
+            return subprocess.run(["git", "check-ignore", "--quiet", "--no-index", name], cwd=release.ROOT).returncode == 0
+        for name in ("release.key", "deploy/panel.pem", ".env", "web/.env.local"):
+            self.assertTrue(ignored(name), name)
+        self.assertFalse(ignored("web/src/keys.ts"))
+        tracked = subprocess.run(["git", "ls-files", "--cached", "--ignored", "--exclude-standard"],
+                                 cwd=release.ROOT, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(tracked, "")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,11 @@
 /web/dist/*
 !/web/dist/.gitkeep
 .env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
 
 /owohost
 /owohost.exe
