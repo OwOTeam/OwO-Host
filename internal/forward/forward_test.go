@@ -3,6 +3,7 @@ package forward
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -279,7 +280,7 @@ func TestListenIsTriedAgain(t *testing.T) {
 	if code != CodePortInUse {
 		t.Fatalf("%q", code)
 	}
-	r := &relay{rule: it.rule, totals: &it.totals, now: time.Now, retry: 20 * time.Millisecond, recheck: time.Hour, done: make(chan struct{}), listenCode: code, conns: map[*conn]struct{}{}}
+	r := &relay{limits: usualLimits, rule: it.rule, totals: &it.totals, now: time.Now, retry: 20 * time.Millisecond, recheck: time.Hour, done: make(chan struct{}), listenCode: code, conns: map[*conn]struct{}{}}
 	ctx, cancel := context.WithCancel(t.Context())
 	go r.run(ctx, nil)
 	ln.Close()
@@ -289,13 +290,19 @@ func TestListenIsTriedAgain(t *testing.T) {
 }
 
 func TestConnectionLimit(t *testing.T) {
-	r := &relay{totals: &totals{}, now: time.Now, conns: map[*conn]struct{}{}}
-	for range maxConnections {
-		if r.enter("a") == nil {
-			t.Fatal("refused below the limit")
+	r := &relay{limits: usualLimits, totals: &totals{}, now: time.Now, conns: map[*conn]struct{}{}}
+	a, b, c := netip.MustParseAddrPort("10.0.0.1:1"), netip.MustParseAddrPort("10.0.0.2:1"), netip.MustParseAddrPort("10.0.0.3:1")
+	for _, client := range []netip.AddrPort{a, b} {
+		for range 256 {
+			if r.enter(client) == nil {
+				t.Fatal("refused below the limit")
+			}
+		}
+		if r.enter(client) != nil {
+			t.Fatal("one address must not take more than its share")
 		}
 	}
-	if r.enter("b") != nil || r.totals.refused.Load() != 1 {
+	if r.enter(c) != nil || r.totals.refused.Load() != 3 {
 		t.Fatal("the limit must hold")
 	}
 }
@@ -345,5 +352,141 @@ func TestDamagedRulesAreReported(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "forwards.json"), []byte("{"), 0o600)
 	if _, err := Open(Options{Dir: dir}); err == nil {
 		t.Fatal("a damaged file must not read as no rules")
+	}
+}
+
+// limited is openTest with other limits, which have to be there before a rule starts.
+func limited(t *testing.T, change func(*limits)) *Manager {
+	t.Helper()
+	m := openTest(t, t.TempDir(), nil)
+	change(&m.limits)
+	return m
+}
+
+// serveTCP answers every connection with handle.
+func serveTCP(t *testing.T, handle func(*net.TCPConn)) int {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go handle(c.(*net.TCPConn))
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// A target that never closes keeps its place only while data still comes from it.
+func TestTCPForwardEndsAfterOneSideHasLeft(t *testing.T) {
+	t.Parallel()
+	const linger = 400 * time.Millisecond
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	for name, target := range map[string]func(*net.TCPConn){
+		"silent": func(*net.TCPConn) {},
+		"unread": func(c *net.TCPConn) { // sends more than a client that reads nothing can take
+			for c.SetWriteDeadline(time.Now().Add(20*time.Second)) == nil {
+				if _, err := c.Write(make([]byte, 1<<20)); err != nil {
+					return
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := limited(t, func(l *limits) { l.linger = linger })
+			port := serveTCP(t, func(c *net.TCPConn) {
+				defer c.Close()
+				target(c)
+				<-stop
+			})
+			r, _, code := m.Add(t.Context(), rule("tcp", freePort(t, "tcp"), port), true)
+			if code != "" {
+				t.Fatal(code)
+			}
+			c := dialRule(t, r).(*net.TCPConn)
+			c.Write([]byte("x"))
+			eventually(t, "connection counted", func() bool { return m.List()[0].Up == 1 })
+			time.Sleep(linger + linger/2)
+			if m.List()[0].Active != 1 {
+				t.Fatal("a connection that is open both ways may stay silent")
+			}
+			c.CloseWrite()
+			eventually(t, "connection gone", func() bool { return m.List()[0].Active == 0 })
+		})
+	}
+}
+
+// A client that has finished sending still gets an answer that takes much longer than linger.
+func TestTCPForwardKeepsALongAnswer(t *testing.T) {
+	t.Parallel()
+	const linger, parts = 400 * time.Millisecond, 12
+	m := limited(t, func(l *limits) { l.linger = linger })
+	port := serveTCP(t, func(c *net.TCPConn) {
+		defer c.Close()
+		io.Copy(io.Discard, c)
+		for range parts {
+			time.Sleep(linger / 4)
+			c.Write([]byte("part"))
+		}
+	})
+	r, _, code := m.Add(t.Context(), rule("tcp", freePort(t, "tcp"), port), true)
+	if code != "" {
+		t.Fatal(code)
+	}
+	c := dialRule(t, r).(*net.TCPConn)
+	c.CloseWrite()
+	if got, err := io.ReadAll(c); err != nil || len(got) != parts*len("part") {
+		t.Fatalf("%q %v", got, err)
+	}
+}
+
+// One address cannot take every place of a rule.
+func TestTCPForwardLimitsEachClient(t *testing.T) {
+	t.Parallel()
+	m := limited(t, func(l *limits) { l.connections, l.perClient = 5, 3 })
+	r, _, code := m.Add(t.Context(), rule("tcp", freePort(t, "tcp"), echoTCP(t)), false)
+	if code != "" {
+		t.Fatal(code)
+	}
+	from := func(ip string) (net.Conn, bool) {
+		t.Helper()
+		d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(ip)}}
+		c, err := d.Dial("tcp", r.listen())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		c.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+		_, err = c.Read(make([]byte, 1))
+		return c, errors.Is(err, os.ErrDeadlineExceeded) // the others are closed at once
+	}
+	var first net.Conn
+	for i, x := range []struct {
+		ip   string
+		open bool
+	}{{"127.0.0.1", true}, {"127.0.0.1", true}, {"127.0.0.1", true}, {"127.0.0.1", false}, {"127.0.0.2", true}, {"127.0.0.3", true}, {"127.0.0.4", false}} {
+		c, open := from(x.ip)
+		if open != x.open {
+			t.Fatalf("connection %d from %s: open %v", i, x.ip, open)
+		}
+		if i == 0 {
+			first = c
+		}
+	}
+	if s := m.List()[0]; s.Active != 5 || s.Refused != 2 {
+		t.Fatalf("%+v", s)
+	}
+	first.Close()
+	eventually(t, "a place is free", func() bool { return m.List()[0].Active == 4 })
+	if _, open := from("127.0.0.1"); !open {
+		t.Fatal("the place was not given back")
 	}
 }

@@ -43,6 +43,7 @@ type Options struct {
 // Manager keeps the rules and runs the enabled ones.
 type Manager struct {
 	opts   Options
+	limits limits
 	ctx    context.Context
 	cancel context.CancelFunc
 	saved  chan struct{} // closed when the saver has stopped
@@ -77,7 +78,7 @@ func Open(opts Options) (*Manager, error) {
 	if opts.Target == nil {
 		opts.Target = func(ip netip.Addr) string { return CheckTarget(ip, ownAddresses()) }
 	}
-	m := &Manager{opts: opts, saved: make(chan struct{})}
+	m := &Manager{opts: opts, limits: usualLimits, saved: make(chan struct{})}
 	var rules []Rule
 	if err := readJSON(m.rulesFile(), &rules); err != nil {
 		return nil, err
@@ -146,7 +147,7 @@ func writeJSON(file string, v any) error {
 func (m *Manager) start(it *item, l listener, code string) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := &relay{
-		rule: it.rule, totals: &it.totals, now: time.Now, retry: 10 * time.Second, recheck: time.Minute,
+		limits: m.limits, rule: it.rule, totals: &it.totals, now: time.Now, retry: 10 * time.Second, recheck: time.Minute,
 		done: make(chan struct{}), conns: map[*conn]struct{}{},
 	}
 	r.setListening(code)
@@ -459,7 +460,7 @@ func (r *relay) describe(s *Status) {
 	s.TargetCode, s.TargetCheckedAt = r.targetCode, timeOrNil(r.targetAt)
 	s.Active = len(r.conns)
 	for c := range r.conns {
-		s.Clients = append(s.Clients, Client{c.client, c.since.UTC(), c.up.Load(), c.down.Load()})
+		s.Clients = append(s.Clients, Client{c.client.String(), c.since.UTC(), c.up.Load(), c.down.Load()})
 	}
 	slices.SortFunc(s.Clients, func(a, b Client) int {
 		return cmp.Or(b.Since.Compare(a.Since), strings.Compare(a.Address, b.Address))

@@ -6,20 +6,29 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 const (
-	maxConnections = 512 // per rule, at the same time
-	dialTimeout    = 10 * time.Second
-	probeTimeout   = 3 * time.Second
-	udpAnswer      = 500 * time.Millisecond // how long a UDP probe waits for a refusal
-	udpIdle        = 2 * time.Minute
-	copyBuffer     = 32 << 10
-	maxDatagram    = 64 << 10
+	dialTimeout  = 10 * time.Second
+	probeTimeout = 3 * time.Second
+	udpAnswer    = 500 * time.Millisecond // how long a UDP probe waits for a refusal
+	udpIdle      = 2 * time.Minute
+	copyBuffer   = 32 << 10
+	maxDatagram  = 64 << 10
 )
+
+// limits keep one client, or connections that nobody uses any more, from taking a whole rule.
+type limits struct {
+	connections int           // per rule, at the same time
+	perClient   int           // of these, from one client address
+	linger      time.Duration // how long a direction may be silent once the other has ended
+}
+
+var usualLimits = limits{connections: 512, perClient: 256, linger: 2 * time.Minute}
 
 // totals count since the rule was added. Up goes to the target, down comes back.
 type totals struct {
@@ -28,13 +37,14 @@ type totals struct {
 
 // conn is one client: a TCP connection, or the UDP packets from one address.
 type conn struct {
-	client   string
+	client   netip.AddrPort
 	since    time.Time
 	up, down atomic.Int64
 }
 
 // relay runs one enabled rule until its context ends.
 type relay struct {
+	limits
 	rule    Rule
 	totals  *totals
 	now     func() time.Time
@@ -197,11 +207,18 @@ func (r *relay) setTarget(code string) {
 	r.targetCode, r.targetAt = code, r.now()
 }
 
-// enter registers a client, or returns nil when there are too many.
-func (r *relay) enter(client string) *conn {
+// enter registers a client, or returns nil when there are too many, in all or from its address.
+func (r *relay) enter(client netip.AddrPort) *conn {
+	client = netip.AddrPortFrom(client.Addr().Unmap(), client.Port())
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.conns) >= maxConnections {
+	same := 0
+	for c := range r.conns {
+		if c.client.Addr() == client.Addr() {
+			same++
+		}
+	}
+	if len(r.conns) >= r.connections || same >= r.perClient {
 		r.totals.refused.Add(1)
 		return nil
 	}
@@ -260,7 +277,7 @@ func (l tcpListener) serve(ctx context.Context, r *relay) {
 			wait(ctx, 100*time.Millisecond) // out of file handles, for example
 			continue
 		}
-		c := r.enter(client.RemoteAddr().String())
+		c := r.enter(client.RemoteAddr().(*net.TCPAddr).AddrPort())
 		if c == nil {
 			client.Close()
 			continue
@@ -277,21 +294,26 @@ func (l tcpListener) serve(ctx context.Context, r *relay) {
 			stop := context.AfterFunc(ctx, func() { client.Close(); target.Close() })
 			defer stop()
 			var back sync.WaitGroup
-			back.Go(func() { pipe(client, target, func(n int) { r.countDown(c, n) }) })
-			pipe(target, client, func(n int) { r.countUp(c, n) })
+			var half atomic.Bool
+			back.Go(func() { r.pipe(client, target, &half, func(n int) { r.countDown(c, n) }) })
+			r.pipe(target, client, &half, func(n int) { r.countUp(c, n) })
 			back.Wait()
 		})
 	}
 }
 
-// pipe copies until src ends, then tells dst that nothing more comes; the other direction goes on.
-// A connection that broke, rather than ended, takes both directions down.
-func pipe(dst, src net.Conn, count func(int)) {
+// pipe copies until src ends, then tells dst that nothing more comes. The other direction goes on
+// for as long as data moves: half is set once either has ended, and from then on a direction that is
+// silent for linger ends too. A connection that broke, rather than ended, takes both down.
+func (r *relay) pipe(dst, src net.Conn, half *atomic.Bool, count func(int)) {
 	buf := make([]byte, copyBuffer)
 	for {
+		if half.Load() {
+			src.SetReadDeadline(time.Now().Add(r.linger))
+		}
 		n, err := src.Read(buf)
 		if n > 0 {
-			if _, e := dst.Write(buf[:n]); e != nil {
+			if e := r.pass(dst, buf[:n], half); e != nil {
 				src.Close()
 				dst.Close()
 				return
@@ -301,13 +323,32 @@ func pipe(dst, src net.Conn, count func(int)) {
 		if err == nil {
 			continue
 		}
-		if half, ok := dst.(*net.TCPConn); ok && errors.Is(err, io.EOF) {
-			half.CloseWrite()
+		if tcp, ok := dst.(*net.TCPConn); ok && errors.Is(err, io.EOF) {
+			tcp.CloseWrite()
+			half.Store(true)
+			// The other direction may be waiting already, to read from dst or to write to src.
+			until := time.Now().Add(r.linger)
+			dst.SetReadDeadline(until)
+			src.SetWriteDeadline(until)
 			return
 		}
 		src.Close()
 		dst.Close()
 		return
+	}
+}
+
+// pass writes data. Once half is set, a receiver that takes nothing for linger is an error.
+func (r *relay) pass(dst net.Conn, data []byte, half *atomic.Bool) error {
+	for {
+		if half.Load() {
+			dst.SetWriteDeadline(time.Now().Add(r.linger))
+		}
+		n, err := dst.Write(data)
+		if n == 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
+			return err
+		}
+		data = data[n:]
 	}
 }
 
@@ -339,7 +380,7 @@ func (l udpListener) serve(ctx context.Context, r *relay) {
 		s := sessions[from]
 		mu.Unlock()
 		if s == nil {
-			c := r.enter(netip.AddrPortFrom(from.Addr().Unmap(), from.Port()).String())
+			c := r.enter(from)
 			if c == nil {
 				continue
 			}

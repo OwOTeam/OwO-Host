@@ -657,7 +657,7 @@ This differs from NAT port forwarding in "Virtual networks": that delegates to V
 | Listen status | Listening, failed (with reason, retries every 10 s), disabled. |
 | Forward status | Reflects the latest connection attempt to target. Avoids background probing while healthy so target logs stay clean; retries every minute when TCP fails, plus manual "Re-test." |
 | Traffic | Uplink is visitor-to-target, downlink is target-to-visitor. Totals persist to `forward-stats.json` every minute and on shutdown, continuing across restarts (at most one minute lost on crash). |
-| Limits | 50 forwards max; 512 concurrent connections per forward (excess closed and counted). UDP tracks sessions by source address with a 2-minute idle timeout. |
+| Limits | 50 forwards max; 512 concurrent connections per forward, 256 of them from one client address (excess closed and counted). Once one side of a TCP connection has ended, the other goes on while data moves and ends after 2 minutes without any; a connection open both ways may stay silent. UDP tracks sessions by source address with a 2-minute idle timeout. |
 
 Rules are stored in `forwards.json` in the data dir. Host firewall and router still need separate openings, noted on the page.
 
