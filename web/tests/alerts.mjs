@@ -274,6 +274,20 @@ try {
   assert.equal(await page.getByLabel("密码或授权码").getAttribute("placeholder"), "已设置，留空表示不修改");
   assert(!(await page.content()).includes("hunter2-secret"), "the password must not reach the page");
   assert.equal(await page.getByLabel("密码或授权码").getAttribute("autocomplete"), "new-password");
+  // Another server needs the password typed again, to try it and to save it; going back needs nothing.
+  const retype = page.getByText("请重新输入密码。已保存的密码只用于原来的 127.0.0.1 设置。");
+  assert.equal(await retype.count(), 0);
+  await page.getByLabel("SMTP 服务器").fill("localhost");
+  await retype.waitFor();
+  const sent = mails.length;
+  await page.getByRole("button", { name: "发送测试邮件" }).click();
+  await page.locator(".mail").getByText("没有发出去：服务器、端口、加密方式或用户名改过，请重新输入密码").waitFor();
+  assert.equal(mails.length, sent);
+  await page.getByRole("button", { name: "保存设置" }).click();
+  assert(await page.getByLabel("密码或授权码").evaluate((input) => input.validity.valueMissing), "the field asks for the password");
+  await accessible("mail password again");
+  await page.getByLabel("SMTP 服务器").fill("127.0.0.1");
+  await retype.waitFor({ state: "detached" });
   await page.getByLabel("清除已保存的密码").check();
   assert(await page.getByLabel("密码或授权码").isDisabled());
   await page.getByLabel("用户名").fill("");

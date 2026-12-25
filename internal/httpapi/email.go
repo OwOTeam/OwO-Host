@@ -38,7 +38,8 @@ func viewOf(s alert.EmailSettings, editable bool) emailView {
 	return emailView{1, editable, emailSettings{s.Enabled, s.Host, s.Port, s.Security, s.Username, s.Password != "", s.From, to}}
 }
 
-// emailForm is what the settings form sends. Password is empty to leave the stored one alone.
+// emailForm is what the settings form sends. Password is empty to leave the stored one alone, which
+// works only while the server and account it belongs to stay the same.
 type emailForm struct {
 	Enabled       bool     `json:"enabled"`
 	Host          string   `json:"host"`
@@ -74,6 +75,13 @@ func readForm(w http.ResponseWriter, r *http.Request) (emailForm, bool) {
 	return f, true
 }
 
+func emailCode(err error) string {
+	if errors.Is(err, alert.ErrPasswordNeeded) {
+		return "passwordNeeded"
+	}
+	return "invalid"
+}
+
 // RegisterEmail serves the mail settings and sends test mail.
 func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore, record *journal.Journal) {
 	mux.HandleFunc("GET /api/v1/alerts/email", func(w http.ResponseWriter, r *http.Request) {
@@ -87,12 +95,12 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 		saved, err := store.Save(form.settings(), form.change())
 		result := "ok"
 		if err != nil {
-			result = "invalid"
+			result = emailCode(err)
 		}
 		record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "save", Result: result})
 		if err != nil {
 			slog.Warn("email settings refused", "client", clientAddress(r), "reason", err)
-			reply(w, http.StatusBadRequest, map[string]string{"error": "invalid", "message": i18n.Localize(requestLang(r), err)})
+			reply(w, http.StatusBadRequest, map[string]string{"error": result, "message": i18n.Localize(requestLang(r), err)})
 			return
 		}
 		m.SetEmail(saved)
@@ -105,16 +113,15 @@ func RegisterEmail(mux *http.ServeMux, m *alert.Manager, store *alert.EmailStore
 			return
 		}
 		// Test what is on the screen, saved or not. A password left blank means the stored one.
-		s := form.settings()
-		switch form.change() {
-		case alert.KeepPassword:
-			s.Password = store.Get().Password
-		case alert.ClearPassword:
-			s.Password = ""
+		s, err := store.Resolve(form.settings(), form.change())
+		if err != nil {
+			record.Add(journal.Entry{Client: clientAddress(r), User: userName(r), Kind: "settings", VM: "email", Action: "test", Result: emailCode(err)})
+			reply(w, http.StatusBadRequest, map[string]any{"schemaVersion": 1, "ok": false, "error": emailCode(err), "message": i18n.Localize(requestLang(r), err)})
+			return
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 60*time.Second)
 		defer cancel()
-		err := m.TestEmail(ctx, s)
+		err = m.TestEmail(ctx, s)
 		result := "ok"
 		if err != nil {
 			result = "failed"

@@ -297,6 +297,7 @@ export const resultLabels: Record<string, string> = {
   kept: t.bkErrKept,
   deleteFailed: t.bkErrFailed,
   invalidTitle: t.opSettingsInvalid,
+  passwordNeeded: t.opPasswordNeeded,
   entryInvalid: t.entryInvalid,
   entryTaken: t.entryTaken,
   offDisk: t.placeOffDisk,

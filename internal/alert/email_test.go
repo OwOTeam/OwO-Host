@@ -316,7 +316,7 @@ func TestEmailStoreKeepsThePasswordOutOfTheViewAndOnDiskProtected(t *testing.T) 
 		t.Fatalf("%+v %v", again.Get(), err)
 	}
 	// Changing other fields keeps the password; clearing removes it.
-	set.Host, set.Password = "smtp2.example.com", "ignored"
+	set.From, set.Host, set.Password = "c@example.com", " SMTP.example.com", "ignored"
 	if got, err := again.Save(set, KeepPassword); err != nil || got.Password != "first-secret" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -339,6 +339,38 @@ func TestEmailStoreKeepsThePasswordOutOfTheViewAndOnDiskProtected(t *testing.T) 
 	os.WriteFile(filepath.Join(dir, "email.json"), []byte("{broken"), 0o600)
 	if _, err := OpenEmailStore(dir); err == nil {
 		t.Fatal("a damaged file must be reported, not replaced with defaults")
+	}
+}
+
+// The stored password belongs to the server and account it was typed for.
+func TestStoredPasswordStaysWithItsServerAndAccount(t *testing.T) {
+	store, err := OpenEmailStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := EmailSettings{Enabled: true, Host: "smtp.example.com", Port: 465, Security: "tls", Username: "me", Password: "first-secret", From: "a@example.com", To: []string{"b@example.com"}}
+	if _, err := store.Save(set, SetPassword); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*EmailSettings){
+		"host":       func(s *EmailSettings) { s.Host = "smtp.example.net" },
+		"port":       func(s *EmailSettings) { s.Port = 587 },
+		"encryption": func(s *EmailSettings) { s.Security = "starttls" },
+		"username":   func(s *EmailSettings) { s.Username = "other" },
+	} {
+		next := set
+		next.Password = ""
+		change(&next)
+		if got, err := store.Resolve(next, KeepPassword); err != ErrPasswordNeeded || got.Password != "" {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+		if _, err := store.Save(next, KeepPassword); err != ErrPasswordNeeded || store.Get().Host != set.Host || store.Get().Port != set.Port {
+			t.Errorf("%s: a refused change must leave the settings: %v", name, err)
+		}
+		next.Password = "typed again"
+		if got, err := store.Resolve(next, SetPassword); err != nil || got.Password != "typed again" {
+			t.Errorf("%s with a new password: %+v %v", name, got, err)
+		}
 	}
 }
 

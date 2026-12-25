@@ -413,16 +413,45 @@ const (
 	ClearPassword
 )
 
-// Save validates and stores the settings. With KeepPassword the stored password stays and the
-// Password field of next is ignored.
-func (s *EmailStore) Save(next EmailSettings, change PasswordChange) (EmailSettings, error) {
+// ErrPasswordNeeded is returned when the stored password would go to another server or account
+// than the one it was typed for.
+var ErrPasswordNeeded = i18n.Errorf("the server, port, encryption or username changed; type the password again")
+
+// sameLogin says whether both settings sign in to the same server in the same way.
+func (s EmailSettings) sameLogin(o EmailSettings) bool {
+	return strings.EqualFold(strings.TrimSpace(s.Host), strings.TrimSpace(o.Host)) &&
+		s.Port == o.Port && s.Security == o.Security && s.Username == o.Username
+}
+
+// Resolve fills in the password next is to be used with. With KeepPassword that is the stored one,
+// and the Password field of next is ignored.
+func (s *EmailStore) Resolve(next EmailSettings, change PasswordChange) (EmailSettings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.resolve(next, change)
+}
+
+func (s *EmailStore) resolve(next EmailSettings, change PasswordChange) (EmailSettings, error) {
 	switch change {
 	case KeepPassword:
+		// Without a username nothing signs in, and Validate asks to clear the password instead.
+		if s.cur.Password != "" && next.Username != "" && !next.sameLogin(s.cur) {
+			return EmailSettings{}, ErrPasswordNeeded
+		}
 		next.Password = s.cur.Password
 	case ClearPassword:
 		next.Password = ""
+	}
+	return next, nil
+}
+
+// Save validates and stores the settings, with the password Resolve gives.
+func (s *EmailStore) Save(next EmailSettings, change PasswordChange) (EmailSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := s.resolve(next, change)
+	if err != nil {
+		return EmailSettings{}, err
 	}
 	if err := next.Validate(); err != nil {
 		return EmailSettings{}, err

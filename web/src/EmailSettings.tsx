@@ -145,6 +145,12 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
     event.preventDefault();
     void send("save");
   };
+  // The stored password belongs to one server and account; the panel does not send it anywhere else.
+  const retype =
+    !!saved?.passwordSet &&
+    !form.clearPassword &&
+    form.username.trim() !== "" &&
+    (form.host.trim().toLowerCase() !== saved.host.toLowerCase() || Number(form.port) !== saved.port || form.security !== saved.security || form.username.trim() !== saved.username);
   const hint = presets.find((p) => p.key === preset)?.hint;
 
   return (
@@ -212,9 +218,16 @@ export function EmailSettings({ onChange }: { onChange: () => void }) {
                 value={form.password}
                 onChange={(e) => set("password", e.target.value)}
                 autoComplete="new-password"
-                placeholder={saved.passwordSet && !form.clearPassword ? t.mailPasswordSet : ""}
+                placeholder={saved.passwordSet && !form.clearPassword && !retype ? t.mailPasswordSet : ""}
                 disabled={form.clearPassword}
+                required={retype}
+                aria-describedby={retype ? "mail-password-hint" : undefined}
               />
+              {retype && (
+                <small id="mail-password-hint" role="status">
+                  {fmt(t.mailPasswordRetype, { host: saved.host })}
+                </small>
+              )}
               {saved.passwordSet && (
                 <label className="check">
                   <input type="checkbox" checked={form.clearPassword} onChange={(e) => set("clearPassword", e.target.checked)} />

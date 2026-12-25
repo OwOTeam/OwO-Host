@@ -594,7 +594,7 @@ After restarting, open the "Alerts" page and choose **Send test** to confirm del
 3. Enter the sender (many services require it to match the account) and recipients (one per line, up to 10).
 4. Choose **Send test email**; when it works, tick "Enable email notifications" and save.
 
-`STARTTLS` (usually port 587) and `SSL/TLS` (usually 465) both verify the server certificate; a server without STARTTLS is refused rather than falling back to clear text. A saved password is never shown again.
+`STARTTLS` (usually port 587) and `SSL/TLS` (usually 465) both verify the server certificate; a server without STARTTLS is refused rather than falling back to clear text. A saved password is never shown again; after changing the server, port, encryption or username, type it again.
 
 ### Lighting (experimental)
 

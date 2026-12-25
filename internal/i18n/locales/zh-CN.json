@@ -526,5 +526,6 @@
   "removing the firewall service and its files needs administrator rights: run this again in a terminal opened with \"Run as administrator\"": "删除防火墙服务和它的文件需要管理员权限：请在“以管理员身份运行”的终端里再运行一次",
   "Kept: %s, with the services the panel may start and stop. A new installation uses it again.": "已保留：%s，里面是面板可以启停的服务名单。重新安装后会继续使用。",
   "Windows cannot delete a program while it runs, so this one was moved to %s. You can delete it now.": "Windows 不能删除正在运行的程序，所以它被移到了 %s，现在可以删掉。",
-  "there is no earlier version to go back to": "没有可以回退的旧版本"
+  "there is no earlier version to go back to": "没有可以回退的旧版本",
+  "the server, port, encryption or username changed; type the password again": "服务器、端口、加密方式或用户名改过，请重新输入密码"
 }

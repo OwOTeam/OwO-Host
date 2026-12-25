@@ -1660,8 +1660,8 @@ Configured in "Email notifications (SMTP)" on Settings without editing files or 
 | Item | Notes |
 |---|---|
 | Settings | Host, port, encryption, username, password/app-password, sender, recipients (max 10), enabled; built-in presets for QQ, 163, Gmail, Outlook / Microsoft 365 and Alibaba Mail (filling host, port, encryption and hinting app/auth password). |
-| Test email | "Send test email" uses the **form's current values** without saving first; empty password reuses saved password. Throttled to once per 3 s. |
-| Storage | `email.json` (`0600`) in data dir; password DPAPI-encrypted on Windows, file permissions on Linux. **Write-only password**: API returns only whether set; saving empty keeps existing, with an explicit Clear option. |
+| Test email | "Send test email" uses the **form's current values** without saving first; empty password reuses saved password while host, port, encryption and username are the saved ones. Throttled to once per 3 s. |
+| Storage | `email.json` (`0600`) in data dir; password DPAPI-encrypted on Windows, file permissions on Linux. **Write-only password**: API returns only whether set; saving empty keeps existing, with an explicit Clear option. A saved password belongs to its host, port, encryption and username: after changing any of them, both saving and testing need it typed again (`passwordNeeded`), and the form says so next to the field. |
 | Permission | Modifying and sending test require "System" Manage permission since the server connects to the entered host. Both write operation history without the password. |
 | Encryption | `STARTTLS`: **refuses to send** if server lacks STARTTLS (never downgrades to plaintext); `SSL/TLS`: implicit TLS; `None`: allowed only without auth or to a loopback relay. Certificates are always verified including hostname. |
 | Auth methods | `PLAIN`, `LOGIN`, `CRAM-MD5`, chosen in server-advertised order. |

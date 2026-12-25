@@ -176,6 +176,13 @@ func TestLoginProtectsReadsAndWrites(t *testing.T) {
 	if emails.Get().Password != "hunter2-secret" {
 		t.Fatal("an empty password field must keep the stored one")
 	}
+	// The stored password stays with its server: another one needs it typed again, to save and to test.
+	elsewhere := strings.Replace(keep, `"host":"127.0.0.1"`, `"host":"localhost"`, 1)
+	expect(400, "passwordNeeded", "PUT", "/api/v1/alerts/email", elsewhere)
+	expect(400, "passwordNeeded", "POST", "/api/v1/alerts/email/test", elsewhere)
+	if emails.Get().Host != "127.0.0.1" {
+		t.Fatal("a refused form must change nothing")
+	}
 	unsecured := strings.NewReplacer(`"security":"starttls"`, `"security":"none"`, `"username":"me"`, `"username":""`).Replace(keep)
 	expect(200, `"passwordSet":false`, "PUT", "/api/v1/alerts/email", strings.Replace(unsecured, `}`, `,"clearPassword":true}`, 1))
 	// Test mail goes out with what is on the screen, and says so when it cannot.

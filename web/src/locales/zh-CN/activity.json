@@ -443,5 +443,7 @@
   "opDnsRecordDelete": "删除 DNS 记录",
   "opDnsGroupAdd": "新建 DNS 分组",
   "opDnsGroupChange": "修改 DNS 分组",
-  "opDnsGroupDelete": "解散 DNS 分组"
+  "opDnsGroupDelete": "解散 DNS 分组",
+  "mailPasswordRetype": "服务器、端口、加密方式或用户名改过，请重新输入密码。已保存的密码只用于原来的 {host} 设置。",
+  "opPasswordNeeded": "需要重新输入密码"
 }
