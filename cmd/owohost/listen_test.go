@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"owohost/internal/connlimit"
 	"owohost/internal/entry"
 	"owohost/internal/netcfg"
 )
@@ -258,5 +261,61 @@ func TestNoLoginEntryTakesAPageName(t *testing.T) {
 		if name := strings.Split(page, "/")[1]; entry.Check(name) == nil {
 			t.Errorf("%s can be chosen as the login entry", name)
 		}
+	}
+}
+
+// The panel's own server closes connections over the limit and ends requests that stall.
+func TestConnectionsAreLimitedAndStallsEnd(t *testing.T) {
+	usual := connlimit.UsualStalls
+	connlimit.UsualStalls = connlimit.Stalls{Write: 200 * time.Millisecond, Read: 200 * time.Millisecond}
+	defer func() { connlimit.UsualStalls = usual }()
+	h := newFakeHost(t, &listening{option: "127.0.0.1"})
+	read := make(chan error, 1)
+	h.srv.Handler = newServer(t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		read <- err
+		w.Write(make([]byte, 64<<20))
+	}), nil).Handler
+	h.expect(t, time.Now(), "127.0.0.1", "")
+	dial := func() net.Conn {
+		t.Helper()
+		c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(h.port)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	closes := func(c net.Conn, within time.Duration) bool {
+		c.SetReadDeadline(time.Now().Add(within))
+		_, err := io.Copy(io.Discard, c)
+		return !errors.Is(err, os.ErrDeadlineExceeded)
+	}
+	stalled := dial()
+	io.WriteString(stalled, "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhal") // and nothing more
+	select {
+	case err := <-read:
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for the body")
+	}
+	time.Sleep(time.Second) // nothing of the large answer is taken either
+	if !closes(stalled, 5*time.Second) {
+		t.Fatal("the stalled connection is still open")
+	}
+	var conns []net.Conn
+	for range connlimit.Total {
+		conns = append(conns, dial())
+	}
+	if closes(conns[len(conns)-1], 100*time.Millisecond) {
+		t.Fatal("closed below the limit")
+	}
+	if !closes(dial(), 5*time.Second) {
+		t.Fatal("a connection over the limit stays open")
+	}
+	if h.srv.HTTP2.MaxConcurrentStreams != 100 {
+		t.Fatal("one HTTP/2 connection may carry", h.srv.HTTP2.MaxConcurrentStreams)
 	}
 }

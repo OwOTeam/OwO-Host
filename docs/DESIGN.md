@@ -105,13 +105,24 @@ Target host is headless Debian 13 (Workstation 26). Open the panel in a browser 
 | 014 | Protected VMs require typing the name before shut down, restart or suspend; every action recorded | power, httpapi | API tests, journal check |
 | 015 | Linux systemd services start at boot; VMs shut down gracefully on host poweroff | deploy/linux | Full host reboot |
 
-NFR-05 Security: unauthenticated LAN clients can neither read data nor act; passwords, sessions and vmrest credentials never appear in logs. NFR-06 Reliability: stopping or upgrading the panel or vmrest never affects running VMs. NFR-09 Root in the panel user's folders: what the installation and `owohostctl` write there as root follows no link. It is written as that user (`runuser`), or to a new file with a random name that gets its owner through the open file and is then renamed into place.
+NFR-05 Security: unauthenticated LAN clients can neither read data nor act; passwords, sessions and vmrest credentials never appear in logs. NFR-06 Reliability: stopping or upgrading the panel or vmrest never affects running VMs. NFR-09 Root in the panel user's folders: what the installation and `owohostctl` write there as root follows no link. It is written as that user (`runuser`), or to a new file with a random name that gets its owner through the open file and is then renamed into place. NFR-10 Bounded load: no client can take the panel's memory or connections by opening many, or by no longer reading or sending; what still moves is never cut (see [Connection limits](#connection-limits-nfr-10)).
 
 ### Access and Sign-In
 
 `-listen` defaults to `auto`: the default route's LAN IPv4 address, falling back to `127.0.0.1`, and follows it when it changes (see [Listen Address and vmrest Account](#listen-address-and-vmrest-account)). Enables HTTPS when listening on a LAN address. Certificates are passed via `-tls-cert` and `-tls-key`, or generated self-signed on first start; the self-signed one is renewed 30 days before it expires, with the same key, and names only `localhost` and the panel's addresses. Never expose to the public internet.
 
 Sign in with host OS accounts, see [Host Account Sign-In](#host-account-sign-in-fr-059) (before v0.7 this used a single admin password). Sessions live in memory for 12 hours and require re-signing in after service restarts. Cookies carry `HttpOnly` and `SameSite=Strict`, plus `Secure` over HTTPS. State-changing requests use standard-library cross-origin checks and `Host` validation. Browsers send cookies to every port of a host, so a session is valid only from the client address that signed in (see [Sessions](#host-account-sign-in-fr-059)). Every answer carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a Content-Security-Policy that allows only the panel's own scripts (inline styles stay allowed: the terminal and the console need them). Idle connections close after 2 minutes; a request without a session has 30 seconds to send its body.
+
+### Connection Limits (NFR-10)
+
+| Item | Rule |
+|---|---|
+| Number | 512 connections in all, 64 from one address; more are closed at once and noted in the log at most once a minute. Loopback counts only toward the 512. A proxy on another host counts as one address. An HTTP/2 connection carries up to 100 requests at the same time |
+| Answers | Ends when the client takes nothing for 30 seconds: over HTTP/1.1 the connection, over HTTP/2 only the request that stalls, or the connection when it takes nothing at all |
+| Request bodies | End when nothing arrives for 60 seconds; without a session the whole body has 30 seconds |
+| Not limited | How long a request takes. Event streams, consoles and terminals may be silent, and downloads and uploads take as long as they need while something moves |
+
+`internal/connlimit` does this for every listen address together, in front of all routes. The service has no `MemoryMax`: programs in the terminal and VMs may share its control group and would be ended along with it.
 
 ### Power Operations
 

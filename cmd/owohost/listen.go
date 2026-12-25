@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"owohost/internal/connlimit"
 	"owohost/internal/httpapi"
 	"owohost/internal/netcfg"
 	"owohost/internal/peer"
@@ -45,6 +46,8 @@ type listening struct {
 	auto      follower
 	certAt    time.Time
 	certHosts []string
+
+	guests *connlimit.Counter // the connections of all addresses, set with the first one
 
 	mu     sync.RWMutex // the rest is read by requests
 	wanted group
@@ -164,7 +167,7 @@ func (l *listening) openGroup(wanted, g group, now time.Time) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.open == nil {
-		l.open = map[string]net.Listener{}
+		l.open, l.guests = map[string]net.Listener{}, connlimit.NewCounter(connlimit.UsualStalls.Write)
 	}
 	for _, a := range slices.Concat(wanted.addresses, g.addresses) {
 		if !slices.Contains(l.seen, a) {
@@ -181,7 +184,7 @@ func (l *listening) openGroup(wanted, g group, now time.Time) (bool, error) {
 
 // run serves one address. When that ends by itself, the next check opens the address again.
 func (l *listening) run(at string, ln net.Listener, secure bool) {
-	err := l.serve(ln, secure)
+	err := l.serve(l.guests.Listen(ln), secure)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.open[at] != ln {
@@ -320,10 +323,11 @@ func (l *listening) keep(ctx context.Context) {
 }
 
 // newServer answers with handler. It has no limit for a whole request: uploads, downloads and event
-// streams may take hours.
+// streams may take hours. connlimit ends those where nothing moves any more.
 func newServer(ctx context.Context, handler http.Handler, certificate func() *tls.Certificate) *http.Server {
 	return &http.Server{
-		Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
+		Handler: connlimit.UsualStalls.Handler(handler), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute,
+		HTTP2:       &http.HTTP2Config{MaxConcurrentStreams: connlimit.Streams},
 		BaseContext: func(net.Listener) context.Context { return ctx },
 		TLSConfig: &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			if c := certificate(); c != nil {
