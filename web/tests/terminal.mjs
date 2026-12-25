@@ -204,6 +204,7 @@ try {
 } finally {
   await browser.close();
   panel.kill();
+  await new Promise((done) => setTimeout(done, 300)); // the panel still writes while it ends
   rmSync(data, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
 }
