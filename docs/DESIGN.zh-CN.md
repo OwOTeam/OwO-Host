@@ -234,7 +234,7 @@ NFR-05 安全性：局域网内未登录的人读不到数据、做不了操作�
 |范围|只换 `owohost` 和 `owohostctl`。执行替换的是已安装的旧程序，所以更新流程本身的改动要到下一次更新才生效。`deploy/` 下的服务文件有变化时，需要按发布说明手动重新安装，面板不改系统配置|
 |影响|面板重启不影响运行中的虚拟机（NFR-06）。更新结果写入操作记录，对象为版本号|
 
-发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOHOST_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
+发布者的工作：用 `go run ./cmd/release-sign keygen -out <私钥文件>` 生成密钥，把打印出的公钥行加进 `trustedKeys`，私钥自己保管；打包时设置环境变量 `OWOHOST_SIGN_KEY_FILE`，`scripts/package_release.py` 会生成 `SHA256SUMS.txt.sig` 并随发布包一起放进 GitHub 发布页。发布脚本一开始就把这个变量移出环境，只把路径交给签名那一步。没有签名的发布，面板会提示“没有签名文件”，不会安装。私钥一旦泄露，攻击者能让所有已安装的面板接受恶意版本，需要立刻发新版本并换钥。
 
 ### 无密码完成更新（Linux）
 

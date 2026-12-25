@@ -808,7 +808,7 @@ go run ./cmd/release-sign keygen -out ~/owohost-release.key
 
 - 把打印出的公钥行加进 `internal/update/verify.go` 的 `trustedKeys`，提交，再发布一个版本，这样新装的面板才信任它。
 - 私钥自己保管，放在仓库外面；`.gitignore` 另外忽略 `*.key`、`*.pem` 和 `.env.*`，防止误提交。泄露后别人能让所有已安装的面板接受恶意版本，要立刻换钥并发新版本。
-- 用 `git config owohost.signKeyFile ~/owohost-release.key` 告诉仓库私钥在哪里，或设置环境变量 `OWOHOST_SIGN_KEY_FILE`。没有签名文件的发布，面板不会安装。
+- 用 `git config owohost.signKeyFile ~/owohost-release.key` 告诉仓库私钥在哪里，或设置环境变量 `OWOHOST_SIGN_KEY_FILE`。发布脚本只在签名那一步使用它，npm、Go 构建和检查都拿不到这个变量。没有签名文件的发布，面板不会安装。
 - 版本号取自 `docs/CHANGELOG.md` 里最新的 `## vX.Y.Z — 日期` 标题，必须和 GitHub 的标签一致。
 
 发布时先提交改动，并在中英文更新记录的“未发布”下写好内容，然后：

@@ -233,7 +233,7 @@ Threat: a panel that can power off production VMs turns an update hijack into re
 | Scope | Replaces `owohost` and `owohostctl` only. The program already installed does the replacing, so a change to this process takes effect one update later. Changes to unit files under `deploy/` require manual reinstall per release notes; the panel never alters system config during update. |
 | Impact | Panel restarts leave running VMs unaffected (NFR-06). Update outcome is recorded in operation history with target version. |
 
-Maintainer workflow: generate keys with `go run ./cmd/release-sign keygen -out <keyfile>`, add the printed public key to `trustedKeys` and keep the private key offline; set `OWOHOST_SIGN_KEY_FILE` when running `scripts/package_release.py` to produce `SHA256SUMS.txt.sig` for GitHub Releases. Unsigned releases show "No signature file" and are refused. If a private key leaks, anyone holding it could serve malicious builds to installed panels — rotate keys and publish a new release immediately.
+Maintainer workflow: generate keys with `go run ./cmd/release-sign keygen -out <keyfile>`, add the printed public key to `trustedKeys` and keep the private key offline; set `OWOHOST_SIGN_KEY_FILE` when running `scripts/package_release.py` to produce `SHA256SUMS.txt.sig` for GitHub Releases. The release scripts take the variable out of the environment first and pass the path to the signing step only. Unsigned releases show "No signature file" and are refused. If a private key leaks, anyone holding it could serve malicious builds to installed panels — rotate keys and publish a new release immediately.
 
 ### Passwordless Update (Linux)
 

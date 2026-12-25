@@ -808,7 +808,7 @@ go run ./cmd/release-sign keygen -out ~/owohost-release.key
 
 - Add the printed public key line to `trustedKeys` in `internal/update/verify.go`, commit and publish a release, so newly installed panels trust it.
 - Keep the private key yourself, outside the repository. `.gitignore` leaves out `*.key`, `*.pem` and `.env.*` as a safety net. If it leaks, others can make every installed panel accept a malicious version: rotate and publish at once.
-- Tell the checkout where the key is with `git config owohost.signKeyFile ~/owohost-release.key`, or set `OWOHOST_SIGN_KEY_FILE`. The panel does not install a release without a signature.
+- Tell the checkout where the key is with `git config owohost.signKeyFile ~/owohost-release.key`, or set `OWOHOST_SIGN_KEY_FILE`. The release scripts tell only the signing step; npm, the Go build and the checks do not get the variable. The panel does not install a release without a signature.
 - The version comes from the newest `## vX.Y.Z — date` heading in `docs/CHANGELOG.md` and must match the GitHub tag.
 
 To publish, commit the work, list it under "Unreleased" in both changelogs, then:

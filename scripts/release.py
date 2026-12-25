@@ -29,6 +29,8 @@ import tempfile
 import threading
 import time
 
+import package_release
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASES = ROOT / "bin" / "releases"
 # Each language's changelog with the heading of what is not released yet.
@@ -145,8 +147,11 @@ def head_version():
 
 # --- Signing --------------------------------------------------------------------------------------
 
+key_variable = None  # OWOHOST_SIGN_KEY_FILE, which main takes out of the environment
+
+
 def signing_key():
-    name = os.environ.get("OWOHOST_SIGN_KEY_FILE") or out("git", "config", "owohost.signKeyFile", ok=True)
+    name = key_variable or out("git", "config", "owohost.signKeyFile", ok=True)
     if not name:
         raise Stop("No signing key is set; installed panels refuse an unsigned release. Tell this checkout where it is:\n"
                    "  git config owohost.signKeyFile /path/to/release.key")
@@ -366,10 +371,9 @@ def prepare(args):
 def build(_):
     on_main()
     version, key = head_version(), signing_key()
-    env = dict(os.environ, OWOHOST_SIGN_KEY_FILE=str(key))
     folder = RELEASES / version
     (folder / "COMMIT").unlink(missing_ok=True)
-    subprocess.run([sys.executable, "scripts/package_release.py"], cwd=ROOT, env=env, check=True)
+    package_release.main(key)
     intact(folder, version)
     archive = folder / names(version)[os.name == "nt"]
     done = subprocess.run([sys.executable, "scripts/check_release.py", archive], cwd=ROOT, text=True, capture_output=True, encoding="utf-8")
@@ -436,6 +440,8 @@ def compare(version):
 
 
 def main():
+    global key_variable
+    key_variable = package_release.take_key()  # before any step starts another program
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(required=True, metavar="STEP")
     for step in (status, check, prepare, build, publish, verify):

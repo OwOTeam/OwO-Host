@@ -12,6 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "bin" / "releases"
 TOOLCHAIN = "go1.27.5"
+KEY_VARIABLE = "OWOHOST_SIGN_KEY_FILE"
 
 
 def run(*args, env=None, capture=False):
@@ -82,7 +83,13 @@ def package(target, version, stage):
     return archive
 
 
-def main():
+def take_key():
+    """Where the signing key is, or None. Taken out of the environment, so that npm, the compiler and
+    the other programs started from here do not inherit it; only the signing step is told."""
+    return os.environ.pop(KEY_VARIABLE, None)
+
+
+def main(key):
     version = re.search(r"^## (v[\w.-]+) —", (ROOT / "docs/CHANGELOG.md").read_text(encoding="utf-8"), re.M)[1]
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     run(npm, "--prefix", "web", "ci")
@@ -95,12 +102,11 @@ def main():
         checksums.write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in archives), encoding="ascii", newline="\n")
         files = [*archives, checksums]
         # A signed checksum list is what lets installed panels update themselves.
-        key = os.environ.get("OWOHOST_SIGN_KEY_FILE")
         if key:
-            run("go", "run", "./cmd/release-sign", "sign", "-key", key, "-in", str(checksums))
+            run("go", "run", "./cmd/release-sign", "sign", "-key", str(key), "-in", str(checksums))
             files.append(checksums.with_name(checksums.name + ".sig"))
         else:
-            print("WARNING: OWOHOST_SIGN_KEY_FILE is not set; this release is unsigned and panels cannot update to it.")
+            print(f"WARNING: {KEY_VARIABLE} is not set; this release is unsigned and panels cannot update to it.")
         dest = OUT / version
         dest.mkdir(exist_ok=True)
         for file in files:
@@ -109,4 +115,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(take_key())
