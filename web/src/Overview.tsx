@@ -270,7 +270,7 @@ export function Overview() {
     <main className="overview" id="overview" tabIndex={-1}>
       <PageHeader
         title={panelTitle || t.overview}
-        status={<Connection tone={offline ? "warn" : "ok"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>}
+        status={<Connection tone={offline ? "warn" : point ? "ok" : "idle"}>{offline ? t.reconnecting : point ? t.live : t.collecting}</Connection>}
       >
         <span className="ov-actions">
           {editing ? (

@@ -27,6 +27,8 @@
   --button-hover: var(--surface-2);
   --accent-bg: light-dark(#e9f0fe, #28395a);
   --good: light-dark(#12664b, #92dfbe);
+  /* The dot of a normal state: too small to look green in the darker text colour. */
+  --live: light-dark(#178a45, #7fdc9f);
   --warn: light-dark(#8a4a00, #f9c586);
   --warn-bg: light-dark(#fff6e8, #372c1f);
   --warn-line: light-dark(#f0d9b5, #5f4c30);
@@ -342,10 +344,6 @@ code {
 }
 .on {
   color: var(--good);
-}
-/* All is well: nothing to look at, so no colour. */
-.ok {
-  color: var(--muted);
 }
 .warn {
   color: var(--warn);
@@ -921,6 +919,10 @@ button.copy {
 .connection.idle {
   color: var(--muted);
 }
+/* All is well: a green dot beside plain words, as on a .pill. */
+.connection.ok > .dot {
+  color: var(--live);
+}
 .notice {
   margin: var(--s2) 0;
   padding: var(--s2) var(--s3);
@@ -969,7 +971,7 @@ button.copy {
   background: currentColor;
 }
 .pill.on > .dot {
-  color: var(--good);
+  color: var(--live);
 }
 .pill.hold > .dot {
   color: var(--alert);

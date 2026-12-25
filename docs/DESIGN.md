@@ -1733,7 +1733,7 @@ Typography: five scale steps (`--fs-s` 12 px, `--fs` 14 px body, `--fs-m` 16 px 
 
 Cards: single style with header row (title plus optional action or sample time) and body, undecorated titles. Stats use body text color (status numbers use status color); brand primary reserved for links, primary buttons and active states.
 
-Colour budget: selected items and normal states are neutral (`--pick`, `--muted`), one solid blue button per page (`--action`), orange for what needs attention, red for errors and deletion.
+Colour budget: selected items and states that are off are neutral (`--pick`, `--muted`), a normal state is a green dot (`--live`) beside plain words, one solid blue button per page (`--action`), orange for what needs attention, red for errors and deletion.
 
 Interface styles (FR-082): `data-interface` on `<html>` is `classic` or `glass`, stored as `owo-interface` in the browser and set by `public/theme.js` before the first paint. `style.css` is Classic; `glass.css` only gives the same variables other values and lets the shell float, every rule starting with `:root[data-interface="glass"]`. Page styles use variables only, so new pages work in both. Glass is for the sidebar, top bar, user menu and toasts; cards, tables, charts and modals stay solid. It turns solid with reduced transparency, forced colours, or `data-glass="off"`, which `appearance.ts` sets when scrolling drops frames.
 

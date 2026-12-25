@@ -207,7 +207,7 @@ code.pr-code-inline {
   color: var(--text);
 }
 .pr-vms li.on .dot {
-  background: var(--ok, var(--primary));
+  background: var(--live);
 }
 .pr-alerts li.critical {
   color: var(--danger);

@@ -12,6 +12,14 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 Both panels need this version.
 
+### Changed
+
+- "Live", "Connected", "Online" and other normal states have a green dot on every page; the green is brighter than before.
+
+### Fixed
+
+- Nodes: running virtual machines have a green dot, as everywhere else, and an unreachable node an orange one.
+
 ## v0.19.0 — 2026-12-25
 
 ### Added

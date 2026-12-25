@@ -89,7 +89,7 @@ function PeerCard({ peer, onMessage, onRemove, onAccept }: { peer: Peer; onMessa
     <section className="card pr-peer" aria-labelledby={id}>
       <div className="listHead pr-head">
         <h3 id={id}>{peer.name}</h3>
-        <span className={"pill " + (peer.online ? "on" : "warn")}>
+        <span className={"pill " + (peer.online ? "on" : "hold")}>
           <Dot />
           {peer.online ? t.prOnline : peer.newFingerprint ? t.prChanged : t.prOffline}
         </span>
