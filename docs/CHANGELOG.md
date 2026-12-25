@@ -2,7 +2,7 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
-## Unreleased
+## v0.21.0 — 2026-12-25
 
 ### Changed
 
@@ -28,6 +28,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - Port forwarding, TCP: a connection that one side has left ends after two minutes without data, so forwards no longer run out of places. One client address gets at most 256 of a forward's 512 connections.
 - Port forwarding, UDP: a question with its answer, such as a DNS lookup, gives its place back after 15 seconds, and a new client always gets one.
 - Terminal: closing the page ends the terminal at once, also when its program does not read what was typed or left something running in the background.
+- Command reference: the example with two listen addresses uses a LAN IPv6 address, which the panel accepts.
 
 ### Security
 
