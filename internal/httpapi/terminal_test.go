@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"golang.org/x/crypto/ssh"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -218,4 +220,82 @@ func TestConnectionsCanUseTheHostsKeys(t *testing.T) {
 			t.Fatal("the passphrase must not be recorded")
 		}
 	}
+}
+
+// deafShell is a shell whose program never reads its input.
+type deafShell struct{ closed chan struct{} }
+
+func (s deafShell) Read([]byte) (int, error)  { <-s.closed; return 0, io.EOF }
+func (s deafShell) Write([]byte) (int, error) { <-s.closed; return 0, io.ErrClosedPipe }
+func (s deafShell) Resize(int, int) error     { return nil }
+func (s deafShell) Close() error              { close(s.closed); return nil }
+
+// Typing into a program that does not read keeps neither the terminal's place nor the connection.
+func TestTerminalEndsAlthoughItsProgramDoesNotRead(t *testing.T) {
+	gate := testGate()
+	record := journal.Open("")
+	table := terminal.NewTable(TerminalOwner(gate), ClosedFunc(record))
+	mux := http.NewServeMux()
+	RegisterTerminal(mux, &Terminal{Gate: gate, Table: table, Record: record})
+	server := httptest.NewServer(Secure(mux, gate, noGroups(), entry.Off(), []string{"127.0.0.1"}, record))
+	defer server.Close()
+	res, err := http.Post(server.URL+"/api/v1/login", "", strings.NewReader(signIn))
+	if err != nil || res.StatusCode != 200 {
+		t.Fatal("login", err)
+	}
+	cookie := res.Cookies()[0]
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	open := func() *websocket.Conn {
+		t.Helper()
+		id, err := table.Add(cookie.Value, "127.0.0.1", "deaf", deafShell{make(chan struct{})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"/api/v1/terminal/sessions/"+id+"/io",
+			&websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {cookie.String()}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	ended := func(reason string) (n int) {
+		for _, e := range record.Recent("", 50) {
+			if e.Action == "close" && e.Result == reason {
+				n++
+			}
+		}
+		return n
+	}
+	waitFor := func(reason string, n int) {
+		t.Helper()
+		for start := time.Now(); ended(reason) < n; time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 3*time.Second {
+				t.Fatalf("%d of %d terminals ended as %s", ended(reason), n, reason)
+			}
+		}
+	}
+	for range terminal.MaxPerOwner {
+		conn := open()
+		for range 3 {
+			conn.Write(ctx, websocket.MessageBinary, make([]byte, 30<<10))
+		}
+		conn.CloseNow()
+	}
+	waitFor("disconnected", terminal.MaxPerOwner)
+
+	// A browser that stays but fills the queue is told why its terminal ended.
+	defer func(d time.Duration) { inputWait = d }(inputWait)
+	inputWait = 200 * time.Millisecond
+	conn := open()
+	go func() {
+		for conn.Write(ctx, websocket.MessageBinary, make([]byte, 60<<10)) == nil {
+		}
+	}()
+	_, _, err = conn.Read(ctx)
+	var closed websocket.CloseError
+	if !errors.As(err, &closed) || closed.Reason != "inputFull" {
+		t.Fatal("the browser does not learn the reason:", err)
+	}
+	waitFor("inputFull", 1)
 }

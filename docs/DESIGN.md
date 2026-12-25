@@ -339,7 +339,7 @@ The terminal turns the panel from "can shut VMs down" into "can run arbitrary co
 |---|---|
 | Off by default | Terminal, Connections and Keys endpoints register only when started with `-terminal` (`owohostctl config set terminal on`); otherwise endpoints do not exist and nav hides them. |
 | Elevation | Opening terminal, saving SSH connections, editing `authorized_keys`, generating or downloading private keys require re-entering your own password, valid for 5 minutes; failures count toward login rate limit. |
-| Session cleanup | Sign-out, session expiry or losing super administrator rights closes all terminals of that session within seconds; max 4 terminals per session, 30-minute idle timeout. |
+| Session cleanup | Sign-out, session expiry or losing super administrator rights closes all terminals of that session within seconds; max 4 terminals per session, 30-minute idle timeout. A lost browser connection ends its terminal at once, also while the program takes no input or a program left in the background keeps the terminal open (that program goes on, as before). Up to 1 MiB of input waits for the program; if that is full and nothing is taken for 30 seconds, the terminal ends (`inputFull`). |
 | Audit | Open, close, target, duration and outcome written to operation history; terminal contents, passwords and private keys are never recorded. |
 | CSRF | WebSocket upgrade is a `GET` request bypassed by standard-library CSRF protection, so the server verifies `Origin` explicitly. |
 | Privileges | Terminal runs as the panel user. On Linux `NoNewPrivileges` prevents `sudo` inside the terminal by design. |
@@ -373,7 +373,7 @@ All require sign-in; writes are CSRF-protected. Terminal, Connections and Keys e
 | `GET /api/v1/cli` | CLI reference |
 | `GET /api/v1/terminal/targets` | Detected local shells and saved connections |
 | `POST /api/v1/terminal/sessions` | `{"target","cols","rows","password?","passphrase?","trust?"}`, returns `id`; unknown SSH host returns 409 `unknownHost` with fingerprint, resend with `trust` after confirming |
-| `GET /api/v1/terminal/sessions/{id}/io` | WebSocket; binary frames are terminal data, text frames `{"type":"resize","cols","rows"}`; close reasons: `exited`, `idle`, `signedOut`, `closed` |
+| `GET /api/v1/terminal/sessions/{id}/io` | WebSocket; binary frames are terminal data, text frames `{"type":"resize","cols","rows"}`; close reasons: `exited`, `idle`, `signedOut`, `closed`, `inputFull` |
 | `POST`, `PUT`, `DELETE /api/v1/connections[/{id}]` | Saved connections |
 | `GET`, `POST /api/v1/keys`, `DELETE /api/v1/keys/{id}` | Key pairs; creation can add to `authorized_keys` and offer one-time private key download |
 | `POST /api/v1/keys/authorized`, `…/authorized/remove` | `{"version","line"}`, `{"version","fingerprint"}`; `version` mismatch indicates external edit and returns 409 |

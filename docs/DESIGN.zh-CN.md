@@ -340,7 +340,7 @@ Windows 11 有单独的流程，见[Windows 11 自动安装](#windows-11-自动�
 |---|---|
 |默认关闭|用 `-terminal` 启动（`owohostctl config set terminal on`）才注册终端、连接和密钥接口；否则接口不存在，导航不显示|
 |再次输入密码|打开终端、存 SSH 连接、改 `authorized_keys`、生成或下载私钥前要再输一次自己的密码，5 分钟内有效；输错计入登录限速|
-|会话回收|退出登录、会话失效或不再是超级管理员时，几秒内关闭该会话的全部终端；每个会话最多 4 个终端，30 分钟无输入断开|
+|会话回收|退出登录、会话失效或不再是超级管理员时，几秒内关闭该会话的全部终端；每个会话最多 4 个终端，30 分钟无输入断开。浏览器断线时终端马上结束，程序不读输入、或有后台程序还占着终端时也一样（那个后台程序和以前一样继续运行）。最多有 1 MiB 输入排队等程序读取；排满后 30 秒一点都没读，终端结束（`inputFull`）|
 |记录|打开、关闭、连到哪、时长、结果写入操作记录；不记录终端内容、密码和私钥|
 |跨站|WebSocket 升级是 GET 请求，标准库跨站保护不管它，所以服务端单独核对 Origin|
 |权限|终端以面板的运行用户执行。Linux 服务带 `NoNewPrivileges`，终端里用不了 `sudo`，这是有意的|
@@ -374,7 +374,7 @@ Windows 11 有单独的流程，见[Windows 11 自动安装](#windows-11-自动�
 |`GET /api/v1/cli`|命令行手册|
 |`GET /api/v1/terminal/targets`|本机检测到的 shell 和已保存的连接|
 |`POST /api/v1/terminal/sessions`|`{"target","cols","rows","password?","passphrase?","trust?"}`，返回 `id`；首次连接的主机返回 409 `unknownHost` 和指纹，确认后带 `trust` 重发|
-|`GET /api/v1/terminal/sessions/{id}/io`|WebSocket；二进制帧是终端数据，文本帧 `{"type":"resize","cols","rows"}`；关闭原因为 `exited`、`idle`、`signedOut`、`closed`|
+|`GET /api/v1/terminal/sessions/{id}/io`|WebSocket；二进制帧是终端数据，文本帧 `{"type":"resize","cols","rows"}`；关闭原因为 `exited`、`idle`、`signedOut`、`closed`、`inputFull`|
 |`POST`、`PUT`、`DELETE /api/v1/connections[/{id}]`|已保存的连接|
 |`GET`、`POST /api/v1/keys`、`DELETE /api/v1/keys/{id}`|密钥对；生成时可要求加入 authorized_keys 和下载一次私钥|
 |`POST /api/v1/keys/authorized`、`…/authorized/remove`|`{"version","line"}`、`{"version","fingerprint"}`；`version` 不符说明文件被别处改过，返回 409|

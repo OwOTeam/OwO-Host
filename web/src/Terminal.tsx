@@ -45,6 +45,7 @@ const endings: Record<string, string> = {
   idle: t.termEndIdle,
   signedOut: t.termEndSignedOut,
   closed: t.termEndClosed,
+  inputFull: t.termEndInputFull,
 };
 
 /** The theme's terminal colours, resolved through a probe because light-dark() only resolves on a property. */

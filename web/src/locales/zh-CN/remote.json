@@ -21,6 +21,7 @@
   "termEndIdle": "30 分钟没有输入，已断开",
   "termEndSignedOut": "登录已结束",
   "termEndClosed": "已关闭",
+  "termEndInputFull": "程序一直不接收输入",
   "termEndLost": "与面板的连接断开",
   "termErrTooMany": "每个登录最多同时打开 {n} 个终端，请先关闭一个。",
   "termErrProgram": "找不到这个程序。",

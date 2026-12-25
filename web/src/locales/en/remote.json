@@ -21,6 +21,7 @@
   "termEndIdle": "Disconnected after 30 minutes without input",
   "termEndSignedOut": "The session ended",
   "termEndClosed": "Closed",
+  "termEndInputFull": "The program did not take the input",
   "termEndLost": "Lost the connection to the panel",
   "termErrTooMany": "Each sign-in can open {n} terminals at once. Close one first.",
   "termErrProgram": "The program was not found.",

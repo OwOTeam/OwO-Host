@@ -273,6 +273,7 @@ export const resultLabels: Record<string, string> = {
   idle: t.termEndIdle,
   signedOut: t.termEndSignedOut,
   closed: t.termEndClosed,
+  inputFull: t.termEndInputFull,
   disconnected: t.opDisconnected,
   consoleEnded: t.consoleEnded,
   consoleOff: t.consoleNotEnabled,

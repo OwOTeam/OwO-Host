@@ -28,12 +28,14 @@ func Start(c Command, cols, rows int) (*PTY, error) {
 	if err != nil {
 		return nil, err
 	}
-	fd := int(controller.Fd())
-	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
-		controller.Close()
-		return nil, err
-	}
-	n, err := unix.IoctlGetUint32(fd, unix.TIOCGPTN)
+	var n uint32
+	err = control(controller, func(fd int) error {
+		if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
+			return err
+		}
+		n, err = unix.IoctlGetUint32(fd, unix.TIOCGPTN)
+		return err
+	})
 	if err != nil {
 		controller.Close()
 		return nil, err
@@ -79,7 +81,9 @@ func (p *PTY) Write(b []byte) (int, error) { return p.tty.Write(b) }
 
 func (p *PTY) Resize(cols, rows int) error {
 	cols, rows = clamp(cols, rows)
-	return unix.IoctlSetWinsize(int(p.tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(cols), Row: uint16(rows)})
+	return control(p.tty, func(fd int) error {
+		return unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(cols), Row: uint16(rows)})
+	})
 }
 
 // Close hangs up like a closed terminal window, then ends the whole process group if it lingers.
@@ -97,4 +101,18 @@ func (p *PTY) Close() error {
 		p.tty.Close()
 	})
 	return nil
+}
+
+// control runs do with the file's descriptor. Unlike Fd, this leaves the file non-blocking, so Close
+// ends a Read or Write that waits, even while a program that left the group keeps the terminal open.
+func control(f *os.File, do func(fd int) error) error {
+	raw, err := f.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var inner error
+	if err := raw.Control(func(fd uintptr) { inner = do(int(fd)) }); err != nil {
+		return err
+	}
+	return inner
 }

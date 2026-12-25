@@ -246,12 +246,16 @@ func (t *Terminal) signer(id, passphrase string) (ssh.Signer, error) {
 	return t.Keys.Signer(id)
 }
 
+// inputWait is how long a program with a full input queue may take nothing before its terminal ends.
+var inputWait = 30 * time.Second
+
 // relay copies output to the browser as binary messages and input back; a text message is a
 // control message such as {"type":"resize","cols":120,"rows":40}.
 func (t *Terminal) relay(ctx context.Context, conn *websocket.Conn, id string, session terminal.Session) {
 	conn.SetReadLimit(64 << 10)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	input := terminal.NewInput(session)
 	go func() {
 		defer cancel()
 		buf := make([]byte, 32<<10)
@@ -281,13 +285,16 @@ func (t *Terminal) relay(ctx context.Context, conn *websocket.Conn, id string, s
 	for {
 		kind, data, err := conn.Read(ctx)
 		if err != nil {
+			input.End(200 * time.Millisecond)
 			t.Table.Close(id, "disconnected")
 			conn.CloseNow()
 			return
 		}
 		if kind == websocket.MessageBinary {
 			t.Table.Touch(id)
-			session.Write(data)
+			if !input.Put(data, inputWait) {
+				t.Table.Close(id, "inputFull")
+			}
 			continue
 		}
 		var control struct {
